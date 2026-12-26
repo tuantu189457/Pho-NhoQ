@@ -16964,6 +16964,22 @@
   }
   bakeLampGlow42(lampGlowCanvas,[[0,'rgba(255,242,178,.75)'],[.40,'rgba(255,224,150,.27)'],[1,'rgba(255,224,150,0)']]);
   bakeLampGlow42(streetPool42,[[0,'rgba(255,224,150,.22)'],[.48,'rgba(255,224,150,.16)'],[1,'rgba(255,224,150,0)']]);
+  // V179: Noir emissive lighting bypasses the grayscale material pass.
+  const noirLampHalo179=document.createElement('canvas');noirLampHalo179.width=noirLampHalo179.height=40;
+  const noirLampPool179=document.createElement('canvas');noirLampPool179.width=noirLampPool179.height=64;
+  bakeLampGlow42(noirLampHalo179,[[0,'rgba(255,249,220,.90)'],[.25,'rgba(255,230,167,.48)'],[.60,'rgba(255,215,140,.12)'],[1,'rgba(255,215,140,0)']]);
+  bakeLampGlow42(noirLampPool179,[[0,'rgba(255,232,174,.32)'],[.48,'rgba(255,223,155,.18)'],[1,'rgba(255,223,155,0)']]);
+  function drawNoirLamp179(ctx,item){
+    if(state.undergroundView)return;
+    const geom=streetLampGeom43(item);if(!geom)return;
+    const {x,y}=geom.headBot,far=state.cam.zoom<.72||lod62.far||effectiveLevel45()>=2;
+    ctx.save();
+    if(!far)ctx.drawImage(noirLampHalo179,x-9,y-9,18,18);
+    // Lens follows the physical underside in all four curb orientations.
+    lampPolygon54(ctx,geom.head.lower,'#FFF2C8');
+    ctx.fillStyle='#FFF8E5';ctx.beginPath();ctx.ellipse(x,y-.1,far?1.2:1.35,.7,0,0,Math.PI*2);ctx.fill();
+    ctx.restore();
+  }
   function lampIntensity42(t=state.timeOfDay){
     if(t>=17.5)return Math.min(1,.08+(t-17.5)*.92/1.5);
     if(t<5.5)return t<=4.5?1:Math.max(0,(5.5-t));
@@ -17054,10 +17070,14 @@
     return lampCache42={revision,roadside,extraMedian:[],median:[]};
   }
   function drawStreetPools42(ctx,isVis,lights){
-    const glow=lampIntensity42();if(glow<=.005||state.undergroundView||!state.colorMode)return;
+    const noir=tyMode110,glow=noir?1:lampIntensity42();if(glow<=.005||state.undergroundView||(!noir&&!state.colorMode))return;
+    if(noir&&(state.cam.zoom<.72||lod62.far||effectiveLevel45()>=2))return;
     ctx.save();ctx.globalAlpha*=glow;
     for(const l of lights.roadside){const x=l.poolX??l.x,y=l.poolY??(l.y+SIDEWALK_ELEV-ROAD_Z);
-      if(isVis(x,y))ctx.drawImage(tyMode110?tyTintSprite111(streetPool42,'gray'):streetPool42,x-23,y-11.5,46,23);}
+      if(!isVis(x,y))continue;
+      ctx.drawImage(noir?noirLampPool179:streetPool42,x-23,y-11.5,46,23);
+      if(noir&&state.weather==='rain'){ctx.globalAlpha=glow*.33;ctx.drawImage(noirLampPool179,x-10,y-5,20,10);ctx.globalAlpha=glow;}
+    }
     ctx.restore();
   }
 
@@ -17165,7 +17185,7 @@
       }
       // Cột điện thuần (KHÔNG gắn tay đèn hay phát sáng ban đêm)
     } else if (kind2 === 'street_lamp') {
-      const geom=streetLampGeom43(item),glow=lampIntensity42(),color=state.colorMode;
+      const geom=streetLampGeom43(item),glow=tyMode110?0:lampIntensity42(),color=state.colorMode;
       if(geom){
         ctx.fillStyle='rgba(70,58,48,0.13)';ctx.beginPath();ctx.ellipse(x+.2,y+.35,2.7,1.18,0,0,Math.PI*2);ctx.fill();
         const metal={top:color?'#A7B8BF':'#B4B2AA',light:color?'#9AACB4':'#A6A49D',dark:color?'#738993':'#86847D',stroke:color?'#657780':'#77746D',width:.28};
@@ -21654,7 +21674,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
     // 2a. Dedicated cozy flat-polygon shadow layer (above ground/roads/medians, strictly below buildings/trees/vehicles/NPCs)
     if(effectiveLevel45()<2&&!tyMode110)drawCozyShadowLayer(ctx, isVis);
-    const lights42=streetLights42();if(!tyMode110)drawStreetPools42(ctx,isVis,lights42);add56('shadow',shadow56);const queue56=mark56();
+    const lights42=streetLights42();drawStreetPools42(ctx,isVis,lights42);add56('shadow',shadow56);const queue56=mark56();
 
     // V132: dynamic selection footprint, over ground but behind every foreground sprite.
     if(tyMode110 && state.selectedTile && state.tool==='select') {
@@ -22141,6 +22161,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         drawStreetLife(noirVectorContext118(ctx),item);
       } else if (item.kind === 'sw_prop') {
         drawCachedProp47(noirVectorContext118(ctx),item,isNight);
+        if(tyMode110&&item.kind2==='street_lamp')drawNoirLamp179(ctx,item);
       } else if (item.kind === 'npc') {
         if(utilityXray())ctx.globalAlpha=POLE_UX.entityFadeAlpha;if(item.crossing)clipNearCurb(ctx,item.gx,item.gy);trafficDrawNPC(ctx,item,true);
       }
