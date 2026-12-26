@@ -4067,7 +4067,9 @@
     }
     trafficPrune(citizens); trafficPrune(vehicles);
     const maxWalkers = Math.min(TRAFFIC_V7.maxPeople, Math.max(4, Math.floor(Math.sqrt(state.pop) * 1.4)));
-    const targetVehicles = Math.min(TRAFFIC_V7.maxCars, Math.max(roads.length >= 2 ? 1 : 0, Math.floor((state.pop * 0.16) + (state.counts.commercial || 0) * 0.5 + (state.counts.factory || 0) * 0.7)));
+    // V178: Noir adds 25% total vehicles, within the existing spawn/spacing and render LOD rules.
+    const noirDensity178=tyMode110?1.25:1;
+    const targetVehicles = Math.min(Math.round(TRAFFIC_V7.maxCars*noirDensity178), Math.max(roads.length >= 2 ? 1 : 0, Math.floor(((state.pop * 0.16) + (state.counts.commercial || 0) * 0.5 + (state.counts.factory || 0) * 0.7)*noirDensity178)));
 
     while (citizens.length < maxWalkers) {
       // Spread walkers evenly across distinct road tiles (prefer least-occupied tiles)
@@ -17958,7 +17960,9 @@
   }
 
   function _pickVehicleSpec(allowCars) {
-    const r = Math.random();
+    const raw=Math.random();
+    // Preserve the ordinary fleet mix; Noir slightly favors cars over two-wheelers.
+    const r=tyMode110&&allowCars?(raw<.576?raw*.60/.576:.60+(raw-.576)*.40/.424):raw;
     if (!allowCars) {
       if (r < 0.80) {
         const vr = Math.random();
@@ -18207,6 +18211,36 @@ function entitySprite59(entity,kind,paint,shirt,hat,dir,phase,mono){
   const sp=trafficSprite(kind,paint,shirt,hat,dir,phase,mono);
   if(!e){e={};trafficMemo59.set(entity,e);}e.kind=kind;e.paint=paint;e.shirt=shirt;e.hat=hat;e.dir=dir;e.phase=phase;e.mono=mono;e.sp=sp;return sp;
 }
+// V178: two tiny cached glow textures, independent of Noir's grayscale sprite tint.
+const vehicleGlow178=new Map();
+function vehicleGlowSprite178(front){
+  const key=front?'front':'rear';if(vehicleGlow178.has(key))return vehicleGlow178.get(key);
+  const cv=document.createElement('canvas');cv.width=cv.height=24;
+  const g=cv.getContext('2d');if(!g)return null;
+  const rg=g.createRadialGradient(12,12,0,12,12,12);
+  rg.addColorStop(0,front?'rgba(255,249,224,.83)':'rgba(255,53,65,.75)');
+  rg.addColorStop(.35,front?'rgba(255,228,162,.42)':'rgba(255,35,52,.40)');
+  rg.addColorStop(1,front?'rgba(255,228,162,0)':'rgba(255,35,52,0)');
+  g.fillStyle=rg;g.fillRect(0,0,24,24);vehicleGlow178.set(key,cv);return cv;
+}
+function drawNoirVehicleLights178(ctx,x,y,kind,dir,s,bob,moving,far){
+  if(kind==='bicycle')return;
+  const front=dir===0||dir===1;
+  const small=kind==='scooter'||kind==='bagac';
+  const van=['van','truck','minibus','ambulance','fire','garbage'].includes(kind);
+  const l=small?3.6:van?7.2:6.2,w=van?2.65:2.55,z=small?3:3.3;
+  const long=(front?l:-l),glow=far?null:vehicleGlowSprite178(front);
+  const rearBrake=!front&&!moving;
+  for(let i=0;i<(small?1:2);i++){
+    const side=small?0:(i===0?-1:1)*w*.64;
+    let u,v;if(dir===0){u=long;v=side;}else if(dir===1){u=-side;v=long;}else if(dir===2){u=-long;v=-side;}else{u=side;v=-long;}
+    const px=x+(u-v)*s,py=y+((u+v)*ISO_HH/ISO_HW-z)*s+bob;
+    const radius=Math.max(.48,Math.min(1.05,.48/Math.max(.45,state.cam.zoom)));
+    if(glow){const r=front?2.75:rearBrake?2.65:2.15;ctx.drawImage(glow,px-r,py-r,r*2,r*2);}
+    ctx.fillStyle=front?'#FFF4D5':rearBrake?'#FF4657':'#FF3849';
+    ctx.beginPath();ctx.ellipse(px,py,radius,radius*.72,0,0,Math.PI*2);ctx.fill();
+  }
+}
 function trafficDrawVehicle(ctx,item,isNight,ownedState=false){
   const v=item.v,k=trafficK,kind=v.vKind||(v.isMoto?'scooter':'hatchback');
   const dx=item.dxs,dy=item.dys,dir=trafficFacing(dx/ISO_HW+dy/ISO_HH,dy/ISO_HH-dx/ISO_HW);
@@ -18216,12 +18250,19 @@ function trafficDrawVehicle(ctx,item,isNight,ownedState=false){
   const x=item.vx,y=item.vy,len=Math.hypot(dx,dy)||1,ux=dx/len,uy=dy/len;
   if(!ownedState)ctx.save();try{
     if(!lod62.far||!small)trafficShadow(ctx,x,y,(small?4.4:7.4)*s, (small?1.8:2.7)*s,Math.atan2(dy,dx),k.vehicleRatio,tyMode110);
-    if((isNight||state.timeOfDay>=18||state.timeOfDay<6)&&kind!=='bicycle'){
-      const a=(small?3.2:5.2)*k.vehicleRatio,b=a+10*k.vehicleRatio,near=1.6*k.vehicleRatio,far=4*k.vehicleRatio;
-      ctx.fillStyle=tyMode110?noirVectorColor118('rgba(255,229,155,0.20)','gray'):'rgba(255,229,155,0.20)';ctx.beginPath();ctx.moveTo(x+ux*a-uy*near,y+uy*a+ux*near);ctx.lineTo(x+ux*b-uy*far,y+uy*b+ux*far);ctx.lineTo(x+ux*b+uy*far,y+uy*b-ux*far);ctx.lineTo(x+ux*a+uy*near,y+uy*a-ux*near);ctx.closePath();ctx.fill();
+    const farNoir=tyMode110&&(lod62.far||state.cam.zoom<.72||effectiveLevel45()>=2);
+    if((tyMode110||isNight||state.timeOfDay>=18||state.timeOfDay<6)&&kind!=='bicycle'&&!farNoir){
+      const a=(small?3.2:5.2)*k.vehicleRatio,b=a+(tyMode110?12:10)*k.vehicleRatio,near=1.6*k.vehicleRatio,far=4*k.vehicleRatio;
+      const beam=(start,end,wa,wb,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(x+ux*start-uy*wa,y+uy*start+ux*wa);ctx.lineTo(x+ux*end-uy*wb,y+uy*end+ux*wb);ctx.lineTo(x+ux*end+uy*wb,y+uy*end-ux*wb);ctx.lineTo(x+ux*start+uy*wa,y+uy*start-ux*wa);ctx.closePath();ctx.fill();};
+      beam(a,b,near,far,tyMode110?'rgba(255,231,177,0.25)':'rgba(255,229,155,0.20)');
+      if(tyMode110){
+        beam(a,a+(b-a)*.53,near*.72,far*.49,'rgba(255,247,219,.13)');
+        if(state.weather==='rain')beam(b,b+3*k.vehicleRatio,far*.32,far*.14,'rgba(255,224,164,.07)');
+      }
     }
     const bob=v._trafficMoving?Math.sin(v.t*24)*.12*k.vehicleRatio:0;
     ctx.drawImage(tyMode110?tyTintSprite111(sp.canvas,'gray'):sp.canvas,x-sp.ax*s,y-sp.ay*s+bob,sp.w*s,sp.h*s);
+    if(tyMode110)drawNoirVehicleLights178(ctx,x,y,kind,dir,s,bob,v._trafficMoving,farNoir);
   }finally{if(!ownedState)ctx.restore();}
 }
 function pedestrianSurfaceZ(gx,gy){
