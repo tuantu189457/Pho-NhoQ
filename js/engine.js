@@ -273,7 +273,7 @@
     waste_center: { id: 'waste_center', name: 'Trung tâm xử lý chất thải', cost: 680, maint: 18, unlockPop: 0, power: -10, water: -6, popCap: 0, jobs: 14, income: 16, happy: 8, poll: -22, radius: 6, cat: 'service', desc: 'Tổ hợp phân loại, tái chế & xử lý rác hiện đại.' },
 
     // --- PARKS & DECORATION ---
-    forest: { id: 'forest', name: '10 tree species', cost: 25, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 5, poll: -5, radius: 2, cat: 'special', desc: '10 giống cây đường phố Việt Nam, bấm xúc xắc để đổi mẫu. Tán cây hướng ra đường, chân cây nằm trên vỉa hè. $25/cây.' },
+    forest: { id: 'forest', name: '10 tree species', cost: 25, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 5, poll: -5, radius: 2, cat: 'special', desc: '10 cây đường phố Việt Nam với chiều cao theo tầng nhà. Bấm xúc xắc đổi mẫu, chân cây nằm trên vỉa hè. $25/cây.' },
     park: { id: 'park', name: 'Park', cost: 60, maint: 2, unlockPop: 0, power: 0, water: -1, popCap: 0, jobs: 0, income: 0, happy: 12, poll: -8, radius: 2, cat: 'special', desc: 'Neighborhood park clearing pollution.' },
     plaza: { id: 'plaza', name: 'Plaza', cost: 90, maint: 2, unlockPop: 0, power: -1, water: 0, popCap: 0, jobs: 0, income: 2, happy: 10, poll: -3, radius: 2, cat: 'special', desc: 'Stone-tiled civic square.' },
     fountain_park: { id: 'fountain_park', name: 'Fountain', cost: 140, maint: 4, unlockPop: 20, power: -2, water: -3, popCap: 0, jobs: 0, income: 0, happy: 16, poll: -6, radius: 3, cat: 'special', desc: 'Animated bubbling doodle fountain.' },
@@ -5123,96 +5123,116 @@
   }
 
   // V162: 10 shared, transparent tree sprites. No time-dependent keys.
-  // V168: ten Vietnamese streetscape species, model-space silhouettes.
-  // The positive-X canopy is the road-facing side; mirror only when baking.
+  // V169: original Canvas artwork redrawn from the Vietnamese tree concept sheet.
+  // F = typical building storey height (10.6 world px). Width is relative to height.
+  const treeFloor169=10.6;
   const treeKinds162=[
-    ['Phượng vĩ','Royal poinciana',38,'#648469','#83a17a','#b0c19a'],
-    ['Bằng lăng tím','Queen crape myrtle',41,'#65846c','#87a580','#b6c5a2'],
-    ['Xà cừ','African mahogany',49,'#53755d','#719473','#9bb28a'],
-    ['Sấu','Indochina dragonplum',48,'#506f58','#6f906e','#9aaf86'],
-    ['Hoa sữa','Blackboard tree',46,'#627c61','#88a27b','#b4c1a0'],
-    ['Bàng Đài Loan','Madagascar almond',43,'#608466','#84a47c','#b0c296'],
-    ['Me tây','Rain tree',43,'#52745f','#76977a','#a5b994'],
-    ['Sao đen','Hopea',54,'#4f715f','#71927a','#a0b79b'],
-    ['Dầu rái','Yang tree',53,'#587963','#80a183','#afc09b'],
-    ['Muồng hoàng yến','Golden shower',41,'#7b9565','#a4b67c','#c4ce9b']
+    ['Phượng vĩ','Royal poinciana',2.5*treeFloor169,'#546e48','#7b9757','#a6b76d',1.22],
+    ['Bằng lăng tím','Queen crape myrtle',1.6*treeFloor169,'#536b4b','#78945f','#a4b17a',.68],
+    ['Xà cừ','African mahogany',3.85*treeFloor169,'#364a38','#4d664f','#768d61',.93],
+    ['Sấu','Indochina dragonplum',3.05*treeFloor169,'#3f5941','#627e50','#8fa96a',.79],
+    ['Hoa sữa','Blackboard tree',2.65*treeFloor169,'#49634b','#718b59','#a2b27a',.51],
+    ['Bàng Đài Loan','Madagascar almond',2.1*treeFloor169,'#567c57','#7c9b6b','#a9c28b',.83],
+    ['Me tây','Rain tree',2.5*treeFloor169,'#47664a','#76955c','#a7b979',1.46],
+    ['Sao đen','Hopea',3.7*treeFloor169,'#354e3c','#536e4e','#7e9665',.40],
+    ['Dầu rái','Yang tree',4.15*treeFloor169,'#536c43','#80965a','#aebd78',.46],
+    ['Muồng hoàng yến','Golden shower',1.8*treeFloor169,'#577044','#829e61','#adbf79',.67]
   ];
   const treeSprites162=new Map();
   function treeVariant162(cell,x=0,y=0){const n=Number.isInteger(cell?.variant)?cell.variant:Number.isFinite(cell?.seed)?cell.seed:((Math.imul(x+1,73856093)^Math.imul(y+1,19349663))>>>0);return ((Math.trunc(n)%10)+10)%10;}
+  function treeMetrics169(id){const k=treeKinds162[id]||treeKinds162[0],h=k[2],w=h*k[6],pad=Math.ceil(w*.65+3);return {h,w,ax:pad,ay:Math.ceil(h+3),sw:pad*2,sh:Math.ceil(h+3)+4};}
   function drawTree162(g,id,mode){
-    const k=treeKinds162[id],h=k[2],gray=mode!==0;
-    const [dark,mid,light]=gray?(mode===2?['#696c72','#92959b','#bcc0c4']:['#92938b','#bcbdb3','#e1e0d7']):k.slice(3);
-    const bark=gray?'#88888b':id===3?'#8c8071':id===7?'#887b70':id===8?'#b0a28b':'#a38c77',pen=gray?'#555960':'#756c5c';
+    const k=treeKinds162[id],gray=mode!==0;
+    const [dark,mid,light]=gray?(mode===2?['#53565a','#777b80','#a9aaad']:['#777a70','#a1a398','#cccec0']):k.slice(3,6);
+    const bark=gray?'#77767a':(['#91877a','#8a7664','#736456','#786b5c','#8a7b66','#9a8770','#685346','#4a3d37','#8d8678','#9b8268'][id]);
+    const ink=gray?'#4d4e53':'#514e43',woodHi=gray?'#a4a3a2':id===8?'#bdb29a':'#b0a08b';
     const col=c=>gray?light:c;
-    const oval=(x,y,rx,ry,c,stroke=true)=>{g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fillStyle=c;g.fill();if(stroke){g.strokeStyle=pen;g.lineWidth=.55;g.stroke();}};
-    const poly=(pts,c)=>{g.beginPath();g.moveTo(...pts[0]);for(let j=1;j<pts.length;j++)g.lineTo(...pts[j]);g.closePath();g.fillStyle=c;g.fill();g.strokeStyle=pen;g.lineWidth=.65;g.stroke();};
-    const ln=(x,y,X,Y,w=1.2,c=bark)=>{g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.strokeStyle=c;g.lineWidth=w;g.stroke();};
-    const limb=(x,y,from=-h*.34,w=2)=>{const bx=x*.43,by=from+(y-from)*.56;ln(0,from,bx,by,w);ln(bx,by,x,y,w*.65);};
-    const clump=(x,y,rx,ry)=>{oval(x,y,rx,ry,dark);oval(x-rx*.24,y-ry*.25,rx*.78,ry*.76,mid,false);oval(x-rx*.36,y-ry*.45,rx*.45,ry*.32,light,false);};
-    const blooms=(pts,c,rx=2.8,ry=1.8)=>{for(const [x,y] of pts)oval(x,y,rx,ry,col(c),false);};
+    const ellipse=(x,y,rx,ry,c)=>{g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fillStyle=c;g.fill();};
+    const line=(x,y,X,Y,w,c)=>{g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.strokeStyle=c;g.lineWidth=w;g.stroke();};
+    const branch=(x,y,cx,cy,X,Y,w)=>{g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(cx,cy,X,Y);g.strokeStyle=ink;g.lineWidth=w+1.7;g.stroke();g.strokeStyle=bark;g.lineWidth=w;g.stroke();};
+    const crown=(x,y,rx,ry,seed=0)=>{
+      // Scalloped silhouette with deterministic leaf masses; baked once per species/direction.
+      const N=16;g.beginPath();
+      const pts=[];for(let i=0;i<N;i++){const t=i*Math.PI*2/N,r=1+.065*Math.sin(i*2.7+seed)+.04*Math.cos(i*4.8+seed);pts.push([x+Math.cos(t)*rx*r,y+Math.sin(t)*ry*r]);}
+      const last=pts[N-1],first=pts[0];g.moveTo((last[0]+first[0])/2,(last[1]+first[1])/2);
+      for(let i=0;i<N;i++){const p=pts[i],q=pts[(i+1)%N];g.quadraticCurveTo(p[0],p[1],(p[0]+q[0])/2,(p[1]+q[1])/2);}
+      g.closePath();g.fillStyle=dark;g.fill();g.strokeStyle=ink;g.lineWidth=.9;g.stroke();
+      ellipse(x-rx*.14,y-ry*.20,rx*.79,ry*.73,mid);
+      for(let j=0;j<5;j++){const t=j*2.399+seed,rr=.34+.09*(j%3);ellipse(x+Math.cos(t)*rx*rr-rx*.10,y+Math.sin(t)*ry*rr-ry*.25,rx*(.19+.03*(j%2)),ry*.24,j%3===0?light:mid);}
+      ellipse(x-rx*.34,y-ry*.46,rx*.25,ry*.17,light);
+    };
+    const flowers=(x,y,c,r=3)=>{for(let j=0;j<5;j++){const t=j*1.256;ellipse(x+Math.cos(t)*r*.63,y+Math.sin(t)*r*.63,r*.63,r*.48,col(c));}ellipse(x,y,r*.23,r*.23,col('#f2dfac'));};
+    const trunk=(w,top,lean=0,root=0)=>{
+      g.beginPath();g.moveTo(-w-root,0);g.quadraticCurveTo(-w*.65,-5,-w*.60,-15);g.quadraticCurveTo(-w*.45,-top*.53,lean-w*.20,-top);g.lineTo(lean+w*.20,-top);g.quadraticCurveTo(w*.40,-top*.55,w*.55,-12);g.quadraticCurveTo(w*.70,-4,w+root,0);g.closePath();g.fillStyle=bark;g.fill();g.strokeStyle=ink;g.lineWidth=1.3;g.stroke();
+      line(-w*.25,-5,lean-w*.05,-top*.75,Math.max(.75,w*.18),woodHi);
+    };
+    const tier=(y,r,seed,flower=false)=>{branch(0,y+9,-r*.36,y+2,-r*.80,y,1.6);branch(0,y+9,r*.42,y+2,r*.83,y,1.8);crown(-r*.43,y,r*.57,4.7,seed);crown(r*.43+2,y-1,r*.57,5,seed+1);if(flower){flowers(-r*.64,y-4,'#dfe6cf',2.3);flowers(r*.69,y-5,'#dfe6cf',2.3);}};
     g.save();g.lineJoin='round';g.lineCap='round';
-    const thick=id===2||id===3||id===6?3.1:id===7||id===8?2.2:1.9;
-    poly([[-thick,0],[thick,0],[1.15,-h*.86],[-.9,-h*.86]],bark);
-    ln(-thick*.55,-2,-.5,-h*.57,.65,pen);
     switch(id){
-      case 0: // Phượng: broad lopsided parasol, red-orange flowering clusters.
-        limb(-18,-28,-14);limb(24,-28,-12,2.8);limb(34,-31,-17,2);limb(10,-34,-19);
-        clump(-14,-27,12,6);clump(0,-32,15,7);clump(16,-31,16,7);clump(29,-27,11,5.5);
-        blooms([[-19,-28],[-10,-33],[-2,-36],[7,-33],[17,-35],[25,-30],[34,-28]],'#d98677',5,2.8);
-        blooms([[-15,-30],[2,-36],[19,-36],[29,-31]],'#f0b195',2.8,1.5);break;
-      case 1: // Bằng lăng: rounded crown, upright lilac flower panicles.
-        limb(-12,-29,-17);limb(19,-30,-16);limb(8,-36,-21);
-        clump(-11,-27,10,9);clump(3,-34,13,9);clump(17,-29,12,8);
-        blooms([[-15,-34],[-7,-37],[1,-41],[9,-39],[16,-35],[23,-33]],'#a18abb',4.1,3.3);
-        blooms([[-7,-39],[2,-43],[16,-38]],'#d2b9dc',2.6,1.7);break;
-      case 2: // Xà cừ: massive irregular leafy crown, spreading branch.
-        limb(-20,-32,-19,3);limb(25,-34,-16,3.2);limb(34,-29,-22);
-        clump(-16,-30,13,9);clump(-6,-41,13,10);clump(11,-39,16,11);clump(27,-32,14,9);clump(34,-27,8,6);
-        ln(-2,-2,-6,0,1.8);ln(2,-3,6,0,1.8);break;
-      case 3: // Sấu: dense deep green, softly irregular oval.
-        limb(-15,-34,-19,2.7);limb(22,-31,-17,2.8);limb(12,-41,-25);
-        clump(-13,-31,12,12);clump(-4,-42,13,10);clump(13,-39,15,12);clump(25,-31,11,9);clump(9,-29,14,8);
-        blooms([[-8,-29],[14,-31],[23,-28]],'#c4bf83',1.7,1.3);break;
-      case 4: // Hoa sữa: tiers of whorled foliage, small ivory blooms.
-        for(let j=0;j<3;j++){const y=-22-j*8,r=17-j*3;limb(-r*.7,y,-15-j*5);limb(r+3,y-1,-15-j*5);clump(-r*.45,y,r*.7,4.5);clump(r*.52+2,y-1,r*.8,5);}
-        clump(3,-44,8,5);blooms([[-13,-25],[15,-25],[-9,-34],[11,-34],[3,-45]],'#e4dec2',2.8,1.5);break;
-      case 5: // Bàng lá nhỏ: airy horizontal tiers, visible slender limbs.
-        for(let j=0;j<4;j++){const y=-17-j*7,r=22-j*4;limb(-r*.67,y,-12-j*6,1.4);limb(r,y-1,-12-j*6,1.7);clump(-r*.45,y,r*.5,3.2);clump(r*.48+2,y-1,r*.63,3.4);}
-        clump(2,-44,5.8,3.2);break;
-      case 6: // Me tây: wide flat umbrella, low fork and one long overhanging limb.
-        limb(-24,-27,-12,3.2);limb(30,-28,-11,3.3);limb(38,-25,-19,2);limb(5,-35,-18);
-        clump(-20,-26,14,7);clump(-8,-34,17,8);clump(12,-35,20,9);clump(30,-29,15,7);clump(38,-25,8,5);
-        blooms([[-24,-29],[-9,-36],[13,-39],[30,-33],[38,-27]],'#d4a8b4',2.7,1.2);break;
-      case 7: // Sao đen: tall narrow trunk, high elongated crown.
-        limb(-8,-37,-29,1.8);limb(16,-40,-28,2);limb(9,-47,-35);
-        clump(-8,-38,8,10);clump(2,-49,9,9);clump(12,-43,11,11);clump(19,-35,7,7);break;
-      case 8: // Dầu rái: pale tall bole, asymmetrical upper crown, reddish buds.
-        limb(-13,-43,-31,2);limb(22,-39,-28,2.3);limb(8,-49,-36);
-        clump(-10,-42,10,9);clump(2,-48,13,10);clump(17,-43,13,10);clump(25,-36,9,6);
-        blooms([[-6,-50],[9,-53],[22,-44]],'#c79a86',2.5,1.4);break;
-      case 9: // Muồng hoàng yến: yellow flower racemes hanging from open crown.
-        limb(-12,-28,-15);limb(23,-28,-14,2.3);limb(12,-35,-20);
-        clump(-12,-29,10,6);clump(3,-35,12,7);clump(18,-31,13,7);
-        for(const [x,y,l] of [[-17,-29,9],[-9,-33,12],[1,-36,10],[10,-33,13],[19,-31,13],[27,-29,9]]){
-          ln(x,y,x+.7,y+l,.8,col('#c5a355'));
-          for(let j=0;j<l;j+=2)oval(x+(j%4?1:-.8),y+j,2.1-j*.035,1.5,col(j%4?'#e4bc65':'#f1d58a'),false);
+      case 0: // Phượng: wide flat umbrella, coral flowers, visible V-shaped limbs.
+        trunk(4.3,70,-2,2);
+        branch(-1,-35,-19,-54,-42,-70,4.8);branch(0,-37,19,-57,47,-69,5.1);branch(0,-48,4,-67,13,-83,3.6);branch(-18,-56,-31,-58,-49,-65,2.2);
+        crown(-34,-71,18,12,1);crown(-17,-81,20,13,2);crown(4,-85,22,14,3);crown(24,-78,22,13,4);crown(43,-69,14,10,5);
+        for(const [x,y] of [[-44,-73],[-32,-82],[-19,-88],[-3,-94],[12,-92],[24,-85],[36,-80],[48,-71]]){flowers(x,y,'#d85c48',3.8);flowers(x+3,y-3,'#e38b68',2.7);}break;
+      case 1: // Bằng lăng: compact cloud and vertical lilac panicles.
+        trunk(5.5,70,0,1);branch(0,-35,-15,-52,-27,-68,3.7);branch(0,-42,17,-55,29,-68,3.3);
+        crown(-26,-57,21,20,1);crown(-12,-76,23,21,2);crown(12,-77,24,20,3);crown(30,-56,20,20,4);crown(3,-55,25,19,5);
+        for(const [x,y] of [[-30,-68],[-17,-82],[4,-91],[23,-80],[36,-65]])for(let j=0;j<3;j++)flowers(x+(j%2?2:0),y-j*4,j===2?'#be93cc':'#9e73b0',3.1-j*.3);break;
+      case 2: // Xà cừ: broad root flare, bark fissures, heavy dark crown.
+        trunk(9,78,0,6);branch(-1,-41,-15,-56,-36,-74,7);branch(1,-40,22,-61,41,-73,7);branch(0,-55,-6,-72,-13,-84,5);branch(3,-55,16,-73,23,-82,4);
+        branch(-4,-8,-14,-2,-21,1,3.3);branch(5,-9,16,-2,25,1.5,3.3);branch(0,-7,6,-2,10,2,2.2);
+        for(const [x,y] of [[-3,-9],[2,-19],[-4,-31],[1,-45]])line(x,y,x+1,y-6,1,ink);
+        crown(-30,-57,21,17,1);crown(-35,-73,18,16,2);crown(-18,-84,23,15,3);crown(5,-85,25,15,4);crown(28,-77,22,17,5);crown(37,-60,16,17,6);crown(9,-61,29,20,7);break;
+      case 3: // Sấu: balanced dense oval, whitewashed lower bole.
+        trunk(6.2,79,0,2.4);branch(0,-46,-14,-61,-27,-74,4);branch(0,-44,15,-61,28,-74,4);
+        g.beginPath();g.moveTo(-8.2,0);g.quadraticCurveTo(-4.5,-8,-3.7,-20);g.lineTo(3.7,-20);g.quadraticCurveTo(4.5,-7,8.2,0);g.closePath();g.fillStyle=col('#e8e3d9');g.fill();g.strokeStyle=ink;g.lineWidth=.75;g.stroke();
+        crown(-22,-65,22,20,1);crown(22,-65,22,20,2);crown(-12,-82,24,16,3);crown(12,-82,24,16,4);crown(0,-65,30,23,5);break;
+      case 4: // Hoa sữa: narrow whorled tiers and cream flower dots.
+        trunk(5.4,98,0,1.0);
+        tier(-43,45,1,true);tier(-60,40,3,true);tier(-77,33,5,true);tier(-91,23,7,true);
+        line(0,-10,0,-39,1.0,woodHi);break;
+      case 5: // Bàng Đài Loan: distinctly flat shrinking discs.
+        trunk(3.0,99,0,.4);
+        tier(-30,49,1);tier(-46,42,3);tier(-62,33,5);tier(-78,24,7);tier(-93,13,9);break;
+      case 6: // Me tây: very wide canopy and long curved branching structure.
+        trunk(5.7,70,0,4);
+        branch(0,-32,-12,-56,-43,-67,5);branch(0,-32,18,-53,51,-65,5);branch(-12,-49,-30,-55,-50,-62,3);branch(18,-49,33,-55,51,-63,3);branch(0,-42,3,-66,11,-84,3.2);
+        crown(-37,-68,16,11,1);crown(-22,-78,20,13,2);crown(0,-86,23,14,3);crown(24,-79,22,13,4);crown(43,-68,15,11,5);
+        for(const [x,y] of [[-35,-72],[-18,-83],[8,-90],[27,-80],[43,-71]])flowers(x,y,'#dca6b4',2.4);break;
+      case 7: // Sao đen: long dark clear bole, small high crown.
+        trunk(7.1,94,0,2.4);branch(0,-65,-11,-76,-30,-84,3.6);branch(0,-67,13,-77,34,-84,3.3);
+        for(let j=0;j<5;j++)line((j%2?2:-2),-6-j*10,(j%2?2.5:-2.5),-12-j*10,1,ink);
+        crown(-24,-79,23,10,1);crown(24,-79,23,10,2);crown(-12,-89,28,10,3);crown(13,-90,28,10,4);crown(0,-82,32,11,5);break;
+      case 8: // Dầu rái: tall pale column, airy upper crown.
+        trunk(5.6,99,0,.2);
+        branch(0,-69,-15,-77,-39,-83,2.7);branch(0,-65,20,-74,43,-79,2.9);branch(0,-81,-8,-88,-23,-94,2.0);branch(0,-82,11,-89,26,-93,2.1);
+        crown(-38,-84,15,5,1);crown(-22,-94,22,5.5,2);crown(3,-96,24,5,3);crown(25,-91,22,5.6,4);crown(42,-79,13,5,5);crown(17,-82,15,5.5,6);break;
+      case 9: // Muồng hoàng yến: thin leafy core and drooping gold racemes.
+        trunk(5.2,72,-2,1);branch(0,-33,-19,-52,-34,-72,4);branch(0,-36,19,-53,35,-73,4);branch(0,-42,1,-62,9,-87,3);
+        crown(-25,-79,24,13,1);crown(2,-87,28,13,2);crown(29,-79,22,12,3);
+        for(let j=0;j<11;j++){const x=-43+j*8.5,y=-80+Math.abs(j-5)*1.4,l=15+(j*7%12);
+          branch(x,y,x+1.4,y+l*.53,x+.7,y+l,.65);
+          for(let z=0;z<l;z+=3.5){const r=Math.max(1.4,3.2-z*.055);ellipse(x+(z%7?1.8:-1.1),y+z,r,2.3,col(z%7?'#e8c24f':'#c79a30'));}
         }break;
-    }
-    g.restore();
+    }g.restore();
   }
   function treeFlip168(side){return side==='NE'||side==='SE';}
   function forestSprite162(id,side=null){
-    const mode=tyMode110?2:state.colorMode?0:1,flip=treeFlip168(side),key=mode*20+id*2+Number(flip);
+    const mode=tyMode110?2:state.colorMode?0:1,flip=treeFlip168(side),key=mode*30+id*3+(side?(flip?2:1):0);
     let cv=treeSprites162.get(key);if(cv)return cv;
-    cv=document.createElement('canvas');cv.width=208;cv.height=136;const g=cv.getContext('2d');
-    if(!g)return null;g.scale(2,2);g.translate(52,64);if(flip)g.scale(-1,1);drawTree162(g,id,mode);
+    const m=treeMetrics169(id),scale=3;
+    cv=document.createElement('canvas');cv.width=m.sw*scale;cv.height=m.sh*scale;const g=cv.getContext('2d');
+    if(!g)return null;g.scale(scale,scale);g.translate(m.ax,m.ay);
+    // Shift the upper crown slightly toward the street while keeping the trunk base fixed.
+    if(side){g.transform(flip?-1:1,0,flip?.065:-.065,1,0,0);}else if(flip)g.scale(-1,1);
+    g.scale(m.w/100,m.h/100);drawTree162(g,id,mode);
     if(tyMode110)noirTinted118.add(cv);treeSprites162.set(key,cv);return cv;
   }
   function forestCanPlace162(x,y){return isInBounds(x,y)&&!isWaterTile(x,y)&&!state.grid[y]?.[x];}
   // V164: independent sidewalk hit testing and miniature tree previews; V163 saves remain compatible.
   let treeHover164=null,treeSelected166=0;
-  const treeScale163=.32;
-  function treeDesc163(id,x,y,item){const image=forestSprite162(id,item?.side),k=treeScale163;return image?{image,x:x-52*k,y:y-64*k,w:104*k,h:68*k,item}:null;}
+  const treeScale163=1;
+  function treeDesc163(id,x,y,item){const image=forestSprite162(id,item?.side),m=treeMetrics169(id);return image?{image,x:x-m.ax,y:y-m.ay,w:m.sw,h:m.sh,item}:null;}
   function blitTree163(g,id,x,y,side=null){const d=treeDesc163(id,x,y,{side});if(d)g.drawImage(d.image,d.x,d.y,d.w,d.h);}
   function curbTreeEdges163(tx,ty){
     const type=state.grid[ty]?.[tx]?.type;if(!isInBounds(tx,ty)||isWaterTile(tx,ty)||!isRoadType(type)||type==='bridge')return [];
@@ -5325,7 +5345,7 @@
     for(const f of state.streetFixtures||[]){
       if(f.kind!=='forest')continue;
       const a=curbTreeAnchor163(f);if(!a)continue;
-      const dist=Math.hypot(pt.x-a.x,pt.y-Math.max(a.y-13,Math.min(a.y,pt.y)));
+      const h=treeKinds162[treeVariant162(f,f.tx,f.ty)][2];const dist=Math.hypot(pt.x-a.x,pt.y-Math.max(a.y-h,Math.min(a.y,pt.y)));
       if(dist<d){best=f;d=dist;}
     }return best;
   }
@@ -21650,7 +21670,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
     if(!state.undergroundView){const life=streetLifeItems||buildStreetLife();for(let i=0;i<life.length;i++){const it=life[i];if(isVis(it.x,it.y))drawList.push(it);}}
     if(!state.undergroundView){for(const it of getManualSidewalkDecor43())if(isVis(it.x,it.y)||isVis(it.x,it.y-10))drawList.push(it);}
-    if(!state.undergroundView)for(const it of curbTreeItems163())if(isVis(it.x,it.y)||isVis(it.x,it.y-17))drawList.push(it);
+    if(!state.undergroundView)for(const it of curbTreeItems163())if(isVis(it.x,it.y)||isVis(it.x,it.y-treeKinds162[it.variant][2]))drawList.push(it);
     const pg=getPoleGraph();
     for(const n of pg.nodes)if(isVis(n.x,n.y)||isVis(n.x,n.y-22))drawList.push(n);
     const pad152=4/Math.min(1,dpr*state.cam.zoom),cx152=state.cam.x,cy152=state.cam.y,hx152=vw/(2*state.cam.zoom)+pad152,hy152=vh/(2*state.cam.zoom)+pad152;
@@ -22546,7 +22566,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const style=getComputedStyle(canvas),parentStyle=getComputedStyle(canvas.parentElement);
     const filter=(style.filter!=='none'||parentStyle.filter!=='none'||(style.backdropFilter&&style.backdropFilter!=='none')||(parentStyle.backdropFilter&&parentStyle.backdropFilter!=='none'))?'on':'off';
     const lines=[`frame ${ms(frame)} | cpu ${ms(cpu)} | gap ${ms(Math.max(0,frame-cpu))}`,
-      `V168 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
+      `V169 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
       `peak ${ms(d.maxRaf151)}ms | >50ms ${d.slowRaf151||0}/${d.n}`,
       `skip W${ms(avg('cullWire152'))} O${ms(avg('cullOther152'))} | sig ${ms(avg('signalHit152'))}/${ms(avg('signalBake152'))}`,
       `sim ${ms((a.simTotal||0)/n)} UI ${ms((a.ui149||0)/n)} save ${ms((a.save||0)/n)}`,
