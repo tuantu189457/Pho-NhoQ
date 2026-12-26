@@ -247,3 +247,48 @@ html body.corrupted-mode #game-wrap#game-wrap #inspector.bank-active146 #bk-rang
  #bank-exchange146 .bk-status146{min-height:10px;font-size:9px;}
  #bank-exchange146 .bk-footer146{font-size:8px;}
 }
+
+
+/* V153: chill-style upper HUD, restricted to Noir. */
+html body.ty-mode110.corrupted-mode #game-wrap#game-wrap :is(#noir-build143,#tl-city-pill,#tr-level-wrap,#fps-badge,.tt-ur-btn,.tr-alert-btn){
+  --indie-font:'Be Vietnam Pro','Nunito','Segoe UI',system-ui,sans-serif;
+  border:1.5px solid #85786A!important;
+  border-radius:5px!important;
+  color:#51463A!important;
+  box-shadow:1px 2px 0 #5F544445!important;
+  filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+html body.ty-mode110.corrupted-mode #game-wrap#game-wrap :is(#tl-city-pill,#tr-level-wrap){
+  background:linear-gradient(180deg,#FFF5DD 0 18%,#F2DFBD 18% 82%,#E1C49A 82%)!important;
+}
+html body.ty-mode110.corrupted-mode #game-wrap#game-wrap :is(#fps-badge,.tt-ur-btn,.tr-alert-btn){background:#F4EEE2!important;}
+html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #noir-build143{background:#C5D9B5!important;color:#51463A!important;}
+html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #noir-build143:is(:hover,:active,.active){background:#D6E6C8!important;border-color:#6B8E6E!important;}
+html body.ty-mode110.corrupted-mode #game-wrap#game-wrap :is(#tl-city-name,#tl-pop,#tr-level-name,#tr-level-num,.tl-stat){color:#51463A!important;}
+html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tl-happy{color:#42704A!important;}
+html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tl-happy.warn{color:#A67518!important;}
+html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tl-happy.bad{color:#A83136!important;}
+html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-btn:hover:not(:disabled){background:#FCF4E6!important;border-color:#6B8E6E!important;}
+/* On wide screens, place Undo and Redo beside the city pill as in Pastel.
+   Narrow screens retain the compact V143 arrangement, avoiding stock/REC collisions. */
+@media(min-width:620px){
+  html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow{
+    display:flex!important;align-items:center!important;gap:5px!important;
+    width:max-content!important;min-width:0!important;max-width:none!important;pointer-events:none;
+  }
+  html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #noir-build143{
+    width:46px!important;height:46px!important;flex:0 0 46px;
+  }
+  html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tl-city-pill{
+    height:38px!important;padding:0 10px!important;gap:6px!important;flex:none;
+  }
+  html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tl-city-name{font-size:12px!important;letter-spacing:-.2px!important;}
+  html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tl-city-pill .tl-stat{font-size:12px!important;gap:3px!important;}
+  html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tl-city-pill .tl-stat svg{width:14px!important;height:14px!important;}
+  html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-group{
+    display:inline-flex!important;width:auto!important;gap:5px!important;flex:none;pointer-events:none;
+  }
+  html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-btn{
+    width:34px!important;height:34px!important;min-width:34px!important;font-size:16px!important;
+  }
+}
