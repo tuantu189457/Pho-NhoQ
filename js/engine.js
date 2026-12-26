@@ -2579,10 +2579,10 @@
   }
   function rcRemaining(x,y,axis){const t=rcCycle(x,y,axis),g=ROAD_CONTROL.signalTimings,h=g.green+g.yellow+g.allRed;return Math.max(1,Math.min(99,Math.ceil((t<g.green?g.green:t<g.green+g.yellow?g.green+g.yellow:2*h)-t)));}
   // High-value paint survives the night overlay without a second foreground pass.
-  const roadPaint='#FFFBEA', roadCenterPaint='#FFD35A';
+  const roadPaint='#FFFAED', roadCenterPaint='#FFCF4D'; // V190: warm, high-contrast paint
   function roadPaintColor116(kind='edge'){
     if(!tyMode110)return kind==='center'?roadCenterPaint:roadPaint;
-    return kind==='center' ? '#999999' : '#777777';
+    return kind==='center' ? '#C8C8C8' : '#DEDEDE';
   }
   function noirRoadFill116(type, variant='main'){
     if(!tyMode110)return null;
@@ -2593,7 +2593,7 @@
     return '#303030';
   }
   // V117: color only the static road/yard bake, preserving the intended steel and brass paints.
-  const noirRoadDirect117=new Set(['#303030','#292929','#383838','#373737','#2c2c2c','#777777','#999999']);
+  const noirRoadDirect117=new Set(['#303030','#292929','#383838','#373737','#2c2c2c','#777777','#999999','#c8c8c8','#dedede']);
   const noirRoadPalette117=new Map();
   function noirRoadColor117(c){
     if(typeof c!=='string')return c;
@@ -2628,16 +2628,17 @@
     ctx.save();
     // Deepen the exposed asphalt between stripes before downsampling the road cache.
     if(state.colorMode&&!tyMode110){
-      ctx.globalAlpha=.55;ctx.fillStyle='#353F50';ctx.fill(crossingBatch39.asphalt);
+      ctx.globalAlpha=.42;ctx.fillStyle='#353F50';ctx.fill(crossingBatch39.asphalt);
     }
-    ctx.globalAlpha=1;ctx.fillStyle=tyMode110?roadPaintColor116('edge'):'#FFFEF5';
+    ctx.globalAlpha=1;ctx.fillStyle=tyMode110?roadPaintColor116('edge'):(state.colorMode?'#FFFDF2':'#F7F5EF');
     ctx.fill(crossingBatch39.paint);ctx.restore();crossingBatch39=null;
   }
-  const stopCenter189=.15, stopHalf189=.034, approachReserve189=.5-stopCenter189+stopHalf189+.048;
+  // V190: larger zebra bars with a clean gap to the stop line and center paint.
+  const stopCenter189=.115, stopHalf189=.041, approachReserve189=.5-stopCenter189+stopHalf189+.036;
   function roadCrosswalk34(ctx,x,y){
     if(roadJunction34(x,y))return;
     const m=rcMask(x,y),dual=getDualRoadInfo(x,y);
-    const half=CONFIG.map.roadInset/2-BOULEVARD.outerRibbonWidthFactor*CONFIG.map.curbBevelWidth/Math.hypot(ISO_HW,ISO_HH)-.033;
+    const half=CONFIG.map.roadInset/2-BOULEVARD.outerRibbonWidthFactor*CONFIG.map.curbBevelWidth/Math.hypot(ISO_HW,ISO_HH)-.024;
     for(let i=0;i<4;i++){
       if(!(m&(1<<i)))continue;
       const dx=rcDX[i],dy=rcDY[i],jx=x+dx,jy=y+dy;
@@ -2661,15 +2662,21 @@
       };
       const rect=(a,b,c,d)=>{point(a,b,true);point(c,b);point(c,d);point(a,d);path.closePath();};
       const count=dual?7:5,step=(hi-lo)/count;
-      rect(.236,lo,.495,hi);
+      rect(.205,lo,.49,hi);
       path=crossingBatch39.paint;
-      for(let k=0;k<count;k++)rect(.236,lo+(k+.21)*step,.495,lo+(k+.79)*step);
+      for(let k=0;k<count;k++)rect(.205,lo+(k+.17)*step,.49,lo+(k+.83)*step);
       if(!incoming)continue;
       rect(stopCenter189-stopHalf189,dual?lo:.012,stopCenter189+stopHalf189,hi);
-      if(!straight||roadJunction34(x-dx,y-dy)||rcMask(jx,jy)!==15)continue;
-      const f=dual?.5-dualLaneSection38().outerLane:.097;
-      rect(-.246,f-.021,-.09,f+.021);
-      point(-.089,f-.051,true);point(.038,f);point(-.089,f+.051);path.closePath();
+      // Only show through arrows on straight approaches with an actual through exit.
+      if(!ROAD_CONTROL.enableLaneArrows||!straight||roadJunction34(x-dx,y-dy)||!(rcMask(jx,jy)&(1<<i)))continue;
+      const sec=dual?dualLaneSection38():null;
+      const centers=dual?[sec.outerLane-.5,sec.innerLane-.5]:[.082];
+      for(const f of centers){
+        const w=dual?.051:.043;
+        if(f-w<(dual?lo:.012)||f+w>hi)continue;
+        rect(-.265,f-.024,-.10,f+.024);
+        point(-.10,f-w,true);point(.018,f);point(-.10,f+w);path.closePath();
+      }
     }
   }
   // V10: signal furniture. Static chassis cached per type/direction.
@@ -4128,6 +4135,7 @@
       const off=.039;
       const t0=d.gapBefore?approachReserve189:d.isStart?.3:0;
       const t1=d.gapAfter?1-approachReserve189:d.isEnd?.7:1;
+      if(t1<=t0)continue;
       const c0=d.axis==='u'?p(t0,1-off):p(1-off,t0), c1=d.axis==='u'?p(t1,1-off):p(1-off,t1);
       const d0=d.axis==='u'?p(t0,1+off):p(1+off,t0), d1=d.axis==='u'?p(t1,1+off):p(1+off,t1);
       const mid=d.axis==='u'?p(.5,1,ROAD_Y):p(1,.5,ROAD_Y);
@@ -18105,7 +18113,7 @@
   let lanePathCache39=null;
   function lanePaths39(){
     if(lanePathCache39&&lanePathCache39.rev===trafficRoadRevision38)return lanePathCache39;
-    const white=[],yellow=[],sec=dualLaneSection38();
+    const white=[],yellow=[],yellowSolid=[],sec=dualLaneSection38();
     for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
       if(!rcWide(x,y)||roadJunction34(x,y)||bridgeDeckInfo174(x,y))continue;
       const d=getDualRoadInfo(x,y),m=rcMask(x,y),dirs=rcDX.map((dx,i)=>[dx,rcDY[i]]).filter((_,i)=>m&(1<<i));
@@ -18125,10 +18133,10 @@
         const t0=Math.atan2(y+a[1]*.5-cv,x+a[0]*.5-cu),t1=Math.atan2(y+b[1]*.5-cv,x+b[0]*.5-cu);
         const da=Math.atan2(Math.sin(t1-t0),Math.cos(t1-t0));pts=Array.from({length:33},(_,i)=>({u:cu+Math.cos(t0+da*i/32)*.5,v:cv+Math.sin(t0+da*i/32)*.5}));
       }
-      const line=trimMarkPath39(pts,approachTrim39(x,y,...a),approachTrim39(x,y,...b));if(line)yellow.push(line);
+      const line=trimMarkPath39(pts,approachTrim39(x,y,...a),approachTrim39(x,y,...b));if(line)(pts.length>2?yellowSolid:yellow).push(line);
     }
     bridgeMarkPaths72(white,yellow);
-    return lanePathCache39={white,yellow,rev:trafficRoadRevision38};
+    return lanePathCache39={white,yellow,yellowSolid,rev:trafficRoadRevision38};
   }
   // Weld neighboring tile endpoints before spacing any dash. World-space keys avoid projection error.
   function weldMarks39(parts){
@@ -18142,8 +18150,8 @@
   // fit two or three complete marks instead of leaving a clipped dash at a tile edge.
   function dashLayout39(total){
     if(total<3)return [];
-    const count=Math.max(1,Math.round(total/22));
-    const step=total/count,len=Math.min(13,step*.62),out=[];
+    const count=Math.max(1,Math.round(total/24));
+    const step=total/count,len=Math.min(16,step*.68),out=[];
     for(let i=0;i<count;i++){const a=(i+.5)*step-len*.5;out.push([a,a+len]);}return out;
   }
   function appendDashes39(ctx,paths){
@@ -18165,12 +18173,21 @@
     if(!markingBatch39)return;
     const batch=markingBatch39;markingBatch39=null;const lanes=lanePaths39();
     ctx.save();try{
-      ctx.lineWidth=1.12;ctx.lineCap='butt';ctx.lineJoin='round';ctx.setLineDash([]);
-      ctx.strokeStyle=tyMode110?roadPaintColor116('edge'):(state.colorMode?roadPaint:'#77736B');ctx.globalAlpha=.9;ctx.beginPath();
-      for(const p of batch.solid){ctx.moveTo(p[0].x,p[0].y);for(let i=1;i<p.length;i++)ctx.lineTo(p[i].x,p[i].y);}ctx.stroke();
-      ctx.globalAlpha=1;ctx.lineWidth=1.72;ctx.beginPath();appendDashes39(ctx,lanes.white);ctx.stroke();
-      ctx.lineWidth=1.95;ctx.strokeStyle=tyMode110?roadPaintColor116('center'):(state.colorMode?roadCenterPaint:'#77736B');ctx.beginPath();appendDashes39(ctx,lanes.yellow);ctx.stroke();
-      ctx.lineWidth=1.46;ctx.beginPath();for(const p of batch.fallback){ctx.moveTo(p[0].x,p[0].y);ctx.lineTo(p[1].x,p[1].y);}ctx.stroke();
+      ctx.lineCap='butt';ctx.lineJoin='round';ctx.setLineDash([]);
+      const white=tyMode110?roadPaintColor116('edge'):(state.colorMode?roadPaint:'#F0EEE7');
+      const yellow=tyMode110?roadPaintColor116('center'):(state.colorMode?roadCenterPaint:'#D1C9B8');
+      // Extra contrast is baked once into the existing road cache, not rendered per frame.
+      const paint=(color,width)=>{
+        if(state.colorMode&&!tyMode110){ctx.globalAlpha=.32;ctx.strokeStyle='#414954';ctx.lineWidth=width+.7;ctx.stroke();}
+        ctx.globalAlpha=1;ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+      };
+      ctx.beginPath();
+      for(const p of batch.solid){ctx.moveTo(p[0].x,p[0].y);for(let i=1;i<p.length;i++)ctx.lineTo(p[i].x,p[i].y);}paint(white,1.4);
+      ctx.beginPath();appendDashes39(ctx,lanes.white);paint(white,2.05);
+      ctx.beginPath();appendDashes39(ctx,lanes.yellow);
+      for(const p of lanes.yellowSolid){const a=projectMark39(p[0].u,p[0].v);ctx.moveTo(a.x,a.y);for(let i=1;i<p.length;i++){const b=projectMark39(p[i].u,p[i].v);ctx.lineTo(b.x,b.y);}}
+      paint(yellow,2.3);
+      ctx.beginPath();for(const p of batch.fallback){ctx.moveTo(p[0].x,p[0].y);ctx.lineTo(p[1].x,p[1].y);}paint(yellow,1.8);
     }finally{ctx.restore();}
   }
   function flushRibbonBake(ctx){
