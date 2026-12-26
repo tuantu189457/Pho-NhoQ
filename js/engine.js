@@ -2547,6 +2547,8 @@
   function resetPerfSample51(){perfStart45=perfFrames45=perfCost45=perfGood45=perfBad45=0;}
 
   let perfLevel45=0, perfFrames45=0, perfStart45=0, perfCost45=0, perfGood45=0, perfBad45=0;
+  // V151: hysteresis for Auto; a failed quality upgrade cannot oscillate all session.
+  let perfFloor151=0,perfProbeFrom151=-1,perfProbeUntil151=0,perfChangedAt151=-Infinity,perfSwitches151=0;
   const perfDpr45=[1,.92,.84,.76];
   function effectiveLevel45(){return gfxPreset==='auto'?perfLevel45:gfxPreset==='ultra'?3:gfxPreset==='low'?1:0;}
   function renderKeep45(){return gfxPreset==='auto'?[1,.8,.6,.4][perfLevel45]:getGfxCfg().entKeepRatio;}
@@ -2560,10 +2562,16 @@
     if(elapsed>5000){perfBad45=perfGood45=0;return;}
     const target=fpsCap51;
     if(fps<target*.80||avg>1000/target*.92){perfBad45++;perfGood45=0;}
-    else if(fps>=target*.95&&avg<(1000/target)*.60){perfGood45++;perfBad45=0;}
+    else if(fps>=target*.97&&avg<(1000/target)*.55){perfGood45++;perfBad45=0;}
     else {perfBad45=perfGood45=0;}
-    let next=perfLevel45;if(perfBad45>=2)next=Math.min(3,next+1);else if(perfGood45>=5)next=Math.max(0,next-1);
-    if(next!==perfLevel45){perfLevel45=next;perfGood45=perfBad45=0;resizeCanvas();}
+    let next=perfLevel45;
+    if(perfBad45>=2)next=Math.min(3,next+1);
+    else if(perfGood45>=15&&ts-perfChangedAt151>=30000)next=Math.max(perfFloor151,next-1);
+    if(next!==perfLevel45){
+      if(next<perfLevel45){perfProbeFrom151=perfLevel45;perfProbeUntil151=ts+20000;}
+      else if(perfProbeFrom151>=0&&ts<=perfProbeUntil151){perfFloor151=Math.max(perfFloor151,perfProbeFrom151);perfProbeFrom151=-1;}
+      perfLevel45=next;perfChangedAt151=ts;perfSwitches151++;perfGood45=perfBad45=0;resizeCanvas();
+    }else if(perfProbeFrom151>=0&&ts>perfProbeUntil151){perfProbeFrom151=-1;}
   }
   document.addEventListener('visibilitychange',()=>{perfStart45=perfFrames45=perfCost45=perfGood45=perfBad45=0;});
   try {
@@ -22078,10 +22086,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const c=d.sample;for(const k of diagKeys148)c[k]=0;d.cur=c;profile56.active=true;profile56.cur=c;c.raf=pacing60.rafGap;
   }
   function queueLoop148(){diag148.pending++;requestAnimationFrame(loop);}
-  function diagClear148(){const d=diag148;d.last=0;d.n=0;d.r=0;d.gaps=0;d.peakLoops=0;d.sum=Object.create(null);d.cur=null;}
+  function diagClear148(){const d=diag148;d.last=0;d.n=0;d.r=0;d.gaps=0;d.peakLoops=0;d.maxRaf151=0;d.slowRaf151=0;d.sum=Object.create(null);d.cur=null;}
   function reportProfile56(ts,rendered){const d=diag148,c=d.cur;
     if(!c){if(d.box&&!d.box.hidden&&performance.now()-d.lastPublish>=500){d.box.hidden=true;d.lastPublish=performance.now();}if(d.n)diagClear148();return;}
-    d.n++;if(c.raf>0)d.gaps++;if(rendered)d.r++;
+    d.n++;if(c.raf>0)d.gaps++;if(rendered)d.r++;d.maxRaf151=Math.max(d.maxRaf151||0,c.raf||0);if(c.raf>50)d.slowRaf151=(d.slowRaf151||0)+1;
     for(const k of diagKeys148)d.sum[k]=(d.sum[k]||0)+c[k];
     d.cur=null;profile56.active=false;profile56.cur=null;
     const now=performance.now();if(ts-d.last<500||now-d.lastPublish<500)return;
@@ -22099,6 +22107,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const style=getComputedStyle(canvas),parentStyle=getComputedStyle(canvas.parentElement);
     const filter=(style.filter!=='none'||parentStyle.filter!=='none'||(style.backdropFilter&&style.backdropFilter!=='none')||(parentStyle.backdropFilter&&parentStyle.backdropFilter!=='none'))?'on':'off';
     const lines=[`frame ${ms(frame)} | cpu ${ms(cpu)} | gap ${ms(Math.max(0,frame-cpu))}`,
+      `V151 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
+      `peak ${ms(d.maxRaf151)}ms | >50ms ${d.slowRaf151||0}/${d.n}`,
       `sim ${ms((a.simTotal||0)/n)} UI ${ms((a.ui149||0)/n)} save ${ms((a.save||0)/n)}`,
       `ground ${ms(avg('ground'))} | build ${ms(avg('houses'))} K ${ms(avg('bank'))}`,
       `car ${ms(avg('veh149'))} NPC ${ms(avg('npc149'))} wire ${ms(avg('wires'))}`,
@@ -25788,6 +25798,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const nextIdx = (_gfxOrder.indexOf(gfxPreset) + 1) % _gfxOrder.length;
         gfxPreset = _gfxOrder[nextIdx];
         perfLevel45=perfStart45=perfFrames45=perfCost45=perfGood45=perfBad45=0;
+        perfFloor151=0;perfProbeFrom151=-1;perfProbeUntil151=0;perfChangedAt151=-Infinity;perfSwitches151=0;
         try { localStorage.setItem(GFX_PRESET_KEY, gfxPreset); } catch (_) {}
         SPRITE_SCALE = getGfxCfg().spriteScale;
         _syncGfxBtn();
