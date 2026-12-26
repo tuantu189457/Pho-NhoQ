@@ -2959,8 +2959,8 @@
     const cap=(a,b,c,d,z,depth=1.5)=>box(a-.012,b+.012,c-.012,d+.012,z,z+depth,0,'plain',trim);
     const oct=(a,b,c,d,k)=>[[a+k,c],[b-k,c],[b,c+k],[b,d-k],[b-k,d],[a+k,d],[a,d-k],[a,c+k]];
     const garden=(a,b,c,d,z)=>{box(a,b,c,d,z,z+1,0,'plain',noir?'#94999e':'#96ad91');for(let i=0;i<3;i++){const t=a+(b-a)*(i+.5)/3;box(t-.022,t+.022,(c+d)/2-.025,(c+d)/2+.025,z+1,z+3,0,'plain',noir?'#b6b9be':'#789b76');}};
-    g.save();g.lineJoin='round';poly(rect(.055,.945,.055,.945).map(a=>p(...a,0)),ground,pen,.4);
-    for(let i=1;i<5;i++)ln(p(.06,i/5,0),p(.94,i/5,0),trim,.45);
+    // V160: transparent bank forecourt; show native terrain, retaining only architectural steps.
+    g.save();g.lineJoin='round';
     if(m.id===-1){box(.18,.82,.18,.76,0,30,3,'arch');cap(.18,.82,.18,.76,30);}
     else if(id===0){ // Art Deco: limestone piers, narrow punched windows, stepped crown and spire.
       box(.20,.80,.24,.76,0,12,1,'arch');cap(.20,.80,.24,.76,12,2);
@@ -16024,6 +16024,7 @@
   }
 
   function drawFootprintYardBase(ctx, ox, oy, w, h, type, seed, rot = 0) {
+    if(type===NOIR_BANK144.id)return; // V160: no generic concrete yard under banks.
     if(utility69(type)){
       const mid=gridToIso(ox+(w-1)/2,oy+(h-1)/2);
       drawUtilityGround71(ctx,mid.x,mid.y,type,rot,w,h,state.grid[oy]?.[ox]?.variant);
@@ -16918,7 +16919,7 @@
     const ref = orig || nc;
     const def = BUILDINGS[ref.type];
     if (!def || isRoadType(ref.type)) return false;
-    if (_NO_APRON_TYPES.has(ref.type) || _NO_APRON_CATS.has(def.cat)) return false;
+    if (ref.type===NOIR_BANK144.id || _NO_APRON_TYPES.has(ref.type) || _NO_APRON_CATS.has(def.cat)) return false;
     return true;
   }
 
@@ -22244,7 +22245,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const style=getComputedStyle(canvas),parentStyle=getComputedStyle(canvas.parentElement);
     const filter=(style.filter!=='none'||parentStyle.filter!=='none'||(style.backdropFilter&&style.backdropFilter!=='none')||(parentStyle.backdropFilter&&parentStyle.backdropFilter!=='none'))?'on':'off';
     const lines=[`frame ${ms(frame)} | cpu ${ms(cpu)} | gap ${ms(Math.max(0,frame-cpu))}`,
-      `V159 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
+      `V160 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
       `peak ${ms(d.maxRaf151)}ms | >50ms ${d.slowRaf151||0}/${d.n}`,
       `skip W${ms(avg('cullWire152'))} O${ms(avg('cullOther152'))} | sig ${ms(avg('signalHit152'))}/${ms(avg('signalBake152'))}`,
       `sim ${ms((a.simTotal||0)/n)} UI ${ms((a.ui149||0)/n)} save ${ms((a.save||0)/n)}`,
