@@ -3219,7 +3219,7 @@
   function bridgeTopology72(){
     const rev=trafficRoadRevision38,city=shadowCityRevision39;
     if(bridgeCache72?.rev===rev&&bridgeCache72.city===city&&bridgeCache72.grid===state.grid&&bridgeCache72.terrain===state.terrain)return bridgeCache72;
-    const by=new Map(),runs=[],near=[],ends=[],piers=[],water=new Path2D();
+    const by=new Map(),deckBy=new Map(),runs=[],near=[],ends=[],piers=[],water=new Path2D();
     const key=(x,y)=>y*MAP_SIZE+x,inside=(x,y)=>x>=0&&y>=0&&x<MAP_SIZE&&y<MAP_SIZE;
     const seen=new Set(),dirs=[[1,0],[-1,0],[0,1],[0,-1]];
     for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
@@ -3232,32 +3232,47 @@
       const score=h=>{let s=0;for(const [a,b] of cells){let connected=0;for(const sign of [-1,1]){const u=a+(h?sign:0),v=b+(h?0:sign);if(!inside(u,v))continue;if(bridgeTile72(u,v)){s+=1;connected++;}else if(isRoadType(state.grid[v]?.[u]?.type)&&!isWaterTile(u,v))s+=12;else if(!isWaterTile(u,v))s+=3;}if(connected===2)s+=1;}return s;};
       const h=score(true)>=score(false),axis=h?'u':'v',rows=new Map();
       for(const [a,b] of cells){const along=h?a:b,cross=h?b:a;if(!rows.has(along))rows.set(along,[]);rows.get(along).push(cross);}
+      // V174: weld staggered bridge lanes across matching dry approach tiles.
+      // Only extend over an existing parallel road, never create roads or cover a side junction.
+      const dryRoad=(a,c)=>{const X=h?a:c,Y=h?c:a;return inside(X,Y)&&!isWaterTile(X,Y)&&isDualRoadTile(X,Y);};
+      const roadAt=(a,c)=>{const X=h?a:c,Y=h?c:a;return inside(X,Y)&&isRoadType(state.grid[Y]?.[X]?.type);};
+      const pairedCross=[...new Set(cells.map(([X,Y])=>h?Y:X))].sort((a,b)=>a-b);
+      if(pairedCross.length===2&&pairedCross[1]===pairedCross[0]+1){
+        const [lo,hi]=pairedCross;
+        for(const [a,cs] of rows){
+          if(cs.length!==1)continue;
+          const c=cs[0]===lo?hi:lo,outer=c===lo?lo-1:hi+1;
+          if(dryRoad(a,c)&&roadAt(a-1,c)&&roadAt(a+1,c)&&!roadAt(a,outer))cs.push(c);
+        }
+      }
       const stations=[...rows.keys()].sort((a,b)=>a-b),open=new Map();
       for(const a of stations){const sorted=rows.get(a).sort((a,b)=>a-b),groups=[];for(const c of sorted){const last=groups[groups.length-1];if(last&&c===last[1]+1)last[1]=c;else groups.push([c,c]);}
         const next=new Map();for(const [lo,hi] of groups){const id=lo+':'+hi;let run=open.get(id);if(!run||run.end!==a-1){run={h,axis,start:a,end:a,lo,hi,width:hi-lo+1};runs.push(run);}else run.end=a;next.set(id,run);
           for(let c=lo;c<=hi;c++){const tx=h?a:c,ty=h?c:a;const at=k=>[h?k:c,h?c:k];const [sx,sy]=at(a-1),[ex,ey]=at(a+1);
-            by.set(key(tx,ty),{h,axis,along:a,cross:c,lo,hi,width:hi-lo+1,run,isBridgeStart:inside(sx,sy)&&!bridgeTile72(sx,sy)&&!isWaterTile(sx,sy),isBridgeEnd:inside(ex,ey)&&!bridgeTile72(ex,ey)&&!isWaterTile(ex,ey)});
+            const d={h,axis,along:a,cross:c,lo,hi,width:hi-lo+1,run,isBridgeStart:inside(sx,sy)&&!bridgeTile72(sx,sy)&&!isWaterTile(sx,sy),isBridgeEnd:inside(ex,ey)&&!bridgeTile72(ex,ey)&&!isWaterTile(ex,ey)};
+            deckBy.set(key(tx,ty),d);if(bridgeTile72(tx,ty))by.set(key(tx,ty),d);
           }
         }open.clear();for(const [k,v] of next)open.set(k,v);
       }
     }
-    const at=(r,a,c)=>by.get(key(r.h?a:c,r.h?c:a));
+    const at=(r,a,c)=>{const x=r.h?a:c,y=r.h?c:a;return inside(x,y)?deckBy.get(key(x,y)):null;};
     for(const r of runs){r.a=r.start-.5;r.b=r.end+.5;r.l=r.lo-.5;r.r=r.hi+.5;
       // Joining a wider or narrower span is not a bank. No joints or end faces there.
       for(const sign of [-1,1]){const a=sign<0?r.start:r.end,edge=sign<0?r.a:r.b;let first=null;
-        for(let c=r.lo;c<=r.hi+1;c++){const d=c<=r.hi?at(r,a,c):null,bank=!!(d&&(sign<0?d.isBridgeStart:d.isBridgeEnd));if(bank&&first===null)first=c;if(!bank&&first!==null){ends.push({run:r,at:edge,lo:first-.5,hi:c-.5,sign});first=null;}}
+        for(let c=r.lo;c<=r.hi+1;c++){const d=c<=r.hi?at(r,a,c):null,bank=!!(d&&!at(r,a+sign,c)&&(sign<0?d.isBridgeStart:d.isBridgeEnd));if(bank&&first===null)first=c;if(!bank&&first!==null){ends.push({run:r,at:edge,lo:first-.5,hi:c-.5,sign});first=null;}}
       }
       // Every 2 tiles, keep piers away from the land. For a 1-tile span abutments suffice.
-      const len=r.b-r.a;if(len>=2){const count=Math.max(1,Math.floor(len/2));for(let i=0;i<count;i++)piers.push({run:r,along:r.a+len*(i+.5)/count});}
+      const len=r.b-r.a;if(len>=2){const count=Math.max(1,Math.floor(len/2));for(let i=0;i<count;i++){const along=r.a+len*(i+.5)/count;if(Array.from({length:r.width},(_,j)=>r.lo+j).every(c=>isWaterTile(r.h?Math.round(along):c,r.h?c:Math.round(along))))piers.push({run:r,along});}}
       // Split foreground rails into half-tile pieces for accurate painter order.
-      const n=Math.ceil((r.b-r.a)*2);for(let i=0;i<n;i++){const a=r.a+(r.b-r.a)*i/n,b=r.a+(r.b-r.a)*(i+1)/n,c=r.r-.055,p=bridgeP72(r,(a+b)/2,c,0);near.push({kind:'bridge_rail72',run:r,a,b,c,sy:p.y+.6,x:p.x,y:p.y});}
+      const n=Math.ceil((r.b-r.a)*2);for(let i=0;i<n;i++){const a=r.a+(r.b-r.a)*i/n,b=r.a+(r.b-r.a)*(i+1)/n,c=r.r-.055;if(at(r,Math.round((a+b)/2),r.hi+1))continue;const p=bridgeP72(r,(a+b)/2,c,0);near.push({kind:'bridge_rail72',run:r,a,b,c,sy:p.y+.6,x:p.x,y:p.y});}
     }
-    return bridgeCache72={rev,city,grid:state.grid,terrain:state.terrain,by,runs,ends,piers,near,water};
+    return bridgeCache72={rev,city,grid:state.grid,terrain:state.terrain,by,deckBy,runs,ends,piers,near,water};
   }
   function bridgeInfo72(x,y){return isInBounds(x,y)&&bridgeTile72(x,y)?bridgeTopology72().by.get(y*MAP_SIZE+x)||null:null;}
   function bridgeP72(r,a,c,z=0){const p=gridToIso(r.h?a:c,r.h?c:a);p.y-=z;return p;}
   function bridgeConnects72(x,y,nx,ny){const d=bridgeInfo72(nx,ny);return !!d&&(d.h?ny===y:nx===x);}
-  function bridgePair72(h,along,cross){const d=bridgeInfo72(h?along:cross,h?cross:along);return !!d&&d.h===h&&d.lo<=cross&&d.hi>=cross+1;}
+  function bridgeDeckInfo174(x,y){return isInBounds(x,y)?bridgeTopology72().deckBy.get(y*MAP_SIZE+x)||null:null;}
+  function bridgePair72(h,along,cross){const d=bridgeDeckInfo174(h?along:cross,h?cross:along);return !!d&&d.h===h&&d.lo<=cross&&d.hi>=cross+1;}
   function bridgePoly72(ctx,p,col,stroke=null,w=.5){if(!p||p.length<3)return;ctx.beginPath();ctx.moveTo(p[0].x,p[0].y);for(let i=1;i<p.length;i++)ctx.lineTo(p[i].x,p[i].y);ctx.closePath();ctx.fillStyle=col;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=w;ctx.stroke();}}
   function bridgeRect72(ctx,r,a,b,l,h,z,col){if(b<=a||h<=l)return;bridgePoly72(ctx,[bridgeP72(r,a,l,z),bridgeP72(r,b,l,z),bridgeP72(r,b,h,z),bridgeP72(r,a,h,z)],col);}
   function bridgeLine72(ctx,r,a,c,b,d,z,col,w=.8){const p=bridgeP72(r,a,c,z),q=bridgeP72(r,b,d,z);ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();}
@@ -3287,7 +3302,7 @@
       bridgeBox72(ctx,r,a-.125,a+.125,r.l+.14,r.r-.14,-5.5,-2.5,'#D6CFC1','#B2A598','#9B9186');
     }
     // Structural side faces only, never transverse borders between bridge tiles.
-    for(const r of active){bridgeFace72(ctx,r,r.a,r.r,r.b,r.r,railZ,-4.8,r.h?'#B7A99A':'#A79C90');bridgeFace72(ctx,r,r.a,r.r,r.b,r.r,-4.8,-6.5,'#92867E');}
+    for(const r of active){for(let a=r.start;a<=r.end;a++){const x=r.h?a:r.hi,y=r.h?r.hi:a;if(!isWaterTile(x,y)||bridgeDeckInfo174(r.h?a:r.hi+1,r.h?r.hi+1:a))continue;bridgeFace72(ctx,r,a-.5,r.r,a+.5,r.r,railZ,-4.8,r.h?'#B7A99A':'#A79C90');bridgeFace72(ctx,r,a-.5,r.r,a+.5,r.r,-4.8,-6.5,'#92867E');}}
     for(const e of t.ends){const r=e.run;if(!set.has(r))continue;const a=e.at;bridgeBox72(ctx,r,a-.065,a+.065,e.lo+.02,e.hi-.02,-7.5,ROAD_Z,'#C7BEB0','#AB9E92','#9E9286');}
     // One opaque deck per merged longitudinal run. Asphalt and sidewalks share exact land-road elevations.
     for(const r of active){const a=r.a,b=r.b,l=r.l,h=r.r,half=CONFIG.map.roadInset/2;
@@ -3306,7 +3321,7 @@
         bridgeRect72(ctx,r,aa,bb,c-.037,c+.037,railZ+.03,'#A9B69A');
         for(const s of [-1,1])bridgeLine72(ctx,r,aa,c+s*sec.innerPaint,bb,c+s*sec.innerPaint,ROAD_Z,tyMode110?roadPaintColor116('center'):roadCenterPaint,.95);
       }}
-      bridgeRail72(ctx,r,a,b,l+.055);
+      for(let k=r.start;k<=r.end;k++){if(!bridgeDeckInfo174(r.h?k:r.lo-1,r.h?r.lo-1:k))bridgeRail72(ctx,r,k-.5,k+.5,l+.055);}
     }
     // Abutment expansion joints: one pair of thin lines across each actual bank mouth.
     for(const e of t.ends){const r=e.run;if(!set.has(r))continue;const a=e.at-e.sign*.055;for(const d of [0,.027])bridgeLine72(ctx,r,a-e.sign*d,e.lo+.05,a-e.sign*d,e.hi-.05,ROAD_Z,'#756E69',.65);}
@@ -17623,7 +17638,7 @@
     if(lanePathCache39&&lanePathCache39.rev===trafficRoadRevision38)return lanePathCache39;
     const white=[],yellow=[],sec=dualLaneSection38();
     for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
-      if(!rcWide(x,y)||roadJunction34(x,y))continue;
+      if(!rcWide(x,y)||roadJunction34(x,y)||bridgeDeckInfo174(x,y))continue;
       const d=getDualRoadInfo(x,y),m=rcMask(x,y),dirs=rcDX.map((dx,i)=>[dx,rcDY[i]]).filter((_,i)=>m&(1<<i));
       if(d){
         if(d.isGap)continue;
@@ -18040,7 +18055,7 @@ function trafficOffset(x,y,dx,dy,walk,side){
 // An edge endpoint is shared by BOTH neighbouring tile paths.
 function trafficEdge(x,y,dx,dy,walk,side){
   let off=(trafficOffset(x,y,dx,dy,walk,side)+trafficOffset(x+dx,y+dy,dx,dy,walk,side))*.5;
-  const dual72=(x,y)=>{const d=bridgeInfo72(x,y);if(d&&d.width===2)return {axis:d.axis,side:d.cross===d.lo?(d.h?'S':'E'):(d.h?'N':'W'),medianAllowed:true,isGap:false};return getDualRoadInfo(x,y);};
+  const dual72=(x,y)=>{const d=bridgeDeckInfo174(x,y);if(d&&d.width===2)return {axis:d.axis,side:d.cross===d.lo?(d.h?'S':'E'):(d.h?'N':'W'),medianAllowed:true,isGap:false};return getDualRoadInfo(x,y);};
   const a=dual72(x,y), b=dual72(x+dx,y+dy);
   function local(d){
     if(!d)return off;
@@ -18050,7 +18065,7 @@ function trafficEdge(x,y,dx,dy,walk,side){
     return -dy*ox+dx*oy;
   }
   if(a||b)off=(local(a)+local(b))*.5;
-  const ba=bridgeInfo72(x,y),bb=bridgeInfo72(x+dx,y+dy),bd=ba||bb;
+  const ba=bridgeDeckInfo174(x,y),bb=bridgeDeckInfo174(x+dx,y+dy),bd=ba||bb;
   if(walk&&bd&&bd.width===2){const cross=bd.cross===bd.lo?-.37:.37;off=bd.h?dx*cross:-dy*cross;}
   else if(!walk&&bd&&bd.width===2){const sec=dualLaneSection38(),amount=.5-sec.outerLane,cross=bd.cross===bd.lo?-amount:amount;off=bd.h?dx*cross:-dy*cross;}
 
@@ -21408,7 +21423,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       drawDualRoadFallbackCenterLines(targetCtx, visFn);
       flushMarkings39(targetCtx);beginCrossings39();
       for(let yy=0;yy<MAP_SIZE;yy++)for(let xx=0;xx<MAP_SIZE;xx++){
-        if(!rcWide(xx,yy))continue;const p=gridToIso(xx,yy);if(visFn(p.x,p.y))roadCrosswalk34(targetCtx,xx,yy);
+        if(!rcWide(xx,yy)||bridgeDeckInfo174(xx,yy))continue;const p=gridToIso(xx,yy);if(visFn(p.x,p.y))roadCrosswalk34(targetCtx,xx,yy);
       }
       flushCrossings39(targetCtx);
       bakeStreetLifeBays(targetCtx,visFn);
