@@ -276,7 +276,7 @@
 
     // --- PARKS & DECORATION ---
     forest: { id: 'forest', name: 'Urban trees', cost: 25, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 5, poll: -5, radius: 2, cat: 'special', desc: '5 mẫu cây đô thị: Bàng Đài Loan, Bằng lăng tím, Phượng vĩ, Muồng hoàng yến, Sao đen. Bấm xúc xắc đổi mẫu. $25/cây.' },
-    park: { id: 'park', name: 'Park', cost: 60, maint: 2, unlockPop: 0, power: 0, water: -1, popCap: 0, jobs: 0, income: 0, happy: 12, poll: -8, radius: 2, cat: 'special', desc: 'Neighborhood park clearing pollution.' },
+    park: { id: 'park', name: 'Park', cost: 60, maint: 2, unlockPop: 0, power: 0, water: -1, popCap: 0, jobs: 0, income: 0, happy: 12, poll: -8, radius: 2, cat: 'special', desc: '5 mẫu công viên ngẫu nhiên: tập thể dục, sân chơi, hồ hoa, cầu lông, quảng trường. 2×1–3×2.' },
     plaza: { id: 'plaza', name: 'Plaza', cost: 90, maint: 2, unlockPop: 0, power: -1, water: 0, popCap: 0, jobs: 0, income: 2, happy: 10, poll: -3, radius: 2, cat: 'special', desc: 'Stone-tiled civic square.' },
     fountain_park: { id: 'fountain_park', name: 'Fountain', cost: 140, maint: 4, unlockPop: 20, power: -2, water: -3, popCap: 0, jobs: 0, income: 0, happy: 16, poll: -6, radius: 3, cat: 'special', desc: 'Animated bubbling doodle fountain.' },
     playground: { id: 'playground', name: 'Playgrnd', cost: 110, maint: 3, unlockPop: 15, power: 0, water: -1, popCap: 0, jobs: 0, income: 0, happy: 14, poll: -3, radius: 3, cat: 'special', desc: 'Swings & slides loved by families.' },
@@ -457,7 +457,18 @@
     [2,2,'pair','#E7DCE1','#AC6C55',1,'balcony']
   ]);
   function tileHouseId180(v){return ((Math.trunc(Number(v)||0)%15)+15)%15;}
+  // V181: five public park plans. -1 is the compact legacy 1x1 lot.
+  const parkModels181=Object.freeze([
+    [2,1,'Khu tập thể dục ghế đá','Fitness garden'],
+    [2,2,'Sân chơi trẻ em khu phố','Neighborhood playground'],
+    [2,2,'Vườn hoa & hồ nước mini','Flower pond garden'],
+    [3,2,'Sân cầu lông khu dân cư','Badminton garden'],
+    [3,2,'Công viên quảng trường nhỏ','Pocket square']
+  ]);
+  function parkId181(v){return ((Math.trunc(Number(v)||0)%5)+5)%5;}
+  function parkName181(v){return parkModels181[parkId181(v)][state.lang==='vi'?2:3];}
   function getBuildingSize(type, variant = null) {
+    if(type==='park'){if(variant==null||variant===-1)return {w:1,h:1};const m=parkModels181[parkId181(variant)];return {w:m[0],h:m[1]};}
     if(type==='tile_house')return {w:tileHouseModels180[tileHouseId180(variant)][0],h:1};
     if(type===NOIR_BANK144.id){const m=bankMeta145(variant);return {w:m.w,h:m.h};}
     if(utility69(type)){const m=utilMeta69(type,variant);return {w:m[1],h:m[2]};}
@@ -951,7 +962,7 @@
   const previewDash=[2,2];
 
   function isNaturalTreeCell(cell) {
-    return !!cell && !cell.partOf && (cell.type === 'forest' || cell.type === 'tree' || (cell.type === 'park' && cell.builtAt === 0));
+    return !!cell && !cell.partOf && (cell.type === 'forest' || cell.type === 'tree' || (cell.type === 'park' && cell.builtAt === 0 && (cell.w||1)===1 && (cell.h||1)===1));
   }
 
   // V96: single-tile vegetation (including planted trees and tiny parks) may be replaced.
@@ -1938,7 +1949,7 @@
     s.grid[c][c] = { type: 'road', builtAt: 0 };
     s.grid[c][c + 1] = { type: 'road', builtAt: 0 };
     s.grid[c - 1][c - 1] = { type: 'house', builtAt: 0 };
-    s.grid[c - 1][c] = { type: 'park', builtAt: 0 };
+    s.grid[c - 1][c] = { type: 'park', builtAt: 0,w:1,h:1,variant:-1 };
     s.grid[c + 1][c] = { type: 'house', builtAt: 0 };
     s.grid[c + 1][c - 2] = { type: 'commercial', builtAt: 0 };
     s.grid[c - 2][c + 2] = { type: 'power_plant', builtAt: 0, w: 2, h: 2, variant:0 };
@@ -2043,6 +2054,7 @@
         purgeRetiredCommercial161(d.grid);
       }
       state.grid = d.grid;
+      for(const row of state.grid)for(const c of row||[])if(c?.type==='park'&&!c.partOf&&(!c.w||!c.h||c.w===1&&c.h===1)){c.w=1;c.h=1;c.variant=-1;}
       state.allocatedBudget = cleanBudget89(d.allocatedBudget);
       state.rollingBlackoutPct=blackoutPct106(d.rollingBlackoutPct);
       state.tycoonState=normalizeTycoon109(d);
@@ -2776,7 +2788,7 @@
   window.addEventListener('error', (e) => {
     if (window.__showRuntimeErr) window.__showRuntimeErr(e.error || { message: e.message, lineno: e.lineno }, 'onerror');
   });
-  const SPRITE_CACHE_VERSION = 180;
+  const SPRITE_CACHE_VERSION = 181;
   function clearBuildingSpriteCache() {
     buildingSpriteCache.clear();
     noirBuildings138.clear();noirBuildingBytes138=0;noirBuildingLimit138=noirBase149;diagAdd148('clear149');
@@ -3152,6 +3164,7 @@
     constructionStructureOnly = !!cell.structureOnly;
     try {
     if(cell.type==='tycoon_hq'){const mid=gridToIso(tx+(sz.w-1)/2,ty+(sz.h-1)/2);drawTycoonHQ118(_octx,mid.x,mid.y,sz.w,sz.h,_rot,isNight,tyMode110);}
+    else if(cell.type==='park'){const mid=gridToIso(tx+(sz.w-1)/2,ty+(sz.h-1)/2);drawPark181(_octx,mid.x,mid.y,_var,_rot,sz.w,sz.h,isNight);}
     else if(cell.type==='tile_house'){const mid=gridToIso(tx+(sz.w-1)/2,ty+(sz.h-1)/2);drawResTileHouse(_octx,mid.x,mid.y,_ySeed,isNight,'#5A4A3F',_rot,_var,sz.w,sz.h);}
     else if (cell.type === 'old_ktt') {
       const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
@@ -16283,7 +16296,7 @@
   }
 
   function drawFootprintYardBase(ctx, ox, oy, w, h, type, seed, rot = 0) {
-    if(type===NOIR_BANK144.id||type==='tile_house')return; // Custom ground only.
+    if(type===NOIR_BANK144.id||type==='tile_house'||type==='park')return; // Custom ground only.
     if(utility69(type)){
       const mid=gridToIso(ox+(w-1)/2,oy+(h-1)/2);
       drawUtilityGround71(ctx,mid.x,mid.y,type,rot,w,h,state.grid[oy]?.[ox]?.variant);
@@ -16607,7 +16620,7 @@
   }
 
   function drawFootprintYardProps(ctx, ox, oy, w, h, type, seed, isNight, rot = 0) {
-    if(type==='tile_house')return;
+    if(type==='tile_house'||type==='park')return;
     const pen = state.colorMode ? '#594A3E' : '#3a3a34';
     const motoPal = ['#B8D8EC', '#F4BFC4', '#CFE3C7', '#F6DF9A', '#E3D4EE'];
     const isRes = BUILDINGS[type]?.cat === 'res';
@@ -18294,6 +18307,70 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       g.fill('nonzero');rainShadowKey39=key;shadowBuilds68++;
     }
     ctx.save();ctx.globalAlpha*=alpha;blitWorld48(ctx,_shadowCanvas,ox,oy,cw/sc,ch/sc);ctx.restore();
+  }
+
+  function drawPark181(ctx,cx,cy,variant,rot,fpW,fpH,isNight){
+    const id=variant===-1?0:parkId181(variant),m=parkModels181[id],r=normalizeRot(rot),w=m[0],h=m[1];
+    const uw=(r%2?fpH:fpW)/w,vh=(r%2?fpW:fpH)/h;
+    const pen='#887a68',grass='#BDD4A1',pave='#E4D9C7',edge='#AFA995',blue='#87B5BD',gold='#E4C47F',orange='#DDA184';
+    const P=(u,v,z=0)=>{let a=(u-w/2)*uw,b=(v-h/2)*vh,x=a,y=b;if(r===1){x=b;y=-a;}else if(r===2){x=-a;y=-b;}else if(r===3){x=-b;y=a;}return [cx+(x-y)*ISO_HW,cy+(x+y)*ISO_HH-z];};
+    const poly=(p,c,st=null,l=.5)=>{ctx.beginPath();ctx.moveTo(...p[0]);for(let i=1;i<p.length;i++)ctx.lineTo(...p[i]);ctx.closePath();ctx.fillStyle=c;ctx.fill();if(st){ctx.strokeStyle=st;ctx.lineWidth=l;ctx.stroke();}};
+    const line=(a,b,c=pen,l=.65)=>{ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.strokeStyle=c;ctx.lineWidth=l;ctx.stroke();};
+    const R=(x,y,a,b,c,z=0,st=null)=>poly([P(x,y,z),P(x+a,y,z),P(x+a,y+b,z),P(x,y+b,z)],c,st);
+    const dot=(x,y,rx,ry,c,st=null)=>{ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();if(st){ctx.strokeStyle=st;ctx.lineWidth=.45;ctx.stroke();}};
+    const oval=(x,y,a,b,c,z=0,st=null)=>{const p=[];for(let k=0;k<32;k++){const t=k*Math.PI/16;p.push(P(x+Math.cos(t)*a,y+Math.sin(t)*b,z));}poly(p,c,st);};
+    const box=(u,v,a,b,z,c)=>{const q=[P(u,v),P(u+a,v),P(u+a,v+b),P(u,v+b)],t=[P(u,v,z),P(u+a,v,z),P(u+a,v+b,z),P(u,v+b,z)];for(let j=0;j<4;j++){const k=(j+1)%4;if(q[k][0]<q[j][0])poly([q[j],q[k],t[k],t[j]],hexShade(c,-20),pen,.45);}poly(t,c,pen,.45);};
+    const jobs=[],add=(u,v,f)=>jobs.push({y:P(u,v)[1],f});
+    const bush=(u,v,flowers=false)=>{const p=P(u,v);dot(p[0],p[1],4,1.9,'rgba(71,77,51,.18)');dot(p[0]-2,p[1]-2,3,2.7,'#91AF79',pen);dot(p[0]+2,p[1]-2.8,3.5,3,'#AEC68D',pen);if(flowers){for(let k=0;k<4;k++)dot(p[0]-3+k*2,p[1]-3.7+(k%2)*1.6,1.2,1.1,['#DDA5B5','#F2D390','#C9A9D9','#F2DBC5'][k]);}};
+    const tree=(u,v,n=0)=>{const p=P(u,v),a=n%2?12:14;dot(p[0]+3,p[1]+1,6,2.6,'rgba(70,82,49,.18)');line(p,[p[0],p[1]-a],'#88715B',1.6);dot(p[0]-3,p[1]-a,5.4,5.1,'#91AE76',pen);dot(p[0]+3,p[1]-a-1,5.8,5.5,'#A7C486',pen);dot(p[0]-1,p[1]-a-4,5.5,4.6,'#BBD49B',pen);};
+    const bench=(u,v)=>{const a=.25,b=.09;R(u-a/2,v-b/2,a,b,'#C6A47F',3,pen);for(const d of [-.1,.1])line(P(u+d,v,0),P(u+d,v,3),pen,1);line(P(u-a/2,v-b/2,6),P(u+a/2,v-b/2,6),'#B58D6E',2);line(P(u-a/2,v-b/2,3),P(u-a/2,v-b/2,6),pen,.8);line(P(u+a/2,v-b/2,3),P(u+a/2,v-b/2,6),pen,.8);};
+    const lamp=(u,v)=>{const p=P(u,v);line(p,P(u,v,15),'#829298',1.35);line(P(u,v,15),P(u+.07,v,16),'#829298',1);const q=P(u+.07,v,16);dot(q[0],q[1],2.2,1.1,isNight||tyMode110?'#FFF0C1':'#BEC8C6',pen);};
+    const bin=(u,v)=>box(u-.045,v-.04,.09,.08,5,'#8DA9A0');
+    const paving=(u,v,a,b)=>{R(u,v,a,b,pave,0,edge);for(let x=u+.16;x<u+a-.02;x+=.17)line(P(x,v),P(x,v+b),'#C5BAA9',.26);for(let y=v+.16;y<v+b-.02;y+=.17)line(P(u,y),P(u+a,y),'#C5BAA9',.26);};
+    const fountain=(u,v,a,b)=>{oval(u,v,a,b,'#DCD6C6',.5,edge);oval(u,v,a*.87,b*.83,'#9ACFD2',1);const p=P(u,v,1);dot(p[0],p[1],4,1.8,'#78B9C2');line(p,P(u,v,9),'#F9FCF2',1.2);const q=P(u,v,9);for(const d of [-1,1]){ctx.beginPath();ctx.moveTo(...q);ctx.quadraticCurveTo(q[0]+d*5,q[1]-2,p[0]+d*7,p[1]);ctx.strokeStyle='#F9FCF2';ctx.lineWidth=.75;ctx.stroke();}};
+    const machine=(u,v,k)=>{const a=P(u,v),b=P(u,v,9);line(a,b,blue,1.65);line(P(u-.10,v,0),P(u-.10,v,5),blue,1.25);line(b,P(u+.09,v,10),gold,1.6);if(k%2){line(P(u-.12,v,5),P(u+.12,v,5),gold,1.5);R(u-.12,v-.045,.10,.09,blue,4,pen);R(u+.04,v-.045,.10,.09,gold,2,pen);}else{const p=P(u+.09,v,6);dot(p[0],p[1],3,2.7,gold,pen);line(p,P(u+.09,v,3),blue,1);}};
+    ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+    R(.045,.045,w-.09,h-.09,grass,0,edge);
+    if(id===0){
+      paving(.15,.16,1.70,.68);
+      for(let k=0;k<4;k++){const u=.34+k*.43;add(u,.39,()=>machine(u,.39,k));}
+      for(const u of [.55,1.45])add(u,.75,()=>bench(u,.75));
+      for(const u of [.18,1.79])add(u,.18,()=>lamp(u,.18));
+      add(1.78,.79,()=>bin(1.78,.79));for(const u of [.16,1.84])add(u,.84,()=>bush(u,.84));
+    }else if(id===1){
+      R(.18,.22,1.64,1.48,'#D6E3D9',0,edge);oval(1,.95,.67,.55,'#E8D7B9');
+      add(.62,.68,()=>{box(.39,.47,.38,.27,10,blue);for(const u of [.42,.72])line(P(u,.48,10),P(u,.48,14),blue,1.5);R(.37,.43,.44,.34,orange,14,pen);poly([P(.74,.52,10),P(.88,.52,10),P(1.12,.91,.5),P(.98,.91,.5)],orange,pen);for(let j=0;j<4;j++)line(P(.44,.45,j*2.4),P(.44,.72,j*2.4),gold,1);});
+      add(1.42,.73,()=>{for(const u of [1.1,1.78]){line(P(u,.40),P(u,.72,13),blue,1.5);line(P(u,1.02),P(u,.72,13),blue,1.5);}line(P(1.1,.72,13),P(1.78,.72,13),gold,1.6);for(const u of [1.31,1.59]){for(const d of [-.055,.055])line(P(u+d,.72,13),P(u+d,.72,3),pen,.58);R(u-.085,.67,.17,.10,orange,3,pen);}});
+      for(const u of [.65,1.18])add(u,1.29,()=>{const p=P(u,1.29);line(p,P(u,1.29,3),pen,1.2);const q=P(u,1.29,5);dot(q[0],q[1],3.7,2.1,gold,pen);dot(q[0]+2,q[1]-2,2,2,orange,pen);});
+      for(const u of [.45,1.5])add(u,1.79,()=>bench(u,1.79));
+      for(const [u,v] of [[.19,.20],[1.80,.18],[1.82,1.77]])add(u,v,()=>tree(u,v,1));
+    }else if(id===2){
+      oval(1,1,.84,.78,pave,0,edge);fountain(1,1,.62,.49);
+      for(const [u,v] of [[.28,.28],[1.72,.28],[.28,1.72],[1.72,1.72],[.22,1],[1.78,1]])add(u,v,()=>bush(u,v,true));
+      for(const u of [.62,1.38])add(u,1.57,()=>bench(u,1.57));
+      for(const [u,v] of [[.19,.6],[1.83,1.38]])add(u,v,()=>tree(u,v));
+    }else if(id===3){
+      paving(.13,.12,2.74,1.76);
+      for(let k=0;k<2;k++){const u=.24+k*1.03,v=.23,a=.92,b=1.03;
+        R(u,v,a,b,k?'#91B8BD':'#9EBD9D',0,'#F8F5E9');
+        for(const t of [.19,.5,.81])line(P(u,v+b*t),P(u+a,v+b*t),'#F7F7ED',.65);
+        line(P(u+a*.5,v),P(u+a*.5,v+b),'#F7F7ED',.58);
+        for(const t of [.08,.92])line(P(u+a*t,v),P(u+a*t,v+b),'#F7F7ED',.5);
+        add(u+a*.5,v+b*.5,()=>{for(const x of [u,u+a])line(P(x,v+b*.5),P(x,v+b*.5,6),'#718787',1);poly([P(u,v+b*.5,2),P(u+a,v+b*.5,2),P(u+a,v+b*.5,6),P(u,v+b*.5,6)],'rgba(227,235,227,.35)','#829695',.55);for(let j=1;j<7;j++)line(P(u+a*j/7,v+b*.5,2),P(u+a*j/7,v+b*.5,6),'#A0AEAA',.3);});
+      }
+      for(const [u,v] of [[.18,.18],[2.22,.18],[.18,1.33],[2.22,1.33]])add(u,v,()=>{line(P(u,v),P(u,v,5),'#849891',.8);});
+      for(const [u,v,a,b] of [[.18,.18,2.04,0],[.18,.18,0,1.15],[2.22,.18,0,1.15],[.18,1.33,2.04,0]])add(u+a/2,v+b/2,()=>{line(P(u,v,4),P(u+a,v+b,4),'#8C9E97',.7);for(let j=0;j<=10;j++){const x=u+a*j/10,y=v+b*j/10;line(P(x,y,0),P(x,y,4),'#9CAEA5',.38);}});
+      for(const v of [.53,1.07])add(2.60,v,()=>bench(2.60,v));add(2.69,1.48,()=>box(2.61,1.43,.15,.12,8,blue));
+      for(const u of [.40,1.1,1.8,2.50])add(u,1.77,()=>tree(u,1.77,1));
+    }else{
+      paving(1.21,.10,.58,1.80);paving(.10,.73,2.80,.54);oval(1.5,1,.49,.49,pave,.1,edge);
+      oval(1.5,1,.24,.24,'#D8CBB7',1,edge);for(let j=0;j<7;j++){const t=j*Math.PI*2/7;const p=P(1.5+Math.cos(t)*.15,1+Math.sin(t)*.15,3);dot(p[0],p[1],2.2,1.6,j%2?'#E6B0C0':'#EBCF8C');}
+      for(const [u,v] of [[.36,.31],[.86,.38],[2.21,.33],[2.63,.40],[.44,1.62],[2.56,1.64]])add(u,v,()=>tree(u,v,0));
+      for(const [u,v] of [[.72,.64],[2.22,.64],[.72,1.37],[2.22,1.37]])add(u,v,()=>bench(u,v));
+      for(const [u,v] of [[1.1,.22],[1.89,.22],[1.1,1.78],[1.89,1.78]])add(u,v,()=>lamp(u,v));
+      for(const [u,v] of [[.20,.63],[2.80,.63],[.20,1.40],[2.80,1.40]])add(u,v,()=>bush(u,v,true));
+    }
+    jobs.sort((a,b)=>a.y-b.y);for(const j of jobs)j.f();ctx.restore();
   }
 
   function drawIsoTile(ctx, tx, ty, cell, animTime, isNight) {
@@ -20219,8 +20296,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     } else if(t==='forest'){
       blitTree163(ctx,treeVariant162(cell,tx,ty),cx,cy);
     } else if (t === 'park') {
-      isoTree(ctx, cx - 10 + jit(seed + 1, 3.2), cy - 2 + jit(seed + 2, 2.0), 18, 6.5, animTime, seed, tyMode110);
-      isoTree(ctx, cx + 10 + jit(seed + 3, 3.2), cy - 1 + jit(seed + 4, 2.0), 20, 7, animTime, seed + 3, tyMode110);
+      const sz=cell.w&&cell.h?{w:cell.w,h:cell.h}:getBuildingFootprint(t,cell.variant,cell.rot||0),p=gridToIso(tx+(sz.w-1)/2,ty+(sz.h-1)/2);
+      drawPark181(ctx,p.x,p.y,cell.variant??-1,cell.rot||0,sz.w,sz.h,isNight);
 
     } else if (t === 'plaza' || t === 'playground') {
       // Cozy miniature town square: rounded stone patio, animated fountain, trees, benches & corner flowers
@@ -20637,7 +20714,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(item.kind==='tile'){
       const cell=item.cell;
       if(cell?.type==='forest'&&!cell.construction){const p=gridToIso(item.x,item.y);return treeDesc163(treeVariant162(cell,item.x,item.y),p.x,p.y-SIDEWALK_ELEV,item);}
-      if(!cell||cell.rollingCut106||cell.construction||hasUtilityMotion70(cell)||constructionFinishes.has(cell)||!BUILDINGS[cell.type]||(BUILDINGS[cell.type].cat==='special'&&!SPORTS_TYPES.has(cell.type)))return null;
+      if(!cell||cell.rollingCut106||cell.construction||hasUtilityMotion70(cell)||constructionFinishes.has(cell)||!BUILDINGS[cell.type]||(BUILDINGS[cell.type].cat==='special'&&cell.type!=='park'&&!SPORTS_TYPES.has(cell.type)))return null;
       const sz=item.sz||getBuildingSize(cell.type),sp=getOrCreateBuildingSprite(item.x,item.y,cell,sz,isNight);
       if(!sp||!sp.canvas)return null;
       const p=gridToIso(item.x,item.y);image=noirBuildingImage129(sp,cell);x=p.x-sp.ax;y=p.y-sp.ay-SIDEWALK_ELEV;w=sp.w;h=sp.h;
@@ -21943,7 +22020,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         if(treePlacementMode171()&&!isNaturalTreeCell(item.cell)&&!isDecorEntity(item.cell.type))ctx.globalAlpha*=.42;
         const sz = item.sz || getBuildingSize(item.cell.type);
         ctx.translate(0, -SIDEWALK_ELEV);
-        const _isStaticBldg = !item.cell.construction && (BUILDINGS[item.cell.type]?.cat !== 'special' || SPORTS_TYPES.has(item.cell.type));
+        const _isStaticBldg = !item.cell.construction && (BUILDINGS[item.cell.type]?.cat !== 'special' || item.cell.type==='park' || SPORTS_TYPES.has(item.cell.type));
         if (item.cell.construction) {
           const mid=gridToIso(item.x+(sz.w-1)/2,item.y+(sz.h-1)/2);
           drawConstructionSite(noirVectorContext118(ctx,tyMode110?tyTintKind111(item.x,item.y,item.cell,sz):'gray'),mid.x,mid.y,item.cell.construction.progress,item.cell.seed||1,animTime,item.cell,item.x,item.y,sz,isNight);
@@ -23748,7 +23825,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
 
   const MULTI_VARIANT_BUILDINGS = new Set([
-    NOIR_BANK144.id,
+    NOIR_BANK144.id,'park',
     'shop_lv1', 'shop_lv2', 'house', 'tile_house', 'student_motel', 'old_ktt', 'chung_cu', 'luxury_condo', 'kindergarten', 'primary_school', 'secondary_school', 'school_thcs',
     'health_station', 'health_center', 'hospital', 'specialty_hospital', 'central_hospital', 'police_post', 'police_station', 'police_district', 'police_city', 'police_hq', 'fire_post', 'fire_station', 'fire_district', 'fire_rescue', 'fire_hq', 'recycling', 'waste_center', 'power_plant', 'water_tower', 'water_pump', 'fb_street', 'fb_mini', 'fb_7v7', 'stadium', 'fb_complex',
     'factory', 'commercial', 'cafe', 'bookstore', 'restaurant'
@@ -23756,7 +23833,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
   function rollPendingBuild(type, prev = null) {
     if(type==='forest'){const variant=prev?nextUrbanTree170(urbanTreeId170(prev.variant)):treeSelected166;return {type,variant,color:0,rot:0,seed:variant};}
-    const maxVar = type==='tile_house'?15:type===NOIR_BANK144.id?5:utility69(type) ? 5 : type === 'shop_lv1' ? 20 : ((type === 'luxury_condo' || type === 'primary_school') ? 10 : ((type === 'kindergarten' || type === 'secondary_school' || type === 'health_station' || type === 'health_center' || type === 'hospital' || type === 'specialty_hospital' || type === 'central_hospital' || type === 'police_post' || type === 'police_station' || type === 'police_district' || type === 'police_city' || type === 'police_hq' || type === 'fire_post' || type === 'fire_station' || type === 'fire_district' || type === 'fire_rescue' || type === 'fire_hq' || type === 'recycling' || type === 'waste_center' || type === 'power_plant' || FOOTBALL_TYPES.has(type)) ? 5 : 3));
+    const maxVar = type==='park'?5:type==='tile_house'?15:type===NOIR_BANK144.id?5:utility69(type) ? 5 : type === 'shop_lv1' ? 20 : ((type === 'luxury_condo' || type === 'primary_school') ? 10 : ((type === 'kindergarten' || type === 'secondary_school' || type === 'health_station' || type === 'health_center' || type === 'hospital' || type === 'specialty_hospital' || type === 'central_hospital' || type === 'police_post' || type === 'police_station' || type === 'police_district' || type === 'police_city' || type === 'police_hq' || type === 'fire_post' || type === 'fire_station' || type === 'fire_district' || type === 'fire_rescue' || type === 'fire_hq' || type === 'recycling' || type === 'waste_center' || type === 'power_plant' || FOOTBALL_TYPES.has(type)) ? 5 : 3));
     const maxCol = (type === 'luxury_condo' || type === 'kindergarten' || type === 'primary_school') ? 4 : ((type === 'secondary_school' || type === 'school_thcs' || type === 'health_station' || type === 'health_center' || type === 'hospital' || type === 'specialty_hospital' || type === 'central_hospital' || type === 'police_post' || type === 'police_station' || type === 'police_district' || type === 'police_city' || type === 'police_hq' || type === 'fire_post' || type === 'fire_station' || type === 'fire_district' || type === 'fire_rescue' || type === 'fire_hq' || type === 'recycling' || type === 'waste_center' || type === 'power_plant' || FOOTBALL_TYPES.has(type)) ? 3 : 14);
     let variant = Math.floor(Math.random() * maxVar);
     let color = Math.floor(Math.random() * maxCol);
@@ -23813,13 +23890,13 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         state.pendingTile.previewState.color = next.color;
         state.pendingTile.previewState.seed = next.seed;
       }
-      if (tool === 'tile_house' || tool === 'shop_lv1' || tool === 'shop_lv2' || utility69(tool) || FOOTBALL_TYPES.has(tool)) {
+      if (tool === 'park' || tool === 'tile_house' || tool === 'shop_lv1' || tool === 'shop_lv2' || utility69(tool) || FOOTBALL_TYPES.has(tool)) {
         const _pRotSh = normalizeRot(next.rot || 0);
         const _pSzSh = getBuildingFootprint(tool, next.variant, _pRotSh);
         const _defSh = BUILDINGS[tool];
-        const _nmSh = (state.lang === 'vi' && I18N.vi.bnames[tool]) || (_defSh && _defSh.name) || tool;
+        const _nmSh = tool==='park'?parkName181(next.variant):(state.lang === 'vi' && I18N.vi.bnames[tool]) || (_defSh && _defSh.name) || tool;
         const _costSh = tool === 'shop_lv2' ? getShopLv2Meta(next.variant).cost : ((_defSh && _defSh.cost) ?? 0);
-        const _vTotSh = tool==='tile_house'?15:utility69(tool)?5:(tool === 'shop_lv1' || tool === 'shop_lv2') ? 20 : 5;
+        const _vTotSh = tool==='park'?5:tool==='tile_house'?15:utility69(tool)?5:(tool === 'shop_lv1' || tool === 'shop_lv2') ? 20 : 5;
         const _lblSh = state.lang === 'vi'
           ? `Xây ${_nmSh} (${_pSzSh.w}×${_pSzSh.h} · $${_costSh}) [Mẫu ${next.variant + 1}/${_vTotSh}]`
           : `Build ${_nmSh} (${_pSzSh.w}×${_pSzSh.h} · $${_costSh}) [Var ${next.variant + 1}/${_vTotSh}]`;
@@ -23897,7 +23974,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const _initSeed = (((Math.random() * 0xFFFFFFFF) >>> 0) ^ ((Date.now() & 0xFFFF) << 16)) >>> 0;
         state.pendingBuild = {
           type: tool,
-          variant: Math.floor(Math.random() * (tool==='tile_house'?15:utility69(tool)?5:(tool === 'shop_lv1' || tool === 'shop_lv2') ? 20 : 3)),
+          variant: Math.floor(Math.random() * (tool==='park'?5:tool==='tile_house'?15:utility69(tool)?5:(tool === 'shop_lv1' || tool === 'shop_lv2') ? 20 : 3)),
           color: Math.floor(Math.random() * 14),
           rot: _pRot,
           seed: _initSeed
@@ -23913,19 +23990,31 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       _pRot = state.pendingRot = autoFaceRoadRot(tx,ty,tool,null,null,_pb.variant);
       _pb.rot = _pRot;
     }
+    if(tool==='park'&&_pb){
+      const fit=(v,rot)=>{const q=getBuildingFootprint(tool,v,rot);return canPlaceFootprint(tx,ty,q.w,q.h,tool).ok;};
+      if(!fit(_pb.variant,_pRot)){
+        const order=[0,1,2,3,4].filter(v=>v!==_pb.variant).sort(()=>Math.random()-.5);
+        for(const v of [_pb.variant,...order]){
+          const rot=state.pendingRotManual?_pRot:autoFaceRoadRot(tx,ty,tool,null,null,v);
+          const choices=state.pendingRotManual?[rot]:[rot,(rot+1)%4];
+          const good=choices.find(a=>fit(v,a));if(good===undefined)continue;
+          _pb.variant=v;_pb.rot=_pRot=state.pendingRot=good;break;
+        }
+      }
+    }
     const _previewState = _pb
       ? { type: _pb.type, variant: _pb.variant, color: _pb.color, rot: _pRot, seed: _pb.seed }
       : { type: tool, variant: 0, color: 0, rot: _pRot, seed: (((tx * 73856093) ^ (ty * 19349663)) >>> 0) };
     state.previewState = _previewState;
     state.pendingTile = { tx, ty, tool, previewState: _previewState };
-    const name = (state.lang === 'vi' && I18N.vi.bnames[tool]) || def.name || tool;
+    const name = tool==='park'?parkName181(_previewState.variant):(state.lang === 'vi' && I18N.vi.bnames[tool]) || def.name || tool;
     const cost = def.cost ?? 0;
     const _pSz = getBuildingFootprint(tool, _previewState.variant || 0, _pRot);
     const _m2i = tool === 'shop_lv2' ? getShopLv2Meta(_previewState.variant || 0) : null;
     const _dispCost = _m2i ? _m2i.cost : cost;
-    const _szDisp = (_m2i||utility69(tool)||tool==='tile_house'||tool===NOIR_BANK144.id) ? `${_pSz.w}×${_pSz.h} · ` : '';
-    const _vTag = tool==='tile_house'?` [Mẫu ${tileHouseId180(_previewState.variant)+1}/15]`:tool===NOIR_BANK144.id?` [Mẫu ${_previewState.variant+1}/5]`:utility69(tool)?` [Mẫu ${utilVariant69(_previewState.variant)+1}/5]`:(tool === 'shop_lv1' || tool === 'shop_lv2') ? ` [Mẫu ${((_previewState.variant || 0) % 20) + 1}/20]` : '';
-    const _vTagEn = tool==='tile_house'?` [Var ${tileHouseId180(_previewState.variant)+1}/15]`:tool===NOIR_BANK144.id?` [Var ${_previewState.variant+1}/5]`:utility69(tool)?` [Var ${utilVariant69(_previewState.variant)+1}/5]`:(tool === 'shop_lv1' || tool === 'shop_lv2') ? ` [Var ${((_previewState.variant || 0) % 20) + 1}/20]` : '';
+    const _szDisp = (_m2i||utility69(tool)||tool==='park'||tool==='tile_house'||tool===NOIR_BANK144.id) ? `${_pSz.w}×${_pSz.h} · ` : '';
+    const _vTag = tool==='park'?` [Mẫu ${parkId181(_previewState.variant)+1}/5]`:tool==='tile_house'?` [Mẫu ${tileHouseId180(_previewState.variant)+1}/15]`:tool===NOIR_BANK144.id?` [Mẫu ${_previewState.variant+1}/5]`:utility69(tool)?` [Mẫu ${utilVariant69(_previewState.variant)+1}/5]`:(tool === 'shop_lv1' || tool === 'shop_lv2') ? ` [Mẫu ${((_previewState.variant || 0) % 20) + 1}/20]` : '';
+    const _vTagEn = tool==='park'?` [Var ${parkId181(_previewState.variant)+1}/5]`:tool==='tile_house'?` [Var ${tileHouseId180(_previewState.variant)+1}/15]`:tool===NOIR_BANK144.id?` [Var ${_previewState.variant+1}/5]`:utility69(tool)?` [Var ${utilVariant69(_previewState.variant)+1}/5]`:(tool === 'shop_lv1' || tool === 'shop_lv2') ? ` [Var ${((_previewState.variant || 0) % 20) + 1}/20]` : '';
     const _angTag = (!isRoadType(tool) && !isStreetFixture(tool)) ? ` [Góc ${_pRot + 1}/4]` : '';
     const _angTagEn = (!isRoadType(tool) && !isStreetFixture(tool)) ? ` [Angle ${_pRot + 1}/4]` : '';
     const label = state.lang === 'vi'
@@ -25375,7 +25464,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const _tDef = BUILDINGS[_tTool];
       const _tName = (state.lang === 'vi' && I18N.vi.bnames[_tTool]) || (_tDef && _tDef.name) || _tTool;
       const _tCost = (_tDef && _tDef.cost) ?? 0;
-      const _rs69=(utility69(_tTool)||_tTool==='tile_house'||_tTool===NOIR_BANK144.id)?getBuildingFootprint(_tTool,state.pendingTile.previewState?.variant??0,state.pendingRot):null;
+      const _rs69=(utility69(_tTool)||_tTool==='park'||_tTool==='tile_house'||_tTool===NOIR_BANK144.id)?getBuildingFootprint(_tTool,state.pendingTile.previewState?.variant??0,state.pendingRot):null;
       const _rLabel = state.lang === 'vi'
         ? `Xây ${_tName} (${_rs69?`${_rs69.w}×${_rs69.h} · `:''}$${_tCost}) [Góc ${state.pendingRot + 1}/4]`
         : `Build ${_tName} (${_rs69?`${_rs69.w}×${_rs69.h} · `:''}$${_tCost}) [Angle ${state.pendingRot + 1}/4]`;
@@ -25877,7 +25966,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const lockHtml = unlocked ? '' : `<span class="d-lock-badge" aria-hidden="true">${HAND_SVGS.lock}</span>`;
       const infoHtml = (def.desc && unlocked) ? `<span class="d-info-btn" role="button" aria-label="Thông tin" title="${def.desc}">i</span>` : '';
       const _sz = getBuildingSize(id);
-      const _szTag = utility69(id)?' · 2×2–3×3':(_sz.w > 1 || _sz.h > 1) ? ` · ${_sz.w}×${_sz.h}` : '';
+      const _szTag = id==='park'?' · 2×1–3×2':id==='tile_house'?' · 1×1–2×1':utility69(id)?' · 2×2–3×3':(_sz.w > 1 || _sz.h > 1) ? ` · ${_sz.w}×${_sz.h}` : '';
       card.innerHTML = `${lockHtml}${infoHtml}<span class="d-icon-pill" style="--pill-bg:${extraCls ? '#DCE8D9' : stCat.pill}">${pastelItemSvg(id)}</span><span class="d-name">${id === 'shop_lv1' ? 'Nhóm nhà<br>cấp 1' : (id === 'shop_lv2' ? 'Nhóm công trình<br>cấp 2' : bName(id))}</span><span class="d-cost">${unlocked ? (id === 'shop_lv2' ? '$130–$520' : '$' + def.cost + _szTag) : def.unlockPop + ' ' + tr('pop')}</span>`;
       const infoBtn = card.querySelector('.d-info-btn');
       if (infoBtn) {
