@@ -6287,7 +6287,7 @@
     const rfCol = state.colorMode ? pal.roof : '#dcdcd4';
     const yardCol = state.colorMode ? '#EBE5D8' : '#e4e3da';
     const glassDay = tyMode110 ? noirHomeGlass133(seed) : (state.colorMode ? '#C9DCE5' : '#dce4e8');
-    const glassNight = tyMode110 ? noirHomeGlass133(seed+1) : '#F2DF9B';
+    const glassNight = tyMode110 ? noirHomeGlass133(seed+1) : '#ffec9c';
     const railCol = state.colorMode ? '#7F8D94' : '#787872';
 
     const inset = 0.89;
@@ -6549,7 +6549,7 @@
     const _rIdx = (((typeof colorIdx === 'number' ? colorIdx : bHash(seed, 12)) % roofCols.length) + roofCols.length) % roofCols.length;
     const porchRoofCol = state.colorMode ? porchCols[_rIdx] : '#d4d4cc';
     const baseDoorCol = state.colorMode ? bPick(seed, 4, doorCols) : '#9c9c94';
-    const winCol = tyMode110 ? noirHomeGlass133(seed) : (isNight ? '#F2DF9B' : (state.colorMode ? '#DCE6E8' : '#e6e6de'));
+    const winCol = tyMode110 ? noirHomeGlass133(seed) : (isNight ? '#ffec9c' : (state.colorMode ? '#DCE6E8' : '#e6e6de'));
     const stepCol = state.colorMode ? '#E4DDD0' : '#dad9d0';
 
     const inset = 0.87;
@@ -7108,7 +7108,7 @@
 
     const winBlue = state.colorMode ? '#DCE6E8' : '#e6e6de';
     const winCream = state.colorMode ? '#F0E8D6' : '#ecebe3';
-    const winCol = tyMode110 ? noirHomeGlass133(seed) : (isNight ? '#F2DF9B' : (bChance(seed, 3, 0.65) ? winBlue : winCream));
+    const winCol = tyMode110 ? noirHomeGlass133(seed) : (isNight ? '#ffec9c' : (bChance(seed, 3, 0.65) ? winBlue : winCream));
     const fCol = state.colorMode ? pal.front : '#f2f0e8';
     const sCol = state.colorMode ? pal.side : '#e2e0d8';
     const rfCol = state.colorMode ? pal.roof : '#dcdcd4';
@@ -10573,9 +10573,32 @@
         dLine(pt(ua, vFace, z0 + (z1 - z0) * 0.16), pt(ub, vFace, z0 + (z1 - z0) * 0.84), ctx.strokeStyle, 0.80);
       }
     };
+    // Night panes are baked into the cached sprite, with stable occupancy per room.
+    const lit183 = isNight && !tyMode110;
+    const room183 = (salt,off) => {
+      if(!lit183)return off;
+      const n=bHash(seed,salt)%100;
+      return n<49?off:n<70?'#ffd982':n<91?'#fff3b7':'#ebf7ff';
+    };
+    const panes183=(project,start,end,z0,z1,cols,rows,key)=>{
+      const dx=(end-start)/cols,dz=(z1-z0)/rows;
+      for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+        const color=room183(key+row*37+col*13,null);
+        if(!color)continue;
+        const x=start+col*dx,z=z0+row*dz;
+        const pane=(m,h)=>{
+          const l=x+m*dx,r=x+(1-m)*dx,lo=z+h*dz,hi=z+(.92-h)*dz;
+          ctx.beginPath();ctx.moveTo(...project(l,lo));ctx.lineTo(...project(r,lo));
+          ctx.lineTo(...project(r,hi));ctx.lineTo(...project(l,hi));ctx.closePath();ctx.fill();
+        };
+        ctx.fillStyle='rgba(255,194,94,.24)';pane(.025,.045);
+        ctx.fillStyle=color;pane(.115,.17);
+      }
+    };
     const drawGridFront = (u0, u1, vFace, z0, z1, cols, rows, fill = gF) => {
       dQuad(pt(u0, vFace, z0), pt(u1, vFace, z0), pt(u1, vFace, z1), pt(u0, vFace, z1), fill, 0.58);
       // V132: glass accents baked once, before existing mullions.
+      if(lit183)panes183((x,z)=>pt(x,vFace,z),u0,u1,z0,z1,cols,rows,Math.round(u0*1000)+31);
       if (tyMode110) for (let r=0;r<rows;r++) for(let c=0;c<cols;c++) {
         const n=bHash(seed, 31+r*17+c*31+Math.round(z0))%11;
         if(n!==0&&n!==1&&n!==2)continue;
@@ -10596,6 +10619,7 @@
     const drawGridSide = (uFace, v0, v1, z0, z1, cols, rows, fill = gS) => {
       dQuad(pt(uFace, v0, z0), pt(uFace, v1, z0), pt(uFace, v1, z1), pt(uFace, v0, z1), fill, 0.58);
       // V132: glass accents baked once, before existing mullions.
+      if(lit183)panes183((x,z)=>pt(uFace,x,z),v0,v1,z0,z1,cols,rows,Math.round(uFace*1000)+1097);
       if (tyMode110) for (let r=0;r<rows;r++) for(let c=0;c<cols;c++) {
         const n=bHash(seed, 97+r*17+c*31+Math.round(z0))%11;
         if(n!==0&&n!==1&&n!==2)continue;
@@ -10637,7 +10661,7 @@
       }
       const du0 = u0 + span * 0.14, du1 = u1 - span * 0.14;
       const dm = (du0 + du1) * 0.5;
-      dQuad(pt(du0, vFace, 0), pt(du1, vFace, 0), pt(du1, vFace, 9.2), pt(du0, vFace, 9.2), gF, 0.56);
+      dQuad(pt(du0, vFace, 0), pt(du1, vFace, 0), pt(du1, vFace, 9.2), pt(du0, vFace, 9.2), lit183?'#ffe7a2':gF, 0.56);
       dLine(pt(dm, vFace, 0), pt(dm, vFace, 9.2), linePen, 0.48);
       const cOut = vFace + 0.07;
       dQuad(pt(du0 - 0.02, vFace, 9.8), pt(du1 + 0.02, vFace, 9.8), pt(du1 + 0.02, cOut, 8.6), pt(du0 - 0.02, cOut, 8.6), tCol, 0.56);
@@ -10679,7 +10703,7 @@
       drawGridFront(0.22, 0.78, 0.80, 16, 34, 4, 2);
       drawGridFront(0.28, 0.72, 0.66, 42, 70, 3, 3);
       drawGridFront(0.33, 0.67, 0.52, 78, 104, 3, 3);
-      if(tyMode110)drawGridSide(0.70,0.27,0.49,78,104,2,3);
+      if(tyMode110||lit183)drawGridSide(0.70,0.27,0.49,78,104,2,3);
       drawGroundLobby(0.22, 0.78, 0.80);
       drawRoofTrim(0.30, 0.24, 0.70, 0.52, 108, false);
     } else if (v === 3) {
@@ -10688,7 +10712,7 @@
       drawGridFront(0.18, 0.38, 0.76, 16, 106, 2, 9);
       drawGridFront(0.62, 0.82, 0.76, 16, 106, 2, 9);
       drawBox(0.40, 0.38, 0.60, 0.60, 58, 70, gF, gS, '#DCEBF2', 0.60);
-      if(tyMode110){drawGridFront(0.41,0.59,0.60,59,69,2,1);drawGridSide(0.60,0.40,0.58,59,69,2,1);}else drawGlassShine(0.40, 0.60, 0.60, 58, 70);
+      if(tyMode110||lit183){drawGridFront(0.41,0.59,0.60,59,69,2,1);drawGridSide(0.60,0.40,0.58,59,69,2,1);}else drawGlassShine(0.40, 0.60, 0.60, 58, 70);
       drawGroundLobby(0.14, 0.42, 0.76);
       drawRoofTrim(0.14, 0.22, 0.42, 0.76, 110, false);
       drawRoofTrim(0.58, 0.22, 0.86, 0.76, 110, false);
@@ -10711,12 +10735,12 @@
         for (let c = 0; c < 4; c++) {
           const u0 = 0.26 + c * 0.125, u1 = u0 + 0.105;
           const isGlass = ((r + c) % 2 === 0);
-          dQuad(pt(u0, 0.77, z0), pt(u1, 0.77, z0), pt(u1, 0.77, z1), pt(u0, 0.77, z1), isGlass ? (tyMode110 && (r*3+c)%9===0 ? '#e03131' : gF) : wCol, 0.46);
+          dQuad(pt(u0, 0.77, z0), pt(u1, 0.77, z0), pt(u1, 0.77, z1), pt(u0, 0.77, z1), isGlass ? (tyMode110 && (r*3+c)%9===0 ? '#e03131' : room183(2100+r*37+c,gF)) : wCol, 0.46);
           if (isGlass) dLine(pt(u0, 0.782, z0 + 2.6), pt(u1, 0.782, z0 + 2.6), tCol, 0.68);
         }
         for (let c = 0; c < 3; c++) {
           const vv0 = 0.28 + c * 0.16, vv1 = vv0 + 0.13;
-          dQuad(pt(0.77, vv0, z0), pt(0.77, vv1, z0), pt(0.77, vv1, z1), pt(0.77, vv0, z1), ((r + c) % 2 === 1) ? (tyMode110 && (r*3+c)%9===1 ? '#e03131' : gS) : sCol, 0.46);
+          dQuad(pt(0.77, vv0, z0), pt(0.77, vv1, z0), pt(0.77, vv1, z1), pt(0.77, vv0, z1), ((r + c) % 2 === 1) ? (tyMode110 && (r*3+c)%9===1 ? '#e03131' : room183(3100+r*37+c,gS)) : sCol, 0.46);
         }
       }
       drawGroundLobby(0.23, 0.77, 0.77);
@@ -10755,7 +10779,7 @@
           const a = pt(u, 0.78, z0), b = pt(u + 0.10, 0.78, z0);
           const c = pt(u + 0.10, 0.78, z0 + 7.2), d = pt(u, 0.78, z0 + 7.2);
           const apex = pt(u + 0.05, 0.78, z0 + 9.4);
-          ctx.fillStyle = tyMode110 && bHash(seed,Math.round(u*100)+r*17)%9===0 ? '#e03131' : gF; ctx.strokeStyle = linePen; ctx.lineWidth = 0.54;
+          ctx.fillStyle = tyMode110 && bHash(seed,Math.round(u*100)+r*17)%9===0 ? '#e03131' : room183(4100+r*37+Math.round(u*100),gF); ctx.strokeStyle = linePen; ctx.lineWidth = 0.54;
           ctx.beginPath();
           ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]);
           ctx.quadraticCurveTo(apex[0], apex[1], d[0], d[1]);
@@ -18220,11 +18244,11 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const rgb=[255,mix(mix(236,222,morning),196,gold),mix(mix(190,168,morning),118,gold)];
     const goldenAlpha=mix(mix(.05,.08,morning),.12,shadowSmooth68(14.15,14.8,h));
     const a=mix(goldenAlpha,.18,shadowSmooth68(14.8,17.3,h))*light.day*(weather==='rain'?.46:weather==='cloudy'?.78:1);
-    const night=light.night*.43,wa=weather==='rain'?.09:weather==='cloudy'?.045:0;
+    const night=light.night*(colorMode ? .22 : .43),wa=weather==='rain'?.09:weather==='cloudy'?.045:0;
     if(!colorMode)return [48,40,47,night*.78];
     const n=night*(1-wa),d=a*(1-night)*(1-wa),total=d+n+wa;
     if(total<.001)return [0,0,0,0];
-    const nc=[48,37,56],wc=[137,125,119];
+    const nc=[18,26,52],wc=[137,125,119];
     return [0,1,2].map(i=>Math.round((rgb[i]*d+nc[i]*n+wc[i]*wa)/total)).concat(total);
   }
   function shadowVector68(h,height){
@@ -19189,7 +19213,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const pen = state.colorMode ? '#5A4A3F' : '#161614';
       const winBlue = tyMode110 ? '#6e1e26' : (state.colorMode ? '#DCE6E8' : '#e6e6de');
       const winCream = state.colorMode ? '#F0E8D6' : '#ecebe3';
-      const winNight = tyMode110 ? '#85252f' : '#F2DF9B';
+      const winNight = tyMode110 ? '#85252f' : '#ffec9c';
       const pickWinCol = (sd) => tyMode110 ? noirHomePane133(sd) : (isNight ? winNight : (bChance(sd, 9, 0.72) ? winBlue : winCream));
 
       // 14 màu phố Việt hài hòa, sáng tươi hơn khi bật Màu dịu (mặt tiền sáng hơn vách hông ~15-20%)
@@ -22334,6 +22358,11 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
     // V68: one low-alpha, screen-space golden/purple grade. UI and underground are not tinted.
     if(!state.undergroundView&&!tyMode110){
+      if(state.colorMode && lighting.night>.001){
+        // Lower midtones while retaining the highlights of lamps and windows.
+        ctx.save();ctx.globalCompositeOperation="overlay";ctx.globalAlpha=.86*lighting.night;
+        ctx.fillStyle="#152044";ctx.fillRect(0,0,vw,vh);ctx.restore();
+      }
       const [r,g,b,a]=goldenGrade68(state.timeOfDay,lighting,state.weather,state.colorMode);
       if(a>.003){ctx.save();ctx.fillStyle=`rgba(${r},${g},${b},${a})`;ctx.fillRect(0,0,vw,vh);ctx.restore();}
     }
