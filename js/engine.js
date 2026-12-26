@@ -431,7 +431,7 @@
   }
 
   const BUILDINGS = {
-    metro_rail:{id:'metro_rail',name:'Elevated Metro Rail',cost:25,cat:'roads',unlockPop:0,maint:0,desc:'Kéo theo dải giữa hai đường 2 chiều song song. Ray vượt thẳng qua giao lộ ngắn.'},
+    metro_rail:{id:'metro_rail',name:'Elevated Metro Rail',cost:25,cat:'roads',unlockPop:0,maint:0,desc:'Kéo dọc dải phân cách. Chạm dấu + xanh để nối hai đầu ray qua giao lộ ngắn.'},
     metro_station:{id:'metro_station',name:'Elevated Metro Station',cost:180,cat:'roads',unlockPop:0,maint:0,desc:'Ga mái vòm có lối xuống hai vỉa hè. Giá gồm ray, nâng cấp từ ray chỉ tốn $155.'},
     [NOIR_BANK144.id]: { id:NOIR_BANK144.id, name:NOIR_BANK144.name, get cost(){return NOIR_BANK144.cost;}, maint:0, unlockPop:0, power:0, water:0, popCap:0, jobs:0, income:0, happy:0, poll:0, radius:0, cat:'com', desc:'Công trình riêng của Phố Hắc Hoá. Chưa có cơ chế tài chính.' },
     // --- ROADS & TRANSIT ---
@@ -3794,11 +3794,19 @@
       sites.set(a.key,a);supports.push(a);
     }
     // A short opening may be crossed only between two supported spans.
+    const crossings=[];
     for(const a of supports){
       const gaps=[];
       for(let j=1;j<=3;j++){
         const k=a.k+j,key=key187(a.axis,a.f,k);
-        if(sites.get(key)?.run){for(const q of gaps)sites.set(q.key,q);break;}
+        if(sites.get(key)?.run){
+          if(gaps.length){
+            for(const q of gaps)sites.set(q.key,q);
+            const b=sites.get(key);
+            crossings.push({a,b,gaps,key:'join:'+a.key,x:(a.x+b.x)/2,y:(a.y+b.y)/2-25});
+          }
+          break;
+        }
         if(!pair(a.h,a.f,k))break;
         gaps.push(site187(a.axis,a.f,k,null));
       }
@@ -3810,7 +3818,25 @@
       if(a.run)items.push({kind:'metro187',a,part:'pier',x:a.x,y:a.y,sy:a.y+a.pier*ISO_HH});
       items.push({kind:'metro187',a,part:'deck',x:a.x,y:a.y,sy:a.y+15});
     }
-    return cache187={rev,grid:state.grid,ref:state.metro187,sites,built,cells,items,supports};
+    // Offer existing saves a join without modifying them or charging on load.
+    const joins=[];
+    for(const link of crossings){
+      const {a,b,gaps}=link;
+      if(gaps.some(q=>q.cells.some(n=>cells.has(n)&&cells.get(n)!==q)))continue;
+      a.nextAcross=b;b.prevAcross=a;
+      if(built.has(a.key)&&built.has(b.key)&&gaps.some(q=>!built.has(q.key))){
+        joins.push(link);
+        a.join=b.join=link;
+      }
+    }
+    const centers=new Map();
+    for(const link of joins){
+      const center=link.x+':'+link.y,other=centers.get(center);
+      if(other){
+        for(const q of [link,other]){q.x+=(q.a.h?-1:1)*.55*ISO_HW;q.y-=.55*ISO_HH;}
+      }else centers.set(center,link);
+    }
+    return cache187={rev,grid:state.grid,ref:state.metro187,sites,built,cells,items,supports,joins};
   }
   function unsupported187(){
     const {built}=metro187(),lost=[];
@@ -3829,11 +3855,27 @@
     return lost;
   }
   function pick187(p,elevated=false){
-    let best=null,d=Math.min(24,16/state.cam.zoom);
-    for(const a of elevated?metro187().built.values():metro187().supports){
+    const m=metro187(),z=state.cam.zoom;
+    if(!elevated&&state.tool==='metro_rail'){
+      let near=null,r=Math.min(27,22/z);
+      for(const link of m.joins){
+        const dist=Math.hypot(p.x-link.x,p.y-link.y);
+        if(dist<r){near=link;r=dist;}
+      }
+      if(near)return near;
+    }
+    let best=null,d=Math.min(24,16/z);
+    for(const a of elevated?m.built.values():m.supports){
       const q=elevated?a:a.snap;
       const dist=Math.hypot(p.x-q.x,p.y-q.y+(elevated?25:0));
       if(dist<=d){best=a;d=dist;}
+    }
+    if(!elevated&&state.tool==='metro_rail'){
+      for(const a of m.built.values()){
+        if(!a.run)continue;
+        const dist=Math.hypot(p.x-a.x,p.y-a.y+25);
+        if(dist<d){best=a;d=dist;}
+      }
     }
     return best;
   }
@@ -3841,7 +3883,13 @@
     if(!start?.run||!end?.run||start.axis!==end.axis||start.f!==end.f)return null;
     const station=tool==='metro_station',m=metro187(),tiles=[];
     let total=0;
-    for(let k=Math.min(start.k,end.k);k<=Math.max(start.k,end.k);k++){
+    let left=start.k<=end.k?start:end,right=left===start?end:start;
+    // Include the missing deck in the quote when laying the second side.
+    if(!station){
+      if(!m.built.has(left.key)&&left.prevAcross&&m.built.has(left.prevAcross.key))left=left.prevAcross;
+      if(!m.built.has(right.key)&&right.nextAcross&&m.built.has(right.nextAcross.key))right=right.nextAcross;
+    }
+    for(let k=left.k;k<=right.k;k++){
       const a=m.sites.get(key187(start.axis,start.f,k));
       if(!a||a.cells.some(n=>m.cells.has(n)&&m.cells.get(n)!==a))return null;
       if(station&&(!a.run||k!==start.k))return null;
@@ -3852,6 +3900,14 @@
     return {tiles,total,station,start,end,tool};
   }
   function preview187(start,end){
+    if(state.tool==='metro_rail'){
+      const link=start===end&&(start?.gaps?start:start?.join);
+      if(link){start=link.a;end=link.b;}
+      else {
+        if(start?.gaps)start=(end?.a||end)?.k>start.a.k?start.a:start.b;
+        if(end?.gaps)end=start?.k>end.a.k?end.a:end.b;
+      }
+    }
     const plan=route187(start,end,state.tool);
     plan187=plan?.tiles.length?plan:null;
     if(!plan187){
@@ -3861,7 +3917,8 @@
     }
     const btn=document.getElementById('btn-confirm-pending');
     btn.disabled=false;btn.style.opacity='';btn.style.pointerEvents='';
-    updateModeBanner((plan.station?'Ga Metro':plan.tiles.length+' đoạn ray')+' · $'+plan.total,true);
+    const join=plan.tiles.every(a=>!a.run);
+    updateModeBanner((plan.station?'Ga Metro':join?'Nối ray':plan.tiles.length+' đoạn ray')+' · $'+plan.total,true);
   }
   function confirm187(){
     if(!plan187)return;
@@ -3891,6 +3948,17 @@
       g.beginPath();g.moveTo(a.x+l*dx,a.y+l*dy-SIDEWALK_ELEV);g.lineTo(a.x+r*dx,a.y+r*dy-SIDEWALK_ELEV);
       g.strokeStyle='#164840';g.lineWidth=4/z;g.stroke();g.strokeStyle=full?'#9dc6bc':'#4affad';g.lineWidth=2.2/z;g.stroke();
       g.beginPath();g.arc(x,y,3.9/z,0,Math.PI*2);g.fillStyle=full?'#94bab4':'#80ffc1';g.fill();g.lineWidth=1/z;g.strokeStyle='#165246';g.stroke();
+    }
+    if(state.tool==='metro_rail')for(const link of m.joins){
+      const {a,b,x,y,gaps}=link;
+      if(!vis(x,y)||plan187?.tiles.includes(gaps[0]))continue;
+      g.beginPath();g.moveTo(a.x,a.y-25);g.lineTo(b.x,b.y-25);
+      g.lineWidth=4/z;g.strokeStyle='#124d42';g.stroke();
+      g.lineWidth=2/z;g.strokeStyle='#53ffc1';g.stroke();
+      g.beginPath();g.arc(x,y,10/z,0,2*Math.PI);
+      g.fillStyle='#53ffc1';g.fill();g.strokeStyle='#124d42';g.stroke();
+      g.beginPath();g.moveTo(x-5/z,y);g.lineTo(x+5/z,y);
+      g.moveTo(x,y-5/z);g.lineTo(x,y+5/z);g.lineWidth=2.5/z;g.stroke();
     }
     g.restore();
   }
