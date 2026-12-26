@@ -22056,7 +22056,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     ctx.restore();add56('draw',draw56);const alert57=mark56();
 
     // Lớp vẽ riêng các icon cảnh báo (thiếu đường / điện / nước) trên cùng để không bị mái nhà phía trước che mất
-    if (_pendingAlerts.length > 0 && !state.undergroundView && !treePlacementMode171()) {
+    if (_pendingAlerts.length > 0 && !state.undergroundView && !treePlacementMode171() && !cityView173) {
       ctx.save();
       ctx.font = 'bold 9.5px sans-serif';
       ctx.textAlign = 'center';
@@ -22644,56 +22644,13 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   // V148 temporary diagnostic ONLY. Reuse V56 timers; no new RAF, no changes to render policy.
   // CPU submission timings, not synchronous GPU measurements. Counters count actual bake attempts.
   var diag148={pending:0,sameTs:0,callbacks:0,peakLoops:0,ts:-1,cur:null,last:0,lastPublish:0,n:0,r:0,gaps:0,sum:Object.create(null),sample:Object.create(null),box:null,badge:null};
-  const diagKeys148=['cpu','raf','simTotal','ground','houses','bank','shadow','contact','alerts','overlay','env','noirFx','queue','sort','draw','render','objects','banks','buildings','missBuild','missRoad','missBank','missOther','missTint','bake','groundBake','sprite','sim','ai','save','sceneBake','traffic','wires','lamps','signals','decor','veh149','npc149','evict149','hotEvict149','grow149','clear149','layerPrep149','layerBake149','ui149','land149','utility149','setup149','signalHit152','signalBake152','cullWire152','cullOther152'];
-  function diagAdd148(k,n=1){const c=diag148?.cur;if(c)c[k]=(c[k]||0)+n;}
-  function diagStart148(ts){const d=diag148;d.pending=Math.max(0,d.pending-1);if(d.ts===ts)d.sameTs++;else{d.ts=ts;d.sameTs=1;}d.peakLoops=Math.max(d.peakLoops,d.pending+1,d.sameTs);
-    if(!state.showFps||document.hidden){d.cur=null;profile56.active=false;profile56.cur=null;return;}
-    if(!d.last)d.last=ts;
-    const c=d.sample;for(const k of diagKeys148)c[k]=0;d.cur=c;profile56.active=true;profile56.cur=c;c.raf=pacing60.rafGap;
-  }
+  // V173: release UI no longer collects or publishes temporary diagnostics.
+  // Keep the render loop and lightweight FPS counter independent.
+  function diagAdd148(k,n=1){}
+  function diagStart148(ts){diag148.pending=Math.max(0,diag148.pending-1);}
   function queueLoop148(){diag148.pending++;requestAnimationFrame(loop);}
-  function diagClear148(){const d=diag148;d.last=0;d.n=0;d.r=0;d.gaps=0;d.peakLoops=0;d.maxRaf151=0;d.slowRaf151=0;d.sum=Object.create(null);d.cur=null;}
-  function reportProfile56(ts,rendered){const d=diag148,c=d.cur;
-    if(!c){if(d.box&&!d.box.hidden&&performance.now()-d.lastPublish>=500){d.box.hidden=true;d.lastPublish=performance.now();}if(d.n)diagClear148();return;}
-    d.n++;if(c.raf>0)d.gaps++;if(rendered)d.r++;d.maxRaf151=Math.max(d.maxRaf151||0,c.raf||0);if(c.raf>50)d.slowRaf151=(d.slowRaf151||0)+1;
-    for(const k of diagKeys148)d.sum[k]=(d.sum[k]||0)+c[k];
-    d.cur=null;profile56.active=false;profile56.cur=null;
-    const now=performance.now();if(ts-d.last<500||now-d.lastPublish<500)return;
-    const a=d.sum, n=Math.max(1,d.n),r=Math.max(1,d.r),ms=v=>(v||0).toFixed(1),avg=k=>(a[k]||0)/r;
-    if(!d.box){d.box=document.createElement('pre');d.box.id='render-profiler148';d.box.setAttribute('aria-hidden','true');d.box.style.cssText='position:fixed;z-index:220;right:8px;top:80px;margin:0;padding:4px 6px;background:#12151c;color:#e1e7f0;border:1px solid #4d5664;border-radius:3px;font:9px/1.22 monospace;font-variant-numeric:tabular-nums;white-space:pre;pointer-events:none;contain:layout paint style;box-shadow:none;filter:none;backdrop-filter:none;';document.body.appendChild(d.box);d.badge=document.getElementById('fps-badge');}
-    const b=d.badge?.getBoundingClientRect();if(b&&b.width&&b.height){d.box.style.top=Math.round(b.bottom+3)+'px';d.box.style.right=Math.max(2,Math.round(innerWidth-b.right))+'px';}
-    const fx=avg('shadow')+avg('contact')+avg('alerts')+avg('overlay')+avg('env')+avg('noirFx');
-    const miss=(a.missBuild||0)+(a.missRoad||0)+(a.missBank||0)+(a.missOther||0)+(a.missTint||0);
-    const frame=(a.raf||0)/Math.max(1,d.gaps),cpu=(a.cpu||0)/n;
-    const layerOver=Math.max(0,avg('layerPrep149')-avg('layerBake149'));
-    const drawKnown=avg('houses')+avg('traffic')+avg('wires')+avg('lamps')+avg('signals')+avg('decor')+avg('contact')+avg('land149')+avg('utility149')+avg('setup149');
-    const drawRest=Math.max(0,avg('draw')-drawKnown);
-    const renderRest=Math.max(0,avg('render')-avg('ground')-avg('shadow')-avg('queue')-avg('sort')-avg('draw')-avg('alerts')-avg('overlay')-avg('env')-avg('noirFx')-layerOver);
-    const layer=layer65.shown&&layer65.cv, pixels=(canvas.width*canvas.height+(layer?layer.width*layer.height:0))/1000000;
-    const style=getComputedStyle(canvas),parentStyle=getComputedStyle(canvas.parentElement);
-    const filter=(style.filter!=='none'||parentStyle.filter!=='none'||(style.backdropFilter&&style.backdropFilter!=='none')||(parentStyle.backdropFilter&&parentStyle.backdropFilter!=='none'))?'on':'off';
-    const lines=[`frame ${ms(frame)} | cpu ${ms(cpu)} | gap ${ms(Math.max(0,frame-cpu))}`,
-      `V172 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
-      `peak ${ms(d.maxRaf151)}ms | >50ms ${d.slowRaf151||0}/${d.n}`,
-      `skip W${ms(avg('cullWire152'))} O${ms(avg('cullOther152'))} | sig ${ms(avg('signalHit152'))}/${ms(avg('signalBake152'))}`,
-      `sim ${ms((a.simTotal||0)/n)} UI ${ms((a.ui149||0)/n)} save ${ms((a.save||0)/n)}`,
-      `ground ${ms(avg('ground'))} | build ${ms(avg('houses'))} K ${ms(avg('bank'))}`,
-      `car ${ms(avg('veh149'))} NPC ${ms(avg('npc149'))} wire ${ms(avg('wires'))}`,
-      `decor ${ms(avg('decor'))} lamp ${ms(avg('lamps'))} sig ${ms(avg('signals'))}`,
-      `fx ${ms(fx)} queue ${ms(avg('queue')+avg('sort'))} rest ${ms(renderRest)}`,
-      `drawRest ${ms(drawRest)} render ${ms(avg('render'))}ms`,
-      `draw ${Math.round(avg('objects'))} H${Math.round(avg('buildings'))} K${Math.round(avg('banks'))}`,
-      `miss ${ms(miss/r)} | B${ms(avg('missBuild'))} R${ms(avg('missRoad'))} K${ms(avg('missBank'))}`,
-      `other ${ms(avg('missOther'))} tint ${ms(avg('missTint'))} sprite ${ms(avg('sprite'))}ms`,
-      `evict ${ms(avg('evict149'))} hot ${ms(avg('hotEvict149'))} grow ${a.grow149||0} clr ${a.clear149||0}`,
-      `N ${ms(noirBuildingBytes138/1048576)}/${Math.round(noirBuildingLimit138/1048576)}MiB | ${noirBuildings138.size} sprites`,
-      `P ${buildingSpriteCache.size}/220 | R${roadSpriteCache.size} K${bankSprites145.size}`,
-      `layer ${layer?'2':'1'} ${ms(pixels)}MP prep ${ms(layerOver)}ms`,
-      `bake ${ms(avg('groundBake'))}/f | layer ${ms(avg('layerBake149'))}ms`,
-      `DPR ${(canvas.width/Math.max(1,canvas.clientWidth)).toFixed(2)} loops ${Math.max(1,d.peakLoops)} filter ${filter}`,
-      `present ${d.r}/${d.n} | z${state.cam.zoom.toFixed(2)} ${tyMode110?'NOIR':'PASTEL'} ${cozyLight(state.timeOfDay).night>.38?'NIGHT':'DAY'}`];
-    d.box.textContent=lines.join('\n');d.box.hidden=false;d.lastPublish=now;diagClear148();d.last=ts;
-  }
+  function diagClear148(){diag148.cur=null;profile56.active=false;profile56.cur=null;}
+  function reportProfile56(ts,rendered){}
   // V58: best-effort idle work. Never substitute stale art for a placed building.
   const wirePaths58=new WeakMap();
   function appendWire58(p,paths){for(const q of paths){if(!q||!Number.isFinite(q.ax)||!Number.isFinite(q.ay)||!Number.isFinite(q.cx)||!Number.isFinite(q.cy)||!Number.isFinite(q.bx)||!Number.isFinite(q.by))continue;p.moveTo(q.ax,q.ay);p.quadraticCurveTo(q.cx,q.cy,q.bx,q.by);}}
@@ -23423,6 +23380,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
 
   function handleTileTap(tx, ty, worldPt = null) {
+    if(cityView173)return; // Pan/zoom only; no accidental building or inspection.
     if (worldPt) state.lastTapWorld = worldPt;
     if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) {if(tyMode110&&state.tool==='select')closeInspector();return;}
     // V131: the private map shares normal selection and tool dispatch. Price
@@ -23794,6 +23752,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   updateUndoRedoUI();
 
   window.addEventListener('keydown', (e) => {
+    if(cityView173){if(e.key==='Escape'){e.preventDefault();setCityView173(false);}else if(e.key==='+'||e.key==='='){state.cam.zoom=Math.min(2.2,state.cam.zoom*1.15);}else if(e.key==='-'){state.cam.zoom=Math.max(.45,state.cam.zoom/1.15);}return;}
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       const k = e.key.toLowerCase();
       if (k === 'z' && !e.shiftKey) { e.preventDefault(); doUndo(); return; }
@@ -24350,7 +24309,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function tyShowAsset110(x,y){const own=tyFind110(x,y),a=own||tyCandidate110(x,y);if(!a){tyPanel110.hidden=true;tySyncButtons111();return;}tyPanelKind110='asset';tyBase110(a.name);const price=tyMarket110(a);tyText110('Giá thị trường: '+fullWallet109(price));if(own){tyText110('Giá mua: '+fullWallet109(a.buyPrice));tyText110('Lời / Lỗ: '+((price/a.buyPrice-1)*100).toFixed(1)+'%');tyButton110('Bán chốt lời',()=>tySell110(a.id));}else{tyText110('Ví riêng: '+fullWallet109(state.personalWallet));tyButton110('Mua bằng ví riêng',()=>tyBuy110(x,y));}}
   function tyShowPanel110(k){tyPanelKind110=k;if(k==='stocks'){openStock119();return;}if(k==='owned'){tyBase110('Sở hữu');if(!tyAssets110().length)tyText110('Chưa có tài sản. Bật Soi giá để chọn ô.');for(const a of tyAssets110())tyButton110(a.name+' · '+fullWallet109(tyMarket110(a)),()=>{const q=gridToIso(a.gx,a.gy);state.cam.x=q.x;state.cam.y=q.y;clampCamera();tyShowAsset110(a.gx,a.gy);});}else if(k==='wallet'){tyBase110('Ví & Log');tyText110('Số dư: '+fullWallet109(state.personalWallet));for(const e of state.personalWalletLog)tyText110((e.amount>0?'+':'−')+fullWallet109(Math.abs(e.amount))+' · '+e.reason);if(!state.personalWalletLog.length)tyText110('Chưa có giao dịch.');}else{tyBase110(k==='stocks'?'Cổ phiếu':'Gara');tyText110(k==='stocks'?'Sắp mở — gom mã ngành Điện/Nước rồi kéo ngân sách úp bô.':'Sắp mở — sưu tập xe sang tăng độ khét tiếng.');}}
   tyTools110.addEventListener('click',e=>{const b=e.target.closest('[data-ty]');if(!b)return;const k=b.dataset.ty;if(k==='exit')tyToggle110();else if(k==='price'){closeInspector();tyPrice110=!tyPrice110;noirHeatKey116='';b.classList.toggle('active',tyPrice110);tyPanel110.hidden=true;tyHeat110.clear();tySyncButtons111();}else tyShowPanel110(k);});
-  document.addEventListener('keydown',e=>{if(tyMode110&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();tyToggle110();}},true);
+  document.addEventListener('keydown',e=>{if(tyMode110&&!cityView173&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();tyToggle110();}},true);
   // V111: measure HUD only on layout changes, never in the map paint loop.
   function tySyncButtons111(){document.getElementById('personal-wallet108').setAttribute('aria-expanded',String(!tyPanel110.hidden&&tyPanelKind110==='wallet'));for(const b of tyTools110.querySelectorAll('[data-ty]')){const k=b.dataset.ty;b.classList.toggle('active',k==='price'?tyPrice110:!tyPanel110.hidden&&tyPanelKind110===k);}}
   function tyLayout111(){
@@ -26142,6 +26101,23 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
   }
 
+  let cityView173=false,cityViewOverlay173='none';
+  function setCityView173(on){
+    on=!!on;if(on===cityView173)return;
+    if(on){
+      cityViewOverlay173=state.overlay;
+      document.getElementById('settings-backdrop').style.display='none';
+      closeDrawer();closeInspector();closeModal();
+      document.getElementById('overlay-menu')?.classList.remove('open');
+      document.getElementById('globe-menu')?.classList.remove('open');
+      if(zoneState.active)exitZoneMode();
+      cancelPendingTile(true);state.overlay='none';state.hoverTile=null;
+    }
+    cityView173=on;
+    document.body.classList.toggle('city-view173',on);
+    const close=document.getElementById('city-view-exit173');close.hidden=!on;
+    if(on)close.focus({preventScroll:true});else{state.overlay=cityViewOverlay173;document.getElementById('btn-settings')?.focus({preventScroll:true});}
+  }
   function applyTranslations() {
     document.getElementById('tl-city-name').textContent = tyMode110 ? 'PHỐ HẮC HOÁ' : tr('cityName');
     const _bcb = document.getElementById('btn-color-bl'); if (_bcb) _bcb.textContent = '🎨 ' + (state.colorMode ? tr('pastel') : tr('bw'));
@@ -26160,6 +26136,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     // Settings panel
     document.getElementById('set-title').textContent = tr('settings');
     const vi51=state.lang==='vi';
+    document.getElementById('set-city-view-label173').textContent=vi51?'Ngắm thành phố':'City view';
+    document.getElementById('set-city-view-sub173').textContent=vi51?'Ẩn giao diện · Chỉ giữ nút ×':'Hide interface · Only the × remains';
+    document.getElementById('set-city-view173').textContent=vi51?'Mở':'Open';
+    document.getElementById('city-view-exit173').setAttribute('aria-label',vi51?'Quay lại giao diện game':'Return to game interface');
     document.getElementById('set-cap51-lbl').textContent=vi51?'Giới hạn FPS':'Frame rate cap';
     document.getElementById('set-cap51-sub').textContent=vi51?'Độc lập với chất lượng đồ họa · 30 / 45 / 60':'Independent of graphics quality · 30 / 45 / 60';
     document.getElementById('set-cap51-btn').setAttribute('aria-label',vi51?'Giới hạn FPS':'Frame rate cap');
@@ -26350,6 +26330,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
     // Bottom-left Settings, Color Mode, Speed, Weather
     const setBackdrop = document.getElementById('settings-backdrop');
+    document.getElementById('set-city-view173').addEventListener('click',()=>setCityView173(true));
+    document.getElementById('city-view-exit173').addEventListener('click',()=>setCityView173(false));
     document.getElementById('btn-settings').addEventListener('click', () => {
       ensureAudio(); playSfx('click');
       applyTranslations();
