@@ -18323,7 +18323,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function shadowVector68(h,height){
     const l=cozyLight(h),angle=Math.atan(l.direction);
-    const reach=.40+1.10*Math.pow(1-l.sun,1.12);
+    const reach=.49+1.18*Math.pow(1-l.sun,1.12); // V177: more readable height separation, still bounded at low sun.
     const len=height*reach/ISO_HW;
     return {u:Math.cos(angle)*len,v:Math.sin(angle)*len};
   }
@@ -18332,7 +18332,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function drawCozyShadowLayer(ctx,isVis){
     if(state.undergroundView)return;
     const light=cozyLight(state.timeOfDay);
-    const alpha=light.day*(state.weather==='rain'?.035:state.weather==='cloudy'?.085:.16+.08*(1-light.sun));
+    const alpha=light.day*(state.weather==='rain'?.04:state.weather==='cloudy'?.095:.19+.09*(1-light.sun));
     if(alpha<=.001)return;
     // Quarter-hour geometry buckets: all casters rebuilt together only on a bucket/map change.
     const bucket=Math.floor(((state.timeOfDay%24+24)%24)*4),hour=(bucket+.5)/4;
@@ -18342,17 +18342,36 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(!_shadowCanvas){_shadowCanvas=document.createElement('canvas');_shadowCtx=_shadowCanvas.getContext('2d');}
     if(!_shadowCtx)return;
     if(_shadowCanvas.width!==cw||_shadowCanvas.height!==ch){_shadowCanvas.width=cw;_shadowCanvas.height=ch;rainShadowKey39='';}
-    const key=[MAP_SIZE,cw,ch,bucket,shadowCityRevision39,trafficRoadRevision38,state.movingFrom?.tx,state.movingFrom?.ty,Number(utilityXray())].join('|');
+    const key=[MAP_SIZE,cw,ch,bucket,shadowCityRevision39,trafficRoadRevision38,state.movingFrom?.tx,state.movingFrom?.ty,state.movingFrom?.treeFixture?.side,state.movingFrom?.treeFixture?.offset,Number(utilityXray()),Number(treePlacementMode171())].join('|');
     if(key!==rainShadowKey39){
       const g=_shadowCtx;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cw,ch);g.setTransform(sc,0,0,sc,-ox*sc,-oy*sc);
-      g.fillStyle='#584038';g.beginPath();
+      g.fillStyle='#514047';g.beginPath();
       // Fixed-sign extrusion of a rectangle in grid space gives a convex six-point hull.
       // Every contour has identical winding: one opaque fill prevents overlapping shadows becoming darker.
       const append=(u,v,move=false)=>{const p=gridToIso(u,v);if(move)g.moveTo(p.x,p.y);else g.lineTo(p.x,p.y);};
+      // All contours are appended to the same opaque mask, so overlaps cannot darken twice.
+      const projected=(height)=>{const d=shadowVector68(hour,height);return {x:(d.u-d.v)*ISO_HW,y:(d.u+d.v)*ISO_HH};};
+      const oval=(x,y,rx,ry)=>{g.moveTo(x+rx,y);g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.closePath();};
+      const bar=(x,y,dx,dy,w)=>{
+        const len=Math.hypot(dx,dy)||1,px=-dy/len*w*.5,py=dx/len*w*.5;
+        g.moveTo(x-px,y-py);g.lineTo(x+dx-px,y+dy-py);g.lineTo(x+dx+px,y+dy+py);g.lineTo(x+px,y+py);g.closePath();
+      };
+      const treeShadow=(x,y,id)=>{
+        const m=treeMetrics169(id),d=projected(m.h*(id===7?.86:.72)),cx=x+d.x,cy=y+d.y;
+        bar(x,y,d.x,d.y,Math.max(.8,m.h*.035));
+        const rx=Math.max(2,m.w*.43),ry=Math.max(1.4,m.w*.23+m.h*.035);
+        // Species-specific crowns: columnar Sao đen, broad Phượng vĩ,
+        // rounded Bằng lăng, tiered Bàng Đài Loan and Muồng hoàng yến.
+        if(id===7){oval(cx,cy,rx*.8,ry);oval(cx+d.x*.13,cy+d.y*.13,rx*.68,ry*.85);}
+        else if(id===5){oval(cx-d.x*.17,cy-d.y*.17,rx,ry);oval(cx+d.x*.16,cy+d.y*.16,rx*.68,ry*.76);}
+        else{oval(cx,cy,rx,ry);oval(cx-rx*.49,cy+ry*.12,rx*.62,ry*.79);oval(cx+rx*.49,cy-ry*.12,rx*.62,ry*.79);}
+      };
       for(const {x,y} of occupiedCells56()){
         const cell=state.grid[y]?.[x];
         if(!cell||cell.partOf||isRoadType(cell.type)||isMovingOriginCell(x,y)||hideUtilityBuilding(cell))continue;
         if(cell.construction&&cell.construction.progress<.25)continue;
+        if(cell.type==='forest'){const p=gridToIso(x,y);treeShadow(p.x,p.y-SIDEWALK_ELEV,treeVariant162(cell,x,y));continue;}
+        if(treePlacementMode171()&&!isNaturalTreeCell(cell)&&!isDecorEntity(cell.type))continue;
         const sz=cell.w&&cell.h?{w:cell.w,h:cell.h}:getBuildingFootprint(cell.type,cell.variant,cell.rot||0);
         const height=buildingHeight68(cell,x,y)*(cell.construction?Math.max(.25,Math.min(1,cell.construction.progress)):1);
         if(!Number.isFinite(height)||height<=0||!sz||!Number.isFinite(sz.w)||!Number.isFinite(sz.h)||sz.w<1||sz.h<1)continue;
@@ -18360,6 +18379,24 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const inset=t==='forest'||t==='tree'?.26:t==='water_tower'?.29:t==='landmark_bitexco'||t==='landmark_vietcombank'?.19:t==='tile_house'?.20:.14;
         const u0=x-.5+inset,u1=x+sz.w-.5-inset,v0=y-.5+inset,v1=y+sz.h-.5-inset;
         append(u0,v0,true);append(u0+d.u,v0+d.v);append(u1+d.u,v0+d.v);append(u1+d.u,v1+d.v);append(u1,v1);append(u0,v1);g.closePath();
+      }
+      for(const f of state.streetFixtures||[]){
+        if(f.kind==='forest'){
+          if(movingTree165()&&f===state.movingFrom.treeFixture)continue;
+          const a=curbTreeAnchor163(f);if(a)treeShadow(a.x,a.y,treeVariant162(f,f.tx,f.ty));
+        }else if(f.kind==='utility_pole'||f.kind==='street_lamp'){
+          const a=computeFixtureAnchor(f.tx,f.ty,f.side,null,f.kind);if(!a)continue;
+          const d=projected(f.kind==='utility_pole'?23.1:19.7);
+          bar(a.x,a.y,d.x,d.y,f.kind==='utility_pole'?1.65:1.05);
+          const tip={x:a.x+d.x,y:a.y+d.y};
+          if(f.kind==='utility_pole'){
+            const u=a.dir==='x'?1:0,v=a.dir==='y'?1:0,dx=(u-v)*ISO_HW*.12,dy=(u+v)*ISO_HH*.12;
+            bar(tip.x-dx,tip.y-dy,dx*2,dy*2,1.0);
+          }else{
+            const n=streetLampNormal43(a.side),dx=(n[0]-n[1])*ISO_HW*.245,dy=(n[0]+n[1])*ISO_HH*.245;
+            bar(tip.x,tip.y,dx,dy,.95);oval(tip.x+dx,tip.y+dy,2.1,1.05);
+          }
+        }
       }
       g.fill('nonzero');rainShadowKey39=key;shadowBuilds68++;
     }
@@ -21942,15 +21979,15 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if (!render._contactGlow) {
       const c=document.createElement('canvas');c.width=c.height=64;
       const q=c.getContext('2d'), g=q.createRadialGradient(32,32,5,32,32,32);
-      g.addColorStop(0,'rgba(54,43,47,0.37)');g.addColorStop(0.55,'rgba(54,43,47,0.18)');g.addColorStop(1,'rgba(54,43,47,0)');q.fillStyle=g;q.fillRect(0,0,64,64);render._contactGlow=c;
+      g.addColorStop(0,'rgba(54,43,47,0.43)');g.addColorStop(0.55,'rgba(54,43,47,0.21)');g.addColorStop(1,'rgba(54,43,47,0)');q.fillStyle=g;q.fillRect(0,0,64,64);render._contactGlow=c;
     }
     const contact148=mark56();
     if (!state.undergroundView && effectiveLevel45()<2) {
-      ctx.save();ctx.globalAlpha=0.8;
+      ctx.save();ctx.globalAlpha=treePlacementMode171()?.30:.86;
       for(const item of drawList) {
         if(item.kind!=='tile'||item.cell.type==='forest'||isMovingOriginCell(item.x,item.y)||item.cell.construction||hideUtilityBuilding(item.cell))continue;
         const sz=item.sz||getBuildingSize(item.cell.type), p=gridToIso(item.x+(sz.w-1)/2,item.y+(sz.h-1)/2);
-        const w=ISO_HW*(sz.w+sz.h)*1.12, h=ISO_HH*(sz.w+sz.h)*1.12;
+        const w=ISO_HW*(sz.w+sz.h)*1.06, h=ISO_HH*(sz.w+sz.h)*1.06;
         const z=state.cam.zoom,cam=state.cam,pad152=4/Math.min(1,dpr*z);if(Math.abs(p.x-cam.x)>vw/(2*z)+w/2+pad152||Math.abs(p.y-cam.y)>vh/(2*z)+h/2+pad152){diagAdd148('cullOther152');continue;}
         ctx.drawImage(render._contactGlow,p.x-w/2,p.y-h/2,w,h);
       }
