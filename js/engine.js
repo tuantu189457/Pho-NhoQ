@@ -273,7 +273,7 @@
     waste_center: { id: 'waste_center', name: 'Trung tâm xử lý chất thải', cost: 680, maint: 18, unlockPop: 0, power: -10, water: -6, popCap: 0, jobs: 14, income: 16, happy: 8, poll: -22, radius: 6, cat: 'service', desc: 'Tổ hợp phân loại, tái chế & xử lý rác hiện đại.' },
 
     // --- PARKS & DECORATION ---
-    forest: { id: 'forest', name: '10 tree species', cost: 25, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 5, poll: -5, radius: 2, cat: 'special', desc: '10 giống cây mini, bấm xúc xắc để đổi mẫu. Chạm vỉa hè hoặc kéo trồng cùng mẫu. $25/cây.' },
+    forest: { id: 'forest', name: '10 tree species', cost: 25, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 5, poll: -5, radius: 2, cat: 'special', desc: '10 giống cây đường phố Việt Nam, bấm xúc xắc để đổi mẫu. Tán cây hướng ra đường, chân cây nằm trên vỉa hè. $25/cây.' },
     park: { id: 'park', name: 'Park', cost: 60, maint: 2, unlockPop: 0, power: 0, water: -1, popCap: 0, jobs: 0, income: 0, happy: 12, poll: -8, radius: 2, cat: 'special', desc: 'Neighborhood park clearing pollution.' },
     plaza: { id: 'plaza', name: 'Plaza', cost: 90, maint: 2, unlockPop: 0, power: -1, water: 0, popCap: 0, jobs: 0, income: 2, happy: 10, poll: -3, radius: 2, cat: 'special', desc: 'Stone-tiled civic square.' },
     fountain_park: { id: 'fountain_park', name: 'Fountain', cost: 140, maint: 4, unlockPop: 20, power: -2, water: -3, popCap: 0, jobs: 0, income: 0, happy: 16, poll: -6, radius: 3, cat: 'special', desc: 'Animated bubbling doodle fountain.' },
@@ -5123,79 +5123,97 @@
   }
 
   // V162: 10 shared, transparent tree sprites. No time-dependent keys.
+  // V168: ten Vietnamese streetscape species, model-space silhouettes.
+  // The positive-X canopy is the road-facing side; mirror only when baking.
   const treeKinds162=[
-    ['Phong đỏ','Red maple',39,'#bb7768','#d99477','#f0b38d'],
-    ['Anh đào','Cherry blossom',34,'#be8d9f','#e4b4c6','#f6d8df'],
-    ['Bạch quả','Ginkgo',43,'#b6a35b','#dbc576','#f2df9b'],
-    ['Thông xanh','Pine',47,'#50796d','#79a38b','#aac3a4'],
-    ['Tuyết tùng','Cedar',42,'#648681','#8cb0a6','#b0cabb'],
-    ['Phượng tím','Jacaranda',38,'#8877b1','#ad97d2','#cdbce8'],
-    ['Mộc lan','Magnolia',35,'#6b967a','#99bba0','#e5d2c9'],
-    ['Phượng vĩ','Flamboyant',36,'#b87954','#df9470','#f0b68b'],
-    ['Cọ hoàng gia','Royal palm',49,'#648d71','#91b58a','#b3cc97'],
-    ['Đa cổ thụ','Banyan',39,'#6d9270','#91b48a','#c1d5ac']
+    ['Phượng vĩ','Royal poinciana',38,'#648469','#83a17a','#b0c19a'],
+    ['Bằng lăng tím','Queen crape myrtle',41,'#65846c','#87a580','#b6c5a2'],
+    ['Xà cừ','African mahogany',49,'#53755d','#719473','#9bb28a'],
+    ['Sấu','Indochina dragonplum',48,'#506f58','#6f906e','#9aaf86'],
+    ['Hoa sữa','Blackboard tree',46,'#627c61','#88a27b','#b4c1a0'],
+    ['Bàng Đài Loan','Madagascar almond',43,'#608466','#84a47c','#b0c296'],
+    ['Me tây','Rain tree',43,'#52745f','#76977a','#a5b994'],
+    ['Sao đen','Hopea',54,'#4f715f','#71927a','#a0b79b'],
+    ['Dầu rái','Yang tree',53,'#587963','#80a183','#afc09b'],
+    ['Muồng hoàng yến','Golden shower',41,'#7b9565','#a4b67c','#c4ce9b']
   ];
   const treeSprites162=new Map();
   function treeVariant162(cell,x=0,y=0){const n=Number.isInteger(cell?.variant)?cell.variant:Number.isFinite(cell?.seed)?cell.seed:((Math.imul(x+1,73856093)^Math.imul(y+1,19349663))>>>0);return ((Math.trunc(n)%10)+10)%10;}
   function drawTree162(g,id,mode){
     const k=treeKinds162[id],h=k[2],gray=mode!==0;
     const [dark,mid,light]=gray?(mode===2?['#696c72','#92959b','#bcc0c4']:['#92938b','#bcbdb3','#e1e0d7']):k.slice(3);
-    const bark=gray?'#77777c':'#a18a72',pen=gray?'#555960':'#756c5c';
-    const ell=(x,y,rx,ry,c)=>{g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fillStyle=c;g.fill();g.strokeStyle=pen;g.lineWidth=.55;g.stroke();};
-    const path=(pts,c)=>{g.beginPath();g.moveTo(...pts[0]);for(let j=1;j<pts.length;j++)g.lineTo(...pts[j]);g.closePath();g.fillStyle=c;g.fill();g.strokeStyle=pen;g.lineWidth=.65;g.stroke();};
+    const bark=gray?'#88888b':id===3?'#8c8071':id===7?'#887b70':id===8?'#b0a28b':'#a38c77',pen=gray?'#555960':'#756c5c';
+    const col=c=>gray?light:c;
+    const oval=(x,y,rx,ry,c,stroke=true)=>{g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fillStyle=c;g.fill();if(stroke){g.strokeStyle=pen;g.lineWidth=.55;g.stroke();}};
+    const poly=(pts,c)=>{g.beginPath();g.moveTo(...pts[0]);for(let j=1;j<pts.length;j++)g.lineTo(...pts[j]);g.closePath();g.fillStyle=c;g.fill();g.strokeStyle=pen;g.lineWidth=.65;g.stroke();};
     const ln=(x,y,X,Y,w=1.2,c=bark)=>{g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.strokeStyle=c;g.lineWidth=w;g.stroke();};
-    const branch=(x,y)=>ln(0,-h*.26,x,y,1.5);
+    const limb=(x,y,from=-h*.34,w=2)=>{const bx=x*.43,by=from+(y-from)*.56;ln(0,from,bx,by,w);ln(bx,by,x,y,w*.65);};
+    const clump=(x,y,rx,ry)=>{oval(x,y,rx,ry,dark);oval(x-rx*.24,y-ry*.25,rx*.78,ry*.76,mid,false);oval(x-rx*.36,y-ry*.45,rx*.45,ry*.32,light,false);};
+    const blooms=(pts,c,rx=2.8,ry=1.8)=>{for(const [x,y] of pts)oval(x,y,rx,ry,col(c),false);};
     g.save();g.lineJoin='round';g.lineCap='round';
-    path([[-2.2,0],[2.5,0],[1,-h*.78],[-1,-h*.78]],bark);
+    const thick=id===2||id===3||id===6?3.1:id===7||id===8?2.2:1.9;
+    poly([[-thick,0],[thick,0],[1.15,-h*.86],[-.9,-h*.86]],bark);
+    ln(-thick*.55,-2,-.5,-h*.57,.65,pen);
     switch(id){
-      case 0:
-        branch(-10,-24);branch(10,-27);
-        path([[-19,-24],[-13,-28],[-17,-34],[-8,-34],[-5,-40],[0,-35],[7,-41],[10,-34],[18,-33],[14,-28],[21,-24],[13,-19],[5,-17],[-5,-19],[-13,-18]],dark);
-        ell(-7,-29,8,7,mid);ell(6,-30,9,7,mid);ell(-1,-35,7,5,light);break;
-      case 1:
-        branch(-11,-20);branch(10,-23);
-        ell(-10,-22,10,7,dark);ell(10,-23,10,8,mid);ell(0,-29,11,8,mid);ell(-8,-28,7,5,light);ell(7,-32,6,4,light);
-        for(const [x,y] of [[-14,-22],[-5,-31],[5,-24],[12,-28],[1,-34]])ell(x,y,1.7,1.3,light);break;
-      case 2:
-        branch(-7,-27);branch(8,-30);
-        path([[-14,-20],[-20,-30],[-14,-39],[-5,-42],[3,-43],[14,-37],[18,-28],[10,-20],[2,-17]],dark);
-        ell(-9,-30,8,11,mid);ell(6,-32,9,10,mid);ell(-2,-38,6,6,light);ln(0,-20,-10,-32,.65,dark);ln(0,-20,8,-34,.65,dark);break;
-      case 3:
-        for(let j=0;j<4;j++){const z=13+j*8,r=14-j*2.8;path([[-r,-z],[0,-z-12],[r,-z],[r*.36,-z+2],[-r*.36,-z+2]],j%2?mid:dark);ln(-r*.45,-z-1,0,-z-10,.6,light);}break;
-      case 4:
-        for(let j=0;j<4;j++){const z=17+j*7,r=21-j*4;branch(-r*.55,-z);branch(r*.55,-z);ell(0,-z,r,4.5,dark);ell(-r*.2,-z-2,r*.75,3.5,mid);ell(-r*.25,-z-3,r*.45,2,light);}break;
-      case 5:
-        branch(-14,-22);branch(14,-25);
-        ell(-13,-25,10,6,dark);ell(12,-25,11,6,dark);ell(-8,-30,10,6,mid);ell(7,-31,11,7,mid);ell(0,-35,8,5,light);ell(-16,-27,5,3,light);ell(14,-29,5,3,light);break;
-      case 6:
-        ell(0,-24,12,12,dark);ell(-6,-27,8,10,mid);ell(5,-31,8,8,mid);
-        for(const [x,y] of [[-8,-24],[4,-32],[-3,-36],[9,-24],[-2,-29]]){ell(x,y,3.5,2.5,light);ell(x,y-1,1.4,1.1,gray?mid:'#efdcb5');}break;
-      case 7:
-        branch(-19,-21);branch(18,-22);
-        ell(0,-25,23,8,dark);ell(-12,-29,12,6,mid);ell(10,-30,13,6,mid);ell(-4,-33,12,5,light);ell(17,-28,7,4,light);break;
-      case 8:
-        for(let j=1;j<7;j++)ln(-1.5,-j*6,1.5,-j*6,.7,pen);
-        for(let j=0;j<7;j++){const a=j*Math.PI*2/7,X=Math.cos(a)*21,Y=-42+Math.sin(a)*9;path([[0,-42],[X*.55,-47+(Y+42)*.45],[X,Y],[X*.75,-39+(Y+42)*.8],[X*.35,-39]],j%2?mid:dark);ln(0,-42,X,Y,.55,light);}ell(0,-42,3,3,light);break;
-      case 9:
-        branch(-15,-20);branch(15,-22);
-        for(const x of [-14,-9,10,15])ln(x,-23,x+(x<0?1:-1),-1,1,bark);
-        ell(-12,-23,12,9,dark);ell(12,-24,12,9,dark);ell(0,-30,14,11,mid);ell(-11,-30,9,6,mid);ell(5,-34,10,6,light);break;
+      case 0: // Phượng: broad lopsided parasol, red-orange flowering clusters.
+        limb(-18,-28,-14);limb(24,-28,-12,2.8);limb(34,-31,-17,2);limb(10,-34,-19);
+        clump(-14,-27,12,6);clump(0,-32,15,7);clump(16,-31,16,7);clump(29,-27,11,5.5);
+        blooms([[-19,-28],[-10,-33],[-2,-36],[7,-33],[17,-35],[25,-30],[34,-28]],'#d98677',5,2.8);
+        blooms([[-15,-30],[2,-36],[19,-36],[29,-31]],'#f0b195',2.8,1.5);break;
+      case 1: // Bằng lăng: rounded crown, upright lilac flower panicles.
+        limb(-12,-29,-17);limb(19,-30,-16);limb(8,-36,-21);
+        clump(-11,-27,10,9);clump(3,-34,13,9);clump(17,-29,12,8);
+        blooms([[-15,-34],[-7,-37],[1,-41],[9,-39],[16,-35],[23,-33]],'#a18abb',4.1,3.3);
+        blooms([[-7,-39],[2,-43],[16,-38]],'#d2b9dc',2.6,1.7);break;
+      case 2: // Xà cừ: massive irregular leafy crown, spreading branch.
+        limb(-20,-32,-19,3);limb(25,-34,-16,3.2);limb(34,-29,-22);
+        clump(-16,-30,13,9);clump(-6,-41,13,10);clump(11,-39,16,11);clump(27,-32,14,9);clump(34,-27,8,6);
+        ln(-2,-2,-6,0,1.8);ln(2,-3,6,0,1.8);break;
+      case 3: // Sấu: dense deep green, softly irregular oval.
+        limb(-15,-34,-19,2.7);limb(22,-31,-17,2.8);limb(12,-41,-25);
+        clump(-13,-31,12,12);clump(-4,-42,13,10);clump(13,-39,15,12);clump(25,-31,11,9);clump(9,-29,14,8);
+        blooms([[-8,-29],[14,-31],[23,-28]],'#c4bf83',1.7,1.3);break;
+      case 4: // Hoa sữa: tiers of whorled foliage, small ivory blooms.
+        for(let j=0;j<3;j++){const y=-22-j*8,r=17-j*3;limb(-r*.7,y,-15-j*5);limb(r+3,y-1,-15-j*5);clump(-r*.45,y,r*.7,4.5);clump(r*.52+2,y-1,r*.8,5);}
+        clump(3,-44,8,5);blooms([[-13,-25],[15,-25],[-9,-34],[11,-34],[3,-45]],'#e4dec2',2.8,1.5);break;
+      case 5: // Bàng lá nhỏ: airy horizontal tiers, visible slender limbs.
+        for(let j=0;j<4;j++){const y=-17-j*7,r=22-j*4;limb(-r*.67,y,-12-j*6,1.4);limb(r,y-1,-12-j*6,1.7);clump(-r*.45,y,r*.5,3.2);clump(r*.48+2,y-1,r*.63,3.4);}
+        clump(2,-44,5.8,3.2);break;
+      case 6: // Me tây: wide flat umbrella, low fork and one long overhanging limb.
+        limb(-24,-27,-12,3.2);limb(30,-28,-11,3.3);limb(38,-25,-19,2);limb(5,-35,-18);
+        clump(-20,-26,14,7);clump(-8,-34,17,8);clump(12,-35,20,9);clump(30,-29,15,7);clump(38,-25,8,5);
+        blooms([[-24,-29],[-9,-36],[13,-39],[30,-33],[38,-27]],'#d4a8b4',2.7,1.2);break;
+      case 7: // Sao đen: tall narrow trunk, high elongated crown.
+        limb(-8,-37,-29,1.8);limb(16,-40,-28,2);limb(9,-47,-35);
+        clump(-8,-38,8,10);clump(2,-49,9,9);clump(12,-43,11,11);clump(19,-35,7,7);break;
+      case 8: // Dầu rái: pale tall bole, asymmetrical upper crown, reddish buds.
+        limb(-13,-43,-31,2);limb(22,-39,-28,2.3);limb(8,-49,-36);
+        clump(-10,-42,10,9);clump(2,-48,13,10);clump(17,-43,13,10);clump(25,-36,9,6);
+        blooms([[-6,-50],[9,-53],[22,-44]],'#c79a86',2.5,1.4);break;
+      case 9: // Muồng hoàng yến: yellow flower racemes hanging from open crown.
+        limb(-12,-28,-15);limb(23,-28,-14,2.3);limb(12,-35,-20);
+        clump(-12,-29,10,6);clump(3,-35,12,7);clump(18,-31,13,7);
+        for(const [x,y,l] of [[-17,-29,9],[-9,-33,12],[1,-36,10],[10,-33,13],[19,-31,13],[27,-29,9]]){
+          ln(x,y,x+.7,y+l,.8,col('#c5a355'));
+          for(let j=0;j<l;j+=2)oval(x+(j%4?1:-.8),y+j,2.1-j*.035,1.5,col(j%4?'#e4bc65':'#f1d58a'),false);
+        }break;
     }
     g.restore();
   }
-  function forestSprite162(id){
-    const mode=tyMode110?2:state.colorMode?0:1,key=mode*10+id;
+  function treeFlip168(side){return side==='NE'||side==='SE';}
+  function forestSprite162(id,side=null){
+    const mode=tyMode110?2:state.colorMode?0:1,flip=treeFlip168(side),key=mode*20+id*2+Number(flip);
     let cv=treeSprites162.get(key);if(cv)return cv;
-    cv=document.createElement('canvas');cv.width=120;cv.height=120;const g=cv.getContext('2d');
-    if(!g)return null;g.scale(2,2);g.translate(30,53);drawTree162(g,id,mode);
+    cv=document.createElement('canvas');cv.width=208;cv.height=136;const g=cv.getContext('2d');
+    if(!g)return null;g.scale(2,2);g.translate(52,64);if(flip)g.scale(-1,1);drawTree162(g,id,mode);
     if(tyMode110)noirTinted118.add(cv);treeSprites162.set(key,cv);return cv;
   }
   function forestCanPlace162(x,y){return isInBounds(x,y)&&!isWaterTile(x,y)&&!state.grid[y]?.[x];}
   // V164: independent sidewalk hit testing and miniature tree previews; V163 saves remain compatible.
   let treeHover164=null,treeSelected166=0;
   const treeScale163=.32;
-  function treeDesc163(id,x,y,item){const image=forestSprite162(id),k=treeScale163;return image?{image,x:x-30*k,y:y-53*k,w:60*k,h:60*k,item}:null;}
-  function blitTree163(g,id,x,y){const d=treeDesc163(id,x,y);if(d)g.drawImage(d.image,d.x,d.y,d.w,d.h);}
+  function treeDesc163(id,x,y,item){const image=forestSprite162(id,item?.side),k=treeScale163;return image?{image,x:x-52*k,y:y-64*k,w:104*k,h:68*k,item}:null;}
+  function blitTree163(g,id,x,y,side=null){const d=treeDesc163(id,x,y,{side});if(d)g.drawImage(d.image,d.x,d.y,d.w,d.h);}
   function curbTreeEdges163(tx,ty){
     const type=state.grid[ty]?.[tx]?.type;if(!isInBounds(tx,ty)||isWaterTile(tx,ty)||!isRoadType(type)||type==='bridge')return [];
     const m=roadMask(tx,ty),out=[];
@@ -5351,7 +5369,7 @@
     const y=f.side?a.y:a.y-SIDEWALK_ELEV;
     ctx.save();ctx.globalAlpha*=.85;ctx.strokeStyle='#3F7D38';ctx.lineWidth=.85;
     ctx.beginPath();ctx.ellipse(a.x,y,3.5,1.8,0,0,Math.PI*2);ctx.stroke();
-    blitTree163(ctx,variant,a.x,y);ctx.restore();
+    blitTree163(ctx,variant,a.x,y,f.side);ctx.restore();
   }
   function forestBanner163(){
     const a=state.pendingRoads,n=a.length,cost=n*BUILDINGS.forest.cost;
@@ -5369,7 +5387,7 @@
   function curbTreeItems163(){
     const rev=shadowCityRevision39+':'+trafficRoadRevision38;
     if(curbTreesCache163?.rev===rev)return curbTreesCache163.items;
-    const items=[];for(const f of state.streetFixtures||[]){if(f.kind!=='forest')continue;const a=curbTreeAnchor163(f);if(a)items.push({kind:'curb_tree163',x:a.x,y:a.y,gx:a.gx,gy:a.gy,sy:a.sy,variant:treeVariant162(f,f.tx,f.ty)});}
+    const items=[];for(const f of state.streetFixtures||[]){if(f.kind!=='forest')continue;const a=curbTreeAnchor163(f);if(a)items.push({kind:'curb_tree163',x:a.x,y:a.y,gx:a.gx,gy:a.gy,sy:a.sy,side:f.side,variant:treeVariant162(f,f.tx,f.ty)});}
     curbTreesCache163={rev,items};return items;
   }
   function fixtureAnchor163(f){return f.kind==='forest'?curbTreeAnchor163(f):computeFixtureAnchor(f.tx,f.ty,f.side||null);}
@@ -21890,7 +21908,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       } else if (item.kind === 'sw_curb_rail') {
         swDrawRail(noirVectorContext118(ctx),item);
       } else if(item.kind==='curb_tree163'){
-        blitTree163(ctx,item.variant,item.x,item.y);
+        blitTree163(ctx,item.variant,item.x,item.y,item.side);
       } else if (item.kind === 'sw_tree') {
         swTreeDraw(noirVectorContext118(ctx),item);
       } else if (item.kind === 'rc_prop') {
@@ -22528,7 +22546,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const style=getComputedStyle(canvas),parentStyle=getComputedStyle(canvas.parentElement);
     const filter=(style.filter!=='none'||parentStyle.filter!=='none'||(style.backdropFilter&&style.backdropFilter!=='none')||(parentStyle.backdropFilter&&parentStyle.backdropFilter!=='none'))?'on':'off';
     const lines=[`frame ${ms(frame)} | cpu ${ms(cpu)} | gap ${ms(Math.max(0,frame-cpu))}`,
-      `V167 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
+      `V168 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
       `peak ${ms(d.maxRaf151)}ms | >50ms ${d.slowRaf151||0}/${d.n}`,
       `skip W${ms(avg('cullWire152'))} O${ms(avg('cullOther152'))} | sig ${ms(avg('signalHit152'))}/${ms(avg('signalBake152'))}`,
       `sim ${ms((a.simTotal||0)/n)} UI ${ms((a.ui149||0)/n)} save ${ms((a.save||0)/n)}`,
