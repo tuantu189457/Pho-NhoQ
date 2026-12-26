@@ -2377,28 +2377,30 @@
     const sprite={cv,lamps,digits,arrows};rcSprites.set(key,sprite);return sprite;
   }
   // V152: reuse the signal housing + its discrete lamp state; countdown stays live.
-  const signalFrames152=new Map(), signalLimit152=32;
+  const signalFrames152=new Map(), signalNoir154=new Map(), signalLimit152=32;
   let signalBudget152=0;
   function rcCountdown152(item){return item.signal&&item.face&&ROAD_CONTROL.enableCountdown&&state.cam.zoom>=ROAD_CONTROL.countdownMinZoom&&!rcNoPower(item.tx,item.ty);}
   function rcVisual152(item){
-    if(tyMode110||lod63.deep||state.undergroundView||utilityXray()||state.tool!=='select'||dpr*state.cam.zoom>1.5||item.type==='C'||item.type==='D')return null;
+    if(lod63.deep||state.undergroundView||utilityXray()||state.tool!=='select'||dpr*state.cam.zoom>1.5||item.type==='C'||item.type==='D')return null;
     const s=(item.type==='A'||item.type==='B')?rcIsoSprite(item):rcSprite(item.type,item.dir);if(!s)return null;
     const phase=item.signal&&item.face?rcPhase(item.tx,item.ty,item.axis):-1;
-    if(phase<0||!s.lamps.some(l=>l.phase===phase))return {s,image:s.cv,phase};
+    if(phase<0||!s.lamps.some(l=>l.phase===phase))return {s,image:tyMode110?tyTintSprite111(s.cv,'gray'):s.cv,phase};
     if(item.type!=='A'&&item.type!=='B')return null;
     const night=state.timeOfDay>=18||state.timeOfDay<6,key=[item.type,item.approach,item.sx,item.sy,phase,Number(night)].join(':');
-    let image=signalFrames152.get(key);
-    if(image){signalFrames152.delete(key);signalFrames152.set(key,image);diagAdd148('signalHit152');}
+    const frames154=tyMode110?signalNoir154:signalFrames152;
+    let image=frames154.get(key);
+    if(image){frames154.delete(key);frames154.set(key,image);diagAdd148('signalHit152');}
     else{
       if(signalBudget152<=0)return null;
       signalBudget152--;
       try{
         image=document.createElement('canvas');image.width=s.cv.width;image.height=s.cv.height;
         const q=image.getContext('2d');if(!q)return null;
-        q.drawImage(s.cv,0,0);q.scale(image.width/s.w,image.height/s.h);q.translate(s.ox,s.oy);q.fillStyle=rcColors[phase];
+        q.drawImage(tyMode110?tyTintSprite111(s.cv,'gray'):s.cv,0,0);q.scale(image.width/s.w,image.height/s.h);q.translate(s.ox,s.oy);q.fillStyle=tyMode110?noirVectorColor118(rcColors[phase],'gray'):rcColors[phase];
         for(const l of s.lamps){if(l.phase!==phase)continue;q.globalAlpha=night?.28:.16;q.beginPath();q.arc(l.x,l.y,l.r*1.85,0,Math.PI*2);q.fill();q.globalAlpha=1;q.beginPath();q.arc(l.x,l.y,l.r,0,Math.PI*2);q.fill();}
-        if(signalFrames152.size>=signalLimit152)signalFrames152.delete(signalFrames152.keys().next().value);
-        signalFrames152.set(key,image);diagAdd148('signalBake152');
+        if(tyMode110)noirTinted118.add(image);
+        if(frames154.size>=signalLimit152)frames154.delete(frames154.keys().next().value);
+        frames154.set(key,image);diagAdd148('signalBake152');
       }catch(_){return null;}
     }
     return {s,image,phase};
@@ -2407,11 +2409,11 @@
     if(ctx.globalAlpha===1&&ctx.globalCompositeOperation==='source-over'){
       const v=rcVisual152(item);
       if(v){const s=v.s;ctx.drawImage(v.image,item.x-(s.ox??32),item.y-(s.oy??49),s.w??64,s.h??52);
-        if(v.phase>=0&&rcCountdown152(item)){ctx.save();try{ctx.translate(item.x,item.y);ctx.font='bold 4px monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=rcColors[v.phase];const text=rcDigits[rcRemaining(item.tx,item.ty,item.axis)];for(const d of s.digits)ctx.fillText(text,d.x,d.y+.15);}finally{ctx.restore();}}
+        if(v.phase>=0&&rcCountdown152(item)){ctx.save();try{ctx.translate(item.x,item.y);ctx.font='bold 4px monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=tyMode110?noirVectorColor118(rcColors[v.phase],'gray'):rcColors[v.phase];const text=rcDigits[rcRemaining(item.tx,item.ty,item.axis)];for(const d of s.digits)ctx.fillText(text,d.x,d.y+.15);}finally{ctx.restore();}}
         return;
       }
     }
-    return rcDrawVector152(ctx,item);
+    return rcDrawVector152(noirVectorContext118(ctx),item);
   }
   function rcDrawVector152(ctx,item){
     const s=(item.type==='A'||item.type==='B')?rcIsoSprite(item):rcSprite(item.type,item.dir);if(!s)return;
@@ -17684,7 +17686,7 @@ function trafficSprite(kind,paint,shirt,hat,dir,phase,mono){
   if(trafficArt.size>k.cacheLimit)trafficArt.delete(trafficArt.keys().next().value);
   return sp;
 }
-function trafficShadow(ctx,x,y,rx,ry,ang,ratio=1){ctx.fillStyle='rgba(90,74,63,0.16)';ctx.beginPath();ctx.ellipse(x,y+.45*ratio,rx,ry,ang,0,Math.PI*2);ctx.fill();}
+function trafficShadow(ctx,x,y,rx,ry,ang,ratio=1,noir154=false){ctx.fillStyle=noir154?noirVectorColor118('rgba(90,74,63,0.16)','gray'):'rgba(90,74,63,0.16)';ctx.beginPath();ctx.ellipse(x,y+.45*ratio,rx,ry,ang,0,Math.PI*2);ctx.fill();}
 const trafficMemo59=new WeakMap();
 function entitySprite59(entity,kind,paint,shirt,hat,dir,phase,mono){
   let e=trafficMemo59.get(entity);
@@ -17700,10 +17702,10 @@ function trafficDrawVehicle(ctx,item,isNight,ownedState=false){
   const sp=entitySprite59(v,kind,paint,v.vShirt||k.shirts[0],v.vHelmet||k.paint[0],dir,0,!state.colorMode);
   const x=item.vx,y=item.vy,len=Math.hypot(dx,dy)||1,ux=dx/len,uy=dy/len;
   if(!ownedState)ctx.save();try{
-    if(!lod62.far||!small)trafficShadow(ctx,x,y,(small?4.4:7.4)*s, (small?1.8:2.7)*s,Math.atan2(dy,dx),k.vehicleRatio);
+    if(!lod62.far||!small)trafficShadow(ctx,x,y,(small?4.4:7.4)*s, (small?1.8:2.7)*s,Math.atan2(dy,dx),k.vehicleRatio,tyMode110);
     if((isNight||state.timeOfDay>=18||state.timeOfDay<6)&&kind!=='bicycle'){
       const a=(small?3.2:5.2)*k.vehicleRatio,b=a+10*k.vehicleRatio,near=1.6*k.vehicleRatio,far=4*k.vehicleRatio;
-      ctx.fillStyle='rgba(255,229,155,0.20)';ctx.beginPath();ctx.moveTo(x+ux*a-uy*near,y+uy*a+ux*near);ctx.lineTo(x+ux*b-uy*far,y+uy*b+ux*far);ctx.lineTo(x+ux*b+uy*far,y+uy*b-ux*far);ctx.lineTo(x+ux*a+uy*near,y+uy*a-ux*near);ctx.closePath();ctx.fill();
+      ctx.fillStyle=tyMode110?noirVectorColor118('rgba(255,229,155,0.20)','gray'):'rgba(255,229,155,0.20)';ctx.beginPath();ctx.moveTo(x+ux*a-uy*near,y+uy*a+ux*near);ctx.lineTo(x+ux*b-uy*far,y+uy*b+ux*far);ctx.lineTo(x+ux*b+uy*far,y+uy*b-ux*far);ctx.lineTo(x+ux*a+uy*near,y+uy*a-ux*near);ctx.closePath();ctx.fill();
     }
     const bob=v._trafficMoving?Math.sin(v.t*24)*.12*k.vehicleRatio:0;
     ctx.drawImage(tyMode110?tyTintSprite111(sp.canvas,'gray'):sp.canvas,x-sp.ax*s,y-sp.ay*s+bob,sp.w*s,sp.h*s);
@@ -17741,8 +17743,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   const variant=c.hairStyle==='nonla'?0:c.hairStyle==='cap'?3:c.hairStyle==='bun'||c.hairStyle==='ponytail'?4:c.outfitStyle==='shirt'?1:2;
   const dir=trafficFacing(item.hx,item.hy),phase=state.cam.zoom<k.lodZoom?0:Math.sin(c.phase)>.15?1:Math.sin(c.phase)<-.15?2:0;
   const sp=entitySprite59(c,'npc'+variant,k.paint[0],c.topCol||k.shirts[0],k.paint[0],dir,phase,!state.colorMode);
-  if(!ownedState)ctx.save();try{if(!lod62.far)trafficShadow(ctx,item.drawX,item.drawY,1.9*k.personRatio,.8*k.personRatio,0,k.personRatio);ctx.drawImage(tyMode110?tyTintSprite111(sp.canvas,'gray'):sp.canvas,item.drawX-sp.ax*s,item.drawY-sp.ay*s,sp.w*s,sp.h*s);
-    if(state.weather==='rain'&&variant%2===0){const x=item.drawX,y=item.drawY-9*k.personRatio;ctx.fillStyle=c.topCol||k.shirts[0];ctx.beginPath();ctx.ellipse(x,y,3.3*k.personRatio,1.6*k.personRatio,0,Math.PI,Math.PI*2);ctx.fill();}
+  if(!ownedState)ctx.save();try{if(!lod62.far)trafficShadow(ctx,item.drawX,item.drawY,1.9*k.personRatio,.8*k.personRatio,0,k.personRatio,tyMode110);ctx.drawImage(tyMode110?tyTintSprite111(sp.canvas,'gray'):sp.canvas,item.drawX-sp.ax*s,item.drawY-sp.ay*s,sp.w*s,sp.h*s);
+    if(state.weather==='rain'&&variant%2===0){const x=item.drawX,y=item.drawY-9*k.personRatio;ctx.fillStyle=tyMode110?noirVectorColor118(c.topCol||k.shirts[0],'gray'):(c.topCol||k.shirts[0]);ctx.beginPath();ctx.ellipse(x,y,3.3*k.personRatio,1.6*k.personRatio,0,Math.PI,Math.PI*2);ctx.fill();}
   }finally{if(!ownedState)ctx.restore();}
 }
 
@@ -21523,16 +21525,16 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       } else if (item.kind === 'sw_tree') {
         swTreeDraw(noirVectorContext118(ctx),item);
       } else if (item.kind === 'rc_prop') {
-        rcDraw(noirVectorContext118(ctx),item);
+        rcDraw(ctx,item);
         if(item.signal)_visibleSignalProps.push(item);
       } else if (item.kind === 'veh') {
-        if(utilityXray())ctx.globalAlpha=POLE_UX.entityFadeAlpha;clipNearCurb(ctx,item.gx,item.gy);trafficDrawVehicle(noirVectorContext118(ctx),item,isNight,true);
+        if(utilityXray())ctx.globalAlpha=POLE_UX.entityFadeAlpha;clipNearCurb(ctx,item.gx,item.gy);trafficDrawVehicle(ctx,item,isNight,true);
       } else if(item.kind==='street_life'){
         drawStreetLife(noirVectorContext118(ctx),item);
       } else if (item.kind === 'sw_prop') {
         drawCachedProp47(noirVectorContext118(ctx),item,isNight);
       } else if (item.kind === 'npc') {
-        if(utilityXray())ctx.globalAlpha=POLE_UX.entityFadeAlpha;if(item.crossing)clipNearCurb(ctx,item.gx,item.gy);trafficDrawNPC(noirVectorContext118(ctx),item,true);
+        if(utilityXray())ctx.globalAlpha=POLE_UX.entityFadeAlpha;if(item.crossing)clipNearCurb(ctx,item.gx,item.gy);trafficDrawNPC(ctx,item,true);
       }
       diagAdd148('objects');if(item.kind==='tile')diagAdd148('buildings');if(isBank148)diagAdd148('banks');
       } catch(err){reportRender46(err,item);} finally {canvasFloor46=floor46;unwind46(depth46);add56(drawGroup57(item),item57,isBank148?1:0,item.kind);}
@@ -22157,7 +22159,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const style=getComputedStyle(canvas),parentStyle=getComputedStyle(canvas.parentElement);
     const filter=(style.filter!=='none'||parentStyle.filter!=='none'||(style.backdropFilter&&style.backdropFilter!=='none')||(parentStyle.backdropFilter&&parentStyle.backdropFilter!=='none'))?'on':'off';
     const lines=[`frame ${ms(frame)} | cpu ${ms(cpu)} | gap ${ms(Math.max(0,frame-cpu))}`,
-      `V152 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
+      `V154 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
       `peak ${ms(d.maxRaf151)}ms | >50ms ${d.slowRaf151||0}/${d.n}`,
       `skip W${ms(avg('cullWire152'))} O${ms(avg('cullOther152'))} | sig ${ms(avg('signalHit152'))}/${ms(avg('signalBake152'))}`,
       `sim ${ms((a.simTotal||0)/n)} UI ${ms((a.ui149||0)/n)} save ${ms((a.save||0)/n)}`,
