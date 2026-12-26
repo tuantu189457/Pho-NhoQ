@@ -1,0 +1,22 @@
+
+#tycoon-hub109[hidden]{display:none!important}
+#tycoon-hub109{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));box-sizing:border-box;background:rgba(22,19,23,.48);touch-action:auto;}
+#tycoon-hub109 *{box-sizing:border-box;}
+#tycoon-panel109{display:flex;flex-direction:column;width:min(540px,100%);height:min(460px,100%);min-height:0;overflow:hidden;border:1px solid rgba(196,150,92,.65);border-radius:15px;background:rgba(36,32,36,.98);color:#ECE6DC;box-shadow:0 8px 28px #17131865;font-size:13px;line-height:1.45;}
+#tycoon-panel109 header{flex:none;display:flex;align-items:center;gap:9px;padding:13px 14px 10px;border-bottom:1px solid #78614d55;}
+#tycoon-title109{font-size:16px;font-weight:900;flex:1;min-width:0;color:#F0C6C0;line-height:1.25;}
+#tycoon-balance109{color:#F2DFB3;font-weight:900;font-size:15px;max-width:40%;overflow-wrap:anywhere;text-align:right;font-variant-numeric:tabular-nums;}
+#tycoon-close109{flex:none;width:30px;height:30px;border:1px solid #8c7255;border-radius:50%;background:#42373a;color:#F2DFB3;font:inherit;font-size:20px;line-height:1;padding:0;cursor:pointer;}
+#tycoon-tabs109{flex:none;display:flex;gap:6px;padding:9px 12px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;touch-action:pan-x;}
+#tycoon-tabs109 button{flex:none;white-space:nowrap;border:1px solid #78614d;border-radius:9px;background:#353034;color:#CFC3B3;padding:8px 11px;font:inherit;cursor:pointer;}
+#tycoon-tabs109 button[aria-selected=true]{background:#59443b;color:#F2DFB3;border-color:#C4965C;}
+#tycoon-content109{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:8px 14px 14px;}
+#tycoon-content109 .ty-card109{border:1px solid #78614d88;background:#302a2e;border-radius:10px;padding:12px;margin-bottom:10px;}
+#tycoon-content109 .ty-muted109{color:#BBAA9C;font-size:12px;}
+#tycoon-content109 .ty-total109{font-size:28px;font-weight:900;color:#F2DFB3;overflow-wrap:anywhere;margin:3px 0 7px;}
+#tycoon-content109 .ty-summary109{display:flex;flex-wrap:wrap;gap:6px 16px;color:#D8C6A6;}
+#tycoon-content109 .ty-log109{display:flex;gap:10px;justify-content:space-between;border-bottom:1px solid #ffffff16;padding:8px 0;overflow-wrap:anywhere;}
+#tycoon-content109 .ty-log109 span:last-child{flex:none;color:#F2DFB3;font-variant-numeric:tabular-nums;}
+#tycoon-content109 .ty-log109.out109 span:last-child{color:#E0A19A;}
+#tycoon-panel109 button:focus-visible{outline:2px solid #F2C97D;outline-offset:2px;}
+@media(max-height:390px){#tycoon-panel109 header{padding:7px 12px;}#tycoon-tabs109{padding:5px 10px;}#tycoon-tabs109 button{padding:5px 9px;}#tycoon-content109{padding-top:4px;}}

@@ -1,0 +1,13 @@
+
+html body #game-wrap #corner-br{align-items:flex-end!important;gap:4px!important;}
+html body #game-wrap #personal-wallet108{position:relative;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:6px;height:36px;min-width:0;padding:0 10px;border:1px solid rgba(196,150,92,.65);border-radius:11px;background:rgba(36,32,36,.94);color:#F2DFB3;font:inherit;font-size:13.5px;font-weight:900;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:0 2px 5px #21191b30;}
+#personal-wallet108 svg{flex:none;}
+html body.ty-mode110 #game-wrap #personal-wallet108{background:rgba(216,209,194,.96)!important;color:#65504A!important;border-color:rgba(144,86,73,.80)!important;box-shadow:0 0 0 1px rgba(144,86,73,.24)!important;}
+html body.ty-mode110 #game-wrap #wallet-float108{color:#F2DFB3;}
+ #wallet-float108{position:absolute;bottom:100%;right:6px;pointer-events:none;opacity:0;color:#F2DFB3;text-shadow:0 1px 3px #242024;font-size:12px;white-space:nowrap;}
+#wallet-float108.rise108{animation:walletRise108 1.3s ease-out both;}@keyframes walletRise108{0%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(-24px)}}
+html body #game-wrap #inspector #insp-manip98.blackout-open106{background:rgba(235,229,217,.98)!important;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}
+html body #game-wrap #inspector #blackout-panel106 .bo-stats106:not(.guide-focus102){background:rgba(235,229,217,.98)!important;}
+@media(max-width:440px),(max-height:430px){html body #game-wrap #personal-wallet108{height:34px;border-radius:10px;}}
+@media(prefers-reduced-motion:reduce){#wallet-float108.rise108{animation:none;}}
+  
