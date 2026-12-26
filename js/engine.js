@@ -2578,14 +2578,8 @@
     const t=rcCycle(x,y,axis),g=ROAD_CONTROL.signalTimings;return t<g.green?2:t<g.green+g.yellow?1:0;
   }
   function rcRemaining(x,y,axis){const t=rcCycle(x,y,axis),g=ROAD_CONTROL.signalTimings,h=g.green+g.yellow+g.allRed;return Math.max(1,Math.min(99,Math.ceil((t<g.green?g.green:t<g.green+g.yellow?g.green+g.yellow:2*h)-t)));}
-  function rcSegment(ctx,x,y,dx,dy,a,b,c,d){
-    const u=x+dx*a-dy*b,v=y+dy*a+dx*b;
-    const U=x+dx*c-dy*d,V=y+dy*c+dx*d;
-    ctx.moveTo((u-v)*ISO_HW,(u+v)*ISO_HH-ROAD_Z);
-    ctx.lineTo((U-V)*ISO_HW,(U+V)*ISO_HH-ROAD_Z);
-  }
-  // V34: road markings share the projected asphalt elevation.
-  const roadPaint='#F4F1EA', roadCenterPaint='#DFBF5F';
+  // High-value paint survives the night overlay without a second foreground pass.
+  const roadPaint='#FFFBEA', roadCenterPaint='#FFD35A';
   function roadPaintColor116(kind='edge'){
     if(!tyMode110)return kind==='center'?roadCenterPaint:roadPaint;
     return kind==='center' ? '#999999' : '#777777';
@@ -2626,55 +2620,49 @@
     for(let i=0;i<4;i++)if(roadJunction34(x+rcDX[i],y+rcDY[i]))return false;
     return true;
   }
-  const roadMarkingIDs35=new Set();
-  // V39: static marking pass owns ordinary road center paint.
   function rcMarkings(ctx,x,y){}
-  // The zebra spans the usable asphalt between the two baked gutter edges.
+  // One compound path per road bake. Coordinates along the approach, then to its right.
   let crossingBatch39=null;
-  function beginCrossings39(){crossingBatch39={zebra:new Path2D(),stop:new Path2D()};}
+  function beginCrossings39(){crossingBatch39=new Path2D();}
   function flushCrossings39(ctx){
-    const b=crossingBatch39;crossingBatch39=null;if(!b)return;
-    ctx.save();ctx.strokeStyle=tyMode110?roadPaintColor116('edge'):(state.colorMode?roadPaint:'#f4f1ea');ctx.lineCap='butt';ctx.setLineDash([]);
-    ctx.lineWidth=1.15;ctx.stroke(b.zebra);ctx.lineWidth=1.25;ctx.stroke(b.stop);ctx.restore();
+    ctx.save();ctx.globalAlpha=1;ctx.fillStyle=tyMode110?roadPaintColor116('edge'):'#FFFEF5';
+    ctx.fill(crossingBatch39);ctx.restore();crossingBatch39=null;
   }
+  const stopCenter189=.15, stopHalf189=.034, approachReserve189=.5-stopCenter189+stopHalf189+.048;
   function roadCrosswalk34(ctx,x,y){
-    if(!rcWide(x,y))return;
-    const m=rcMask(x,y),dual=getDualRoadInfo(x,y),junction=roadJunction34(x,y);
-    const half=.24-(CONFIG.map.curbBevelWidth+CONFIG.map.gutterWidth)*.45/Math.hypot(ISO_HW,ISO_HH)-.012;
-    ctx.save();try{
-      ctx.strokeStyle=tyMode110?roadPaintColor116('edge'):(state.colorMode?roadPaint:'#f4f1ea');ctx.lineCap='butt';
-      for(let i=0;i<4;i++){
-        if(!(m&(1<<i)))continue;
-        const dx=rcDX[i],dy=rcDY[i],nd=getDualRoadInfo(x+dx,y+dy);
-        // Normal intersection: on each arm. Dual approaches: only outside the median opening.
-        const normal=junction&&!dual;
-        const approach=!junction&&((!!nd&&nd.isCross&&(!dual||nd.axis===dual.axis))|| (!!dual&&rcJunction(x+dx,y+dy)));
-        if(!normal&&!approach)continue;
-        if(normal&&nd)continue; // marked on the two approach carriageways instead
-        let lo=-half,hi=half;
-        if(dual){
-          const sx=dual.side==='E'?1:dual.side==='W'?-1:0,sy=dual.side==='S'?1:dual.side==='N'?-1:0;
-          const sign=-dy*sx+dx*sy;if(!sign)continue;
-          const inner=.5-(islandEligible(dual)?BOULEVARD.medianWidth/2+.025:.015);
-          if(sign>0)hi=inner;else lo=-inner;
-        }
-        const id='cross:'+x+','+y+':'+i;
-        if(roadMarkingIDs35.has(id))continue;roadMarkingIDs35.add(id);
-        // Reserve 2–3 world px at each curb, and avoid crowded dead ends.
-        const unit=Math.hypot(ISO_HW,ISO_HH), inset=2.5/unit;
-        lo+=inset;hi-=inset;if(hi-lo<.10)continue;
-        const at=normal?.48:.32, len=.12;
-        const count=Math.max(2,Math.floor((hi-lo)/.09));
-        const zebra=crossingBatch39?crossingBatch39.zebra:ctx;
-        if(!crossingBatch39){ctx.lineWidth=1.15;ctx.beginPath();}
-        for(let k=0;k<count;k++){const f=lo+(hi-lo)*(k+.5)/count;rcSegment(zebra,x,y,dx,dy,at-len/2,f,at+len/2,f);}
-        if(!crossingBatch39)ctx.stroke();
-        // Incoming lane is opposite the outward arm direction.
-        const stop=normal?at+len/2+5/unit:at-len/2-5/unit;
-        const l=normal?lo:Math.max(lo,0),h=normal?Math.min(hi,0):hi;
-        if(h>l){const line=crossingBatch39?crossingBatch39.stop:ctx;if(!crossingBatch39){ctx.lineWidth=1.25;ctx.beginPath();}rcSegment(line,x,y,dx,dy,stop,l,stop,h);if(!crossingBatch39)ctx.stroke();}
+    if(roadJunction34(x,y))return;
+    const m=rcMask(x,y),dual=getDualRoadInfo(x,y),path=crossingBatch39;
+    const half=CONFIG.map.roadInset/2-BOULEVARD.outerRibbonWidthFactor*CONFIG.map.curbBevelWidth/Math.hypot(ISO_HW,ISO_HH)-.033;
+    for(let i=0;i<4;i++){
+      if(!(m&(1<<i)))continue;
+      const dx=rcDX[i],dy=rcDY[i],jx=x+dx,jy=y+dy;
+      if(!roadJunction34(jx,jy)||bridgeDeckInfo174(jx,jy))continue;
+      if(dual&&((dual.axis==='u')!==!!dx))continue;
+      // Avoid painting across a tight 90-degree bend.
+      const straight=!!(m&(1<<((i+2)%4)));
+      if(!dual&&!straight&&rcCount(m)>1)continue;
+      let lo=-half,hi=half,incoming=true;
+      if(dual){
+        const side=dual.side==='S'||dual.side==='E'?1:-1;
+        incoming=(dx||-dy)*side<0;
+        const inner=.5-(islandEligible(dual)?BOULEVARD.medianWidth/2+.025:.015);
+        if(incoming)lo=-inner;else hi=inner;
       }
-    }finally{ctx.restore();}
+      const point=(a,b,first=false)=>{
+        const u=x+dx*a-dy*b,v=y+dy*a+dx*b;
+        if(first)path.moveTo((u-v)*ISO_HW,(u+v)*ISO_HH-ROAD_Z);
+        else path.lineTo((u-v)*ISO_HW,(u+v)*ISO_HH-ROAD_Z);
+      };
+      const rect=(a,b,c,d)=>{point(a,b,true);point(c,b);point(c,d);point(a,d);path.closePath();};
+      const count=dual?7:5,step=(hi-lo)/count;
+      for(let k=0;k<count;k++)rect(.246,lo+(k+.15)*step,.49,lo+(k+.85)*step);
+      if(!incoming)continue;
+      rect(stopCenter189-stopHalf189,dual?lo:.012,stopCenter189+stopHalf189,hi);
+      if(!straight||roadJunction34(x-dx,y-dy)||rcMask(jx,jy)!==15)continue;
+      const f=dual?.5-dualLaneSection38().outerLane:.097;
+      rect(-.246,f-.021,-.09,f+.021);
+      point(-.089,f-.051,true);point(.038,f);point(-.089,f+.051);path.closePath();
+    }
   }
   // V10: signal furniture. Static chassis cached per type/direction.
   const rcColors=['#FF6868','#FFCF58','#69ED9F'];
@@ -4129,8 +4117,9 @@
       if(!isDualRoadTile(x,y))continue;
       const d=getDualRoadInfo(x,y);if(!d||d.medianAllowed||d.isGap||(d.side!=='S'&&d.side!=='E'))continue;
       const p=(u,v,z=ROAD_Y)=>{const q=gridToIso(x-.5+u,y-.5+v);return {x:q.x,y:q.y+z};};
-      const off=BOULEVARD.fallbackCenterGap;
-      const t0=(d.isStart||d.gapBefore)?0.28:0.06, t1=(d.isEnd||d.gapAfter)?0.72:0.94;
+      const off=.039;
+      const t0=d.gapBefore?approachReserve189:d.isStart?.3:0;
+      const t1=d.gapAfter?1-approachReserve189:d.isEnd?.7:1;
       const c0=d.axis==='u'?p(t0,1-off):p(1-off,t0), c1=d.axis==='u'?p(t1,1-off):p(1-off,t1);
       const d0=d.axis==='u'?p(t0,1+off):p(1+off,t0), d1=d.axis==='u'?p(t1,1+off):p(1+off,t1);
       const mid=d.axis==='u'?p(.5,1,ROAD_Y):p(1,.5,ROAD_Y);
@@ -4154,7 +4143,7 @@
     if(!markingBatch39)return;
     const sec=dualLaneSection38(),start=run.noseStart,end=run.noseEnd;
     if(end<=start||sec.innerPaint>=sec.middle)return;
-    for(const side of [-1,1])markingBatch39.solid.push([medianCenterPoint(run,start,side*sec.innerPaint,ROAD_Z),medianCenterPoint(run,end,side*sec.innerPaint,ROAD_Z)]);
+    for(const side of [-1,1])markingBatch39.fallback.push([medianCenterPoint(run,start,side*sec.innerPaint,ROAD_Z),medianCenterPoint(run,end,side*sec.innerPaint,ROAD_Z)]);
   }
   function drawDualRoadMedians(ctx,isVis){
     const C=BOULEVARD,mono=!state.colorMode,processed=new Set();
@@ -18087,14 +18076,8 @@
     }
     finish();
   }
-  // Measure the real marking envelope of V38, rather than deleting entire approach tiles.
   function approachTrim39(x,y,dx,dy){
-    const d=getDualRoadInfo(x,y),nd=getDualRoadInfo(x+dx,y+dy);
-    const towardJunction=!!(nd&&nd.isCross&&(!d||nd.axis===d.axis))||!!(d&&rcJunction(x+dx,y+dy));
-    const unit=Math.hypot(ISO_HW,ISO_HH),gap=1.5/unit;
-    if(towardJunction)return .5-(.32-.12/2-5/unit)+gap;
-    if(rcJunction(x+dx,y+dy))return Math.max(0,.48+.12/2+5/unit-.5+gap);
-    if(roadJunction34(x+dx,y+dy))return .10;
+    if(roadJunction34(x+dx,y+dy))return approachReserve189;
     if(bridgeConnects72(x,y,x+dx,y+dy))return 0;
     if(!rcWide(x+dx,y+dy))return (1-CONFIG.map.roadInset)/2+.04;
     return 0;
@@ -18151,8 +18134,8 @@
   // fit two or three complete marks instead of leaving a clipped dash at a tile edge.
   function dashLayout39(total){
     if(total<3)return [];
-    const count=total>=10?Math.max(2,Math.round((total+8)/16)):1;
-    const step=total/count,len=Math.min(8,step*.58),out=[];
+    const count=Math.max(1,Math.round(total/22));
+    const step=total/count,len=Math.min(13,step*.62),out=[];
     for(let i=0;i<count;i++){const a=(i+.5)*step-len*.5;out.push([a,a+len]);}return out;
   }
   function appendDashes39(ctx,paths){
@@ -18174,12 +18157,12 @@
     if(!markingBatch39)return;
     const batch=markingBatch39;markingBatch39=null;const lanes=lanePaths39();
     ctx.save();try{
-      ctx.lineWidth=1;ctx.lineCap='butt';ctx.lineJoin='round';ctx.setLineDash([]);
-      ctx.strokeStyle=tyMode110?roadPaintColor116('edge'):(state.colorMode?roadPaint:'#77736B');ctx.globalAlpha=tyMode110?.92:.7;ctx.beginPath();
+      ctx.lineWidth=1.12;ctx.lineCap='butt';ctx.lineJoin='round';ctx.setLineDash([]);
+      ctx.strokeStyle=tyMode110?roadPaintColor116('edge'):(state.colorMode?roadPaint:'#77736B');ctx.globalAlpha=.9;ctx.beginPath();
       for(const p of batch.solid){ctx.moveTo(p[0].x,p[0].y);for(let i=1;i<p.length;i++)ctx.lineTo(p[i].x,p[i].y);}ctx.stroke();
-      ctx.beginPath();appendDashes39(ctx,lanes.white);ctx.stroke();
-      ctx.globalAlpha=1;ctx.strokeStyle=tyMode110?roadPaintColor116('center'):(state.colorMode?roadCenterPaint:'#77736B');ctx.beginPath();appendDashes39(ctx,lanes.yellow);ctx.stroke();
-      ctx.beginPath();for(const p of batch.fallback){ctx.moveTo(p[0].x,p[0].y);ctx.lineTo(p[1].x,p[1].y);}ctx.stroke();
+      ctx.globalAlpha=1;ctx.lineWidth=1.72;ctx.beginPath();appendDashes39(ctx,lanes.white);ctx.stroke();
+      ctx.lineWidth=1.95;ctx.strokeStyle=tyMode110?roadPaintColor116('center'):(state.colorMode?roadCenterPaint:'#77736B');ctx.beginPath();appendDashes39(ctx,lanes.yellow);ctx.stroke();
+      ctx.lineWidth=1.46;ctx.beginPath();for(const p of batch.fallback){ctx.moveTo(p[0].x,p[0].y);ctx.lineTo(p[1].x,p[1].y);}ctx.stroke();
     }finally{ctx.restore();}
   }
   function flushRibbonBake(ctx){
@@ -19722,7 +19705,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       );
       if (!isAlleyLike(t) && !_isCornerDash && (!rcWide(tx,ty))) {
       ctx.save();
-      ctx.strokeStyle = state.colorMode ? ((t === 'avenue' || t === 'highway') ? '#F7E39B' : '#FAF6F0') : '#66665e';
+      ctx.strokeStyle = state.colorMode ? ((t === 'avenue' || t === 'highway') ? roadCenterPaint : roadPaint) : '#66665e';
       ctx.lineWidth = 1.65;
       ctx.lineCap = 'butt';
       const dirs = [[1, 0, 2], [-1, 0, 8], [0, 1, 4], [0, -1, 1]];
@@ -22170,7 +22153,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     drawBridgeShadow72(ctx);
     if(tyMode110){noirPerf116.groundPaints++;ctx.save();try{ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='saturation';ctx.fillStyle='#808080';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);ctx.globalCompositeOperation='multiply';ctx.fillStyle='#1B2029';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);}finally{ctx.restore();ctx.globalCompositeOperation='source-over';}} // V129: ground only, before roads and all foreground sprites
     const _drawRoadYardPass = (targetCtx, visFn) => {
-      roadMarkingIDs35.clear();beginMarkings39();
+      beginMarkings39();
       nearCurbMasks.clear();swTreeItems.clear();swRailItems.clear();roadDecorCache49.clear();
       ribbonBakeQueue=[];
       try {
