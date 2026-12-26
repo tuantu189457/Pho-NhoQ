@@ -26206,7 +26206,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
     let count=0,capacity=0;
     function fit(x,y,type,variant=0,rot=0){
-      if(!BUILDINGS[type]||retiredCommercial161.has(type))return false;
+      if(!BUILDINGS[type]||!CATEGORIES.some(c=>c.items.includes(type))||retiredCommercial161.has(type))return false;
       const {w,h}=getBuildingFootprint(type,variant,rot);
       if(x<3||y<3||x+w>29||y+h>29)return false;
       for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(state.grid[y+j][x+i])return false;
@@ -26228,8 +26228,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     fit(16,15,'landmark_bitexco');fit(21,15,'landmark_vietcombank');
     fit(15,17,'plaza');
     fit(17,17,'plaza');
-    fit(9,9,'tycoon_hq');fit(20,10,'grand_hotel');
-    const towers=['luxury_condo','res_tower','chung_cu','apartment','grand_hotel'];
+    fit(9,9,'tycoon_hq');fit(20,10,'luxury_condo',7);
+    const towers=['luxury_condo','chung_cu','luxury_condo','chung_cu','luxury_condo'];
     for(let by=1;by<=3;by++)for(let bx=1;bx<=3;bx++){
       const [x0,x1]=B[bx],[y0,y1]=B[by];
       for(const [x,y] of [[x0,y0],[x1-1,y0],[x0,y1-1],[x1-1,y1-1]]){
@@ -26241,7 +26241,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     // Neighborhood greens and a civic axis, not a uniform wall of buildings.
     for(const [x,y] of [[9,15],[10,16],[11,17],[12,18],[15,20],[16,21],[17,22],[18,23],[25,25],[26,26],[27,27],[28,28]])fit(x,y,'forest',1);
     for(const [x,y] of [[4,25],[6,25],[25,15],[27,15],[15,25],[17,25]])fit(x,y,'plaza');
-    const low=['house','tile_house','house','shop_lv1','house','shack','shop_lv2'];
+    const low=['house','tile_house','house','shop_lv1','house','tile_house','shop_lv2'];
     for(let by=0;by<B.length;by++)for(let bx=0;bx<B.length;bx++){
       const [x0,x1]=B[bx],[y0,y1]=B[by],core=bx>=1&&bx<=3&&by>=1&&by<=3;
       for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
@@ -26250,7 +26250,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const k=rnd(x,y,11);
         if(!edge){if(k%5===0)fit(x,y,'forest',1);else if(k%11===0)fit(x,y,'park');continue;}
         if(k%17===0){fit(x,y,'forest',1);continue;}
-        const t=core&&k%5===0?'low_apt':low[k%low.length],v=t==='shop_lv1'?k%20:t==='shop_lv2'?k%7:k%3;
+        const t=core&&k%5===0?'old_ktt':low[k%low.length],v=t==='shop_lv1'?k%20:t==='shop_lv2'?k%7:k%3;
         const rot=y===y0?2:y===y1?0:x===x0?3:1;
         if(!fit(x,y,t,v,rot))fit(x,y,'house',k%3,rot);
       }
@@ -26283,8 +26283,34 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     state.speed=1;curbTreesCache163=null;invalidateRoadMaskCache();
     return {count,capacity,poles:state.streetFixtures.filter(f=>f.kind==='utility_pole').length,trees:state.streetFixtures.filter(f=>f.kind==='forest').length};
   }
+    // V176: repair V175 showcase saves without regenerating the city or touching normal saves.
+    function repairSkyline176(){
+      const replacements={low_apt:'old_ktt',apartment:'chung_cu',res_tower:'luxury_condo',grand_hotel:'luxury_condo',shack:'tile_house'};
+      let changed=0;
+      for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
+        const c=state.grid[y]?.[x];if(!c||c.partOf||!Object.prototype.hasOwnProperty.call(replacements,c.type))continue;
+        const type=replacements[c.type],rot=normalizeRot(c.rot||0);
+        const seed=Number.isFinite(c.seed)?c.seed>>>0:(Math.imul(x+17,73856093)^Math.imul(y+31,19349663))>>>0;
+        const variant=type==='luxury_condo'?seed%10:type==='chung_cu'?seed%3:seed%5;
+        const old=getBuildingFootprint(c.type,c.variant,rot),sz=getBuildingFootprint(type,variant,rot);
+        const w=c.w||old.w,h=c.h||old.h;
+        if(sz.w!==w||sz.h!==h)continue;
+        let owned=true;
+        for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(i||j){const q=state.grid[y+j]?.[x+i];if(q?.partOf?.x!==x||q?.partOf?.y!==y)owned=false;}
+        if(!owned)continue;
+        state.grid[y][x]={...c,type,w,h,rot,variant,seed,color:seed%14};
+        for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(i||j)state.grid[y+j][x+i]={...state.grid[y+j][x+i],type};
+        changed++;
+      }
+      if(changed){invalidateRoadMaskCache();clearBuildingSpriteCache();}
+      return changed;
+    }
     const loaded = loadGame();
     if(skylineShowcase175&&!loaded){createSkyline175();saveGame();}
+    if(skylineShowcase175&&loaded){
+      try{const key=SAVE_KEY+'_before_v176';if(!localStorage.getItem(key))localStorage.setItem(key,localStorage.getItem(SAVE_KEY));}catch(_){}
+      if(repairSkyline176())saveGame();
+    }
     if(loaded&&migrateCurbTrees167())saveGame();
     // Explicit test URL may restore SFX without overwriting any city data.
     if(new URLSearchParams(location.search).get('sfx')==='on'){state.muted=false;syncAudioMute();if(loaded)saveGame();}
