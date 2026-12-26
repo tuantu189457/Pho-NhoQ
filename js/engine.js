@@ -2376,7 +2376,34 @@
     }
     const sprite={cv,lamps,digits,arrows};rcSprites.set(key,sprite);return sprite;
   }
+  const signalFrames150=new Map();
+  const signalFrameLimit150=24;
   function rcDraw(ctx,item){
+    if(tyMode110||lod63.deep||state.undergroundView||utilityXray()||state.tool!=='select'||dpr*state.cam.zoom>1||ctx.globalAlpha!==1||ctx.globalCompositeOperation!=='source-over'||!item.signal||!item.face||(item.type!=='A'&&item.type!=='B'))return rcDrawVector150(ctx,item);
+    const s=rcIsoSprite(item);if(!s)return;
+    const phase=rcPhase(item.tx,item.ty,item.axis);
+    if(phase<0)return rcDrawVector150(ctx,item);
+    const night=state.timeOfDay>=18||state.timeOfDay<6;
+    const key=[item.type,item.approach,item.sx,item.sy,phase,Number(night)].join(':');
+    let cv=signalFrames150.get(key);
+    if(cv){signalFrames150.delete(key);signalFrames150.set(key,cv);diagAdd148('signalHit150');}
+    else{
+      try{
+        cv=document.createElement('canvas');cv.width=s.cv.width;cv.height=s.cv.height;
+        const q=cv.getContext('2d');if(!q)return rcDrawVector150(ctx,item);
+        q.scale(cv.width/s.w,cv.height/s.h);q.translate(s.ox,s.oy);
+        rcDrawVector150(q,{...item,x:0,y:0},true);
+        while(signalFrames150.size>=signalFrameLimit150)signalFrames150.delete(signalFrames150.keys().next().value);
+        signalFrames150.set(key,cv);diagAdd148('signalBake150');
+      }catch(_){return rcDrawVector150(ctx,item);}
+    }
+    ctx.drawImage(cv,item.x-s.ox,item.y-s.oy,s.w,s.h);
+    if(ROAD_CONTROL.enableCountdown&&state.cam.zoom>=ROAD_CONTROL.countdownMinZoom&&!rcNoPower(item.tx,item.ty)&&s.digits.length){
+      ctx.save();try{ctx.font='bold 4px monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=rcColors[phase];
+      const text=rcDigits[rcRemaining(item.tx,item.ty,item.axis)];for(const d of s.digits)ctx.fillText(text,item.x+d.x,item.y+d.y+.15);}finally{ctx.restore();}
+    }
+  }
+  function rcDrawVector150(ctx,item,skipCountdown=false){
     const s=(item.type==='A'||item.type==='B')?rcIsoSprite(item):rcSprite(item.type,item.dir);if(!s)return;
     if(!item.signal&&item.type!=='C'&&item.type!=='D'){
       ctx.drawImage(s.cv,item.x-(s.ox??32),item.y-(s.oy??49),s.w??64,s.h??52);return;
@@ -2395,7 +2422,7 @@
         ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(l.x,l.y,l.r,0,Math.PI*2);ctx.fill();
         if(item.type==='C'&&state.cam.zoom>=ROAD_CONTROL.countdownMinZoom){ctx.strokeStyle='#52635A';ctx.lineWidth=.45;ctx.beginPath();ctx.moveTo(l.x,l.y-.3);ctx.lineTo(l.x,l.y+.4);ctx.lineTo(l.x-.6,l.y+1);ctx.moveTo(l.x,l.y+.4);ctx.lineTo(l.x+.6,l.y+1);ctx.stroke();}
       }
-      if(item.signal&&ROAD_CONTROL.enableCountdown&&state.cam.zoom>=ROAD_CONTROL.countdownMinZoom&&!rcNoPower(item.tx,item.ty)){
+      if(!skipCountdown&&item.signal&&ROAD_CONTROL.enableCountdown&&state.cam.zoom>=ROAD_CONTROL.countdownMinZoom&&!rcNoPower(item.tx,item.ty)){
         ctx.font='bold 4px monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=color;
         const text=rcDigits[rcRemaining(item.tx,item.ty,item.axis)];
         for(let i=0;i<s.digits.length;i++)ctx.fillText(text,s.digits[i].x,s.digits[i].y+.15);
@@ -2483,6 +2510,18 @@
     return { N, S, E, W, key: `${N}-${S}-${E}-${W}` };
   }
   const buildingSpriteCache = new Map();
+  let pastelBytes150=0,pastelFrame150=0,pastelLimit150=220;
+  const pastelMax150=320,pastelBudget150=96*1048576;
+  function pastelTouch150(sp){sp.usedFrame150=pastelFrame150;}
+  function pastelRoom150(bytes){
+    while(buildingSpriteCache.size>=pastelLimit150){
+      let victim=null;for(const [k,v] of buildingSpriteCache){if((v.usedFrame150??-Infinity)<pastelFrame150-1){victim=k;break;}}
+      if(victim===null&&pastelLimit150<pastelMax150&&pastelBytes150+bytes<=pastelBudget150){pastelLimit150=Math.min(pastelMax150,pastelLimit150+20);diagAdd148('growPastel150');break;}
+      if(victim===null){victim=buildingSpriteCache.keys().next().value;diagAdd148('hotEvict149');}
+      const old=buildingSpriteCache.get(victim);pastelBytes150-=old.canvas.width*old.canvas.height*4;buildingSpriteCache.delete(victim);diagAdd148('evict149');
+    }
+    if(pastelLimit150>220&&pastelBytes150+bytes>pastelBudget150){pastelLimit150=220;while(buildingSpriteCache.size>=220){const k=buildingSpriteCache.keys().next().value,v=buildingSpriteCache.get(k);pastelBytes150-=v.canvas.width*v.canvas.height*4;buildingSpriteCache.delete(k);diagAdd148('evict149');}}
+  }
   const roadSpriteCache = new Map();
   // Single static offscreen layer for ALL roads, medians, aprons & footprint yard bases (RAM-only!)
   let roadYardCanvas = null;
@@ -2609,7 +2648,7 @@
   });
   const SPRITE_CACHE_VERSION = 124;
   function clearBuildingSpriteCache() {
-    buildingSpriteCache.clear();
+    buildingSpriteCache.clear();pastelBytes150=0;pastelLimit150=220;
     noirBuildings138.clear();noirBuildingBytes138=0;noirBuildingLimit138=noirBase149;diagAdd148('clear149');
     roadSpriteCache.clear();
     if (typeof roadYardDirty !== 'undefined') roadYardDirty = true;
@@ -2907,7 +2946,7 @@
     // Memoize only the key, not the canvas: existing LRU owns the memory.
     const m57=spriteKeys57.get(cell);
     if(m57&&m57.rev===shadowCityRevision39&&m57.road===trafficRoadRevision38&&m57.x===tx&&m57.y===ty&&m57.w===sz.w&&m57.h===sz.h&&m57.type===cell.type&&m57.rot===cell.rot&&m57.seed===cell.seed&&m57.variant===cell.variant&&m57.color===cell.color&&m57.structure===cell.structureOnly&&m57.night===isNight&&m57.cm===state.colorMode&&m57.motion70===motion70&&m57.hqMode===(tyMode110)){
-      const hit=cache138.get(m57.key);if(hit){cache138.delete(m57.key);cache138.set(m57.key,hit);if(tyMode110)noirTouch149(hit);return hit;}
+      const hit=cache138.get(m57.key);if(hit){cache138.delete(m57.key);cache138.set(m57.key,hit);if(tyMode110)noirTouch149(hit);else if(!cacheOnly58)pastelTouch150(hit);return hit;}
     }
     const _rot = normalizeRot(cell.rot || 0);
     const _ySeed = (typeof cell.seed === 'number') ? cell.seed : (((tx * 73856093) ^ (ty * 19349663)) >>> 0);
@@ -2928,7 +2967,7 @@
     if (_sp) {
       cache138.delete(_sKey);
     cache138.set(_sKey, _sp);
-      if(tyMode110)noirTouch149(_sp);
+      if(tyMode110)noirTouch149(_sp);else if(!cacheOnly58)pastelTouch150(_sp);
       return _sp;
     }
     if(cacheOnly58)return null;
@@ -3025,14 +3064,14 @@
     } finally { constructionStructureOnly = _priorStructure; }
     const bytes138=_oc.width*_oc.height*4;
     if(tyMode110){noirRoom149(bytes138);noirBuildingBytes138+=bytes138;}
-    else while(cache138.size>=220){cache138.delete(cache138.keys().next().value);diagAdd148('evict149');}
+    else {pastelRoom150(bytes138);pastelBytes150+=bytes138;}
     _sp = { canvas: _oc, w: _w, h: _h, ax: _halfW, ay: _topH, crimson129:_direct128,noir138:tyMode110 };
     if (cell.structureOnly) {
       _sp.buildTop=Math.max(0,_topH-40*_dim);_sp.buildBottom=_topH;
       queueBounds116(_sp,_oc,scale138);
     }
     noirSourceKeys116.set(_oc,_sKey+'|'+_oc.width+'x'+_oc.height);
-    if(tyMode110){noirTinted118.add(_oc);noirTouch149(_sp);}
+    if(tyMode110){noirTinted118.add(_oc);noirTouch149(_sp);}else pastelTouch150(_sp);
     cache138.set(_sKey, _sp);add56('sprite',sprite56);
     noteSpriteBake58(cell.type,performance.now()-bakeStart58);
     return _sp;
@@ -20999,7 +21038,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     } // end ground painter
     add56('ground',ground56);
     if(terrain53.capture){ctx.restore();return;}
-    if(tyMode110)noirFrame149++;
+    if(tyMode110)noirFrame149++;else pastelFrame150++;
     const shadow56=mark56();
 
     // 2a. Dedicated cozy flat-polygon shadow layer (above ground/roads/medians, strictly below buildings/trees/vehicles/NPCs)
@@ -21373,6 +21412,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         if(item.kind!=='tile'||isMovingOriginCell(item.x,item.y)||item.cell.construction||hideUtilityBuilding(item.cell))continue;
         const sz=item.sz||getBuildingSize(item.cell.type), p=gridToIso(item.x+(sz.w-1)/2,item.y+(sz.h-1)/2);
         const w=ISO_HW*(sz.w+sz.h)*1.12, h=ISO_HH*(sz.w+sz.h)*1.12;
+        const z=state.cam.zoom,cam=state.cam;if(Math.abs(p.x-cam.x)>vw/(2*z)+w/2+2||Math.abs(p.y-cam.y)>vh/(2*z)+h/2+2){diagAdd148('culled150');continue;}
         ctx.drawImage(render._contactGlow,p.x-w/2,p.y-h/2,w,h);
       }
       ctx.restore();
@@ -21394,6 +21434,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       if(item.kind==='wire'){
         flush57();const wire57=mark56();
         if(!Array.isArray(item.paths)||!item.paths.length)continue;
+        if(item.maxX<left57-2||item.minX>right57+2||item.maxY<top57-2||item.minY>bottom57+2){diagAdd148('culled150');continue;}
         if(!wireBatch41){ctx.save();ctx.strokeStyle=tyMode110?'#777777':POLE_UX.wireColor;ctx.lineWidth=.55;ctx.lineCap='round';ctx.beginPath();wireBatch41=true;if(typeof Path2D==='function'&&typeof Path2D.prototype.addPath==='function')wirePath58=true;}
         const paths63=wireLOD63(item.paths);
         if(wirePath58)wireParts59.push(paths63);
@@ -21401,6 +21442,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         diagAdd148('objects');add56('wires',wire57);continue;
       }
       flushWireBatch41();
+      if(item.kind==='rc_prop'&&(item.x+34<left57||item.x-34>right57||item.y+17<top57||item.y-57>bottom57)){if(item.signal)_visibleSignalProps.push(item);diagAdd148('culled150');continue;}
       // Clipped/dynamic vector items remain native; sprite-only spans can batch.
       const isBank148=item.kind==='tile'&&item.cell?.type===NOIR_BANK144.id;
       if(fast57){
@@ -22110,7 +22152,9 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       `other ${ms(avg('missOther'))} tint ${ms(avg('missTint'))} sprite ${ms(avg('sprite'))}ms`,
       `evict ${ms(avg('evict149'))} hot ${ms(avg('hotEvict149'))} grow ${a.grow149||0} clr ${a.clear149||0}`,
       `N ${ms(noirBuildingBytes138/1048576)}/${Math.round(noirBuildingLimit138/1048576)}MiB | ${noirBuildings138.size} sprites`,
-      `P ${buildingSpriteCache.size}/220 | R${roadSpriteCache.size} K${bankSprites145.size}`,
+      `P ${buildingSpriteCache.size}/${pastelLimit150} ${ms(pastelBytes150/1048576)}MiB`,
+      `R${roadSpriteCache.size} K${bankSprites145.size} | culled ${ms(avg('culled150'))}`,
+      `sig cache ${signalFrames150.size}/${signalFrameLimit150} hit ${ms(avg('signalHit150'))} bake ${ms(avg('signalBake150'))}`,
       `layer ${layer?'2':'1'} ${ms(pixels)}MP prep ${ms(layerOver)}ms`,
       `bake ${ms(avg('groundBake'))}/f | layer ${ms(avg('layerBake149'))}ms`,
       `DPR ${(canvas.width/Math.max(1,canvas.clientWidth)).toFixed(2)} loops ${Math.max(1,d.peakLoops)} filter ${filter}`,
