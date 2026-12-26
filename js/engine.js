@@ -1978,12 +1978,27 @@
   function normalizeFixtures46(arr){
     return Array.isArray(arr)?arr.filter(f=>f&&Number.isInteger(f.tx)&&Number.isInteger(f.ty)&&f.tx>=0&&f.ty>=0&&f.tx<MAP_SIZE&&f.ty<MAP_SIZE&&isStreetFixture(f.kind)).map(f=>({...f,side:['NE','NW','SE','SW'].includes(f.side)?f.side:null})):[];
   }
+  // V161: retired commercial placeholders were accidentally reintroduced by the benchmark.
+  const retiredCommercial161=new Set(['office_tower','skyscraper','supermarket']);
+  function purgeRetiredCommercial161(grid){
+    let origins=0,tiles=0;
+    for(const row of grid){if(!Array.isArray(row))continue;for(let x=0;x<row.length;x++){
+      const c=row[x];if(!c||!retiredCommercial161.has(c.type))continue;
+      if(!c.partOf)origins++;row[x]=null;tiles++;
+    }}
+    return {origins,tiles};
+  }
   function loadGame() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return false;
       const d = JSON.parse(raw);
       if (!d || !Array.isArray(d.grid) || d.grid.length !== MAP_SIZE) return false;
+      // Preserve the original save once, before removing retired buildings. No currency or terrain edits.
+      if(d.grid.some(row=>Array.isArray(row)&&row.some(c=>c&&retiredCommercial161.has(c.type)))){
+        try{const backup=SAVE_KEY+'_before_v161';if(!localStorage.getItem(backup))localStorage.setItem(backup,raw);}catch(_){}
+        purgeRetiredCommercial161(d.grid);
+      }
       state.grid = d.grid;
       state.allocatedBudget = cleanBudget89(d.allocatedBudget);
       state.rollingBlackoutPct=blackoutPct106(d.rollingBlackoutPct);
@@ -22245,7 +22260,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const style=getComputedStyle(canvas),parentStyle=getComputedStyle(canvas.parentElement);
     const filter=(style.filter!=='none'||parentStyle.filter!=='none'||(style.backdropFilter&&style.backdropFilter!=='none')||(parentStyle.backdropFilter&&parentStyle.backdropFilter!=='none'))?'on':'off';
     const lines=[`frame ${ms(frame)} | cpu ${ms(cpu)} | gap ${ms(Math.max(0,frame-cpu))}`,
-      `V160 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
+      `V161 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
       `peak ${ms(d.maxRaf151)}ms | >50ms ${d.slowRaf151||0}/${d.n}`,
       `skip W${ms(avg('cullWire152'))} O${ms(avg('cullOther152'))} | sig ${ms(avg('signalHit152'))}/${ms(avg('signalBake152'))}`,
       `sim ${ms((a.simTotal||0)/n)} UI ${ms((a.ui149||0)/n)} save ${ms((a.save||0)/n)}`,
@@ -22499,7 +22514,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
 
   function placeAt(tx, ty, id, forcedRot = null, forcedSide = null, lockedPreview = null) {
-    if(id===NOIR_BANK144.id&&!tyMode110)return false;
+    if(retiredCommercial161.has(id)||(id===NOIR_BANK144.id&&!tyMode110))return false;
     if (isStreetFixture(id)) {
       const def = BUILDINGS[id];
       const anc = computeFixtureAnchor(tx, ty, forcedSide || state.pendingFixtureSide, state.lastTapWorld);
@@ -23658,7 +23673,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
 
   function setTool(t) {
-    if(t===NOIR_BANK144.id&&!tyMode110)t='select';
+    if(retiredCommercial161.has(t)||(t===NOIR_BANK144.id&&!tyMode110))t='select';
     state.tool = t;
     placementSlots=null;
     state.fixtureGhost=null;
