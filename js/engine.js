@@ -26225,8 +26225,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     fit(4,20,'secondary_school',3);fit(25,20,'police_district',2);
     fit(9,25,'fire_district',2);fit(20,25,'university',1);
     // Compact skyline, landmark peaks separated by a civic plaza and tree courts.
-    fit(16,16,'landmark_bitexco');fit(21,16,'landmark_vietcombank');
-    fit(15,15,'plaza'); // may be occupied; the explicit landmark above has priority
+    fit(16,15,'landmark_bitexco');fit(21,15,'landmark_vietcombank');
+    fit(15,17,'plaza');
     fit(17,17,'plaza');
     fit(9,9,'tycoon_hq');fit(20,10,'grand_hotel');
     const towers=['luxury_condo','res_tower','chung_cu','apartment','grand_hotel'];
@@ -26262,7 +26262,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     for(let y=3;y<=29;y++)for(let x=3;x<=29;x++){
       if(state.grid[y][x]?.type!=='road')continue;
       for(const e of getFixtureEdges(x,y)){
-        const m=roadMask(x,y);if(m!==5&&m!==10)continue;
+        const m=roadMask(x,y),d=getDualRoadInfo(x,y);if(m!==5&&m!==10&&!(d&&!d.isCross))continue;
+        if(d&&((d.side==='S'&&e.side==='SW')||(d.side==='N'&&e.side==='NE')||(d.side==='E'&&e.side==='SE')||(d.side==='W'&&e.side==='NW')))continue;
         const along=e.dir==='x'?x:y;
         if(along%3===0)state.streetFixtures.push({kind:'utility_pole',tx:x,ty:y,side:e.side});
         else if(along%3===1&&computeFixtureAnchor(x,y,e.side,null,'street_lamp')?.side===e.side)state.streetFixtures.push({kind:'street_lamp',tx:x,ty:y,side:e.side});
@@ -26270,7 +26271,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
     for(let y=3;y<=29;y++)for(let x=3;x<=29;x++){
       if(state.grid[y][x]?.type!=='road')continue;
-      const m=roadMask(x,y);if(m!==5&&m!==10)continue;
+      const m=roadMask(x,y),d=getDualRoadInfo(x,y);if(m!==5&&m!==10&&!(d&&!d.isCross))continue;
       const used=new Set();
       for(const {f,a} of treeSlotGeometry171(x,y)){
         if(used.has(f.side)||!curbTreeFree163(f))continue;
