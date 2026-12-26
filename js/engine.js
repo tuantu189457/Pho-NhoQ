@@ -78,7 +78,9 @@
   const ROAD_Y = -ROAD_Z;
   const alleyElev = ROAD_Y; // Road surface remains below sidewalk.
   const TILE_SIZE = CONFIG.map.tileSize;
-  const SAVE_KEY = CONFIG.saveKey;
+  // Independent showcase save: opening the skyline URL never reads/writes the ordinary city.
+  const skylineShowcase175=new URLSearchParams(location.search).get('map')==='skyline';
+  const SAVE_KEY=CONFIG.saveKey+(skylineShowcase175?'_skyline175':'');
 
   /* =====================================================================
      LANGUAGE SUPPORT (English / Tiếng Việt)
@@ -26189,11 +26191,103 @@ function trafficDrawNPC(ctx,item,ownedState=false){
      ===================================================================== */
   window.addEventListener('load', () => {
     resizeCanvas();
+  // Skyline showcase: original game assets, real grid and underground network.
+  function createSkyline175(){
+    state.grid=createEmptyGrid();state.underground=createEmptyUnderground();
+    state.terrain=Array.from({length:MAP_SIZE},()=>Array(MAP_SIZE).fill('land'));
+    state.streetFixtures=[];state.expandIdx=EXPAND_STEPS.length-1;
+    state.money=950000;state.day=185;state.timeOfDay=9.7;state.weather='sunny';state.colorMode=true;state.showFps=false;
+    const R=[3,8,13,14,19,24,29],rs=new Set(R),B=[[4,7],[9,12],[15,18],[20,23],[25,28]];
+    const rnd=(x,y,z=0)=>((Math.imul(x+17,73856093)^Math.imul(y+31,19349663)^Math.imul(z+1,83492791))>>>0);
+    for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
+      if(x<=1){state.terrain[y][x]='water';continue;}
+      if(x>=3&&x<=29&&y>=3&&y<=29&&(rs.has(x)||rs.has(y)))state.grid[y][x]={type:'road',builtAt:0,playerBuilt:true};
+      state.underground[y][x]={power:true,water:true};
+    }
+    let count=0,capacity=0;
+    function fit(x,y,type,variant=0,rot=0){
+      if(!BUILDINGS[type]||retiredCommercial161.has(type))return false;
+      const {w,h}=getBuildingFootprint(type,variant,rot);
+      if(x<3||y<3||x+w>29||y+h>29)return false;
+      for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(state.grid[y+j][x+i])return false;
+      let access=false;
+      for(let i=0;i<w;i++)if(isRoadType(state.grid[y-1]?.[x+i]?.type)||isRoadType(state.grid[y+h]?.[x+i]?.type))access=true;
+      for(let j=0;j<h;j++)if(isRoadType(state.grid[y+j]?.[x-1]?.type)||isRoadType(state.grid[y+j]?.[x+w]?.type))access=true;
+      if(!access&&BUILDINGS[type].cat!=='special')return false;
+      const seed=rnd(x,y,variant);
+      state.grid[y][x]={type,w,h,rot,variant,seed,color:seed%14,builtAt:0,playerBuilt:true};
+      for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(i||j)state.grid[y+j][x+i]={type,partOf:{x,y}};
+      count++;capacity+=BUILDINGS[type].popCap||0;return true;
+    }
+    // Rear and peripheral civic campuses; two infinite utility services on the edge.
+    fit(4,4,'power_plant',4);fit(25,4,'water_tower',4);
+    fit(4,9,'primary_school',2);fit(25,9,'hospital',1);
+    fit(4,20,'secondary_school',3);fit(25,20,'police_district',2);
+    fit(9,25,'fire_district',2);fit(20,25,'university',1);
+    // Compact skyline, landmark peaks separated by a civic plaza and tree courts.
+    fit(16,16,'landmark_bitexco');fit(21,16,'landmark_vietcombank');
+    fit(15,15,'plaza'); // may be occupied; the explicit landmark above has priority
+    fit(17,17,'plaza');
+    fit(9,9,'tycoon_hq');fit(20,10,'grand_hotel');
+    const towers=['luxury_condo','res_tower','chung_cu','apartment','grand_hotel'];
+    for(let by=1;by<=3;by++)for(let bx=1;bx<=3;bx++){
+      const [x0,x1]=B[bx],[y0,y1]=B[by];
+      for(const [x,y] of [[x0,y0],[x1-1,y0],[x0,y1-1],[x1-1,y1-1]]){
+        if((bx===1&&by===3)||(bx===3&&by===1)){if((rnd(x,y)%3)===0)continue;}
+        const t=towers[rnd(x,y,8)%towers.length],v=t==='luxury_condo'?rnd(x,y,4)%10:rnd(x,y,5)%3;
+        fit(x,y,t,v);
+      }
+    }
+    // Neighborhood greens and a civic axis, not a uniform wall of buildings.
+    for(const [x,y] of [[9,15],[10,16],[11,17],[12,18],[15,20],[16,21],[17,22],[18,23],[25,25],[26,26],[27,27],[28,28]])fit(x,y,'forest',1);
+    for(const [x,y] of [[4,25],[6,25],[25,15],[27,15],[15,25],[17,25]])fit(x,y,'plaza');
+    const low=['house','tile_house','house','shop_lv1','house','shack','shop_lv2'];
+    for(let by=0;by<B.length;by++)for(let bx=0;bx<B.length;bx++){
+      const [x0,x1]=B[bx],[y0,y1]=B[by],core=bx>=1&&bx<=3&&by>=1&&by<=3;
+      for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+        if(state.grid[y][x])continue;
+        const edge=x===x0||x===x1||y===y0||y===y1;
+        const k=rnd(x,y,11);
+        if(!edge){if(k%5===0)fit(x,y,'forest',1);else if(k%11===0)fit(x,y,'park');continue;}
+        if(k%17===0){fit(x,y,'forest',1);continue;}
+        const t=core&&k%5===0?'low_apt':low[k%low.length],v=t==='shop_lv1'?k%20:t==='shop_lv2'?k%7:k%3;
+        const rot=y===y0?2:y===y1?0:x===x0?3:1;
+        if(!fit(x,y,t,v,rot))fit(x,y,'house',k%3,rot);
+      }
+    }
+    // River promenade: purple tree rows and a deliberate green fringe.
+    for(let y=5;y<29;y+=3){const x=2;state.grid[y][x]={type:'forest',variant:1,seed:1,builtAt:0,playerBuilt:true,w:1,h:1};}
+    invalidateRoadMaskCache();clearBuildingSpriteCache();
+    // Place actual power poles and purple crape myrtles using the same curb validation as gameplay.
+    for(let y=3;y<=29;y++)for(let x=3;x<=29;x++){
+      if(state.grid[y][x]?.type!=='road')continue;
+      for(const e of getFixtureEdges(x,y)){
+        const m=roadMask(x,y);if(m!==5&&m!==10)continue;
+        const along=e.dir==='x'?x:y;
+        if(along%3===0)state.streetFixtures.push({kind:'utility_pole',tx:x,ty:y,side:e.side});
+        else if(along%3===1&&computeFixtureAnchor(x,y,e.side,null,'street_lamp')?.side===e.side)state.streetFixtures.push({kind:'street_lamp',tx:x,ty:y,side:e.side});
+      }
+    }
+    for(let y=3;y<=29;y++)for(let x=3;x<=29;x++){
+      if(state.grid[y][x]?.type!=='road')continue;
+      const m=roadMask(x,y);if(m!==5&&m!==10)continue;
+      const used=new Set();
+      for(const {f,a} of treeSlotGeometry171(x,y)){
+        if(used.has(f.side)||!curbTreeFree163(f))continue;
+        state.streetFixtures.push({kind:'forest',tx:x,ty:y,side:f.side,offset:f.offset,variant:1});used.add(f.side);
+      }
+    }
+    state.pop=Math.floor(capacity*.94);state.stats.totalBuilt=count+state.streetFixtures.length;state.stats.peakPop=state.pop;
+    const p=gridToIso(16,16);state.cam={x:p.x,y:p.y-45,zoom:innerWidth>innerHeight?.65:.45};
+    state.speed=1;curbTreesCache163=null;invalidateRoadMaskCache();
+    return {count,capacity,poles:state.streetFixtures.filter(f=>f.kind==='utility_pole').length,trees:state.streetFixtures.filter(f=>f.kind==='forest').length};
+  }
     const loaded = loadGame();
+    if(skylineShowcase175&&!loaded){createSkyline175();saveGame();}
     if(loaded&&migrateCurbTrees167())saveGame();
     // Explicit test URL may restore SFX without overwriting any city data.
     if(new URLSearchParams(location.search).get('sfx')==='on'){state.muted=false;syncAudioMute();if(loaded)saveGame();}
-    if (!loaded && vw < 560) {
+    if (!loaded && !skylineShowcase175 && vw < 560) {
       state.cam.zoom = 0.72;
     }
     buildToolbar();
