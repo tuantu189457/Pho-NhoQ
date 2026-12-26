@@ -1257,10 +1257,45 @@
   // V79: independent music bus; decoded once, sample-continuous looping.
   let musicVolume79=30,musicCtx79=null,musicGain79=null,musicSource79=null,musicLoading79=false;
   try {const v=localStorage.getItem('pho_bgm79');if(v!==null&&Number.isFinite(+v))musicVolume79=Math.max(0,Math.min(100,+v));}catch(_){}
+  // V155: streamed Noir BGM. Use the uploaded original MP3, loop from 15s.
+  const noirMusicUrl155='concrete_blackout.mp3';
+  const noirMusicStart155=15;
+  let noirMusic155=null,noirMusicPending155=false,noirMusicPlaying155=false,noirMusicFailed155=false,noirMusicPromise155=null;
+  function noirMusicMode155(){return document.body.classList.contains('ty-mode110');}
+  function musicGainSync155(){
+    if(musicGain79)musicGain79.gain.setTargetAtTime(document.hidden||(noirMusicMode155()&&noirMusicPlaying155)?0:musicVolume79/100*.75,musicCtx79.currentTime,.08);
+  }
+  function seekNoirMusic155(a){try{a.currentTime=Number.isFinite(a.duration)&&a.duration<=noirMusicStart155?0:noirMusicStart155;}catch(_){}}
+  function makeNoirMusic155(){
+    if(noirMusic155||noirMusicFailed155)return noirMusic155;
+    const a=new Audio();a.preload='metadata';a.loop=false;a.volume=0;
+    a.addEventListener('loadedmetadata',()=>{if(a.currentTime<noirMusicStart155)seekNoirMusic155(a);});
+    a.addEventListener('playing',()=>{noirMusicPlaying155=true;musicGainSync155();});
+    a.addEventListener('pause',()=>{noirMusicPlaying155=false;musicGainSync155();});
+    a.addEventListener('ended',()=>{noirMusicPlaying155=false;seekNoirMusic155(a);syncNoirMusic155();});
+    a.addEventListener('error',()=>{noirMusicFailed155=true;noirMusicPlaying155=false;musicGainSync155();});
+    noirMusic155=a;a.src=noirMusicUrl155;seekNoirMusic155(a);return a;
+  }
+  function syncNoirMusic155(){
+    const dark=noirMusicMode155(),wanted=(dark||noirMusicPending155)&&!document.hidden&&musicVolume79>0;
+    const a=wanted&&!noirMusicFailed155?makeNoirMusic155():noirMusic155;
+    if(!a)return;
+    a.volume=dark&&!document.hidden?musicVolume79/100*.75:0;
+    if(!wanted||noirMusicFailed155){if(!a.paused)a.pause();noirMusicPlaying155=false;return;}
+    if(a.paused&&!noirMusicPromise155){
+      try{const p=a.play();if(p&&typeof p.then==='function')noirMusicPromise155=p.catch(()=>{noirMusicPlaying155=false;musicGainSync155();}).finally(()=>{noirMusicPromise155=null;});}catch(_){}
+    }
+  }
+  function prepareNoirMusic155(){noirMusicPending155=true;syncNoirMusic155();}
+  function finishNoirMusicSwitch155(){
+    noirMusicPending155=false;
+    if(!noirMusicMode155()&&noirMusic155){noirMusic155.pause();seekNoirMusic155(noirMusic155);noirMusicPlaying155=false;}
+    syncMusic79();
+  }
   function syncMusic79(){
     const el=document.getElementById('set-bgm79');if(el)el.value=musicVolume79;
     const label=document.getElementById('set-bgm79-value');if(label)label.textContent=musicVolume79+'%';
-    if(musicGain79)musicGain79.gain.setTargetAtTime(document.hidden?0:musicVolume79/100*.75,musicCtx79.currentTime,.08);
+    syncNoirMusic155();musicGainSync155();
   }
   function startMusic79(){try{
     if(!musicCtx79){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;musicCtx79=new AC();musicGain79=musicCtx79.createGain();musicGain79.gain.value=0;musicGain79.connect(musicCtx79.destination);}
@@ -22159,7 +22194,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const style=getComputedStyle(canvas),parentStyle=getComputedStyle(canvas.parentElement);
     const filter=(style.filter!=='none'||parentStyle.filter!=='none'||(style.backdropFilter&&style.backdropFilter!=='none')||(parentStyle.backdropFilter&&parentStyle.backdropFilter!=='none'))?'on':'off';
     const lines=[`frame ${ms(frame)} | cpu ${ms(cpu)} | gap ${ms(Math.max(0,frame-cpu))}`,
-      `V154 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
+      `V155 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
       `peak ${ms(d.maxRaf151)}ms | >50ms ${d.slowRaf151||0}/${d.n}`,
       `skip W${ms(avg('cullWire152'))} O${ms(avg('cullOther152'))} | sig ${ms(avg('signalHit152'))}/${ms(avg('signalBake152'))}`,
       `sim ${ms((a.simTotal||0)/n)} UI ${ms((a.ui149||0)/n)} save ${ms((a.save||0)/n)}`,
@@ -23763,6 +23798,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(tyTransitionBusy112)return;
     if(tyMode110){tyResetTransition134();tyToggleImmediate112();return;}
     tyResetTransition134();
+    prepareNoirMusic155();
     const el=document.getElementById('ty-transition112');
     document.getElementById('ty-status112').textContent='Đang rút ruột ngân sách...';
     tyTransitionBusy112=true;tyTransitionPhase134='enter';el.hidden=false;
@@ -23785,7 +23821,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   for(const name of ['pointerdown','pointerup','pointermove','click','dblclick','contextmenu','wheel','touchstart','touchmove','touchend','keydown','keyup']){
     window.addEventListener(name,e=>{if(!tyTransitionBusy112)return;e.preventDefault();e.stopImmediatePropagation();},{capture:true,passive:false});
   }
-  function tyToggleImmediate112(){if(tyMode110){if(drawerOpen)closeDrawer();if(state.tool===NOIR_BANK144.id)cancelPendingTile(true);closeInspector();tyMode110=false;noirTrim149();tyPrice110=false;tyPanel110.hidden=true;tyTools110.hidden=true;document.body.classList.remove('ty-mode110','corrupted-mode');syncCorrupted115();noirPerf116.exits++;noirCleanup116();resizeCanvas();console.info("[Noir V116] exit",window.noirPerf116());document.getElementById('personal-wallet108').setAttribute('aria-expanded','false');tyZoomTo110(tyZoom110);return;}closeDrawer();closeInspector();setTool('select');tyZoom110=state.cam.zoom;tyMode110=true;tyPrice110=false;tyHeat110.clear();tyDrawAt110=0;tyTools110.hidden=false;tyPanel110.hidden=true;document.body.classList.add('ty-mode110','corrupted-mode');noirPerf116.entries++;noirCleanup116();resizeCanvas();noirInvalidate118('enter');syncCorrupted115();document.getElementById('personal-wallet108').setAttribute('aria-expanded','false');tySyncButtons111();tyLayout111();tyZoomTo110(Math.min(2.2,tyZoom110*1.07));const f=document.getElementById('ty-flash110');f.classList.remove('flash');void f.offsetWidth;f.classList.add('flash');}
+  function tyToggleImmediate112(){if(tyMode110){if(drawerOpen)closeDrawer();if(state.tool===NOIR_BANK144.id)cancelPendingTile(true);closeInspector();tyMode110=false;noirTrim149();tyPrice110=false;tyPanel110.hidden=true;tyTools110.hidden=true;document.body.classList.remove('ty-mode110','corrupted-mode');finishNoirMusicSwitch155();syncCorrupted115();noirPerf116.exits++;noirCleanup116();resizeCanvas();console.info("[Noir V116] exit",window.noirPerf116());document.getElementById('personal-wallet108').setAttribute('aria-expanded','false');tyZoomTo110(tyZoom110);return;}closeDrawer();closeInspector();setTool('select');tyZoom110=state.cam.zoom;tyMode110=true;tyPrice110=false;tyHeat110.clear();tyDrawAt110=0;tyTools110.hidden=false;tyPanel110.hidden=true;document.body.classList.add('ty-mode110','corrupted-mode');finishNoirMusicSwitch155();noirPerf116.entries++;noirCleanup116();resizeCanvas();noirInvalidate118('enter');syncCorrupted115();document.getElementById('personal-wallet108').setAttribute('aria-expanded','false');tySyncButtons111();tyLayout111();tyZoomTo110(Math.min(2.2,tyZoom110*1.07));const f=document.getElementById('ty-flash110');f.classList.remove('flash');void f.offsetWidth;f.classList.add('flash');}
   function syncCorrupted115(){
     document.getElementById('tl-city-name').textContent=tyMode110?'PHỐ HẮC HOÁ':tr('cityName');
     const globe=document.getElementById('btn-globe');globe.setAttribute('aria-pressed',String(tyMode110));globe.title=tyMode110?'Về Phố Nhỏ':'Vào Phố Hắc Hoá';globe.setAttribute('aria-label',globe.title);
