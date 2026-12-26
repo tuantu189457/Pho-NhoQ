@@ -1260,6 +1260,8 @@
   // V155: streamed Noir BGM. Use the uploaded original MP3, loop from 15s.
   const noirMusicUrl155='concrete_blackout.mp3';
   const noirMusicStart155=15;
+  const noirMusicLevel156=.38, noirMusicDialogue156=.18;
+  function noirMusicVolume156(){const g=document.getElementById('chicken-guide100');return musicVolume79/100*(g&&!g.hidden&&g.classList.contains('ckeem-guide114')?noirMusicDialogue156:noirMusicLevel156);}
   let noirMusic155=null,noirMusicPending155=false,noirMusicPlaying155=false,noirMusicFailed155=false,noirMusicPromise155=null;
   function noirMusicMode155(){return document.body.classList.contains('ty-mode110');}
   function musicGainSync155(){
@@ -1280,7 +1282,7 @@
     const dark=noirMusicMode155(),wanted=(dark||noirMusicPending155)&&!document.hidden&&musicVolume79>0;
     const a=wanted&&!noirMusicFailed155?makeNoirMusic155():noirMusic155;
     if(!a)return;
-    a.volume=dark&&!document.hidden?musicVolume79/100*.75:0;
+    a.volume=dark&&!document.hidden?noirMusicVolume156():0;
     if(!wanted||noirMusicFailed155){if(!a.paused)a.pause();noirMusicPlaying155=false;return;}
     if(a.paused&&!noirMusicPromise155){
       try{const p=a.play();if(p&&typeof p.then==='function')noirMusicPromise155=p.catch(()=>{noirMusicPlaying155=false;musicGainSync155();}).finally(()=>{noirMusicPromise155=null;});}catch(_){}
@@ -22194,7 +22196,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const style=getComputedStyle(canvas),parentStyle=getComputedStyle(canvas.parentElement);
     const filter=(style.filter!=='none'||parentStyle.filter!=='none'||(style.backdropFilter&&style.backdropFilter!=='none')||(parentStyle.backdropFilter&&parentStyle.backdropFilter!=='none'))?'on':'off';
     const lines=[`frame ${ms(frame)} | cpu ${ms(cpu)} | gap ${ms(Math.max(0,frame-cpu))}`,
-      `V155 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
+      `V156 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
       `peak ${ms(d.maxRaf151)}ms | >50ms ${d.slowRaf151||0}/${d.n}`,
       `skip W${ms(avg('cullWire152'))} O${ms(avg('cullOther152'))} | sig ${ms(avg('signalHit152'))}/${ms(avg('signalBake152'))}`,
       `sim ${ms((a.simTotal||0)/n)} UI ${ms((a.ui149||0)/n)} save ${ms((a.save||0)/n)}`,
@@ -24476,7 +24478,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(!tyMode110||tyTransitionBusy112||(!force&&hasSeenCorruptedCkeemGuide))return;
     dismissOtherNpc113();closeInspector();closeChicken90();tyPanel110.hidden=true;tySyncButtons111();
     hasSeenCorruptedCkeemGuide=true;try{localStorage.setItem('hasSeenCorruptedCkeemGuide','1');}catch(_){}
-    guideMode107='ckeem';guideStep101=0;const g=document.getElementById('chicken-guide100');g.classList.add('ckeem-guide114');document.getElementById('guide-name100').textContent='Sếp Ckeem · Hắc Hoá';document.getElementById('ckeem-voice137').hidden=!(window.speechSynthesis&&window.SpeechSynthesisUtterance);document.getElementById('guide-art100').hidden=true;document.getElementById('guide-ckeem-art114').hidden=false;g.hidden=false;renderGuide101();
+    guideMode107='ckeem';guideStep101=0;const g=document.getElementById('chicken-guide100');g.classList.add('ckeem-guide114');document.getElementById('guide-name100').textContent='Sếp Ckeem · Hắc Hoá';document.getElementById('ckeem-voice137').hidden=!(window.speechSynthesis&&window.SpeechSynthesisUtterance);document.getElementById('guide-art100').hidden=true;document.getElementById('guide-ckeem-art114').hidden=false;g.hidden=false;syncMusic79();renderGuide101();
   }
   document.getElementById('ty-help114').addEventListener('click',()=>showCkeemGuide114(true));
   function highlightCkeem114(step){
@@ -24550,7 +24552,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     document.getElementById('guide-ok100').textContent=guideMode107==='ckeem'?(guideStep101===activeGuideLines107().length-1?'Vào phố ▸':'Gâu tiếp ▸'):(guideStep101===activeGuideLines107().length-1?'Hiểu rồi ò ó o':'Gáy tiếp ▸');
     positionGuide101();
   }
-  function closeGuide100(){stopCkeemVoice137();document.getElementById('ckeem-voice137').hidden=true;stopChickenVoice104('guide');stopGuideTyping102();highlightGuide102(-1);guideMode107='manip';document.getElementById('guide-name100').textContent='Gà điện lực – Tha hoá';document.getElementById('guide-art100').hidden=false;document.getElementById('guide-ckeem-art114').hidden=true;document.getElementById('chicken-guide100').classList.remove('blackout-guide107','ckeem-guide114');document.getElementById('chicken-guide100').hidden=true;const panel=document.getElementById('insp-manip98');panel.classList.remove('guide-docked103','guide-compact103');positionUtilityTabs99();}
+  function closeGuide100(){stopCkeemVoice137();document.getElementById('ckeem-voice137').hidden=true;stopChickenVoice104('guide');stopGuideTyping102();highlightGuide102(-1);guideMode107='manip';document.getElementById('guide-name100').textContent='Gà điện lực – Tha hoá';document.getElementById('guide-art100').hidden=false;document.getElementById('guide-ckeem-art114').hidden=true;document.getElementById('chicken-guide100').classList.remove('blackout-guide107','ckeem-guide114');document.getElementById('chicken-guide100').hidden=true;syncMusic79();const panel=document.getElementById('insp-manip98');panel.classList.remove('guide-docked103','guide-compact103');positionUtilityTabs99();}
   function nextGuide101(){if(document.getElementById('chicken-guide100').hidden)return;if(guideTyping102){finishGuideTyping102();return;}if(guideStep101===activeGuideLines107().length-1)closeGuide100();else{guideStep101++;renderGuide101();}}
   function showGuide100(force=false){
     if(!tyMode110)return;
@@ -25679,6 +25681,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   window.addEventListener('load', () => {
     resizeCanvas();
     const loaded = loadGame();
+    // Explicit test URL may restore SFX without overwriting any city data.
+    if(new URLSearchParams(location.search).get('sfx')==='on'){state.muted=false;syncAudioMute();if(loaded)saveGame();}
     if (!loaded && vw < 560) {
       state.cam.zoom = 0.72;
     }
