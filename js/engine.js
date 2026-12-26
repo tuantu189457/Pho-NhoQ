@@ -5291,6 +5291,72 @@
       if(q&&Math.hypot(a.x-q.x,a.y-q.y)<((other.kind==='forest'||other.actualId==='forest')?14:9))return false;
     }return true;
   }
+  // V171: discrete sidewalk planter slots, identical for display and picking.
+  const treeSlotOffsets171=Object.freeze([-.34,.34]);
+  function treePlacementMode171(){return state.tool==='forest'||movingTree165();}
+  function treeSlotGeometry171(tx,ty){
+    const out=[];
+    for(const e of curbTreeEdges163(tx,ty))for(const offset of treeSlotOffsets171){
+      const f={tx,ty,side:e.side,offset,actualId:'forest',cost:BUILDINGS.forest.cost};
+      const a=curbTreeAnchor163(f);
+      if(a&&treeRespectsPoleSlots167(a,tx,ty))out.push({f,a});
+    }return out;
+  }
+  function treePlanterPath171(g,x,y,side,inner=false){
+    // A tiny inset rectangular bed aligned with the curb, not a whole tile.
+    const along=inner?.064:.093,across=inner?.041:.066;
+    const du=side==='NE'||side==='SW'?along:across,dv=side==='NE'||side==='SW'?across:along;
+    g.beginPath();
+    let first=true;
+    for(const [u,v] of [[-du,-dv],[du,-dv],[du,dv],[-du,dv]]){
+      const px=x+(u-v)*ISO_HW,py=y+(u+v)*ISO_HH;
+      if(first){g.moveTo(px,py);first=false;}else g.lineTo(px,py);
+    }g.closePath();
+  }
+  function drawTreePlanter171(g,x,y,side){
+    g.save();
+    if(side){
+      treePlanterPath171(g,x,y,side);
+      g.fillStyle=state.colorMode&&!tyMode110?'#d2c9b8':'#b5b5ae';g.fill();
+      g.strokeStyle=state.colorMode&&!tyMode110?'#a89d8b':'#777a77';g.lineWidth=.45;g.stroke();
+      treePlanterPath171(g,x,y,side,true);
+      g.fillStyle=state.colorMode&&!tyMode110?'#84785c':'#777871';g.fill();
+    }else{
+      g.fillStyle='rgba(70,72,50,.16)';g.beginPath();g.ellipse(x+.5,y+.3,3.1,1.45,0,0,Math.PI*2);g.fill();
+    }
+    g.restore();
+  }
+  let treeSlotCache171=null;
+  function getTreeSlots171(tx,ty){
+    const pending=state.tool==='forest'?(state.pendingRoads||[]):null;
+    const ignore=movingTree165()?state.movingFrom.treeFixture:null;
+    const key=shadowCityRevision39+':'+trafficRoadRevision38+':'+(pending?.length||0);
+    if(!treeSlotCache171||treeSlotCache171.key!==key||treeSlotCache171.pending!==pending||treeSlotCache171.ignore!==ignore)treeSlotCache171={key,pending,ignore,tiles:new Map()};
+    const tiles=treeSlotCache171.tiles,k=ty*MAP_SIZE+tx;
+    if(tiles.has(k))return tiles.get(k);
+    const slots=treeSlotGeometry171(tx,ty).map(({f,a})=>({f,a,free:curbTreeFree163(f,pending||[],ignore)}));
+    tiles.set(k,slots);return slots;
+  }
+  function drawTreeSlots171(g){
+    if(!treePlacementMode171()||state.undergroundView)return;
+    const cam=state.cam,hw=vw/(2*cam.zoom)+15,hh=vh/(2*cam.zoom)+15;
+    const corners=[isoToGrid(cam.x-hw,cam.y-hh),isoToGrid(cam.x+hw,cam.y-hh),isoToGrid(cam.x-hw,cam.y+hh),isoToGrid(cam.x+hw,cam.y+hh)];
+    const xmin=Math.max(0,Math.min(...corners.map(p=>p.tx))-1),xmax=Math.min(MAP_SIZE-1,Math.max(...corners.map(p=>p.tx))+1);
+    const ymin=Math.max(0,Math.min(...corners.map(p=>p.ty))-1),ymax=Math.min(MAP_SIZE-1,Math.max(...corners.map(p=>p.ty))+1);
+    const hover=treeHover164,chosen=state.pendingTile?.treeTarget;
+    g.save();g.lineWidth=.75;
+    for(let y=ymin;y<=ymax;y++)for(let x=xmin;x<=xmax;x++){
+      if(!isRoadType(state.grid[y]?.[x]?.type))continue;
+      const p=gridToIso(x,y);if(Math.abs(p.x-cam.x)>hw+ISO_HW||Math.abs(p.y-cam.y)>hh+ISO_HH)continue;
+      for(const {f,a,free} of getTreeSlots171(x,y)){
+        if(!free)continue; // Occupied/reserved sites never masquerade as a valid planting slot.
+        const active=(hover?.side&&treePlacementKey163(hover)===treePlacementKey163(f))||(chosen?.side&&treePlacementKey163(chosen)===treePlacementKey163(f));
+        treePlanterPath171(g,a.x,a.y,f.side);
+        g.fillStyle=active?'rgba(115,181,111,.92)':'rgba(193,222,176,.80)';
+        g.strokeStyle=active?'#386940':'#668d61';g.fill();g.stroke();
+      }
+    }g.restore();
+  }
   function nearestCurbTree163(tx,ty,pt,pending=[],exactTile=false,preferredSide=null,preferredOffset=null,ignore=null){
     if(!pt)return null;
     // Convert the visible raised sidewalk back to fractional grid coordinates.
@@ -5307,7 +5373,7 @@
       // Accept the sidewalk strip and a small touch tolerance, never the road center.
       if(!exactTile&&(Math.abs(across-center)>.15||Math.abs(along)>.55))continue;
       const raw=preferredOffset===null?along:preferredOffset;
-      for(const offset of treeOffsets167(raw)){
+      for(const offset of treeSlotOffsets171){
         const f={tx:x,ty:y,side:e.side,offset,actualId:'forest',cost:BUILDINGS.forest.cost};
         const a=curbTreeAnchor163(f);if(!a||!curbTreeFree163(f,pending,ignore))continue;
         const d=exactTile?Math.abs(offset-raw):Math.hypot(a.x-pt.x,a.y-pt.y);
@@ -5394,8 +5460,9 @@
     if(!f)return;
     const a=f.side?curbTreeAnchor163(f):gridToIso(f.tx,f.ty);if(!a)return;
     const y=f.side?a.y:a.y-SIDEWALK_ELEV;
-    ctx.save();ctx.globalAlpha*=.85;ctx.strokeStyle='#3F7D38';ctx.lineWidth=.85;
-    ctx.beginPath();ctx.ellipse(a.x,y,3.5,1.8,0,0,Math.PI*2);ctx.stroke();
+    ctx.save();ctx.globalAlpha*=.90;
+    drawTreePlanter171(ctx,a.x,y,f.side);
+    if(f.side){treePlanterPath171(ctx,a.x,y,f.side);ctx.strokeStyle='#3F7D38';ctx.lineWidth=.9;ctx.stroke();}
     blitTree163(ctx,variant,a.x,y,f.side);ctx.restore();
   }
   function forestBanner163(){
@@ -5414,7 +5481,7 @@
   function curbTreeItems163(){
     const rev=shadowCityRevision39+':'+trafficRoadRevision38;
     if(curbTreesCache163?.rev===rev)return curbTreesCache163.items;
-    const items=[];for(const f of state.streetFixtures||[]){if(f.kind!=='forest')continue;const a=curbTreeAnchor163(f);if(a)items.push({kind:'curb_tree163',x:a.x,y:a.y,gx:a.gx,gy:a.gy,sy:a.sy,side:f.side,variant:treeVariant162(f,f.tx,f.ty)});}
+    const items=[];for(const f of state.streetFixtures||[]){if(f.kind!=='forest')continue;const a=curbTreeAnchor163(f);if(a)items.push({kind:'curb_tree163',x:a.x,y:a.y,gx:a.gx,gy:a.gy,sy:a.sy,side:f.side,fixture:f,variant:treeVariant162(f,f.tx,f.ty)});}
     curbTreesCache163={rev,items};return items;
   }
   function fixtureAnchor163(f){return f.kind==='forest'?curbTreeAnchor163(f):computeFixtureAnchor(f.tx,f.ty,f.side||null);}
@@ -18901,6 +18968,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       return;
     }
 
+    // Urban trees have no generic green foundation/oval, in every render path.
+    if(t==='forest'){blitTree163(ctx,treeVariant162(cell,tx,ty),cx,cy);return;}
     // Soft grounded drop shadow (fixed sun direction -> bottom-left) + organic pad
     ctx.save();
     if (BUILDINGS[t]?.cat !== 'special') {
@@ -21838,7 +21907,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if (!state.undergroundView && effectiveLevel45()<2) {
       ctx.save();ctx.globalAlpha=0.8;
       for(const item of drawList) {
-        if(item.kind!=='tile'||isMovingOriginCell(item.x,item.y)||item.cell.construction||hideUtilityBuilding(item.cell))continue;
+        if(item.kind!=='tile'||item.cell.type==='forest'||isMovingOriginCell(item.x,item.y)||item.cell.construction||hideUtilityBuilding(item.cell))continue;
         const sz=item.sz||getBuildingSize(item.cell.type), p=gridToIso(item.x+(sz.w-1)/2,item.y+(sz.h-1)/2);
         const w=ISO_HW*(sz.w+sz.h)*1.12, h=ISO_HH*(sz.w+sz.h)*1.12;
         const z=state.cam.zoom,cam=state.cam,pad152=4/Math.min(1,dpr*z);if(Math.abs(p.x-cam.x)>vw/(2*z)+w/2+pad152||Math.abs(p.y-cam.y)>vh/(2*z)+h/2+pad152){diagAdd148('cullOther152');continue;}
@@ -21847,7 +21916,12 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       ctx.restore();
     }
     add56('contact',contact148);
-    const utility149=mark56();drawUtilitySlots(ctx,isVis);
+    const utility149=mark56();
+    if(!state.undergroundView){for(const item of drawList){
+      if(item.kind==='curb_tree163'){if(!movingTree165()||item.fixture!==state.movingFrom.treeFixture)drawTreePlanter171(ctx,item.x,item.y,item.side);}
+      else if(item.kind==='tile'&&item.cell.type==='forest'&&!isMovingOriginCell(item.x,item.y)){const p=gridToIso(item.x,item.y);drawTreePlanter171(ctx,p.x,p.y-SIDEWALK_ELEV,null);}
+    }}
+    drawUtilitySlots(ctx,isVis);
     if(utilityXray()&&POLE_UX.showBuildingFootprintGhost){ctx.save();ctx.strokeStyle='rgba(123,106,88,.48)';ctx.lineWidth=.8;for(const item of drawList){if(item.kind==='tile'&&hideUtilityBuilding(item.cell)){const sz=item.sz||getBuildingSize(item.cell.type);isoFootprintPath(ctx,item.x,item.y,sz.w,sz.h,.04);ctx.stroke();}}ctx.restore();}
     add56('utility149',utility149);const setup149=mark56();ctx.save();
     sceneBegin57(isNight);
@@ -21895,6 +21969,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         if (hidden) ctx.globalAlpha=POLE_UX.buildingFadeAlpha;
         else if (state.undergroundView) ctx.globalAlpha = 0.24;
         else if(item.cell.rollingCut106)ctx.globalAlpha*=.84;
+        if(treePlacementMode171()&&!isNaturalTreeCell(item.cell)&&!isDecorEntity(item.cell.type))ctx.globalAlpha*=.42;
         const sz = item.sz || getBuildingSize(item.cell.type);
         ctx.translate(0, -SIDEWALK_ELEV);
         const _isStaticBldg = !item.cell.construction && (BUILDINGS[item.cell.type]?.cat !== 'special' || SPORTS_TYPES.has(item.cell.type));
@@ -21935,7 +22010,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       } else if (item.kind === 'sw_curb_rail') {
         swDrawRail(noirVectorContext118(ctx),item);
       } else if(item.kind==='curb_tree163'){
-        blitTree163(ctx,item.variant,item.x,item.y,item.side);
+        if(!movingTree165()||item.fixture!==state.movingFrom.treeFixture)blitTree163(ctx,item.variant,item.x,item.y,item.side);
       } else if (item.kind === 'sw_tree') {
         swTreeDraw(noirVectorContext118(ctx),item);
       } else if (item.kind === 'rc_prop') {
@@ -21957,7 +22032,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     ctx.restore();add56('draw',draw56);const alert57=mark56();
 
     // Lớp vẽ riêng các icon cảnh báo (thiếu đường / điện / nước) trên cùng để không bị mái nhà phía trước che mất
-    if (_pendingAlerts.length > 0 && !state.undergroundView) {
+    if (_pendingAlerts.length > 0 && !state.undergroundView && !treePlacementMode171()) {
       ctx.save();
       ctx.font = 'bold 9.5px sans-serif';
       ctx.textAlign = 'center';
@@ -22026,7 +22101,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       }
     }
 
-    if (state.tool === 'move' && state.movingFrom) {
+    if (state.tool === 'move' && state.movingFrom && !movingTree165()) {
       const { tx: mx, ty: my } = state.movingFrom;
       const mc = state.grid[my]?.[mx];
       const mw = mc?.w || 1, mh = mc?.h || 1;
@@ -22041,6 +22116,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       ctx.setLineDash([]);
       ctx.restore();
     }
+    drawTreeSlots171(ctx);
     drawPreviewOverlay(ctx, isNight);
 
     ctx.restore(); // end world transform
@@ -22573,7 +22649,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const style=getComputedStyle(canvas),parentStyle=getComputedStyle(canvas.parentElement);
     const filter=(style.filter!=='none'||parentStyle.filter!=='none'||(style.backdropFilter&&style.backdropFilter!=='none')||(parentStyle.backdropFilter&&parentStyle.backdropFilter!=='none'))?'on':'off';
     const lines=[`frame ${ms(frame)} | cpu ${ms(cpu)} | gap ${ms(Math.max(0,frame-cpu))}`,
-      `V170 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
+      `V171 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
       `peak ${ms(d.maxRaf151)}ms | >50ms ${d.slowRaf151||0}/${d.n}`,
       `skip W${ms(avg('cullWire152'))} O${ms(avg('cullOther152'))} | sig ${ms(avg('signalHit152'))}/${ms(avg('signalBake152'))}`,
       `sim ${ms((a.simTotal||0)/n)} UI ${ms((a.ui149||0)/n)} save ${ms((a.save||0)/n)}`,
@@ -24024,6 +24100,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(retiredCommercial161.has(t)||(t===NOIR_BANK144.id&&!tyMode110))t='select';
     state.tool = t;
     treeHover164=null;
+    treeSlotCache171=null;
     placementSlots=null;
     state.fixtureGhost=null;
     state.pendingFixtureSide=null;
