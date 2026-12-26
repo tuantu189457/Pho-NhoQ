@@ -27,7 +27,7 @@ const key='doodle_city_save_v1', backupKey=key+'_transfer_backup';
 const $=id=>document.getElementById(id);
 let incoming=null;
 function valid(d){
- return d&&Array.isArray(d.grid)&&d.grid.length===32&&d.grid.every(row=>Array.isArray(row)&&row.length===32&&row.every(c=>c&&typeof c==='object'&&!Array.isArray(c)&&typeof c.type==='string'))&&Number.isFinite(d.money)&&Number.isFinite(d.pop)&&Number.isFinite(d.day)&&Number.isFinite(d.timeOfDay);
+ return d&&Array.isArray(d.grid)&&d.grid.length===32&&d.grid.every(row=>Array.isArray(row)&&row.length===32&&row.every(c=>c===null||(c&&typeof c==='object'&&!Array.isArray(c)&&typeof c.type==='string')))&&Number.isFinite(d.money)&&Number.isFinite(d.pop)&&Number.isFinite(d.day)&&Number.isFinite(d.timeOfDay);
 }
 function summary(d){return 'Ngày '+d.day+' · Dân số '+d.pop+' · Ngân sách $'+Math.round(d.money).toLocaleString('vi-VN');}
 function refresh(){
