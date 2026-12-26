@@ -1,0 +1,51 @@
+{
+  "source": "V149",
+  "source_sha256": "063ece4bf738b0ccc9939df2f737fd657f1bdaeae26e56ba58899c71b7043600",
+  "extracted": [
+    {
+      "path": "css/base.css",
+      "original_blocks": 6,
+      "sha256": "9d41a16c236ed916a12d4dfffb1c79454665ef54ac1cabc5ae757400296c3fd3"
+    },
+    {
+      "path": "css/wallet.css",
+      "original_blocks": 1,
+      "sha256": "e66ca6942019f66f0a1cff9aee7c7601886da4671f419c562b6ff70d0a412ccb"
+    },
+    {
+      "path": "css/panels.css",
+      "original_blocks": 1,
+      "sha256": "6bfbadac4403fe11d3c578ed495d719444f7293c255b8661105a5d64c51c41de"
+    },
+    {
+      "path": "css/tycoon-hub.css",
+      "original_blocks": 1,
+      "sha256": "86166bf0a3b1871a5ea5b6d8f8e98c8bb388b9739e2653395b7fbf7d68bd9e50"
+    },
+    {
+      "path": "css/themes-and-stock.css",
+      "original_blocks": 6,
+      "sha256": "21a8c9436b87948168a38eda321635b590c769f49c6a5619a9914b9fbab1f326"
+    },
+    {
+      "path": "js/engine.js",
+      "original_blocks": 1,
+      "sha256": "473f1ed2b6021f7744169a3c10c4a3f1d9760d884b34d4fe57b48d1ae2b1e74c"
+    },
+    {
+      "path": "js/splash.js",
+      "original_blocks": 1,
+      "sha256": "081f83235532846b2bfed01a70d8b40b3b41fb948a7fc828d20c063bc56908f4"
+    },
+    {
+      "path": "js/dialogue.js",
+      "original_blocks": 1,
+      "sha256": "69bcc7e2fbc1a6731baeca72028f50c864876d44ad9b9e765a6302ba06876fda"
+    },
+    {
+      "path": "css/noir-and-bank-patches.css",
+      "original_blocks": 15,
+      "sha256": "73ce65cdcaea81c432966a3a59e606f97f8266a9bab70a0c37b6593830f95c12"
+    }
+  ]
+}
