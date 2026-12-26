@@ -205,7 +205,7 @@
     // --- RESIDENTIAL (Tiered) ---
     shack: { id: 'shack', name: 'Cottage', cost: 45, maint: 1, unlockPop: 0, power: -1, water: -1, popCap: 3, jobs: 0, income: 5, happy: 0, poll: 0, radius: 0, cat: 'res', desc: 'Tiny low-density starter cottage.' },
     house: { id: 'house', name: 'Nhà ống', cost: 80, maint: 2, unlockPop: 0, power: -2, water: -2, popCap: 6, jobs: 0, income: 9, happy: 0, poll: 0, radius: 0, cat: 'res', desc: 'Cozy sketched home for 6 citizens.' },
-    tile_house: { id: 'tile_house', name: 'Nhà ngói', cost: 70, maint: 2, unlockPop: 0, power: -2, water: -2, popCap: 5, jobs: 0, income: 8, happy: 1, poll: 0, radius: 0, cat: 'res', desc: 'Nhà mái ngói truyền thống sân trước thoáng mát cho 5 cư dân.' },
+    tile_house: { id: 'tile_house', name: 'Nhà ngói', cost: 70, maint: 2, unlockPop: 0, power: -2, water: -2, popCap: 5, jobs: 0, income: 8, happy: 1, poll: 0, radius: 0, cat: 'res', desc: '15 mẫu nhà mái ngói 1–2 tầng, kích thước 1×1 hoặc 2×1; có cả cụm nhà lệch tầng. Bấm xúc xắc đổi mẫu.' },
     student_motel: { id: 'student_motel', name: 'Dãy phòng trọ sinh viên', cost: 100, maint: 2, unlockPop: 0, power: -2, water: -3, popCap: 12, jobs: 0, income: 14, happy: 0, poll: 0, radius: 0, cat: 'res', desc: 'Dãy phòng trọ 2×1 có hiên tôn, cửa kéo, dây phơi và chỗ để xe, chứa 12 cư dân.' },
     chung_cu: { id: 'chung_cu', name: 'Chung cư', cost: 350, maint: 8, unlockPop: 0, power: -6, water: -6, popCap: 46, jobs: 0, income: 52, happy: 1, poll: 0, radius: 0, cat: 'res', desc: 'Tòa chung cư hiện đại 7–8 tầng (2×2) có sảnh đón, ban công và sân thượng, chứa 46 cư dân.' },
     old_ktt: { id: 'old_ktt', name: 'Nhà tập thể cũ', cost: 165, maint: 4, unlockPop: 0, power: -5, water: -5, popCap: 18, jobs: 0, income: 22, happy: 0, poll: 0, radius: 0, cat: 'res', desc: 'Khu tập thể 3–4 tầng (2×1) có chuồng cọp và bồn nước inox, chứa 18 cư dân.' },
@@ -438,7 +438,27 @@
       c.w=w;c.h=h;
     }
   }
+  // V180: 15 tile-roof models. IDs 0–7 are safe on old 1x1 lots.
+  const tileHouseModels180=Object.freeze([
+    [1,1,'gable','#F7E9D0','#BC6650',0,'three'],
+    [1,2,'hip','#E7E7D6','#A95E51',1,'balcony'],
+    [1,1,'hip','#DFE8D3','#A87757',1,'porch'],
+    [1,2,'gable','#F0D9C5','#B76A56',0,'shutter'],
+    [1,1,'gable','#D7E5E6','#8E7964',1,'veranda'],
+    [1,2,'hip','#F5E6B9','#BD7653',1,'balcony'],
+    [1,1,'gable','#F2E5D9','#936953',0,'three'],
+    [1,2,'hip','#E1DCE7','#977A71',0,'shutter'],
+    [2,1,'gable','#F5E7CF','#BD7055',1,'three'],
+    [2,2,'hip','#E1E9D9','#9E6758',1,'balcony'],
+    [2,1,'hip','#E9DFC8','#B27E5B',1,'veranda'],
+    [2,2,'gable','#DEE8EB','#A56250',0,'shutter'],
+    [2,2,'pair','#F3E1CA','#B9765C',1,'porch'],
+    [2,1,'pair','#E4E7DA','#947565',0,'three'],
+    [2,2,'pair','#E7DCE1','#AC6C55',1,'balcony']
+  ]);
+  function tileHouseId180(v){return ((Math.trunc(Number(v)||0)%15)+15)%15;}
   function getBuildingSize(type, variant = null) {
+    if(type==='tile_house')return {w:tileHouseModels180[tileHouseId180(variant)][0],h:1};
     if(type===NOIR_BANK144.id){const m=bankMeta145(variant);return {w:m.w,h:m.h};}
     if(utility69(type)){const m=utilMeta69(type,variant);return {w:m[1],h:m[2]};}
     if (type === 'shop_lv2' && typeof variant === 'number' && !Number.isNaN(variant)) {
@@ -2756,7 +2776,7 @@
   window.addEventListener('error', (e) => {
     if (window.__showRuntimeErr) window.__showRuntimeErr(e.error || { message: e.message, lineno: e.lineno }, 'onerror');
   });
-  const SPRITE_CACHE_VERSION = 124;
+  const SPRITE_CACHE_VERSION = 180;
   function clearBuildingSpriteCache() {
     buildingSpriteCache.clear();
     noirBuildings138.clear();noirBuildingBytes138=0;noirBuildingLimit138=noirBase149;diagAdd148('clear149');
@@ -3132,6 +3152,7 @@
     constructionStructureOnly = !!cell.structureOnly;
     try {
     if(cell.type==='tycoon_hq'){const mid=gridToIso(tx+(sz.w-1)/2,ty+(sz.h-1)/2);drawTycoonHQ118(_octx,mid.x,mid.y,sz.w,sz.h,_rot,isNight,tyMode110);}
+    else if(cell.type==='tile_house'){const mid=gridToIso(tx+(sz.w-1)/2,ty+(sz.h-1)/2);drawResTileHouse(_octx,mid.x,mid.y,_ySeed,isNight,'#5A4A3F',_rot,_var,sz.w,sz.h);}
     else if (cell.type === 'old_ktt') {
       const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
       drawResOldKtt(_octx, _midIso.x, _midIso.y, _ySeed, isNight, state.colorMode ? '#5A4A3F' : '#161614', _rot, sz.w, sz.h, _var, _col);
@@ -6140,266 +6161,75 @@
     drawPottedPlant(ctx, cx + 11.5, cy + 4.5, seed + 31);
   }
 
-  function drawResTileHouse(ctx, cx, cy, seed, isNight, pen, rot) {
-    // NHÀ NGÓI ĐỒNG BỘ PHONG CÁCH NHÀ ỐNG (mái 2 dốc gable roof, viền #5A4A3F, pastel sáng dịu, KHÔNG shadowBlur)
-    const wallPals = [
-      { front: '#FAF3E3', side: '#E5DBC7' }, // trắng kem sáng
-      { front: '#F7E7B2', side: '#DEC98E' }, // vàng kem dịu
-      { front: '#DCECF0', side: '#C0D4DA' }, // xanh lơ nhạt sáng
-      { front: '#E3EED2', side: '#C8D6B2' }, // xanh bơ dịu
-    ];
-    const roofTilePals = [
-      { main: '#D6846F', isMetal: false }, // đỏ gạch ấm sáng dịu (đồng bộ mái đỏ cũ)
-      { main: '#E09A6E', isMetal: false }, // cam đất nung pastel
-      { main: '#B89178', isMetal: false }, // nâu trầm dịu sáng
-    ];
-    const roofMetalPals = [
-      { main: '#96B59A', isMetal: true },  // tôn xanh rêu nhạt
-      { main: '#9ABBD0', isMetal: true },  // tôn xanh dương nhạt
-    ];
-    const wPal = bPick(seed, 1, wallPals);
-    const rPal = bChance(seed, 2, 0.22) ? bPick(seed, 3, roofMetalPals) : bPick(seed, 3, roofTilePals);
-    const is3Gian = bChance(seed, 4, 0.56);
-    const brickYard = bChance(seed, 5, 0.55);
-    const hasWallFence = bChance(seed, 6, 0.50);
-    const rNorm = normalizeRot(rot || 0);
-    const frontFace = 'right';
-    const visibleFront = mapFacadeSide(frontFace);
-    const sideFace = 'left';
-
-    const winCol = tyMode110 ? noirHomeGlass133(seed) : (isNight ? '#F2DF9B' : (state.colorMode ? '#DCE6E8' : '#e6e6de'));
-    const doorCol = state.colorMode ? '#9E7354' : '#55554e';
-    const postCol = state.colorMode ? '#8C6B54' : pen;
-    const fCol = state.colorMode ? wPal.front : '#f4f2ea';
-    const sCol = state.colorMode ? wPal.side : '#e6e4dc';
-    const rfMain = tyMode110&&!rPal.isMetal ? '#5c242c' : (state.colorMode ? rPal.main : '#c4c4bc');
-    const rfShade = tyMode110&&!rPal.isMetal ? '#4a1e24' : (state.colorMode ? coolShadeHex(rPal.main, 0.14) : '#a8a8a0');
-
-    const dQuad = (a, b, c, d, fill, lw) => {
-      if(tyMode110&&noirHomeTone133(fill))fill=noirHomePane133(seed+Math.round(a[0]*3+a[1]*7));
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = pen;
-      ctx.lineWidth = lw;
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
-      ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    };
-    const dTri = (a, b, c, fill, lw) => {
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = pen;
-      ctx.lineWidth = lw;
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    };
-
-    // 1. Sân trước sạch gọn (gạch đỏ đất nung pastel hoặc xi măng xám sáng)
-    isoDiamondPath(ctx, cx, cy + 1.5, ISO_HW * 0.86, ISO_HH * 0.86);
-    ctx.fillStyle = state.colorMode
-      ? (brickYard ? 'rgba(226, 174, 152, 0.72)' : 'rgba(224, 222, 214, 0.74)')
-      : '#eae8e0';
-    ctx.fill();
-
-    // Góc sân vườn nhỏ tối giản (random)
-    if (bChance(seed, 7, 0.55) && state.colorMode) {
-      const gx = visibleFront === 'right' ? cx - ISO_HW * 0.42 : cx + ISO_HW * 0.42;
-      const gy = cy + 1.2 + ISO_HH * 0.22;
-      ctx.save();
-      isoDiamondPath(ctx, gx, gy, 7.6, 3.8);
-      ctx.fillStyle = 'rgba(176, 208, 158, 0.80)';
-      ctx.fill();
-      ctx.restore();
+  function drawResTileHouse(ctx,cx,cy,seed,isNight,pen,rot,variant=0,fpW=1,fpH=1){
+    const id=tileHouseId180(variant),m=tileHouseModels180[id],r=normalizeRot(rot),lot=Math.max(fpW,fpH);
+    const color=state.colorMode,wall=color?m[3]:'#eceae2',roof=tyMode110?'#672d35':color?m[4]:'#aaa79f';
+    const dark=c=>hexShade(c,-19),light=c=>hexShade(c,15),ink=color?'#746052':'#77746d';
+    const glass=tyMode110?noirHomeGlass133(seed):isNight?'#FFE5A2':color?'#B5D1D7':'#c9c9c2';
+    const P=(u,v,z=0)=>{let x=u,y=v;if(r===1){x=v;y=-u;}else if(r===2){x=-u;y=-v;}else if(r===3){x=-v;y=u;}return [cx+(x-y)*ISO_HW,cy+(x+y)*ISO_HH-z];};
+    const poly=(pts,fill,stroke=ink,lw=.52)=>{if(pts.length<3)return;ctx.beginPath();ctx.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)ctx.lineTo(...pts[i]);ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke();}};
+    const line=(p,q,c,w=.45)=>{ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...q);ctx.strokeStyle=c;ctx.lineWidth=w;ctx.stroke();};
+    const rect=(a,b,c,d,z,col,stroke=null)=>poly([P(a,c,z),P(b,c,z),P(b,d,z),P(a,d,z)],col,stroke);
+    const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+    ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+    if(!constructionStructureOnly){
+      rect(-lot/2+.055,lot/2-.055,-.445,.445,0,color?'#D8E0BE':'#dddcd3');
+      rect(-lot/2+.09,lot/2-.09,.22,.43,.03,color?(id%3===0?'#D9AB94':'#DDD3C0'):'#d0cec5');
+      for(let u=-lot/2+.13;u<lot/2-.12;u+=.17)line(P(u,.23,.05),P(u,.42,.05),color?'#BEA58F':'#bcbab1',.27);
+      for(const u of [-lot/2+.15,lot/2-.15]){rect(u-.065,u+.065,.27,.38,.15,color?'#95876C':'#9a9a90');const p=P(u,.325,1.5);ctx.fillStyle=color?'#779365':'#9b9f91';ctx.beginPath();ctx.ellipse(p[0],p[1],2.3,2.0,0,0,Math.PI*2);ctx.fill();}
     }
-
-    // 2. Khối nhà vuông vắn, tường cao thoáng hơn để không bị lùn
-    const bx = is3Gian ? cx : (cx + (visibleFront === 'right' ? -1.8 : 1.8));
-    const by = is3Gian ? cy - 2.0 : cy - 1.8;
-    const sc = is3Gian ? 0.66 : 0.56;
-    const h = is3Gian ? 17.6 : 16.4;
-    const peakH = rPal.isMetal ? 5.6 : 8.8;
-    const hw = ISO_HW * sc;
-    const hh = ISO_HH * sc;
-
-    // 4 góc đáy của khối nhà
-    const pTop = [bx, by - hh];       // góc sau (trên)
-    const pLeft = [bx - hw, by];      // góc trái
-    const pFront = [bx, by + hh];     // góc trước (dưới)
-    const pRight = [bx + hw, by];     // góc phải
-    const up = (p, dz) => [p[0], p[1] - dz];
-
-    // 2 mặt tường nhìn thấy (mặt trước sáng hơn mặt hông, viền đúng độ dày Nhà ống)
-    dQuad(pLeft, pFront, up(pFront, h), up(pLeft, h), visibleFront === 'left' ? fCol : sCol, 0.88);
-    dQuad(pFront, pRight, up(pRight, h), up(pFront, h), visibleFront === 'right' ? fCol : sCol, 0.88);
-
-    // 3. Cửa gỗ & cửa sổ mảng khối tối giản (chừa khoảng thở trên tường)
-    if(rNorm>=2){
-      drawIsoWallQuad(ctx,bx,by,sc,frontFace,.18,.42,5.2,10.2,winCol,seed+20,true);
-      drawIsoWallQuad(ctx,bx,by,sc,frontFace,.62,.82,6.2,10.2,winCol,seed+21,false);
-      drawIsoWallQuad(ctx,bx,by,sc,sideFace,.32,.66,5.4,10.4,winCol,seed+22,true);
-      const a=isoWallPt(bx,by,sc,frontFace,.93,.4),b=isoWallPt(bx,by,sc,frontFace,.93,h-.7);
-      ctx.save();ctx.strokeStyle='#9A9A8F';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.restore();
-    } else if (is3Gian) {
-      drawIsoDoubleDoor(ctx, bx, by, sc, frontFace, 0.36, 0.64, 0, 10.2, doorCol, pen, seed + 20);
-      drawIsoWallQuad(ctx, bx, by, sc, frontFace, 0.11, 0.28, 5.2, 10.4, winCol, seed + 21, false);
-      drawIsoWallQuad(ctx, bx, by, sc, frontFace, 0.72, 0.89, 5.2, 10.4, winCol, seed + 22, false);
-      drawIsoWallQuad(ctx, bx, by, sc, sideFace, 0.35, 0.65, 5.4, 10.4, winCol, seed + 23, false);
-      // 2 cột hiên gỗ gọn gàng hai bên cửa
-      const offX = visibleFront === 'right' ? 2.4 : -2.4;
-      ctx.save();
-      ctx.strokeStyle = postCol;
-      ctx.lineWidth = 1.15;
-      ctx.lineCap = 'round';
-      for (const u of [0.10, 0.90]) {
-        const pp = isoWallPt(bx, by, sc, frontFace, u, 0);
-        ctx.beginPath();
-        ctx.moveTo(pp[0] + offX, pp[1] + 1.0);
-        ctx.lineTo(pp[0] + offX, pp[1] - h + 0.8);
-        ctx.stroke();
-      }
-      ctx.restore();
-    } else {
-      drawIsoDoubleDoor(ctx, bx, by, sc, frontFace, 0.18, 0.48, 0, 10.0, doorCol, pen, seed + 30);
-      drawIsoWallQuad(ctx, bx, by, sc, frontFace, 0.60, 0.86, 5.2, 10.4, winCol, seed + 31, false);
-      drawIsoWallQuad(ctx, bx, by, sc, sideFace, 0.32, 0.68, 5.4, 10.4, winCol, seed + 32, false);
-    }
-
-    // 4. Mái ngói 2 dốc (gable roof) giống hệt kiểu Nhà ống
-    // Sống mái chạy dọc theo trục mặt tiền -> đầu hồi (tam giác) nằm ở mặt hông (sideFace)
-    const ov = 1.10; // độ vươn mái gọn gàng
-    const ohw = hw * ov, ohh = hh * ov;
-    const eTop = [bx, by - h - ohh];
-    const eLeft = [bx - ohw, by - h];
-    const eFront = [bx, by - h + ohh];
-    const eRight = [bx + ohw, by - h];
-
-    let rM0, rM1;
-    if (visibleFront === 'right') {
-      // Sống mái song song cạnh (Front-Right), đầu hồi ở mặt Left
-      rM0 = [(eLeft[0] + eFront[0]) * 0.5, (eLeft[1] + eFront[1]) * 0.5 - peakH];
-      rM1 = [(eTop[0] + eRight[0]) * 0.5, (eTop[1] + eRight[1]) * 0.5 - peakH];
-      // Tam giác đầu hồi mặt hông (màu tường sideFace)
-      dTri(up(pLeft, h), up(pFront, h), rM0, sCol, 0.82);
-      // Mái dốc sau (hơi tối dịu) rồi mái dốc trước (màu ngói sáng dịu)
-      dQuad(eLeft, eTop, rM1, rM0, rfShade, 0.82);
-      dQuad(eFront, eRight, rM1, rM0, rfMain, 0.88);
-      // Nét kẻ ngói thưa rõ ràng đúng kiểu Nhà ống
-      ctx.save();
-      ctx.strokeStyle = rPal.isMetal ? 'rgba(62, 72, 78, 0.28)' : 'rgba(68, 48, 38, 0.30)';
-      ctx.lineWidth = 0.50;
-      const cols = rPal.isMetal ? 2 : 3;
-      for (let k = 1; k <= cols; k++) {
-        const fk = k / (cols + 1);
-        ctx.beginPath();
-        ctx.moveTo(eFront[0] + (eRight[0] - eFront[0]) * fk, eFront[1] + (eRight[1] - eFront[1]) * fk);
-        ctx.lineTo(rM0[0] + (rM1[0] - rM0[0]) * fk, rM0[1] + (rM1[1] - rM0[1]) * fk);
-        ctx.stroke();
-      }
-      if (!rPal.isMetal) {
-        for (let r = 1; r <= 2; r++) {
-          const fr = r / 3;
-          ctx.beginPath();
-          ctx.moveTo(eFront[0] + (rM0[0] - eFront[0]) * fr, eFront[1] + (rM0[1] - eFront[1]) * fr);
-          ctx.lineTo(eRight[0] + (rM1[0] - eRight[0]) * fr, eRight[1] + (rM1[1] - eRight[1]) * fr);
-          ctx.stroke();
+    function unit(u0,u1,v0,v1,floors,kind,facade,style){
+      const h=floors===2?26.5:14,peak=kind==='hip'?7.1:8;
+      const base=[[u0,v0],[u1,v0],[u1,v1],[u0,v1]];
+      const facePt=(a,b,t,z)=>P(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,z);
+      for(let j=0;j<4;j++){
+        const a=base[j],b=base[(j+1)%4],p=P(...a),q=P(...b);if(q[0]>=p[0])continue;
+        const f=j===2,front=f?facade:dark(facade);
+        const quad=(l,rr,z0,z1,c,stroke=ink,lw=.42)=>poly([facePt(a,b,l,z0),facePt(a,b,rr,z0),facePt(a,b,rr,z1),facePt(a,b,l,z1)],c,stroke,lw);
+        quad(0,1,0,h,front,ink,.72);quad(0,1,0,2.2,dark(front),null);quad(0,1,h-1.2,h,light(front),null);
+        if(floors===2)quad(0,1,13.1,14.2,light(front),null);
+        const long=Math.hypot(b[0]-a[0],b[1]-a[1]),cols=Math.max(1,Math.round(long/.26));
+        const window=(t,z,ww)=>{quad(t-ww,t+ww,z,z+5.8,light(front),ink,.4);quad(t-ww*.78,t+ww*.78,z+.45,z+5.25,glass,ink,.29);line(facePt(a,b,t,z+.5),facePt(a,b,t,z+5.2),ink,.34);line(facePt(a,b,t-ww*.78,z+3),facePt(a,b,t+ww*.78,z+3),ink,.32);quad(t-ww*1.10,t+ww*1.10,z-.6,z,light(front),ink,.28);
+          if(style==='shutter'){quad(t-ww*1.5,t-ww,z,z+5.8,color?'#8CA397':'#a09d94',ink,.3);quad(t+ww,t+ww*1.5,z,z+5.8,color?'#8CA397':'#a09d94',ink,.3);}
+        };
+        for(let k=0;k<cols;k++){const t=(k+.5)/cols,ww=Math.min(.115,.27/cols);
+          if(f&&k===Math.floor(cols/2)){quad(t-ww*1.15,t+ww*1.15,.15,10.6,color?'#996F51':'#77746b',ink,.45);line(facePt(a,b,t,1),facePt(a,b,t,10),ink,.4);quad(t-ww*.8,t+ww*.8,7.4,9.8,glass,ink,.3);}
+          else window(t,4.2,ww);
+          if(floors===2)window(t,17.8,ww);
+        }
+        if(f&&floors===2&&style==='balcony'){
+          const start=facePt(a,b,.14,14.1),end=facePt(a,b,.86,14.1),dx=-(q[1]-p[1])*.105,dy=(q[0]-p[0])*.105;
+          const d1=[start[0]+dx,start[1]+dy],d2=[end[0]+dx,end[1]+dy];poly([start,end,d2,d1],light(front),ink,.48);
+          line([d1[0],d1[1]-4],[d2[0],d2[1]-4],ink,.65);for(let i=0;i<=6;i++){const z=lerp(d1,d2,i/6);line(z,[z[0],z[1]-4],ink,.38);}
         }
       }
-      ctx.strokeStyle = pen;
-      ctx.lineWidth = 0.96;
-      ctx.beginPath(); ctx.moveTo(rM0[0], rM0[1]); ctx.lineTo(rM1[0], rM1[1]); ctx.stroke();
-      ctx.restore();
-    } else {
-      // Sống mái song song cạnh (Left-Front), đầu hồi ở mặt Right
-      rM0 = [(eFront[0] + eRight[0]) * 0.5, (eFront[1] + eRight[1]) * 0.5 - peakH];
-      rM1 = [(eLeft[0] + eTop[0]) * 0.5, (eLeft[1] + eTop[1]) * 0.5 - peakH];
-      // Tam giác đầu hồi mặt hông (màu tường sideFace)
-      dTri(up(pFront, h), up(pRight, h), rM0, sCol, 0.82);
-      // Mái dốc sau rồi mái dốc trước
-      dQuad(eTop, eRight, rM0, rM1, rfShade, 0.82);
-      dQuad(eLeft, eFront, rM0, rM1, rfMain, 0.88);
-      // Nét kẻ ngói thưa rõ ràng
-      ctx.save();
-      ctx.strokeStyle = rPal.isMetal ? 'rgba(62, 72, 78, 0.28)' : 'rgba(68, 48, 38, 0.30)';
-      ctx.lineWidth = 0.50;
-      const cols = rPal.isMetal ? 2 : 3;
-      for (let k = 1; k <= cols; k++) {
-        const fk = k / (cols + 1);
-        ctx.beginPath();
-        ctx.moveTo(eLeft[0] + (eFront[0] - eLeft[0]) * fk, eLeft[1] + (eFront[1] - eLeft[1]) * fk);
-        ctx.lineTo(rM1[0] + (rM0[0] - rM1[0]) * fk, rM1[1] + (rM0[1] - rM1[1]) * fk);
-        ctx.stroke();
-      }
-      if (!rPal.isMetal) {
-        for (let r = 1; r <= 2; r++) {
-          const fr = r / 3;
-          ctx.beginPath();
-          ctx.moveTo(eLeft[0] + (rM1[0] - eLeft[0]) * fr, eLeft[1] + (rM1[1] - eLeft[1]) * fr);
-          ctx.lineTo(eFront[0] + (rM0[0] - eFront[0]) * fr, eFront[1] + (rM0[1] - eFront[1]) * fr);
-          ctx.stroke();
+      const a=u0-.035,b=u1+.035,c=v0-.038,d=v1+.038,mid=(c+d)/2,z=h+.55;
+      const hip=kind==='hip',inset=hip?Math.min((b-a)*.23,.22):0;
+      const N=P(a,c,z),E=P(b,c,z),S=P(b,d,z),W=P(a,d,z),L=P(a+inset,mid,z+peak),R=P(b-inset,mid,z+peak);
+      const faces=[[N,E,R,L],[E,S,R],[S,W,L,R],[W,N,L]];
+      // Paint only outward-facing roof surfaces (positive projected area).
+      for(let j=0;j<4;j++){
+        const pts=faces[j];let area=0;for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[(i+1)%pts.length];area+=p[0]*q[1]-p[1]*q[0];}
+        if(area<=.001)continue;
+        const fill=j===0?light(roof):j===2?roof:hip?dark(roof):dark(facade);poly(pts,fill,ink,.72);
+        if((j===0||j===2)&&pts.length===4){
+          const [p,q,rr,ll]=pts;
+          for(let k=1;k<=5;k++){const t=k/6;line(lerp(p,ll,t),lerp(q,rr,t),dark(roof),.34);}
+          const count=Math.max(4,Math.round((b-a)*13));
+          for(let k=1;k<count;k++){const t=k/count;line(lerp(p,q,t),lerp(ll,rr,t),dark(roof),.23);}
         }
       }
-      ctx.strokeStyle = pen;
-      ctx.lineWidth = 0.96;
-      ctx.beginPath(); ctx.moveTo(rM1[0], rM1[1]); ctx.lineTo(rM0[0], rM0[1]); ctx.stroke();
-      ctx.restore();
-    }
-
-    if(rNorm>=2)return; // rear view: front gate remains occluded
-    // 5. Hàng rào / tường thấp tối giản có cổng nhỏ phía trước
-    const fSc = 0.85;
-    const fP0 = isoWallPt(cx, cy + 1.5, fSc, frontFace, 0.06, 0);
-    const fPm1 = isoWallPt(cx, cy + 1.5, fSc, frontFace, 0.38, 0);
-    const fPm2 = isoWallPt(cx, cy + 1.5, fSc, frontFace, 0.62, 0);
-    const fP1 = isoWallPt(cx, cy + 1.5, fSc, frontFace, 0.94, 0);
-    const fH = 3.2;
-    ctx.save();
-    ctx.lineCap = 'round';
-    if (hasWallFence) {
-      ctx.fillStyle = state.colorMode ? '#F2E9D8' : '#eae8e0';
-      ctx.strokeStyle = pen;
-      ctx.lineWidth = 0.78;
-      for (const [a, b] of [[fP0, fPm1], [fPm2, fP1]]) {
-        ctx.beginPath();
-        ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
-        ctx.lineTo(b[0], b[1] - fH); ctx.lineTo(a[0], a[1] - fH);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
+      line(L,R,light(roof),1.05);
+      if(m[5]&&style!=='balcony'&&(r===0||r===1)){
+        const aa=u0+.035,bb=u1-.035,cc=v1,dd=Math.min(.39,v1+.10);
+        if(dd>cc+.01){poly([P(aa,cc,12.5),P(bb,cc,12.5),P(bb,dd,10.5),P(aa,dd,10.5)],dark(roof),ink,.48);for(const u of [aa+.025,bb-.025])line(P(u,dd,0),P(u,dd,10.5),ink,.75);}
       }
-    } else {
-      // Hàng rào gỗ thoáng (chỉ 2 thanh ngang mảnh + trụ cổng)
-      ctx.strokeStyle = state.colorMode ? '#A27E60' : pen;
-      ctx.lineWidth = 0.95;
-      ctx.beginPath();
-      ctx.moveTo(fP0[0], fP0[1] - fH); ctx.lineTo(fPm1[0], fPm1[1] - fH);
-      ctx.moveTo(fPm2[0], fPm2[1] - fH); ctx.lineTo(fP1[0], fP1[1] - fH);
-      ctx.moveTo(fP0[0], fP0[1] - fH * 0.48); ctx.lineTo(fPm1[0], fPm1[1] - fH * 0.48);
-      ctx.moveTo(fPm2[0], fPm2[1] - fH * 0.48); ctx.lineTo(fP1[0], fP1[1] - fH * 0.48);
-      ctx.stroke();
     }
+    if(m[2]==='pair'&&lot>=2){
+      const units=[[-.88,-.055,1,id===13?'hip':'gable',wall],[.055,.88,2,id===14?'hip':'gable',light(wall)]];
+      units.sort((a,b)=>P((a[0]+a[1])/2,0)[1]-P((b[0]+b[1])/2,0)[1]);for(const q of units)unit(q[0],q[1],-.38,.19,q[2],q[3],q[4],m[6]);
+    }else unit(-lot/2+.13,lot/2-.13,-.38,.19,m[1],m[2],wall,m[6]);
     ctx.restore();
-
-    // 6. 1 chậu cây hoặc bụi hoa giấy pastel gọn ở góc sân
-    if (bChance(seed, 8, 0.55) && state.colorMode) {
-      const bp = isoWallPt(cx, cy + 1.5, fSc * 0.80, frontFace, 0.82, 0);
-      ctx.save();
-      ctx.strokeStyle = pen;
-      ctx.lineWidth = 0.82;
-      ctx.fillStyle = '#A6C496';
-      ctx.beginPath(); ctx.arc(bp[0], bp[1] - 1.6, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = bPick(seed, 9, ['#F2A9BC', '#F5BC9E', '#E8B6D8']);
-      for (const [dx, dy] of [[-1.3, -1.2], [1.1, -1.4], [0.2, 0.6]]) {
-        ctx.beginPath(); ctx.arc(bp[0] + dx, bp[1] - 1.6 + dy, 1.15, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.restore();
-    } else {
-      const plantPt = isoWallPt(cx, cy + 1.5, fSc * 0.80, frontFace, 0.16, 0);
-      drawPottedPlant(ctx, plantPt[0], plantPt[1] - 0.5, seed + 40);
-    }
   }
 
   function drawResChungCu(ctx, cx, cy, seed, isNight, pen, rot, fpW = 2, fpH = 2, variantIdx = null, colorIdx = null) {
@@ -16453,7 +16283,7 @@
   }
 
   function drawFootprintYardBase(ctx, ox, oy, w, h, type, seed, rot = 0) {
-    if(type===NOIR_BANK144.id)return; // V160: no generic concrete yard under banks.
+    if(type===NOIR_BANK144.id||type==='tile_house')return; // Custom ground only.
     if(utility69(type)){
       const mid=gridToIso(ox+(w-1)/2,oy+(h-1)/2);
       drawUtilityGround71(ctx,mid.x,mid.y,type,rot,w,h,state.grid[oy]?.[ox]?.variant);
@@ -16777,6 +16607,7 @@
   }
 
   function drawFootprintYardProps(ctx, ox, oy, w, h, type, seed, isNight, rot = 0) {
+    if(type==='tile_house')return;
     const pen = state.colorMode ? '#594A3E' : '#3a3a34';
     const motoPal = ['#B8D8EC', '#F4BFC4', '#CFE3C7', '#F6DF9A', '#E3D4EE'];
     const isRes = BUILDINGS[type]?.cat === 'res';
@@ -18345,6 +18176,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(t==='forest')return treeKinds162[treeVariant162(cell,x,y)][2]*treeScale163;
     if(t===NOIR_BANK144.id)return bankMeta145(bankVariant145(cell)).height;
     if(utility69(t))return utilMeta69(t,v)[3];
+    if(t==='tile_house'){const m=tileHouseModels180[tileHouseId180(v)];return (m[1]===2||m[2]==='pair'?26.5:14)+8.8;}
     if(t==='house'){
       const floors=i=>{const sd=Math.abs(Math.imul(((seed>>>0)+1)^((i+1)*83492791),2654435761))>>>0,r=bHash(sd,7)%100;return r<15?1:r<35?2:r<55?3:r<80?4:5;};
       const a=floors(0),b=floors(1),n=Math.max(a,b===a?(a>=4?a-1:a+1):b);return n*10.6+7;
@@ -19842,7 +19674,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         drawPottedPlant(ctx, pp[0] + sgn * 1.1, pp[1] + 0.3, seed + 30);
       }
     } else if (t === 'tile_house') {
-      drawResTileHouse(ctx, cx, cy, seed, isNight, state.colorMode ? '#5A4A3F' : '#161614', cell.rot || 0);
+      const sz=cell.w&&cell.h?{w:cell.w,h:cell.h}:getBuildingFootprint(t,cell.variant,cell.rot||0),mid=gridToIso(tx+(sz.w-1)/2,ty+(sz.h-1)/2);drawResTileHouse(ctx,mid.x,mid.y,seed,isNight,'#5A4A3F',cell.rot||0,cell.variant||0,sz.w,sz.h);
     } else if (t === 'chung_cu') {
       drawResChungCu(ctx, cx, cy, seed, isNight, state.colorMode ? '#5C4C44' : '#161614', cell.rot || 0, cell.w || 2, cell.h || 2, typeof cell.variant === 'number' ? cell.variant : null, typeof cell.color === 'number' ? cell.color : null);
     } else if (t === 'student_motel') {
@@ -22463,7 +22295,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
 
   function pickNonDuplicateVariant(tx, ty, type) {
-    const maxVar = (type === 'shop_lv1' || type === 'shop_lv2') ? 20 : (type === 'house' ? 3 : 3);
+    const maxVar = type==='tile_house'?8:(type === 'shop_lv1' || type === 'shop_lv2') ? 20 : 3;
     const used = new Set();
     const nbs = [[1,0],[-1,0],[0,1],[0,-1]];
     for (let i = 0; i < nbs.length; i++) {
@@ -22489,7 +22321,17 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         zoneState.queue.shift();
         continue;
       }
-      if (item.type === 'shop_lv2') {
+      if(item.type==='tile_house'){
+        const x=item.tx,y=item.ty,has=(a,b)=>vacant95(a,b)&&!isWaterTile(a,b)&&zoneState.queue.some(q=>q.tx===a&&q.ty===b&&q.type==='tile_house');
+        const hor=x+1<MAP_SIZE&&has(x+1,y),ver=y+1<MAP_SIZE&&has(x,y+1);
+        let rot=findNearestRoadRot(x,y),variant=pickNonDuplicateVariant(x,y,'tile_house');
+        if((hor||ver)&&Math.random()<.45){variant=8+Math.floor(Math.random()*7);if(rot%2&&!ver)rot=0;else if(!(rot%2)&&!hor)rot=1;}
+        const sz=getBuildingFootprint('tile_house',variant,rot),cost=BUILDINGS.tile_house.cost;
+        if(state.money<cost){zoneState.pausedNoMoney=true;if(!zoneState.warnedNoMoney){zoneState.warnedNoMoney=true;toast('Tạm dừng tự xây: không đủ tiền.');}return;}
+        state.money-=cost;
+        writeFootprint(x,y,sz.w,sz.h,{type:'tile_house',rot,variant,color:variant%6,seed:((x*73856093)^(y*19349663)^(variant*83492791))>>>0,builtAt:state.day,playerBuilt:true});
+        zoneState.queue=zoneState.queue.filter(q=>!(q.tx>=x&&q.tx<x+sz.w&&q.ty>=y&&q.ty<y+sz.h));
+      }else if (item.type === 'shop_lv2') {
         const hasQ = (x, y) => vacant95(x,y) && !isWaterTile(x,y) && zoneState.queue.some(q => q.tx === x && q.ty === y && q.type === 'shop_lv2');
         const fitRect = (rw, rh) => {
           for (let dy = 0; dy < rh; dy++) for (let dx = 0; dx < rw; dx++) if (!hasQ(item.tx + dx, item.ty + dy)) return false;
@@ -23914,7 +23756,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
   function rollPendingBuild(type, prev = null) {
     if(type==='forest'){const variant=prev?nextUrbanTree170(urbanTreeId170(prev.variant)):treeSelected166;return {type,variant,color:0,rot:0,seed:variant};}
-    const maxVar = type===NOIR_BANK144.id?5:utility69(type) ? 5 : type === 'shop_lv1' ? 20 : ((type === 'luxury_condo' || type === 'primary_school') ? 10 : ((type === 'kindergarten' || type === 'secondary_school' || type === 'health_station' || type === 'health_center' || type === 'hospital' || type === 'specialty_hospital' || type === 'central_hospital' || type === 'police_post' || type === 'police_station' || type === 'police_district' || type === 'police_city' || type === 'police_hq' || type === 'fire_post' || type === 'fire_station' || type === 'fire_district' || type === 'fire_rescue' || type === 'fire_hq' || type === 'recycling' || type === 'waste_center' || type === 'power_plant' || FOOTBALL_TYPES.has(type)) ? 5 : 3));
+    const maxVar = type==='tile_house'?15:type===NOIR_BANK144.id?5:utility69(type) ? 5 : type === 'shop_lv1' ? 20 : ((type === 'luxury_condo' || type === 'primary_school') ? 10 : ((type === 'kindergarten' || type === 'secondary_school' || type === 'health_station' || type === 'health_center' || type === 'hospital' || type === 'specialty_hospital' || type === 'central_hospital' || type === 'police_post' || type === 'police_station' || type === 'police_district' || type === 'police_city' || type === 'police_hq' || type === 'fire_post' || type === 'fire_station' || type === 'fire_district' || type === 'fire_rescue' || type === 'fire_hq' || type === 'recycling' || type === 'waste_center' || type === 'power_plant' || FOOTBALL_TYPES.has(type)) ? 5 : 3));
     const maxCol = (type === 'luxury_condo' || type === 'kindergarten' || type === 'primary_school') ? 4 : ((type === 'secondary_school' || type === 'school_thcs' || type === 'health_station' || type === 'health_center' || type === 'hospital' || type === 'specialty_hospital' || type === 'central_hospital' || type === 'police_post' || type === 'police_station' || type === 'police_district' || type === 'police_city' || type === 'police_hq' || type === 'fire_post' || type === 'fire_station' || type === 'fire_district' || type === 'fire_rescue' || type === 'fire_hq' || type === 'recycling' || type === 'waste_center' || type === 'power_plant' || FOOTBALL_TYPES.has(type)) ? 3 : 14);
     let variant = Math.floor(Math.random() * maxVar);
     let color = Math.floor(Math.random() * maxCol);
@@ -23971,13 +23813,13 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         state.pendingTile.previewState.color = next.color;
         state.pendingTile.previewState.seed = next.seed;
       }
-      if (tool === 'shop_lv1' || tool === 'shop_lv2' || utility69(tool) || FOOTBALL_TYPES.has(tool)) {
+      if (tool === 'tile_house' || tool === 'shop_lv1' || tool === 'shop_lv2' || utility69(tool) || FOOTBALL_TYPES.has(tool)) {
         const _pRotSh = normalizeRot(next.rot || 0);
         const _pSzSh = getBuildingFootprint(tool, next.variant, _pRotSh);
         const _defSh = BUILDINGS[tool];
         const _nmSh = (state.lang === 'vi' && I18N.vi.bnames[tool]) || (_defSh && _defSh.name) || tool;
         const _costSh = tool === 'shop_lv2' ? getShopLv2Meta(next.variant).cost : ((_defSh && _defSh.cost) ?? 0);
-        const _vTotSh = utility69(tool)?5:(tool === 'shop_lv1' || tool === 'shop_lv2') ? 20 : 5;
+        const _vTotSh = tool==='tile_house'?15:utility69(tool)?5:(tool === 'shop_lv1' || tool === 'shop_lv2') ? 20 : 5;
         const _lblSh = state.lang === 'vi'
           ? `Xây ${_nmSh} (${_pSzSh.w}×${_pSzSh.h} · $${_costSh}) [Mẫu ${next.variant + 1}/${_vTotSh}]`
           : `Build ${_nmSh} (${_pSzSh.w}×${_pSzSh.h} · $${_costSh}) [Var ${next.variant + 1}/${_vTotSh}]`;
@@ -24055,7 +23897,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const _initSeed = (((Math.random() * 0xFFFFFFFF) >>> 0) ^ ((Date.now() & 0xFFFF) << 16)) >>> 0;
         state.pendingBuild = {
           type: tool,
-          variant: Math.floor(Math.random() * (utility69(tool)?5:(tool === 'shop_lv1' || tool === 'shop_lv2') ? 20 : 3)),
+          variant: Math.floor(Math.random() * (tool==='tile_house'?15:utility69(tool)?5:(tool === 'shop_lv1' || tool === 'shop_lv2') ? 20 : 3)),
           color: Math.floor(Math.random() * 14),
           rot: _pRot,
           seed: _initSeed
@@ -24081,9 +23923,9 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const _pSz = getBuildingFootprint(tool, _previewState.variant || 0, _pRot);
     const _m2i = tool === 'shop_lv2' ? getShopLv2Meta(_previewState.variant || 0) : null;
     const _dispCost = _m2i ? _m2i.cost : cost;
-    const _szDisp = (_m2i||utility69(tool)||tool===NOIR_BANK144.id) ? `${_pSz.w}×${_pSz.h} · ` : '';
-    const _vTag = tool===NOIR_BANK144.id?` [Mẫu ${_previewState.variant+1}/5]`:utility69(tool)?` [Mẫu ${utilVariant69(_previewState.variant)+1}/5]`:(tool === 'shop_lv1' || tool === 'shop_lv2') ? ` [Mẫu ${((_previewState.variant || 0) % 20) + 1}/20]` : '';
-    const _vTagEn = tool===NOIR_BANK144.id?` [Var ${_previewState.variant+1}/5]`:utility69(tool)?` [Var ${utilVariant69(_previewState.variant)+1}/5]`:(tool === 'shop_lv1' || tool === 'shop_lv2') ? ` [Var ${((_previewState.variant || 0) % 20) + 1}/20]` : '';
+    const _szDisp = (_m2i||utility69(tool)||tool==='tile_house'||tool===NOIR_BANK144.id) ? `${_pSz.w}×${_pSz.h} · ` : '';
+    const _vTag = tool==='tile_house'?` [Mẫu ${tileHouseId180(_previewState.variant)+1}/15]`:tool===NOIR_BANK144.id?` [Mẫu ${_previewState.variant+1}/5]`:utility69(tool)?` [Mẫu ${utilVariant69(_previewState.variant)+1}/5]`:(tool === 'shop_lv1' || tool === 'shop_lv2') ? ` [Mẫu ${((_previewState.variant || 0) % 20) + 1}/20]` : '';
+    const _vTagEn = tool==='tile_house'?` [Var ${tileHouseId180(_previewState.variant)+1}/15]`:tool===NOIR_BANK144.id?` [Var ${_previewState.variant+1}/5]`:utility69(tool)?` [Var ${utilVariant69(_previewState.variant)+1}/5]`:(tool === 'shop_lv1' || tool === 'shop_lv2') ? ` [Var ${((_previewState.variant || 0) % 20) + 1}/20]` : '';
     const _angTag = (!isRoadType(tool) && !isStreetFixture(tool)) ? ` [Góc ${_pRot + 1}/4]` : '';
     const _angTagEn = (!isRoadType(tool) && !isStreetFixture(tool)) ? ` [Angle ${_pRot + 1}/4]` : '';
     const label = state.lang === 'vi'
@@ -25533,7 +25375,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const _tDef = BUILDINGS[_tTool];
       const _tName = (state.lang === 'vi' && I18N.vi.bnames[_tTool]) || (_tDef && _tDef.name) || _tTool;
       const _tCost = (_tDef && _tDef.cost) ?? 0;
-      const _rs69=(utility69(_tTool)||_tTool===NOIR_BANK144.id)?getBuildingFootprint(_tTool,state.pendingTile.previewState?.variant??0,state.pendingRot):null;
+      const _rs69=(utility69(_tTool)||_tTool==='tile_house'||_tTool===NOIR_BANK144.id)?getBuildingFootprint(_tTool,state.pendingTile.previewState?.variant??0,state.pendingRot):null;
       const _rLabel = state.lang === 'vi'
         ? `Xây ${_tName} (${_rs69?`${_rs69.w}×${_rs69.h} · `:''}$${_tCost}) [Góc ${state.pendingRot + 1}/4]`
         : `Build ${_tName} (${_rs69?`${_rs69.w}×${_rs69.h} · `:''}$${_tCost}) [Angle ${state.pendingRot + 1}/4]`;
