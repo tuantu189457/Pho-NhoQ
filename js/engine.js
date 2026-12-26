@@ -2623,15 +2623,20 @@
   function rcMarkings(ctx,x,y){}
   // One compound path per road bake. Coordinates along the approach, then to its right.
   let crossingBatch39=null;
-  function beginCrossings39(){crossingBatch39=new Path2D();}
+  function beginCrossings39(){crossingBatch39={paint:new Path2D(),asphalt:new Path2D()};}
   function flushCrossings39(ctx){
-    ctx.save();ctx.globalAlpha=1;ctx.fillStyle=tyMode110?roadPaintColor116('edge'):'#FFFEF5';
-    ctx.fill(crossingBatch39);ctx.restore();crossingBatch39=null;
+    ctx.save();
+    // Deepen the exposed asphalt between stripes before downsampling the road cache.
+    if(state.colorMode&&!tyMode110){
+      ctx.globalAlpha=.55;ctx.fillStyle='#353F50';ctx.fill(crossingBatch39.asphalt);
+    }
+    ctx.globalAlpha=1;ctx.fillStyle=tyMode110?roadPaintColor116('edge'):'#FFFEF5';
+    ctx.fill(crossingBatch39.paint);ctx.restore();crossingBatch39=null;
   }
   const stopCenter189=.15, stopHalf189=.034, approachReserve189=.5-stopCenter189+stopHalf189+.048;
   function roadCrosswalk34(ctx,x,y){
     if(roadJunction34(x,y))return;
-    const m=rcMask(x,y),dual=getDualRoadInfo(x,y),path=crossingBatch39;
+    const m=rcMask(x,y),dual=getDualRoadInfo(x,y);
     const half=CONFIG.map.roadInset/2-BOULEVARD.outerRibbonWidthFactor*CONFIG.map.curbBevelWidth/Math.hypot(ISO_HW,ISO_HH)-.033;
     for(let i=0;i<4;i++){
       if(!(m&(1<<i)))continue;
@@ -2648,6 +2653,7 @@
         const inner=.5-(islandEligible(dual)?BOULEVARD.medianWidth/2+.025:.015);
         if(incoming)lo=-inner;else hi=inner;
       }
+      let path=crossingBatch39.asphalt;
       const point=(a,b,first=false)=>{
         const u=x+dx*a-dy*b,v=y+dy*a+dx*b;
         if(first)path.moveTo((u-v)*ISO_HW,(u+v)*ISO_HH-ROAD_Z);
@@ -2655,7 +2661,9 @@
       };
       const rect=(a,b,c,d)=>{point(a,b,true);point(c,b);point(c,d);point(a,d);path.closePath();};
       const count=dual?7:5,step=(hi-lo)/count;
-      for(let k=0;k<count;k++)rect(.246,lo+(k+.15)*step,.49,lo+(k+.85)*step);
+      rect(.236,lo,.495,hi);
+      path=crossingBatch39.paint;
+      for(let k=0;k<count;k++)rect(.236,lo+(k+.21)*step,.495,lo+(k+.79)*step);
       if(!incoming)continue;
       rect(stopCenter189-stopHalf189,dual?lo:.012,stopCenter189+stopHalf189,hi);
       if(!straight||roadJunction34(x-dx,y-dy)||rcMask(jx,jy)!==15)continue;
