@@ -273,7 +273,7 @@
     waste_center: { id: 'waste_center', name: 'Trung tâm xử lý chất thải', cost: 680, maint: 18, unlockPop: 0, power: -10, water: -6, popCap: 0, jobs: 14, income: 16, happy: 8, poll: -22, radius: 6, cat: 'service', desc: 'Tổ hợp phân loại, tái chế & xử lý rác hiện đại.' },
 
     // --- PARKS & DECORATION ---
-    forest: { id: 'forest', name: '10 tree species', cost: 25, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 5, poll: -5, radius: 2, cat: 'special', desc: '10 giống cây ngẫu nhiên: phong đỏ, anh đào, bạch quả, thông, tuyết tùng, phượng tím, mộc lan, phượng vĩ, cọ hoàng gia, đa. Kéo ô như làm đường, $25/ô.' },
+    forest: { id: 'forest', name: '10 tree species', cost: 25, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 5, poll: -5, radius: 2, cat: 'special', desc: '10 giống cây mini ngẫu nhiên. Chạm vị trí trên vỉa hè hoặc kéo trồng trên đất trống. $25/cây.' },
     park: { id: 'park', name: 'Park', cost: 60, maint: 2, unlockPop: 0, power: 0, water: -1, popCap: 0, jobs: 0, income: 0, happy: 12, poll: -8, radius: 2, cat: 'special', desc: 'Neighborhood park clearing pollution.' },
     plaza: { id: 'plaza', name: 'Plaza', cost: 90, maint: 2, unlockPop: 0, power: -1, water: 0, popCap: 0, jobs: 0, income: 2, happy: 10, poll: -3, radius: 2, cat: 'special', desc: 'Stone-tiled civic square.' },
     fountain_park: { id: 'fountain_park', name: 'Fountain', cost: 140, maint: 4, unlockPop: 20, power: -2, water: -3, popCap: 0, jobs: 0, income: 0, happy: 16, poll: -6, radius: 3, cat: 'special', desc: 'Animated bubbling doodle fountain.' },
@@ -787,7 +787,7 @@
   function getPlacementSlots(){
     if(placementSlots)return placementSlots;
     const occupied=new Set(), slots=[], byTile=new Map();
-    for(const f of state.streetFixtures||[]){if(f.kind==='sidewalk_parking')continue;const a=computeFixtureAnchor(f.tx,f.ty,f.side);if(a)occupied.add(f.tx+','+f.ty+','+a.side);}
+    for(const f of state.streetFixtures||[]){if(f.kind==='sidewalk_parking')continue;const a=computeFixtureAnchor(f.tx,f.ty,f.side);if(a&&(f.kind!=='forest'||Math.abs(f.offset||0)<.20))occupied.add(f.tx+','+f.ty+','+a.side);}
     const graph=getPoleGraph();
     for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
       if(!isRoadType(state.grid[y]?.[x]?.type))continue;
@@ -1976,7 +1976,7 @@
   }
 
   function normalizeFixtures46(arr){
-    return Array.isArray(arr)?arr.filter(f=>f&&Number.isInteger(f.tx)&&Number.isInteger(f.ty)&&f.tx>=0&&f.ty>=0&&f.tx<MAP_SIZE&&f.ty<MAP_SIZE&&isStreetFixture(f.kind)).map(f=>({...f,side:['NE','NW','SE','SW'].includes(f.side)?f.side:null})):[];
+    return Array.isArray(arr)?arr.filter(f=>f&&Number.isInteger(f.tx)&&Number.isInteger(f.ty)&&f.tx>=0&&f.ty>=0&&f.tx<MAP_SIZE&&f.ty<MAP_SIZE&&(isStreetFixture(f.kind)||f.kind==='forest'&&['NE','NW','SE','SW'].includes(f.side))).map(f=>({...f,side:['NE','NW','SE','SW'].includes(f.side)?f.side:null,...(f.kind==='forest'?{offset:Math.max(-.36,Math.min(.36,Number(f.offset)||0)),variant:treeVariant162(f,f.tx,f.ty)}:{})})):[];
   }
   // V161: retired commercial placeholders were accidentally reintroduced by the benchmark.
   const retiredCommercial161=new Set(['office_tower','skyscraper','supermarket']);
@@ -5184,6 +5184,72 @@
     if(tyMode110)noirTinted118.add(cv);treeSprites162.set(key,cv);return cv;
   }
   function forestCanPlace162(x,y){return isInBounds(x,y)&&!isWaterTile(x,y)&&!state.grid[y]?.[x];}
+  // V163: miniature trees, freely positioned along a curb; saved separately from the road tile.
+  const treeScale163=.32;
+  function treeDesc163(id,x,y,item){const image=forestSprite162(id),k=treeScale163;return image?{image,x:x-30*k,y:y-53*k,w:60*k,h:60*k,item}:null;}
+  function blitTree163(g,id,x,y){const d=treeDesc163(id,x,y);if(d)g.drawImage(d.image,d.x,d.y,d.w,d.h);}
+  function curbTreeEdges163(tx,ty){
+    const type=state.grid[ty]?.[tx]?.type;if(!isInBounds(tx,ty)||isWaterTile(tx,ty)||!isRoadType(type)||type==='bridge')return [];
+    const m=roadMask(tx,ty),out=[];
+    for(const [bit,side,du,dv] of [[1,'NE',0,-1],[4,'SW',0,1],[8,'NW',-1,0],[2,'SE',1,0]]){
+      if(m&bit)continue;
+      const dual=getDualRoadInfo(tx,ty);if(dual&&((side==='NE'&&dual.side==='N')||(side==='SW'&&dual.side==='S')||(side==='NW'&&dual.side==='W')||(side==='SE'&&dual.side==='E')))continue;
+      const n=.39,u=du*n,v=dv*n;
+      const q=gridToIso(tx+u,ty+v),t=du===0?[1,0]:[0,1];
+      out.push({side,tx,ty,u,v,t,x:q.x,y:q.y-SIDEWALK_ELEV});
+    }return out;
+  }
+  function curbTreeAnchor163(f){
+    const e=curbTreeEdges163(f.tx,f.ty).find(a=>a.side===f.side);if(!e)return null;
+    const off=Math.max(-.36,Math.min(.36,Number(f.offset)||0)),u=e.u+e.t[0]*off,v=e.v+e.t[1]*off;
+    if(pedestrianSurfaceZ(f.tx+u,f.ty+v)<SIDEWALK_ELEV-.25)return null;
+    const q=gridToIso(f.tx+u,f.ty+v);return {...e,offset:off,x:q.x,y:q.y-SIDEWALK_ELEV,sy:q.y};
+  }
+  function treePlacementKey163(f){return f.tx+':'+f.ty+':'+(f.side||'land')+':'+(f.offset||0);}
+  function curbTreeFree163(f,pending=[]){
+    const a=curbTreeAnchor163(f);if(!a)return false;
+    for(const other of [...(state.streetFixtures||[]),...pending]){
+      if(Math.abs(other.tx-f.tx)>1||Math.abs(other.ty-f.ty)>1)continue;
+      if(other.actualId==='forest'&&!other.side)continue;
+      if(other.kind==='sidewalk_parking'&&other.tx===f.tx&&other.ty===f.ty&&other.side===f.side)return false;
+      const q=other.kind==='forest'||other.actualId==='forest'?curbTreeAnchor163(other):computeFixtureAnchor(other.tx,other.ty,other.side);
+      if(q&&Math.hypot(a.x-q.x,a.y-q.y)<7)return false;
+    }return true;
+  }
+  function nearestCurbTree163(tx,ty,pt,pending=[],exactTile=false,preferredSide=null,preferredOffset=null){
+    if(!pt)return null;let best=null,bestD=exactTile?Infinity:8;
+    const r=exactTile?0:1;
+    for(let y=ty-r;y<=ty+r;y++)for(let x=tx-r;x<=tx+r;x++)for(const e of curbTreeEdges163(x,y)){
+      if(preferredSide&&e.side!==preferredSide)continue;
+      const X=(e.t[0]-e.t[1])*ISO_HW,Y=(e.t[0]+e.t[1])*ISO_HH;
+      const raw=preferredOffset===null?((pt.x-e.x)*X+(pt.y-e.y)*Y)/(X*X+Y*Y):preferredOffset;
+      const offset=Math.round(Math.max(-.36,Math.min(.36,raw))*100)/100;
+      const f={tx:x,ty:y,side:e.side,offset,actualId:'forest',cost:BUILDINGS.forest.cost};
+      const a=curbTreeAnchor163(f);if(!a||!curbTreeFree163(f,pending))continue;
+      const d=Math.hypot(a.x-pt.x,a.y-pt.y);if(d<bestD){bestD=d;best=f;}
+    }return best;
+  }
+  function forestBanner163(){
+    const a=state.pendingRoads,n=a.length,cost=n*BUILDINGS.forest.cost;
+    updateModeBanner(n?(state.lang==='vi'?(n===1?'Trồng '+treeKinds162[a[0].variant][0]:'Trồng '+n+' cây')+' ($'+cost+')?':'Plant '+n+' tree(s) ($'+cost+')?'):(state.lang==='vi'?'Chạm vỉa hè hoặc kéo trên đất trống':'Tap a sidewalk or drag over vacant land'),n>0);
+    const b=document.getElementById('btn-confirm-pending');if(b&&n){b.disabled=false;b.style.opacity='';b.style.pointerEvents='';}
+  }
+  function tapForest163(tx,ty,pt){
+    const a=state.pendingRoads||[];
+    let f=nearestCurbTree163(tx,ty,pt,a);
+    if(!f&&forestCanPlace162(tx,ty)&&!a.some(q=>q.tx===tx&&q.ty===ty&&!q.side))f={tx,ty,actualId:'forest',cost:BUILDINGS.forest.cost};
+    if(!f){toast(state.lang==='vi'?'Chọn một điểm vỉa hè hoặc đất trống.':'Choose a free sidewalk point or vacant land.');return;}
+    f.variant=Math.floor(Math.random()*10);a.push(f);state.pendingRoads=a;state.pendingTile=null;state.roadAnchor=null;forestBanner163();playSfx('click');
+  }
+  let curbTreesCache163=null;
+  function curbTreeItems163(){
+    const rev=shadowCityRevision39+':'+trafficRoadRevision38;
+    if(curbTreesCache163?.rev===rev)return curbTreesCache163.items;
+    const items=[];for(const f of state.streetFixtures||[]){if(f.kind!=='forest')continue;const a=curbTreeAnchor163(f);if(a)items.push({kind:'curb_tree163',x:a.x,y:a.y,sy:a.sy,variant:treeVariant162(f,f.tx,f.ty)});}
+    curbTreesCache163={rev,items};return items;
+  }
+  function fixtureAnchor163(f){return f.kind==='forest'?curbTreeAnchor163(f):computeFixtureAnchor(f.tx,f.ty,f.side||null);}
+
   function isoTree(ctx, cx, cy, h, r, animTime, seed, mono114=false) {
     const sw = Math.sin(animTime * 1.6 + seed) * 1.2;
     const pen = mono114?'#29313e':state.colorMode ? '#6B584A' : '#161614';
@@ -17938,7 +18004,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function buildingHeight68(cell,x=0,y=0){
     const t=cell.type,seed=typeof cell.seed==='number'?cell.seed:(((x*73856093)^(y*19349663))>>>0);
     const v=Number.isFinite(cell.variant)?cell.variant:seed%3;
-    if(t==='forest')return treeKinds162[treeVariant162(cell,x,y)][2];
+    if(t==='forest')return treeKinds162[treeVariant162(cell,x,y)][2]*treeScale163;
     if(t===NOIR_BANK144.id)return bankMeta145(bankVariant145(cell)).height;
     if(utility69(t))return utilMeta69(t,v)[3];
     if(t==='house'){
@@ -19942,7 +20008,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const col = t === 'fire_station' ? '#F2BFC4' : '#B8D8EC';
       isoBox(ctx, cx, cy, 0.74, 26, col, col, '#e2e2da', 0, seed);
     } else if(t==='forest'){
-      const cv=forestSprite162(treeVariant162(cell,tx,ty));if(cv)ctx.drawImage(cv,cx-30,cy-53,60,60);
+      blitTree163(ctx,treeVariant162(cell,tx,ty),cx,cy);
     } else if (t === 'park') {
       isoTree(ctx, cx - 10 + jit(seed + 1, 3.2), cy - 2 + jit(seed + 2, 2.0), 18, 6.5, animTime, seed, tyMode110);
       isoTree(ctx, cx + 10 + jit(seed + 3, 3.2), cy - 1 + jit(seed + 4, 2.0), 20, 7, animTime, seed + 3, tyMode110);
@@ -20361,12 +20427,13 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     let image,x,y,w,h;
     if(item.kind==='tile'){
       const cell=item.cell;
-      if(cell?.type==='forest'&&!cell.construction){const p=gridToIso(item.x,item.y),cv=forestSprite162(treeVariant162(cell,item.x,item.y));return cv?{image:cv,x:p.x-30,y:p.y-53-SIDEWALK_ELEV,w:60,h:60,item}:null;}
+      if(cell?.type==='forest'&&!cell.construction){const p=gridToIso(item.x,item.y);return treeDesc163(treeVariant162(cell,item.x,item.y),p.x,p.y-SIDEWALK_ELEV,item);}
       if(!cell||cell.rollingCut106||cell.construction||hasUtilityMotion70(cell)||constructionFinishes.has(cell)||!BUILDINGS[cell.type]||(BUILDINGS[cell.type].cat==='special'&&!SPORTS_TYPES.has(cell.type)))return null;
       const sz=item.sz||getBuildingSize(cell.type),sp=getOrCreateBuildingSprite(item.x,item.y,cell,sz,isNight);
       if(!sp||!sp.canvas)return null;
       const p=gridToIso(item.x,item.y);image=noirBuildingImage129(sp,cell);x=p.x-sp.ax;y=p.y-sp.ay-SIDEWALK_ELEV;w=sp.w;h=sp.h;
       collectAlert57(item,sz,alerts);
+    }else if(item.kind==='curb_tree163'){return treeDesc163(item.variant,item.x,item.y,item);
     }else if(item.kind==='rc_prop'){
       if(rcCountdown152(item))return null;
       const v=rcVisual152(item);if(!v)return null;
@@ -20874,6 +20941,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       for (let i = 0; i < state.pendingRoads.length; i++) {
         const pr = state.pendingRoads[i];
         const hi = gridToIso(pr.tx, pr.ty);
+        if(pr.actualId==='forest'&&pr.side){const a=curbTreeAnchor163(pr);if(a){ctx.save();ctx.globalAlpha*=.8;ctx.strokeStyle='#3F7D38';ctx.lineWidth=.7;ctx.beginPath();ctx.ellipse(a.x,a.y,3.5,1.8,0,0,Math.PI*2);ctx.stroke();blitTree163(ctx,pr.variant,a.x,a.y);ctx.restore();}continue;}
         isoDiamondPath(ctx, hi.x, hi.y, ISO_HW - 1, ISO_HH - 0.5);
         ctx.fillStyle = pr.actualId === 'bridge'
           ? `rgba(116, 179, 148, ${(pulse + 0.08).toFixed(2)})`
@@ -20886,7 +20954,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         ctx.lineWidth = 1.2;
         ctx.strokeStyle = 'rgba(255,255,255,0.78)';
         ctx.stroke();
-        if(pr.actualId==='forest'){const cv=forestSprite162(pr.variant);if(cv){ctx.save();ctx.globalAlpha*=.75;ctx.drawImage(cv,hi.x-30,hi.y-53-SIDEWALK_ELEV,60,60);ctx.restore();}}
+        if(pr.actualId==='forest'){ctx.save();ctx.globalAlpha*=.75;blitTree163(ctx,pr.variant,hi.x,hi.y-SIDEWALK_ELEV);ctx.restore();}
       }
       ctx.restore();
     }
@@ -21441,6 +21509,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
     if(!state.undergroundView){const life=streetLifeItems||buildStreetLife();for(let i=0;i<life.length;i++){const it=life[i];if(isVis(it.x,it.y))drawList.push(it);}}
     if(!state.undergroundView){for(const it of getManualSidewalkDecor43())if(isVis(it.x,it.y)||isVis(it.x,it.y-10))drawList.push(it);}
+    if(!state.undergroundView)for(const it of curbTreeItems163())if(isVis(it.x,it.y)||isVis(it.x,it.y-17))drawList.push(it);
     const pg=getPoleGraph();
     for(const n of pg.nodes)if(isVis(n.x,n.y)||isVis(n.x,n.y-22))drawList.push(n);
     const pad152=4/Math.min(1,dpr*state.cam.zoom),cx152=state.cam.x,cy152=state.cam.y,hx152=vw/(2*state.cam.zoom)+pad152,hy152=vh/(2*state.cam.zoom)+pad152;
@@ -21697,6 +21766,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         drawMedianRail(noirVectorContext118(ctx),item);
       } else if (item.kind === 'sw_curb_rail') {
         swDrawRail(noirVectorContext118(ctx),item);
+      } else if(item.kind==='curb_tree163'){
+        blitTree163(ctx,item.variant,item.x,item.y);
       } else if (item.kind === 'sw_tree') {
         swTreeDraw(noirVectorContext118(ctx),item);
       } else if (item.kind === 'rc_prop') {
@@ -22334,7 +22405,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const style=getComputedStyle(canvas),parentStyle=getComputedStyle(canvas.parentElement);
     const filter=(style.filter!=='none'||parentStyle.filter!=='none'||(style.backdropFilter&&style.backdropFilter!=='none')||(parentStyle.backdropFilter&&parentStyle.backdropFilter!=='none'))?'on':'off';
     const lines=[`frame ${ms(frame)} | cpu ${ms(cpu)} | gap ${ms(Math.max(0,frame-cpu))}`,
-      `V162 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
+      `V163 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
       `peak ${ms(d.maxRaf151)}ms | >50ms ${d.slowRaf151||0}/${d.n}`,
       `skip W${ms(avg('cullWire152'))} O${ms(avg('cullOther152'))} | sig ${ms(avg('signalHit152'))}/${ms(avg('signalBake152'))}`,
       `sim ${ms((a.simTotal||0)/n)} UI ${ms((a.ui149||0)/n)} save ${ms((a.save||0)/n)}`,
@@ -22611,7 +22682,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       if (!Array.isArray(state.streetFixtures)) state.streetFixtures = [];
       const dupIdx = state.streetFixtures.findIndex(f => {
         if (f.tx !== tx || f.ty !== ty || ((id==='sidewalk_parking') !== (f.kind==='sidewalk_parking'))) return false;
-        const fAnc = computeFixtureAnchor(f.tx, f.ty, f.side || null);
+        if(f.kind==='forest'&&Math.abs(f.offset||0)>=.20)return false;
+        const fAnc = fixtureAnchor163(f);
         return fAnc && fAnc.side === anc.side;
       });
       if (dupIdx !== -1 && id==='sidewalk_parking') {pushUndoSnapshot();state.streetFixtures.splice(dupIdx,1);recalcCity();saveGame();return true;}
@@ -22726,7 +22798,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const f = state.streetFixtures[i];
         if (f.tx !== tx || f.ty !== ty) continue;
         if (!worldPt) { fIdx = i; break; }
-        const fAnc = computeFixtureAnchor(f.tx, f.ty, f.side || null);
+        const fAnc = fixtureAnchor163(f);
         const d = fAnc ? Math.hypot(fAnc.x - worldPt.x, fAnc.y - worldPt.y) : 0;
         if (d < bestDist) { bestDist = d; fIdx = i; }
       }
@@ -22823,7 +22895,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
           const f = state.streetFixtures[i];
           if (f.tx !== tx || f.ty !== ty) continue;
           if (!worldPt) { fIdx = i; break; }
-          const fAnc = computeFixtureAnchor(f.tx, f.ty, f.side || null);
+          const fAnc = fixtureAnchor163(f);
           const d = fAnc ? Math.hypot(fAnc.x - worldPt.x, fAnc.y - worldPt.y) : 0;
           if (d < bestDist) { bestDist = d; fIdx = i; }
         }
@@ -22984,7 +23056,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   }
 
-  function computeRoadPath(x0, y0, x1, y1, tool) {
+  function computeRoadPath(x0, y0, x1, y1, tool,treePoint=null) {
     const coords = [];
     const seen = new Set();
     const push = (x, y) => {
@@ -23007,28 +23079,35 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       for (let x = x0; x !== x1 + sx; x += sx) push(x, y1);
     }
     const tiles = [];
-    const trees=tool==='forest',previous=trees?new Map((state.pendingRoads||[]).filter(p=>p.actualId==='forest').map(p=>[p.tx+':'+p.ty,p.variant])):null;
+    const trees=tool==='forest',previous=trees?new Map((state.pendingRoads||[]).filter(p=>p.actualId==='forest').map(p=>[treePlacementKey163(p),p.variant])):null;
+    const curbStart=trees&&treePoint?nearestCurbTree163(x0,y0,treePoint):null;
     let totalCost = 0;
     for (const c of coords) {
       if (!isInBounds(c.x, c.y)) continue;
-      if(trees?!forestCanPlace162(c.x,c.y):!vacant95(c.x,c.y))continue;
+      if(trees){
+        let pr=null;
+        if(curbStart){const p=gridToIso(c.x,c.y);pr=nearestCurbTree163(c.x,c.y,p,tiles,true,curbStart.side,curbStart.offset);}
+        else if(forestCanPlace162(c.x,c.y))pr={tx:c.x,ty:c.y,actualId:'forest',cost:BUILDINGS.forest.cost};
+        if(pr){pr.variant=previous.get(treePlacementKey163(pr))??Math.floor(Math.random()*10);tiles.push(pr);totalCost+=pr.cost;}continue;
+      }
+      if(!vacant95(c.x,c.y))continue;
       const actualId = isWaterTile(c.x, c.y) ? 'bridge' : tool;
       const def = BUILDINGS[actualId];
       if (!def) continue;
       const pr={tx:c.x,ty:c.y,actualId,cost:def.cost};
-      if(trees)pr.variant=previous.get(c.x+':'+c.y)??Math.floor(Math.random()*10);
+
       tiles.push(pr);
       totalCost += def.cost;
     }
     return { tiles, totalCost };
   }
 
-  function updatePendingRoads(x0, y0, x1, y1, tool) {
-    const { tiles, totalCost } = computeRoadPath(x0, y0, x1, y1, tool);
+  function updatePendingRoads(x0, y0, x1, y1, tool,treePoint=null) {
+    const { tiles, totalCost } = computeRoadPath(x0, y0, x1, y1, tool,treePoint);
     state.pendingTile = null;
     state.pendingRoads = tiles;
     if(tool==='forest'){
-      updateModeBanner(tiles.length?(state.lang==='vi'?(tiles.length===1?'Trồng '+treeKinds162[tiles[0].variant][0]:'Trồng '+tiles.length+' cây')+' ($'+totalCost+')?':'Plant '+tiles.length+' tree(s) ($'+totalCost+')?'):(state.lang==='vi'?'Không có ô đất trống để trồng cây':'No vacant land for trees'),tiles.length>0);return;
+      forestBanner163();return;
     }
     if (tiles.length === 0) {
       const msg = state.lang === 'vi'
@@ -23109,7 +23188,9 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       }
     } else if (state.tool === 'power_line' || state.tool === 'water_pipe') {
       placeUnderground(tx, ty, state.tool);
-    } else if (isRoadType(state.tool)||state.tool==='forest') {
+    } else if(state.tool==='forest'){
+      tapForest163(tx,ty,worldPt||gridToIso(tx,ty));
+    } else if (isRoadType(state.tool)) {
       if (!state.roadAnchor) {
         state.roadAnchor = { tx, ty };
         updatePendingRoads(tx, ty, tx, ty, state.tool);
@@ -23346,7 +23427,11 @@ function trafficDrawNPC(ctx,item,ownedState=false){
           paintedKey = pk;
           playSfx('scratch');
         }
-        updatePendingRoads(roadDragStartTile.tx, roadDragStartTile.ty, curr.tx, curr.ty, state.tool);
+        if(state.tool==='forest'){
+          const point=screenToWorld(dragStart.x,dragStart.y),start=nearestCurbTree163(roadDragStartTile.tx,roadDragStartTile.ty,point);
+          const end=start?isoToGrid(screenToWorld(e.clientX,e.clientY).x,screenToWorld(e.clientX,e.clientY).y+SIDEWALK_ELEV):curr;
+          updatePendingRoads(start?.tx??roadDragStartTile.tx,start?.ty??roadDragStartTile.ty,end.tx,end.ty,state.tool,point);
+        }else updatePendingRoads(roadDragStartTile.tx, roadDragStartTile.ty, curr.tx, curr.ty, state.tool);
       }
       return;
     }
@@ -23667,7 +23752,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function confirmPendingTile() {
     if (state.pendingRoads && state.pendingRoads.length > 0) {
       const planting=state.tool==='forest';
-      const valid = state.pendingRoads.filter(pr => pr.actualId==='forest'?forestCanPlace162(pr.tx,pr.ty):vacant95(pr.tx,pr.ty) && (isWaterTile(pr.tx,pr.ty) ? pr.actualId === 'bridge' : true));
+      const valid = state.pendingRoads.filter(pr => pr.actualId==='forest'?(pr.side?curbTreeFree163(pr):forestCanPlace162(pr.tx,pr.ty)):vacant95(pr.tx,pr.ty) && (isWaterTile(pr.tx,pr.ty) ? pr.actualId === 'bridge' : true));
       if (valid.length === 0) {
         cancelPendingTile(true);
         return;
@@ -23680,6 +23765,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       pushUndoSnapshot();
       state.money -= totalCost;
       for (const pr of valid) {
+        if(pr.actualId==='forest'&&pr.side){state.streetFixtures.push({kind:'forest',tx:pr.tx,ty:pr.ty,side:pr.side,offset:pr.offset,variant:pr.variant});state.stats.totalBuilt++;continue;}
         state.grid[pr.ty][pr.tx] = pr.actualId==='forest'?{type:'forest',builtAt:state.day,playerBuilt:true,w:1,h:1,rot:0,variant:pr.variant,seed:pr.variant}:{ type: pr.actualId, builtAt: state.day };
         ensureUndergroundTile(pr.tx, pr.ty);
         state.stats.totalBuilt++;
