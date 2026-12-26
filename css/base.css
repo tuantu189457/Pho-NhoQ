@@ -946,7 +946,20 @@
     right: calc(10px + var(--safe-right)) !important;
   }
   /* Adjust toast & inspector cleanly above bottom-left bar */
-  #toast-area { bottom: calc(56px + var(--safe-bottom)) !important; left: calc(10px + var(--safe-left)) !important; }
+  #toast-area {
+    left: calc(12px + var(--safe-left, 0px)) !important;
+    right: calc(12px + var(--safe-right, 0px)) !important;
+    margin-inline: auto;
+    transform: none !important;
+    width: auto;
+    max-width: 420px;
+    bottom: auto !important;
+  }
+  #toast-area .toast { box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere; }
+  @media (orientation: landscape) and (max-height: 560px) {
+    #toast-area { top: calc(55px + var(--safe-top, 0px)); gap: 3px; }
+    #toast-area .toast { padding: 4px 9px; font-size: 11px; line-height: 1.25; }
+  }
   #inspector { bottom: calc(96px + var(--safe-bottom)) !important; left: calc(58px + var(--safe-left)) !important; max-width: min(268px, calc(100vw - 74px)) !important; padding: 8px 10px !important; }
   #mode-banner { top: calc(56px + var(--safe-top)) !important; }
 
