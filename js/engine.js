@@ -2376,7 +2376,44 @@
     }
     const sprite={cv,lamps,digits,arrows};rcSprites.set(key,sprite);return sprite;
   }
+  // V152: reuse the signal housing + its discrete lamp state; countdown stays live.
+  const signalFrames152=new Map(), signalLimit152=32;
+  let signalBudget152=0;
+  function rcCountdown152(item){return item.signal&&item.face&&ROAD_CONTROL.enableCountdown&&state.cam.zoom>=ROAD_CONTROL.countdownMinZoom&&!rcNoPower(item.tx,item.ty);}
+  function rcVisual152(item){
+    if(tyMode110||lod63.deep||state.undergroundView||utilityXray()||state.tool!=='select'||dpr*state.cam.zoom>1.5||item.type==='C'||item.type==='D')return null;
+    const s=(item.type==='A'||item.type==='B')?rcIsoSprite(item):rcSprite(item.type,item.dir);if(!s)return null;
+    const phase=item.signal&&item.face?rcPhase(item.tx,item.ty,item.axis):-1;
+    if(phase<0||!s.lamps.some(l=>l.phase===phase))return {s,image:s.cv,phase};
+    if(item.type!=='A'&&item.type!=='B')return null;
+    const night=state.timeOfDay>=18||state.timeOfDay<6,key=[item.type,item.approach,item.sx,item.sy,phase,Number(night)].join(':');
+    let image=signalFrames152.get(key);
+    if(image){signalFrames152.delete(key);signalFrames152.set(key,image);diagAdd148('signalHit152');}
+    else{
+      if(signalBudget152<=0)return null;
+      signalBudget152--;
+      try{
+        image=document.createElement('canvas');image.width=s.cv.width;image.height=s.cv.height;
+        const q=image.getContext('2d');if(!q)return null;
+        q.drawImage(s.cv,0,0);q.scale(image.width/s.w,image.height/s.h);q.translate(s.ox,s.oy);q.fillStyle=rcColors[phase];
+        for(const l of s.lamps){if(l.phase!==phase)continue;q.globalAlpha=night?.28:.16;q.beginPath();q.arc(l.x,l.y,l.r*1.85,0,Math.PI*2);q.fill();q.globalAlpha=1;q.beginPath();q.arc(l.x,l.y,l.r,0,Math.PI*2);q.fill();}
+        if(signalFrames152.size>=signalLimit152)signalFrames152.delete(signalFrames152.keys().next().value);
+        signalFrames152.set(key,image);diagAdd148('signalBake152');
+      }catch(_){return null;}
+    }
+    return {s,image,phase};
+  }
   function rcDraw(ctx,item){
+    if(ctx.globalAlpha===1&&ctx.globalCompositeOperation==='source-over'){
+      const v=rcVisual152(item);
+      if(v){const s=v.s;ctx.drawImage(v.image,item.x-(s.ox??32),item.y-(s.oy??49),s.w??64,s.h??52);
+        if(v.phase>=0&&rcCountdown152(item)){ctx.save();try{ctx.translate(item.x,item.y);ctx.font='bold 4px monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=rcColors[v.phase];const text=rcDigits[rcRemaining(item.tx,item.ty,item.axis)];for(const d of s.digits)ctx.fillText(text,d.x,d.y+.15);}finally{ctx.restore();}}
+        return;
+      }
+    }
+    return rcDrawVector152(ctx,item);
+  }
+  function rcDrawVector152(ctx,item){
     const s=(item.type==='A'||item.type==='B')?rcIsoSprite(item):rcSprite(item.type,item.dir);if(!s)return;
     if(!item.signal&&item.type!=='C'&&item.type!=='D'){
       ctx.drawImage(s.cv,item.x-(s.ox??32),item.y-(s.oy??49),s.w??64,s.h??52);return;
@@ -20154,6 +20191,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       if(!sp||!sp.canvas)return null;
       const p=gridToIso(item.x,item.y);image=noirBuildingImage129(sp,cell);x=p.x-sp.ax;y=p.y-sp.ay-SIDEWALK_ELEV;w=sp.w;h=sp.h;
       collectAlert57(item,sz,alerts);
+    }else if(item.kind==='rc_prop'){
+      if(rcCountdown152(item))return null;
+      const v=rcVisual152(item);if(!v)return null;
+      const s=v.s;image=v.image;x=item.x-(s.ox??32);y=item.y-(s.oy??49);w=s.w??64;h=s.h??52;
     }else if(item.kind==='sw_tree'){
       image=swTreeSprite(item.variant);const k=item.scale;x=item.x-8*k;y=item.y-20*k;w=16*k;h=22*k;
     }else if(item.kind==='median_rail'&&item.variant!==3){
@@ -21225,10 +21266,15 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(!state.undergroundView){for(const it of getManualSidewalkDecor43())if(isVis(it.x,it.y)||isVis(it.x,it.y-10))drawList.push(it);}
     const pg=getPoleGraph();
     for(const n of pg.nodes)if(isVis(n.x,n.y)||isVis(n.x,n.y-22))drawList.push(n);
+    const pad152=4/Math.min(1,dpr*state.cam.zoom),cx152=state.cam.x,cy152=state.cam.y,hx152=vw/(2*state.cam.zoom)+pad152,hy152=vh/(2*state.cam.zoom)+pad152;
     if(utilityXray()||state.cam.zoom>=.62)for(const e of pg.edges){
       const a=e.p1,b=e.p2;
       if(Math.max(a.x,b.x)+4<_vLeft||Math.min(a.x,b.x)-4>_vRight||Math.max(a.y,b.y)+4<_vTop||Math.min(a.y,b.y)-25>_vBot)continue;
-      for(const part of utilityWireSlices(e))if(part.maxX>=_vLeft&&part.minX<=_vRight&&part.maxY>=_vTop&&part.minY<=_vBot)drawList.push(part);
+      // A quadratic lies inside its control-point bounds. Drop offscreen slices before depth sorting.
+      for(const part of utilityWireSlices(e))if(part.maxX>=_vLeft&&part.minX<=_vRight&&part.maxY>=_vTop&&part.minY<=_vBot){
+        if(part.maxX<cx152-hx152||part.minX>cx152+hx152||part.maxY<cy152-hy152||part.minY>cy152+hy152){diagAdd148('cullWire152');continue;}
+        drawList.push(part);
+      }
     }
 
     if(!state.undergroundView)for(const item of bridgeTopology72().near)if(isVis(item.x,item.y))drawList.push(item);
@@ -21381,6 +21427,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         if(item.kind!=='tile'||isMovingOriginCell(item.x,item.y)||item.cell.construction||hideUtilityBuilding(item.cell))continue;
         const sz=item.sz||getBuildingSize(item.cell.type), p=gridToIso(item.x+(sz.w-1)/2,item.y+(sz.h-1)/2);
         const w=ISO_HW*(sz.w+sz.h)*1.12, h=ISO_HH*(sz.w+sz.h)*1.12;
+        const z=state.cam.zoom,cam=state.cam,pad152=4/Math.min(1,dpr*z);if(Math.abs(p.x-cam.x)>vw/(2*z)+w/2+pad152||Math.abs(p.y-cam.y)>vh/(2*z)+h/2+pad152){diagAdd148('cullOther152');continue;}
         ctx.drawImage(render._contactGlow,p.x-w/2,p.y-h/2,w,h);
       }
       ctx.restore();
@@ -21396,6 +21443,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const left57=state.cam.x-vw/2/state.cam.zoom-2,right57=state.cam.x+vw/2/state.cam.zoom+2,top57=state.cam.y-vh/2/state.cam.zoom-2,bottom57=state.cam.y+vh/2/state.cam.zoom+2;
     let wireBatch41=false,wirePath58=false;const wireParts59=dynamic59.wireParts;wireParts59.length=0;
     const flushWireBatch41=()=>{if(wireBatch41){const p=mark56();try{if(wirePath58){const path=wireRun59(wireParts59);if(path)ctx.stroke(path);}else ctx.stroke();}catch(e){reportRender46(e,{kind:'wire'});}finally{ctx.restore();wireBatch41=false;wirePath58=false;wireParts59.length=0;add56('wires',p);}}};
+    signalBudget152=2;
     add56('setup149',setup149);
     for (const item of drawList) {
       if(!item)continue;
@@ -21409,13 +21457,15 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         diagAdd148('objects');add56('wires',wire57);continue;
       }
       flushWireBatch41();
+      // Preserve alert avoidance even when the signal image is outside the viewport.
+      if(item.kind==='rc_prop'&&(item.x+36<left57||item.x-36>right57||item.y+18<top57||item.y-58>bottom57)){if(item.signal)_visibleSignalProps.push(item);diagAdd148('cullOther152');continue;}
       // Clipped/dynamic vector items remain native; sprite-only spans can batch.
       const isBank148=item.kind==='tile'&&item.cell?.type===NOIR_BANK144.id;
       if(fast57){
         const g=drawGroup57(item);if(group57!==null&&group57!==g)flush57();const prep57=mark56();
         let r=null;try{r=spriteDesc57(item,isNight,_pendingAlerts);}catch(e){reportRender46(e,item);}
         add56(g,prep57,isBank148?1:0,item.kind);
-        if(r){scene57.items++;if(r.x+r.w<=left57||r.x>=right57||r.y+r.h<=top57||r.y>=bottom57){scene57.culled++;continue;}
+        if(r){if(item.kind==='rc_prop'&&item.signal)_visibleSignalProps.push(item);scene57.items++;if(r.x+r.w<=left57||r.x>=right57||r.y+r.h<=top57||r.y>=bottom57){scene57.culled++;continue;}
           diagAdd148('objects');if(item.kind==='tile')diagAdd148('buildings');if(isBank148)diagAdd148('banks');
           if(groupEligible59){group57=g;run57.push(r);if(run57.length>=6)flush57();}
           else {const t=mark56();try{nativeImage52(r.image,r.x,r.y,r.w,r.h);scene57.blits++;}catch(e){reportRender46(e,item);}add56(g,t,isBank148?1:0);}continue;}
@@ -22078,7 +22128,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   // V148 temporary diagnostic ONLY. Reuse V56 timers; no new RAF, no changes to render policy.
   // CPU submission timings, not synchronous GPU measurements. Counters count actual bake attempts.
   var diag148={pending:0,sameTs:0,callbacks:0,peakLoops:0,ts:-1,cur:null,last:0,lastPublish:0,n:0,r:0,gaps:0,sum:Object.create(null),sample:Object.create(null),box:null,badge:null};
-  const diagKeys148=['cpu','raf','simTotal','ground','houses','bank','shadow','contact','alerts','overlay','env','noirFx','queue','sort','draw','render','objects','banks','buildings','missBuild','missRoad','missBank','missOther','missTint','bake','groundBake','sprite','sim','ai','save','sceneBake','traffic','wires','lamps','signals','decor','veh149','npc149','evict149','hotEvict149','grow149','clear149','layerPrep149','layerBake149','ui149','land149','utility149','setup149'];
+  const diagKeys148=['cpu','raf','simTotal','ground','houses','bank','shadow','contact','alerts','overlay','env','noirFx','queue','sort','draw','render','objects','banks','buildings','missBuild','missRoad','missBank','missOther','missTint','bake','groundBake','sprite','sim','ai','save','sceneBake','traffic','wires','lamps','signals','decor','veh149','npc149','evict149','hotEvict149','grow149','clear149','layerPrep149','layerBake149','ui149','land149','utility149','setup149','signalHit152','signalBake152','cullWire152','cullOther152'];
   function diagAdd148(k,n=1){const c=diag148?.cur;if(c)c[k]=(c[k]||0)+n;}
   function diagStart148(ts){const d=diag148;d.pending=Math.max(0,d.pending-1);if(d.ts===ts)d.sameTs++;else{d.ts=ts;d.sameTs=1;}d.peakLoops=Math.max(d.peakLoops,d.pending+1,d.sameTs);
     if(!state.showFps||document.hidden){d.cur=null;profile56.active=false;profile56.cur=null;return;}
@@ -22107,8 +22157,9 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const style=getComputedStyle(canvas),parentStyle=getComputedStyle(canvas.parentElement);
     const filter=(style.filter!=='none'||parentStyle.filter!=='none'||(style.backdropFilter&&style.backdropFilter!=='none')||(parentStyle.backdropFilter&&parentStyle.backdropFilter!=='none'))?'on':'off';
     const lines=[`frame ${ms(frame)} | cpu ${ms(cpu)} | gap ${ms(Math.max(0,frame-cpu))}`,
-      `V151 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
+      `V152 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
       `peak ${ms(d.maxRaf151)}ms | >50ms ${d.slowRaf151||0}/${d.n}`,
+      `skip W${ms(avg('cullWire152'))} O${ms(avg('cullOther152'))} | sig ${ms(avg('signalHit152'))}/${ms(avg('signalBake152'))}`,
       `sim ${ms((a.simTotal||0)/n)} UI ${ms((a.ui149||0)/n)} save ${ms((a.save||0)/n)}`,
       `ground ${ms(avg('ground'))} | build ${ms(avg('houses'))} K ${ms(avg('bank'))}`,
       `car ${ms(avg('veh149'))} NPC ${ms(avg('npc149'))} wire ${ms(avg('wires'))}`,
