@@ -3328,10 +3328,13 @@
     bridgeLine72(ctx,r,a,c,b,c,z+2.6,'#A8A69C',.78);bridgeLine72(ctx,r,a,c,b,c,top,'#B6B0A3',1.6);bridgeLine72(ctx,r,a,c,b,c,top+.15,'#F4EFE4',.85);
     for(let s=start;s<=b+1e-6;s+=step){const p=bridgeP72(r,s,c,z),q=bridgeP72(r,s,c,top+.35);ctx.fillStyle='#A9A398';ctx.fillRect(q.x-1.15,q.y,2.3,p.y-q.y);ctx.fillStyle='#E4DED0';ctx.fillRect(q.x-1.15,q.y,1.25,p.y-q.y);}
   }
-  function drawBridgeDecks72(ctx,vis=()=>true){const t=bridgeTopology72();if(!t.runs.length)return;ctx.save();try{
+  function asphalt184(night){
+    return night && !tyMode110 ? '#9FA7B1' : CONFIG.colors.roadAsphalt;
+  }
+  function drawBridgeDecks72(ctx,vis=()=>true,night=false){const t=bridgeTopology72();if(!t.runs.length)return;ctx.save();try{
     const visible=r=>{const a=bridgeP72(r,r.a,r.l),b=bridgeP72(r,r.b,r.r),m=bridgeP72(r,(r.a+r.b)/2,(r.l+r.r)/2);return vis(a.x,a.y)||vis(b.x,b.y)||vis(m.x,m.y)||vis(bridgeP72(r,r.a,r.r).x,bridgeP72(r,r.a,r.r).y)||vis(bridgeP72(r,r.b,r.l).x,bridgeP72(r,r.b,r.l).y);};
     const active=t.runs.filter(visible),set=new Set(active);ctx.lineCap='butt';ctx.lineJoin='round';ctx.setLineDash([]);
-    const asphalt=tyMode110?noirRoadFill116('bridge'):(state.colorMode?CONFIG.colors.roadAsphalt:'#D5D4CE'),sw=state.colorMode?CONFIG.colors.sidewalkTop:'#ECEBE3',railZ=SIDEWALK_ELEV;
+    const asphalt=tyMode110?noirRoadFill116('bridge'):(state.colorMode?asphalt184(night):'#D5D4CE'),sw=state.colorMode?CONFIG.colors.sidewalkTop:'#ECEBE3',railZ=SIDEWALK_ELEV;
     // The map has no separate water Z: the 10px underside is visual only; road surface remains ROAD_Z.
     for(const p of t.piers){const r=p.run;if(!set.has(r))continue;const mid=(r.l+r.r)/2,a=p.along;
       for(let i=0;i<r.width;i++){const c=r.lo+i;const q=bridgeP72(r,a,c,-13);ctx.beginPath();ctx.ellipse(q.x,q.y,5.8,2.5,0,0,Math.PI*2);ctx.strokeStyle='rgba(238,247,238,.55)';ctx.lineWidth=.85;ctx.stroke();bridgeBox72(ctx,r,a-.09,a+.09,c-.115,c+.115,-13,-3.7,'#D7D0C3','#B3A69A','#988E85');}
@@ -18336,7 +18339,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function drawPark181(ctx,cx,cy,variant,rot,fpW,fpH,isNight){
     const id=variant===-1?0:parkId181(variant),m=parkModels181[id],r=normalizeRot(rot),w=m[0],h=m[1];
     const uw=(r%2?fpH:fpW)/w,vh=(r%2?fpW:fpH)/h;
-    const pen='#594b42',grass='#98bc73',pave='#E4D9C7',edge='#AFA995',blue='#368899',gold='#f3b743',orange='#ec7343';
+    const pen='#78685c',grass='#b4cb97',pave='#E4D9C7',edge='#AFA995',blue='#78a9b4',gold='#eac27b',orange='#de9776';
     const P=(u,v,z=0)=>{let a=(u-w/2)*uw,b=(v-h/2)*vh,x=a,y=b;if(r===1){x=b;y=-a;}else if(r===2){x=-a;y=-b;}else if(r===3){x=-b;y=a;}return [cx+(x-y)*ISO_HW,cy+(x+y)*ISO_HH-z];};
     const poly=(p,c,st=null,l=.5)=>{ctx.beginPath();ctx.moveTo(...p[0]);for(let i=1;i<p.length;i++)ctx.lineTo(...p[i]);ctx.closePath();ctx.fillStyle=c;ctx.fill();if(st){ctx.strokeStyle=st;ctx.lineWidth=l;ctx.stroke();}};
     const line=(a,b,c=pen,l=.65)=>{ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.strokeStyle=c;ctx.lineWidth=l;ctx.stroke();};
@@ -18346,7 +18349,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const box=(u,v,a,b,z,c)=>{const q=[P(u,v),P(u+a,v),P(u+a,v+b),P(u,v+b)],t=[P(u,v,z),P(u+a,v,z),P(u+a,v+b,z),P(u,v+b,z)];for(let j=0;j<4;j++){const k=(j+1)%4;if(q[k][0]<q[j][0])poly([q[j],q[k],t[k],t[j]],hexShade(c,-20),pen,.45);}poly(t,c,pen,.45);};
     const jobs=[],add=(u,v,f)=>jobs.push({y:P(u,v)[1],f});
     const bush=(u,v,flowers=false)=>{const p=P(u,v);dot(p[0],p[1],4,1.9,'rgba(71,77,51,.18)');dot(p[0]-2,p[1]-2,3,2.7,'#91AF79',pen);dot(p[0]+2,p[1]-2.8,3.5,3,'#AEC68D',pen);if(flowers){for(let k=0;k<4;k++)dot(p[0]-3+k*2,p[1]-3.7+(k%2)*1.6,1.2,1.1,['#DDA5B5','#F2D390','#C9A9D9','#F2DBC5'][k]);}};
-    const ink='#514538',metal='#395965',cream='#fff3cc';
+    const ink='#716153',metal='#617880',cream='#fff3cc';
     const rod=(a,b,c,d=1.2)=>{line(a,b,ink,d+.72);line(a,b,c,d);};
     const bead=(q,d,c)=>dot(...q,d,d,c,ink);
     const shade=(u,v,a,b)=>oval(u,v,a,b,'rgba(45,57,42,.22)');
@@ -18354,9 +18357,9 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const [x,y]=P(u,v),z=n?14:17;
       dot(x+2,y,8,3,'#37442b42');
       rod([x,y],[x,y-z],'#a37549',1.65);
-      for(const d of [-1,1])rod([x,y-6],[x+d*5,y-z],'#905e41',.8);
-      for(const [dx,dy,size,c] of [[0,1,6,'#416b49'],[4,-1,4.7,'#64934e'],[-4,-2,4.9,'#83ae54'],[0,-5,5,'#a0c95d']]){
-        dot(x+dx,y-z+dy,size,size*.95,c,'#42553a');
+      for(const d of [-1,1])rod([x,y-6],[x+d*5,y-z],'#987760',.8);
+      for(const [dx,dy,size,c] of [[0,1,6,'#688868'],[4,-1,4.7,'#83a571'],[-4,-2,4.9,'#9db67b'],[0,-5,5,'#b5cd89']]){
+        dot(x+dx,y-z+dy,size,size*.95,c,'#627653');
         dot(x+dx-1,y-z+dy-1.7,size*.58,size*.4,'#e4f48766');
         dot(x+dx+1.6,y-z+dy+1.6,1,.65,'#365d424d');
       }
@@ -18367,8 +18370,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         rod(P(u+d,v-.05),P(u+d,v-.05,6),'#5d706b',.8);
         rod(P(u+d,v+.05),P(u+d,v+.05,3),'#5d706b',.8);
       }
-      for(let j=0;j<3;j++)R(u-.18,v-.06+j*.045,.36,.041,'#daa168',3,ink);
-      for(const z of [4.6,6.1])rod(P(u-.18,v-.06,z),P(u+.18,v-.06,z),'#c88148',1);
+      for(let j=0;j<3;j++)R(u-.18,v-.06+j*.045,.36,.041,'#d1a884',3,ink);
+      for(const z of [4.6,6.1])rod(P(u-.18,v-.06,z),P(u+.18,v-.06,z),'#c99976',1);
     };
     const lamp=(u,v)=>{
       const lit=isNight||tyMode110;
@@ -18387,12 +18390,12 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const t=k*Math.PI/14,x=a*Math.cos(t),y=b*Math.sin(t);
         line(P(u+x,v+y,2),P(u+x*.85,v+y*.82,2),'#957f70',.45);
       }
-      oval(u,v,a*.86,b*.83,'#368797',2,metal);
-      oval(u,v,a*.78,b*.74,'#62c6c4',2);
+      oval(u,v,a*.86,b*.83,'#679fa8',2,metal);
+      oval(u,v,a*.78,b*.74,'#92caca',2);
       for(let i=0;i<14;i++){
         const t=i*2.4,x=u+.38*Math.cos(t),y=v+.26*Math.sin(t);
         dot(...P(x,y,2),2,.48,'#c4f4e6');
-        if(i%4===0){dot(...P(x,y,2),2.8,1.35,'#559447',ink);bead(P(x,y,3),1.1,'#ff9ca0');}
+        if(i%4===0){dot(...P(x,y,2),2.8,1.35,'#7fa474',ink);bead(P(x,y,3),1.1,'#ff9ca0');}
       }
       add(u,v,()=>{
         for(const z of [2,8]){
@@ -18428,7 +18431,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
     R(.01,.01,w-.02,h-.02,'#ab977d',-1,ink);
     R(.01,.01,w-.02,h-.02,'#f3e6ca',0,pen);
-    R(.055,.055,w-.11,h-.11,grass,0,'#668450');
+    R(.055,.055,w-.11,h-.11,grass,0,'#849e70');
     for(let k=0;k<Math.round(w*h*12);k++){
       const u=.08+(w-.16)*(k*.618%1),v=.08+(h-.16)*(k*.337%1);
       line(P(u,v),P(u+.03,v),k%2?'#749a59':'#c7dc88',.7);
@@ -18446,15 +18449,15 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       add(1.78,.79,()=>bin(1.78,.79));for(const u of [.16,1.84])add(u,.84,()=>bush(u,.84));
     }else if(id===1){
       paving(.14,.14,1.72,1.72);
-      R(.22,.21,1.56,1.39,'#63b4ad',0,metal);
-      for(const [x,y,a,b,c] of [[.64,.84,.4,.55,'#ffce79'],[1.39,.68,.365,.41,'#f9df9f'],[1.31,1.31,.38,.24,'#ee9670']]){
+      R(.22,.21,1.56,1.39,'#9ccac0',0,metal);
+      for(const [x,y,a,b,c] of [[.64,.84,.4,.55,'#f0d39d'],[1.39,.68,.365,.41,'#efdbb3'],[1.31,1.31,.38,.24,'#e4b19a']]){
         oval(x,y,a,b,cream);oval(x,y,a-.028,b-.028,c);
       }
       for(let j=0;j<5;j++)R(.88+j*.12,1.64,.09,.13,j%2?cream:blue,0,pen);
       shade(.59,.61,.32,.25);
       add(.57,.55,()=>{
         for(const x of [.38,.76])for(const y of [.36,.74])rod(P(x,y),P(x,y,21),blue,1.6);
-        R(.35,.33,.44,.44,'#edb251',10,ink);
+        R(.35,.33,.44,.44,'#e5c081',10,ink);
         for(const z of [12,15])rod(P(.38,.36,z),P(.38,.74,z),gold,1);
         for(const y of [.42,.65])rod(P(.12,y),P(.38,y,10),blue);
         for(let i=1;i<=5;i++)rod(P(.12+i*.052,.42,i*2),P(.12+i*.052,.65,i*2),gold,1);
@@ -18462,18 +18465,18 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         for(let j=0;j<4;j++){
           const a=q[j],b=q[(j+1)%4];
           if((j-r+4)%4===1||(j-r+4)%4===2){
-            poly([a,b,top],j%2?'#c95032':'#ff914a',ink,.8);
+            poly([a,b,top],j%2?'#c7816d':'#eaa27f',ink,.8);
             line(top,[(a[0]+b[0])/2,(a[1]+b[1])/2],'#ffd18e',.55);
-            rod(a,b,'#ffbd60',.9);
+            rod(a,b,'#e9bf87',.9);
           }
         }
         rod(top,P(.57,.55,34),cream,.65);
-        poly([P(.57,.55,34),P(.8,.55,34),P(.57,.55,30)],'#e74735',ink);
+        poly([P(.57,.55,34),P(.8,.55,34),P(.57,.55,30)],'#cf7261',ink);
       });
       add(.58,1,()=>{
         const track=x=>[[.74,10],[.85,9.6],[1.14,2],[1.27,1.4]].map(([y,z])=>P(x,y,z));
         const a=track(.45),b=track(.69);
-        poly([...a,...b.slice().reverse()],'#fff2a6',ink);
+        poly([...a,...b.slice().reverse()],'#f4e5bd',ink);
         for(const path of [a,b])for(let j=0;j<3;j++)rod(path[j],path[j+1],orange,1.55);
       });
       for(const x of [1.08,1.73])add(x,.67,()=>{
@@ -18492,8 +18495,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         shade(x,1.32,.105,.07);
         const [a,b]=P(x,1.32);
         for(let j=0;j<3;j++)dot(a,b-j-1,1.35,.62,blue,ink);
-        dot(a,b-5,4,2.35,x<1.3?gold:'#89cbe6',ink);
-        bead([a+2.8,b-7.4],2.35,x<1.3?gold:'#89cbe6');
+        dot(a,b-5,4,2.35,x<1.3?gold:'#a7cbd6',ink);
+        bead([a+2.8,b-7.4],2.35,x<1.3?gold:'#a7cbd6');
         dot(a+3.5,b-8,.56,.56,ink);dot(a+5,b-7,1.4,.7,orange,ink);
         line([a-2,b-7],[a,b-7],metal,1.2);
       });
@@ -18532,9 +18535,9 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const t=k*Math.PI/8,x=Math.cos(t),y=Math.sin(t);
         line(P(1.5+x*.26,1+y*.26),P(1.5+x*.48,1+y*.48),'#a28774',.55);
       }
-      oval(1.5,1,.29,.29,'#946244',0,ink);
+      oval(1.5,1,.29,.29,'#aa8168',0,ink);
       oval(1.5,1,.29,.29,'#ffdbad',3,ink);
-      oval(1.5,1,.24,.24,'#507445',3,ink);
+      oval(1.5,1,.24,.24,'#7d9669',3,ink);
       for(let j=0;j<12;j++)flowers(1.5+.18*Math.cos(j*.524),1+.18*Math.sin(j*.524));
       add(1.5,1,()=>tree(1.5,1));
       for(const [u,v] of [[.36,.31],[.86,.38],[2.21,.33],[2.63,.40],[.44,1.62],[2.56,1.64]])add(u,v,()=>tree(u,v,0));
@@ -18651,7 +18654,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         // BƯỚC A (cốt 0px cho đường lớn, -SIDEWALK_ELEV + 0.8 cho lòng ngõ nhỏ): Lòng đường / bê tông ngõ nhỏ
         const asphaltCol = tyMode110
           ? noirRoadFill116(isNarrowAsphalt ? 'narrow_asphalt' : (isAlley ? 'alley' : t))
-          : (state.colorMode ? (isNarrowAsphalt ? '#91979E' : (isAlley ? '#A5A9AC' : (t === 'dirt_road' ? '#DBCBB4' : CONFIG.colors.roadAsphalt))) : (isNarrowAsphalt ? '#B7BBC0' : (isAlley ? '#D2D2CC' : rCol)));
+          : (state.colorMode ? (isNarrowAsphalt ? (isNight?'#A5ABB2':'#91979E') : (isAlley ? (isNight?'#B2B5B9':'#A5A9AC') : (t === 'dirt_road' ? '#DBCBB4' : asphalt184(isNight)))) : (isNarrowAsphalt ? '#B7BBC0' : (isAlley ? '#D2D2CC' : rCol)));
         if (isAlley) {
           const isWideNb = (gx, gy) => {
             const nt = state.grid[gy]?.[gx]?.type;
@@ -20977,6 +20980,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       ctx.fillStyle = '#f6f6f0';
     }
     ctx.fillRect(0, 0, vw, vh);
+    } else if(terrain53.use && state.colorMode && !tyMode110 && !state.undergroundView && lighting.night>.001){
+      // Overlay needs an opaque backdrop. Match the CSS offset of the padded ground cache.
+      const gx=(pan66.x-cam.x)*cam.zoom-pan66.padX,gy=(pan66.y-cam.y)*cam.zoom-pan66.padY;
+      ctx.drawImage(layer65.cv,gx,gy,vw+2*pan66.padX,vh+2*pan66.padY);
     } else {ctx.clearRect(0,0,vw,vh);}
 
     const isNight = lighting.night > 0.38;
@@ -21599,7 +21606,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         }
       }
       } finally { flushRibbonBake(targetCtx); }
-      drawBridgeDecks72(targetCtx,visFn);
+      drawBridgeDecks72(targetCtx,visFn,isNight);
       drawDualRoadMedians(targetCtx, visFn);
       drawDualRoadFallbackCenterLines(targetCtx, visFn);
       flushMarkings39(targetCtx);beginCrossings39();
@@ -21679,7 +21686,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       roadYardCanvas.width <= 0 ||
       roadYardMeta.colorMode !== !!state.colorMode ||
       roadYardMeta.noir117 !== !!tyMode110 ||
-      (roadYardMeta.isNight !== isNight && getRoadTiles().some(({x,y})=>!!state.grid[y]?.[x]?.construction)) ||
+      (roadYardMeta.isNight !== isNight && ((state.colorMode && !tyMode110) || getRoadTiles().some(({x,y})=>!!state.grid[y]?.[x]?.construction))) ||
       roadYardMeta.movingKey !== _mvKey ||
       roadYardMeta.curbHatchLOD !== curbHatchLOD()
     );
