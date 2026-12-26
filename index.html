@@ -8,6 +8,13 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700;800;900&amp;family=JetBrains+Mono:wght@400;600;700;800&amp;display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="css/base.css">
+<style>
+/* City viewing mode: preserve both rendering canvases, hide only UI. */
+body.city-view173 > :not(#game-wrap):not(#boot-error151):not(script):not(style):not(link) {display:none!important}
+body.city-view173 #game-wrap > :not(canvas):not(#city-view-exit173):not(script):not(style):not(link) {display:none!important}
+#city-view-exit173[hidden]{display:none!important}
+body.city-view173 #city-view-exit173:not([hidden]){display:grid!important;place-items:center;position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:42px;height:42px;z-index:9999;border:1px solid rgba(100,88,72,.45);border-radius:9px;background:rgba(250,242,226,.84);color:#54483c;font:700 25px/1 system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
+</style>
 </head>
 <body class="is-loading">
 <div id="boot-error151" hidden role="alert" style="position:fixed;inset:0;z-index:100000;background:#f7f1e4;color:#493e34;display:none;place-items:center;padding:20px;text-align:center;font:600 15px/1.5 system-ui,sans-serif;">
@@ -30,6 +37,7 @@
 
 <div id="game-wrap">
   <canvas id="city-canvas"></canvas>
+  <button type="button" id="city-view-exit173" hidden aria-label="Quay lại giao diện game">×</button>
   <div id="fps-badge" style="position:fixed;top:52px;left:64px;z-index:25;display:none;padding:2px 8px;border-radius:999px;background:rgba(250,245,235,0.9);border:1px solid rgba(90,74,63,0.35);color:#4A3F35;font-size:11px;font-weight:700;pointer-events:none;font-variant-numeric:tabular-nums;">FPS --</div>
 
   <!-- a) TOP-LEFT CLUSTER: Hammer Build + City Pill + 4 Vertical Tool Buttons -->
@@ -213,7 +221,7 @@
   <div id="settings-backdrop" style="position:fixed;inset:0;background:rgba(12,20,30,0.48);z-index:55;display:none;align-items:center;justify-content:center;padding:14px;">
     <div class="ink-box" style="width:min(360px,100%);padding:12px 14px;max-height:100%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;box-sizing:border-box;">
       <div class="modal-head" style="padding:0 0 8px 0;margin-bottom:8px;">
-        <h2 id="set-title" style="font-size:17px;">Settings</h2>
+        <h2 id="set-title" style="font-size:17px;">Settings</h2><span style="font-size:10px;opacity:.65;margin-left:auto;margin-right:8px;">V173</span>
         <button class="insp-close" id="set-close">×</button>
       </div>
       <div class="menu-row">
@@ -224,6 +232,7 @@
         <div><b id="set-color-lbl">Color Style</b><div id="set-color-sub" style="font-size:11px;">Pastel watercolor or B&W sketch</div></div>
         <button class="hud-btn" id="set-color-btn">Pastel</button>
       </div>
+      <div class="menu-row"><div><b id="set-city-view-label173">Ngắm thành phố</b><div id="set-city-view-sub173" style="font-size:11px;">Ẩn giao diện · Chỉ giữ nút ×</div></div><button type="button" class="hud-btn" id="set-city-view173">Mở</button></div>
       <div class="menu-row"><div><b>Hiển thị &amp; Bản đồ</b><div style="font-size:11px;">Màu sắc · Toàn màn hình · Zoom</div></div><button class="hud-btn" id="set-display115">Mở</button></div>
       <div class="menu-row">
         <div><b id="set-fps-lbl">Hiển thị FPS</b><div id="set-fps-sub" style="font-size:11px;">Đo hiệu năng thực tế</div></div>
@@ -602,7 +611,7 @@
 </div>
 
 <link rel="stylesheet" href="css/themes-and-stock.css">
-<script defer src="js/engine.js?v=172-a3b6468"></script>
+<script defer src="js/engine.js?v=173-70b83bd"></script>
 
   <!-- Cozy NPC Story & Commercial Quests Modal -->
   <div id="quest-backdrop" style="display:none;position:fixed;inset:0;background:rgba(90,74,63,0.36);backdrop-filter:none;-webkit-backdrop-filter:none;z-index:80;align-items:center;justify-content:center;padding:12px;">
