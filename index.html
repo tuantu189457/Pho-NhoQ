@@ -6,10 +6,28 @@
 <title>Phố Nhỏ — Cozy Pastel City Builder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700;800;900&amp;family=JetBrains+Mono:wght@400;600;700;800&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700;800;900&amp;family=JetBrains+Mono:wght@400;600;700;800&amp;display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="css/base.css">
 </head>
 <body class="is-loading">
+<div id="boot-error151" hidden role="alert" style="position:fixed;inset:0;z-index:100000;background:#f7f1e4;color:#493e34;display:none;place-items:center;padding:20px;text-align:center;font:600 15px/1.5 system-ui,sans-serif;">
+  <div><strong>Phố Nhỏ · Không tải được game</strong><p id="boot-error-text151">Không tải được mã game.</p><button type="button" onclick="location.reload()" style="padding:10px 16px;cursor:pointer">Tải lại trang</button><p>Không cần xoá dữ liệu hay save.</p></div>
+</div>
+<script>
+(function(){
+  var failed=false;
+  window.addEventListener('error',function(e){
+    if(failed || !document.body.classList.contains('is-loading')) return;
+    var src=(e.target && e.target.tagName==='SCRIPT' ? e.target.src : e.filename)||'';
+    if(!/\/js\/(engine|splash|dialogue)\.js(?:[?#]|$)/.test(src))return;
+    failed=true;
+    var el=document.getElementById('boot-error151');
+    document.getElementById('boot-error-text151').textContent=e.message||'Không tải được tài nguyên JavaScript. Kiểm tra mạng rồi tải lại.';
+    el.hidden=false;el.style.display='grid';
+  },true);
+})();
+</script>
+
 <div id="game-wrap">
   <canvas id="city-canvas"></canvas>
   <div id="fps-badge" style="position:fixed;top:52px;left:64px;z-index:25;display:none;padding:2px 8px;border-radius:999px;background:rgba(250,245,235,0.9);border:1px solid rgba(90,74,63,0.35);color:#4A3F35;font-size:11px;font-weight:700;pointer-events:none;font-variant-numeric:tabular-nums;">FPS --</div>
@@ -584,7 +602,7 @@
 </div>
 
 <link rel="stylesheet" href="css/themes-and-stock.css">
-<script src="js/engine.js?v=151-7893935"></script>
+<script defer src="js/engine.js?v=151-7893935"></script>
 
   <!-- Cozy NPC Story & Commercial Quests Modal -->
   <div id="quest-backdrop" style="display:none;position:fixed;inset:0;background:rgba(90,74,63,0.36);backdrop-filter:none;-webkit-backdrop-filter:none;z-index:80;align-items:center;justify-content:center;padding:12px;">
@@ -608,12 +626,12 @@
     <div class="pho-splash-footer">
       <div class="pho-splash-meta">
         <span class="pho-splash-ver">v0.1.0</span>
-        <span class="pho-splash-status" id="pho-splash-status">Đang trải nhựa đường...</span>
+        <span class="pho-splash-status" id="pho-splash-status">Đang tải mã game…</span>
       </div>
     </div>
     <div class="pho-splash-track"><div id="pho-splash-bar"></div></div>
   </div>
-  <script src="js/splash.js"></script>
+  <script defer src="js/splash.js"></script>
   <!-- Cozy Visual Novel NPC Welcome Dialog -->
   <div id="npc-intro-overlay" role="dialog" aria-label="Lời chào từ Sếp Ckeem">
     <div class="npc-dialog-wrap">
@@ -731,7 +749,7 @@
       </div>
     </div>
   </div>
-  <script src="js/dialogue.js"></script>
+  <script defer src="js/dialogue.js"></script>
 
 <link rel="stylesheet" href="css/noir-and-bank-patches.css">
 </body>
