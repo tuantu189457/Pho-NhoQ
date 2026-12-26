@@ -172,11 +172,11 @@
   // V144: single configuration for the noir-only construction menu.
   const NOIR_BANK144 = { id:'intermediary_bank', name:'Ngân hàng trung gian', cost:600,
     w:2,h:3, variants:[
-      {id:0,w:2,h:3,floors:3,height:34,name:'Pavilion'},
-      {id:1,w:2,h:3,floors:5,height:56,name:'Giật cấp'},
-      {id:2,w:2,h:4,floors:8,height:88,name:'Song khối'},
-      {id:3,w:3,h:4,floors:13,height:143,name:'Tháp đế mảnh'},
-      {id:4,w:3,h:4,floors:18,height:204,name:'Tháp mái vát'}
+      {id:0,w:2,h:3,floors:13,height:145,name:'Tháp bậc'},
+      {id:1,w:2,h:3,floors:11,height:118,name:'Tháp giật cấp'},
+      {id:2,w:2,h:4,floors:7,height:73,name:'Song khối'},
+      {id:3,w:3,h:4,floors:4,height:48,name:'Pavilion'},
+      {id:4,w:3,h:4,floors:7,height:72,name:'Khối ngang'}
     ]};
   // Legacy V144 banks occupied 2×2; never enlarge their saved footprint.
   function bankMeta145(v){return v===-1?{id:-1,w:2,h:2,floors:3,height:34,name:'Mẫu cũ'}:NOIR_BANK144.variants[Number.isInteger(v)&&v>=0&&v<5?v:0];}
@@ -2911,61 +2911,73 @@
   // V145: deterministic architecture; rotate local geometry before projection.
   function drawNoirBank144(g,cx,cy,w,h,noir,variant=0,rot=0){
     const m=bankMeta145(variant),R=normalizeRot(rot),U=m.w,V=m.h;
-    const pal=noir?{wall:'#d9dbe0',side:'#aeb2ba',roof:'#ebedf0',trim:'#c6c9d0',pen:'#5d606a',glass:['#473d73','#5d5099','#7666c4','#9b8df2']}:{wall:'#e9e1d2',side:'#c9c5bb',roof:'#aebfca',trim:'#f2ede3',pen:'#847b70',glass:['#789ba9','#8ab6c8','#a7cad7','#d5e6eb']};
+    const pal=noir?{wall:'#dfe1e5',side:'#b6bac4',roof:'#eef0f3',trim:'#d5d8e0',pen:'#696c78',sill:'#aeb3bf',glass:['#403a66','#5a528a','#756bc0','#9c92ee'],light:'#c0b8f2',ground:'#c8cbd1',accent:'#8f91a0'}:{wall:'#e8e1d2',side:'#c9cec6',roof:'#b7c8c6',trim:'#f0eee4',pen:'#788b85',sill:'#a0b3ad',glass:['#527e80','#78a5a7','#9ec7c5','#c5e0d8'],light:'#e1efdf',ground:'#dfdfd1',accent:'#77958b'};
     const rotate=(u,v)=>{u=(u-.5)*U;v=(v-.5)*V;return R===0?[u,v]:R===1?[-v,u]:R===2?[-u,-v]:[v,-u];};
     const p=(u,v,z)=>{const [x,y]=rotate(u,v);return [cx+(x-y)*ISO_HW,cy+(x+y)*ISO_HH-z];};
-    const poly=(pts,c,line=pal.pen,lw=.65)=>{g.beginPath();g.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)g.lineTo(...pts[i]);g.closePath();g.fillStyle=c;g.fill();if(line){g.strokeStyle=line;g.lineWidth=lw;g.stroke();}};
-    const line=(a,b,c=pal.pen,lw=.7)=>{g.beginPath();g.moveTo(...a);g.lineTo(...b);g.strokeStyle=c;g.lineWidth=lw;g.stroke();};
-    // Clockwise perimeter; choose two visible faces using projected outward direction.
-    const box=(a,b,c,d,z0,z1,rows=0,bays=4,crown=0)=>{
-      const corners=[[a,c],[b,c],[b,d],[a,d]],tz=corners.map(([u,v])=>z1+crown*(u-a)/(b-a));
+    const poly=(pts,c,line=pal.pen,lw=.6)=>{g.beginPath();g.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)g.lineTo(...pts[i]);g.closePath();g.fillStyle=c;g.fill();if(line){g.strokeStyle=line;g.lineWidth=lw;g.stroke();}};
+    const line=(a,b,c=pal.pen,lw=.65)=>{g.beginPath();g.moveTo(...a);g.lineTo(...b);g.strokeStyle=c;g.lineWidth=lw;g.stroke();};
+    // All detail is baked once into the existing variant/rotation/mode sprite cache.
+    const box=(a,b,c,d,z0,z1,rows=0,style='glass')=>{
+      const corners=[[a,c],[b,c],[b,d],[a,d]];
       for(let i=0;i<4;i++){
-        const j=(i+1)%4, A=corners[i],B=corners[j],pa=p(...A,0),pb=p(...B,0);
-        // Visible clockwise edges go right-to-left or left-to-right depending projection:
-        // outward normal in grid points towards increasing x+y on front/right faces.
+        const j=(i+1)%4,A=corners[i],B=corners[j];
         const mid=rotate((A[0]+B[0])/2,(A[1]+B[1])/2),center=rotate((a+b)/2,(c+d)/2);
         if(mid[0]+mid[1]<=center[0]+center[1]+1e-7)continue;
-        const face=pb[0]>pa[0]?pal.wall:pal.side;
-        poly([p(...A,z0),p(...B,z0),p(...B,tz[j]),p(...A,tz[i])],face);
-        if(rows){
-          const q=(t,z)=>p(A[0]+(B[0]-A[0])*t,A[1]+(B[1]-A[1])*t,z);
-          const n=Math.max(2,Math.round(bays*(i%2===0?(b-a)*U:(d-c)*V)/2));
-          const step=(z1-z0)/rows;
-          for(let r=0;r<rows;r++)for(let k=0;k<n;k++){
-            const x0=(k+.075)/n,x1=(k+.925)/n,lo=z0+(r+.14)*step,hi=z0+(r+.86)*step;
-            const hash=(r*19+k*7+i*11+m.id*13)%17, color=pal.glass[hash===0?3:hash%5===0?2:hash%3===0?0:1];
-            poly([q(x0,lo),q(x1,lo),q(x1,hi),q(x0,hi)],color,pal.pen,.46);
-            if(n<=4)line(q((x0+x1)/2,lo),q((x0+x1)/2,hi),pal.trim,.65);
-          }
-          // Thin structural mullions, not a solid red/purple facade.
-          for(let k=1;k<n;k++)line(q(k/n,z0),q(k/n,z1),pal.trim,.95);
+        const pa=p(...A,0),pb=p(...B,0),face=pb[0]>pa[0]?pal.wall:pal.side;
+        const q=(t,z)=>p(A[0]+(B[0]-A[0])*t,A[1]+(B[1]-A[1])*t,z);
+        poly([q(0,z0),q(1,z0),q(1,z1),q(0,z1)],face);
+        if(!rows)continue;
+        const span=i%2===0?(b-a)*U:(d-c)*V,n=Math.max(2,Math.min(12,Math.round(span*4.3))),step=(z1-z0)/rows;
+        for(let r=0;r<rows;r++)for(let k=0;k<n;k++){
+          const x0=(k+.055)/n,x1=(k+.945)/n,lo=z0+(r+.12)*step,hi=z0+(r+.91)*step;
+          const hash=((r*19+k*7+i*11+(m.id+1)*13)%23+23)%23;
+          const shade=hash===0?3:hash%5===0?0:((k+i)%3===0?2:1);
+          poly([q(x0,lo),q(x1,lo),q(x1,hi),q(x0,hi)],pal.glass[shade],null);
+          if((k+2*r+i)%7===0){const t=x0+(x1-x0)*.16;poly([q(t,lo),q(t+(x1-x0)*.13,lo),q(t+(x1-x0)*.26,hi),q(t+(x1-x0)*.13,hi)],pal.light,null);}
+          if(style==='lobby'&&k===Math.floor(n/2))line(q((x0+x1)/2,lo),q((x0+x1)/2,hi),pal.trim,.7);
         }
+        for(let k=1;k<n;k++){line(q(k/n,z0+.5),q(k/n,z1-.5),k%3===0?pal.trim:pal.sill,k%3===0?1.15:.55);}
+        for(let r=1;r<rows;r++)line(q(.015,z0+r*step),q(.985,z0+r*step),pal.sill,.55);
+        line(q(.025,z0+1),q(.025,z1-1),pal.trim,1.35);line(q(.975,z0+1),q(.975,z1-1),pal.trim,1.35);
       }
-      poly(corners.map((x,i)=>p(...x,tz[i])),pal.roof);
+      poly(corners.map(x=>p(...x,z1)),pal.roof);
     };
-    const cap=(a,b,c,d,z)=>box(a-.015,b+.015,c-.015,d+.015,z,z+1.8);
-    g.save();
-    box(.035,.965,.035,.965,0,2);
-    box(.16,.84,.68,.93,2,3.5);
+    const cap=(a,b,c,d,z)=>box(a-.012,b+.012,c-.012,d+.012,z,z+1.5);
+    const deck=(a,b,c,d,z)=>{box(a,b,c,d,z,z+1);const zt=z+1;for(let i=1;i<5;i++)line(p(a+(b-a)*i/5,c,zt),p(a+(b-a)*i/5,d,zt),pal.sill,.35);};
+    const mass=(a,b,c,d,z0,z1,rows,style)=>{box(a,b,c,d,z0,z1,rows,style);cap(a,b,c,d,z1);};
+    g.save();g.lineJoin='round';
+    // Open forecourt and thin stone plinth, not a giant solid podium.
+    poly([p(.055,.055,0),p(.945,.055,0),p(.945,.945,0),p(.055,.945,0)],pal.ground,pal.sill,.45);
+    for(let i=1;i<5;i++)line(p(i/5,.07,0),p(i/5,.93,0),pal.sill,.35);
     switch(m.id){
-      case -1:case 0:
-        box(.13,.87,.12,.68,3,32,3,5);cap(.11,.89,.10,.70,32);break;
+      case -1: mass(.18,.82,.18,.76,0,30,3,'lobby');break;
+      case 0:
+        mass(.25,.75,.28,.72,0,13,1,'lobby');
+        mass(.34,.66,.36,.64,14.5,105,9);
+        mass(.38,.62,.40,.60,106.5,125,2);
+        mass(.43,.57,.44,.56,126.5,136,1);
+        line(p(.50,.50,137.5),p(.50,.50,145),pal.accent,1);break;
       case 1:
-        box(.11,.89,.10,.76,3,24,2,5);cap(.10,.90,.09,.77,24);
-        box(.19,.81,.16,.62,25,55,3,5);cap(.19,.81,.16,.62,55);break;
+        mass(.17,.83,.23,.77,0,12,1,'lobby');
+        mass(.29,.71,.30,.70,13.5,81,7);
+        mass(.35,.65,.36,.64,82.5,105,2);
+        mass(.41,.59,.42,.58,106.5,116,1);break;
       case 2:{
-        box(.11,.89,.10,.82,3,23,2,6);cap(.11,.89,.10,.82,23);
-        const towers=[[.13,.46,.12,.66,24,86],[.54,.87,.25,.76,24,77]];
+        mass(.13,.87,.14,.84,0,15,1,'lobby');
+        const towers=[[.15,.46,.19,.48,16.5,71,6],[.54,.85,.50,.79,16.5,61,5]];
         towers.sort((a,b)=>{const x=rotate((a[0]+a[1])/2,(a[2]+a[3])/2),y=rotate((b[0]+b[1])/2,(b[2]+b[3])/2);return x[0]+x[1]-y[0]-y[1];});
-        // A glazed two-floor lobby links both towers at their base.
-        for(const t of towers){box(...t,6,4);cap(t[0],t[1],t[2],t[3],t[5]);}break;}
+        for(const t of towers)mass(...t);
+        break;}
       case 3:
-        box(.10,.90,.10,.82,3,24,2,7);cap(.10,.90,.10,.82,24);
-        box(.26,.74,.19,.66,25,141,11,6);cap(.26,.74,.19,.66,141);break;
+        mass(.11,.89,.14,.79,0,12,1,'lobby');
+        mass(.16,.84,.19,.73,13.5,41,3);
+        deck(.25,.75,.27,.65,42.5);
+        box(.40,.60,.35,.57,43.5,47,0);break;
       case 4:
-        box(.11,.89,.10,.82,3,24,2,7);cap(.11,.89,.10,.82,24);
-        box(.24,.76,.18,.67,25,155,12,6);cap(.24,.76,.18,.67,155);
-        box(.31,.69,.23,.59,156,195,4,5,9);break;
+        mass(.11,.89,.12,.82,0,13,1,'lobby');
+        mass(.16,.84,.17,.77,14.5,50,4);
+        mass(.26,.74,.22,.66,51.5,69,2);
+        deck(.32,.68,.28,.60,70.5);break;
     }
     g.restore();
   }
@@ -22223,7 +22235,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const style=getComputedStyle(canvas),parentStyle=getComputedStyle(canvas.parentElement);
     const filter=(style.filter!=='none'||parentStyle.filter!=='none'||(style.backdropFilter&&style.backdropFilter!=='none')||(parentStyle.backdropFilter&&parentStyle.backdropFilter!=='none'))?'on':'off';
     const lines=[`frame ${ms(frame)} | cpu ${ms(cpu)} | gap ${ms(Math.max(0,frame-cpu))}`,
-      `V157 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
+      `V158 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
       `peak ${ms(d.maxRaf151)}ms | >50ms ${d.slowRaf151||0}/${d.n}`,
       `skip W${ms(avg('cullWire152'))} O${ms(avg('cullOther152'))} | sig ${ms(avg('signalHit152'))}/${ms(avg('signalBake152'))}`,
       `sim ${ms((a.simTotal||0)/n)} UI ${ms((a.ui149||0)/n)} save ${ms((a.save||0)/n)}`,
