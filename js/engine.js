@@ -766,8 +766,28 @@
     return out;
   }
 
-  function computeFixtureAnchor(tx, ty, preferredSide = null, worldPt = null) {
-    const edges = getFixtureEdges(tx, ty);
+  // V172: poles retain their old anchor; lamps occupy the midpoint of consecutive pole slots.
+  function fixtureEdges172(tx,ty,kind='utility_pole'){
+    const edges=getFixtureEdges(tx,ty);
+    if(kind!=='street_lamp')return edges;
+    if(state.grid[ty]?.[tx]?.type==='bridge')return [];
+    const out=[];
+    for(const e of edges){
+      const dx=e.dir==='x'?1:0,dy=e.dir==='y'?1:0;
+      const next=getFixtureEdges(tx+dx,ty+dy).find(q=>q.side===e.side&&q.dir===e.dir);
+      const g=utilityGroundPoint(e);
+      const candidates=next?[.5,.42,.36]:[.42,.36,.30];
+      for(const off of candidates){
+        const gx=g.gx+dx*off,gy=g.gy+dy*off;
+        if(off===.5&&(!next||state.grid[ty+dy]?.[tx+dx]?.type==='bridge'))continue;
+        if(pedestrianSurfaceZ(gx,gy)<SIDEWALK_ELEV-.25)continue;
+        const p=gridToIso(gx,gy);
+        out.push({...e,x:p.x,y:p.y-SIDEWALK_ELEV,gx,gy,offset:off,slotType:'street_lamp'});break;
+      }
+    }return out;
+  }
+  function computeFixtureAnchor(tx, ty, preferredSide = null, worldPt = null, kind='utility_pole') {
+    const edges = fixtureEdges172(tx, ty,kind);
     if (!edges.length) return null;
     if (preferredSide) {
       const found = edges.find(e => e.side === preferredSide);
@@ -785,15 +805,16 @@
   }
 
   function getPlacementSlots(){
-    if(placementSlots)return placementSlots;
+    const kind=isStreetFixture(state.tool)?state.tool:'utility_pole';
+    if(placementSlots?.kind===kind)return placementSlots;
     const occupied=new Set(), slots=[], byTile=new Map();
-    for(const f of state.streetFixtures||[]){if(f.kind==='sidewalk_parking'||f.kind==='forest')continue;const a=computeFixtureAnchor(f.tx,f.ty,f.side);if(a)occupied.add(f.tx+','+f.ty+','+a.side);}
-    const graph=getPoleGraph();
+    for(const f of state.streetFixtures||[]){if(f.kind!==kind)continue;const a=computeFixtureAnchor(f.tx,f.ty,f.side,null,kind);if(a)occupied.add(f.tx+','+f.ty+','+a.side);}
+    const graph=kind==='utility_pole'?getPoleGraph():{nodes:[]};
     for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
       if(!isRoadType(state.grid[y]?.[x]?.type))continue;
-      const list=getFixtureEdges(x,y);if(!list.length)continue;
-      for(const a of list){a.tx=x;a.ty=y;a.occupied=occupied.has(x+','+y+','+a.side)||treeBlocksPole167(a,x,y);a.previewLinks=[];
-        if(!a.occupied){let prev=null,next=null;for(const n of graph.nodes){if(n.dir!==a.dir||n.side!==a.side)continue;
+      const list=fixtureEdges172(x,y,kind);if(!list.length)continue;
+      for(const a of list){a.tx=x;a.ty=y;a.occupied=occupied.has(x+','+y+','+a.side)||(kind!=='sidewalk_parking'&&treeBlocksPole167(a,x,y,kind));a.previewLinks=[];
+        if(!a.occupied&&kind==='utility_pole'){let prev=null,next=null;for(const n of graph.nodes){if(n.dir!==a.dir||n.side!==a.side)continue;
           if(a.dir==='x'?n.ty!==y:n.tx!==x)continue;
           const delta=a.dir==='x'?n.tx-x:n.ty-y;if(!delta||Math.abs(delta)>POLE_UX.maxWireSpanTiles)continue;
           let valid=true;for(let d=1;d<Math.abs(delta);d++){const k=d*Math.sign(delta);if(!isRoadType(state.grid[y+(a.dir==='y'?k:0)]?.[x+(a.dir==='x'?k:0)]?.type)){valid=false;break;}}
@@ -801,7 +822,7 @@
         }if(prev)a.previewLinks.push(prev.n);if(next)a.previewLinks.push(next.n);}
         slots.push(a);
       }byTile.set(y*MAP_SIZE+x,list);
-    }return placementSlots={slots,byTile};
+    }return placementSlots={kind,slots,byTile};
   }
   function findNearestFixtureSlot(tx,ty,worldPt,maxDist=48){
     const pt=worldPt||gridToIso(tx,ty), cache=getPlacementSlots();let best=null;
@@ -902,7 +923,7 @@
   }
   function drawUtilitySlots(ctx,isVis){if(!isStreetFixture(state.tool)||!POLE_UX.showPlacementSlots)return;
     const slots=getPlacementSlots().slots;ctx.save();ctx.lineWidth=.65;ctx.strokeStyle='#817463';
-    for(const a of slots){if(!isVis(a.x,a.y))continue;ctx.fillStyle=a===state.fixtureGhost?POLE_UX.slotColorPreview:a.occupied?POLE_UX.slotColorOccupied:POLE_UX.slotColorEmpty;ctx.beginPath();ctx.ellipse(a.x,a.y,3.5,2.1,0,0,Math.PI*2);ctx.fill();ctx.stroke();if(a.occupied){ctx.beginPath();ctx.moveTo(a.x-2,a.y+1);ctx.lineTo(a.x+2,a.y-1);ctx.stroke();}}
+    for(const a of slots){if(!isVis(a.x,a.y))continue;ctx.fillStyle=a===state.fixtureGhost?POLE_UX.slotColorPreview:a.occupied?POLE_UX.slotColorOccupied:state.tool==='street_lamp'?'#f1dca2':POLE_UX.slotColorEmpty;ctx.beginPath();ctx.ellipse(a.x,a.y,3.5,2.1,0,0,Math.PI*2);ctx.fill();ctx.stroke();if(a.occupied){ctx.beginPath();ctx.moveTo(a.x-2,a.y+1);ctx.lineTo(a.x+2,a.y-1);ctx.stroke();}}
     ctx.restore();
   }
   const previewDash=[2,2];
@@ -928,7 +949,7 @@
     if (isStreetFixture(type)) {
       if (!isInBounds(ox, oy)) return { ok: false, reason: 'bounds' };
       if (isWaterTile(ox, oy)) return { ok: false, reason: 'water' };
-      const anc = computeFixtureAnchor(ox, oy);
+      const anc = computeFixtureAnchor(ox, oy,null,null,type);
       if (!anc) return { ok: false, reason: 'need_road' };
       if (type === 'sidewalk_parking') return canPlaceSidewalkParking(ox, oy, anc);
       return { ok: true };
@@ -2842,7 +2863,7 @@
       ctx.save();
       for (let dy = -2; dy <= 2; dy++) {
         for (let dx = -2; dx <= 2; dx++) {
-          const edges = getFixtureEdges(tx + dx, ty + dy);
+          const edges = fixtureEdges172(tx + dx, ty + dy,pType);
           for (const e of edges) {
             ctx.fillStyle = 'rgba(143, 198, 152, 0.52)';
             ctx.strokeStyle = 'rgba(90, 74, 63, 0.45)';
@@ -2856,7 +2877,7 @@
       }
       ctx.restore();
 
-      const anc = canFit ? computeFixtureAnchor(tx, ty, state.pendingFixtureSide, state.lastTapWorld) : null;
+      const anc = canFit ? computeFixtureAnchor(tx, ty, state.pendingFixtureSide, state.lastTapWorld,pType) : null;
       if (anc) {
         ctx.save();
         // Highlight rõ slot mép vỉa hè đang chọn
@@ -5264,21 +5285,22 @@
   function treePlacementKey163(f){return f.tx+':'+f.ty+':'+(f.side||'land')+':'+(f.offset||0);}
   // V167: reserve the existing pole/lamp anchors, even before a pole is built.
   const treePoleGap167=9;
-  function treeBlocksPole167(a,tx,ty){
+  function treeBlocksPole167(a,tx,ty,kind='utility_pole'){
     for(const f of state.streetFixtures||[]){
       if(f.kind!=='forest'||Math.abs(f.tx-tx)>1||Math.abs(f.ty-ty)>1)continue;
-      const q=curbTreeAnchor163(f);if(q&&Math.hypot(a.x-q.x,a.y-q.y)<treePoleGap167)return true;
+      const q=curbTreeAnchor163(f);if(q&&Math.hypot(a.x-q.x,a.y-q.y)<(kind==='street_lamp'?7.5:treePoleGap167))return true;
     }return false;
   }
   function treeRespectsPoleSlots167(a,tx,ty){
     for(let y=ty-1;y<=ty+1;y++)for(let x=tx-1;x<=tx+1;x++){
       for(const p of getFixtureEdges(x,y))if(Math.hypot(a.x-p.x,a.y-p.y)<treePoleGap167)return false;
+      for(const p of fixtureEdges172(x,y,'street_lamp'))if(Math.hypot(a.x-p.x,a.y-p.y)<7.5)return false;
     }return true;
   }
   function treeOffsets167(raw){
     raw=Math.max(-.43,Math.min(.43,Number(raw)||0));
-    const a=[Math.round(raw*100)/100,-.30,.30,-.34,.34,-.40,.40,-.43,.43];
-    return [...new Set(a)].filter(v=>Math.abs(v)>=.28).sort((x,y)=>Math.abs(x-raw)-Math.abs(y-raw));
+    const a=[Math.round(raw*100)/100,-.25,.25,-.26,.26,-.27,.27];
+    return [...new Set(a)].filter(v=>Math.abs(v)>=.24&&Math.abs(v)<=.30).sort((x,y)=>Math.abs(x-raw)-Math.abs(y-raw));
   }
   function curbTreeFree163(f,pending=[],ignore=null){
     const a=curbTreeAnchor163(f);if(!a||!treeRespectsPoleSlots167(a,f.tx,f.ty))return false;
@@ -5287,12 +5309,12 @@
       if(Math.abs(other.tx-f.tx)>1||Math.abs(other.ty-f.ty)>1)continue;
       if(other.actualId==='forest'&&!other.side)continue;
       if(other.kind==='sidewalk_parking'&&other.tx===f.tx&&other.ty===f.ty&&other.side===f.side)return false;
-      const q=other.kind==='forest'||other.actualId==='forest'?curbTreeAnchor163(other):computeFixtureAnchor(other.tx,other.ty,other.side);
-      if(q&&Math.hypot(a.x-q.x,a.y-q.y)<((other.kind==='forest'||other.actualId==='forest')?14:9))return false;
+      const q=other.kind==='forest'||other.actualId==='forest'?curbTreeAnchor163(other):computeFixtureAnchor(other.tx,other.ty,other.side,null,other.kind);
+      if(q&&Math.hypot(a.x-q.x,a.y-q.y)<((other.kind==='forest'||other.actualId==='forest')?14:other.kind==='street_lamp'?7.5:9))return false;
     }return true;
   }
   // V171: discrete sidewalk planter slots, identical for display and picking.
-  const treeSlotOffsets171=Object.freeze([-.34,.34]);
+  const treeSlotOffsets171=Object.freeze([-.25,.25]);
   function treePlacementMode171(){return state.tool==='forest'||movingTree165();}
   function treeSlotGeometry171(tx,ty){
     const out=[];
@@ -5394,7 +5416,9 @@
       const edge=curbTreeEdges163(f.tx,f.ty).find(e=>e.side===f.side);
       if(old&&edge){
         const test=(tx,ty,offset)=>{const g={...f,tx,ty,offset};return curbTreeFree163(g)?g:null;};
+        next=test(f.tx,f.ty,f.offset);
         for(const delta of [0,-1,1,-2,2]){
+          if(next)break;
           const x=f.tx+edge.t[0]*delta,y=f.ty+edge.t[1]*delta;
           for(const off of treeOffsets167(f.offset)){
             next=test(x,y,off);if(next)break;
@@ -5484,7 +5508,7 @@
     const items=[];for(const f of state.streetFixtures||[]){if(f.kind!=='forest')continue;const a=curbTreeAnchor163(f);if(a)items.push({kind:'curb_tree163',x:a.x,y:a.y,gx:a.gx,gy:a.gy,sy:a.sy,side:f.side,fixture:f,variant:treeVariant162(f,f.tx,f.ty)});}
     curbTreesCache163={rev,items};return items;
   }
-  function fixtureAnchor163(f){return f.kind==='forest'?curbTreeAnchor163(f):computeFixtureAnchor(f.tx,f.ty,f.side||null);}
+  function fixtureAnchor163(f){return f.kind==='forest'?curbTreeAnchor163(f):computeFixtureAnchor(f.tx,f.ty,f.side||null,null,f.kind);}
 
   function isoTree(ctx, cx, cy, h, r, animTime, seed, mono114=false) {
     const sw = Math.sin(animTime * 1.6 + seed) * 1.2;
@@ -17001,9 +17025,9 @@
     const roadside=[];
     for(const f of state.streetFixtures||[]){
       if(f.kind!=='street_lamp')continue;
-      const a=computeFixtureAnchor(f.tx,f.ty,f.side);
+      const a=computeFixtureAnchor(f.tx,f.ty,f.side,null,'street_lamp');
       if(!a)continue;
-      const it={kind:'sw_prop',kind2:'street_lamp',x:a.x,y:a.y,sy:a.y+SIDEWALK_ELEV,ax:a.ax,ay:a.ay,dir:a.dir,side:a.side,seed:(f.tx*73856093)^(f.ty*19349663)};
+      const it={kind:'sw_prop',kind2:'street_lamp',x:a.x,y:a.y,gx:a.gx,gy:a.gy,sy:a.y+SIDEWALK_ELEV,ax:a.ax,ay:a.ay,dir:a.dir,side:a.side,seed:(f.tx*73856093)^(f.ty*19349663)};
       const geom=streetLampGeom43(it);
       if(!geom)continue;it.poolX=geom.pool.x;it.poolY=geom.pool.y;
       roadside.push(it);
@@ -21836,7 +21860,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const _moves = [];
         for (let i = 0; i < drawList.length; i++) {
           const it = drawList[i];
-          if ((it.kind !== 'npc' && it.kind !== 'veh' && it.kind!=='curb_tree163' && !it.parking43) || typeof it.gx !== 'number') continue;
+          if ((it.kind !== 'npc' && it.kind !== 'veh' && it.kind!=='curb_tree163' && it.kind2!=='street_lamp' && !it.parking43) || typeof it.gx !== 'number') continue;
           const ex = it.gx, ey = it.gy;
           let maxBehind = -1;
           let minFront = 1e9;
@@ -22649,7 +22673,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const style=getComputedStyle(canvas),parentStyle=getComputedStyle(canvas.parentElement);
     const filter=(style.filter!=='none'||parentStyle.filter!=='none'||(style.backdropFilter&&style.backdropFilter!=='none')||(parentStyle.backdropFilter&&parentStyle.backdropFilter!=='none'))?'on':'off';
     const lines=[`frame ${ms(frame)} | cpu ${ms(cpu)} | gap ${ms(Math.max(0,frame-cpu))}`,
-      `V171 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
+      `V172 ${gfxPreset} Q${effectiveLevel45()} | resize ${perfSwitches151}${perfFloor151?' lock '+perfFloor151:''}`,
       `peak ${ms(d.maxRaf151)}ms | >50ms ${d.slowRaf151||0}/${d.n}`,
       `skip W${ms(avg('cullWire152'))} O${ms(avg('cullOther152'))} | sig ${ms(avg('signalHit152'))}/${ms(avg('signalBake152'))}`,
       `sim ${ms((a.simTotal||0)/n)} UI ${ms((a.ui149||0)/n)} save ${ms((a.save||0)/n)}`,
@@ -22907,7 +22931,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(retiredCommercial161.has(id)||(id===NOIR_BANK144.id&&!tyMode110))return false;
     if (isStreetFixture(id)) {
       const def = BUILDINGS[id];
-      const anc = computeFixtureAnchor(tx, ty, forcedSide || state.pendingFixtureSide, state.lastTapWorld);
+      const anc = computeFixtureAnchor(tx, ty, forcedSide || state.pendingFixtureSide, state.lastTapWorld,id);
       if (!anc) {
         toast(state.lang === 'vi' ? 'Đặt trên mép vỉa hè đường hoặc ô đất sát đường!' : 'Place on a road curb or tile next to a road!');
         return false;
@@ -22926,8 +22950,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       }
       if (!Array.isArray(state.streetFixtures)) state.streetFixtures = [];
       const dupIdx = state.streetFixtures.findIndex(f => {
-        if (f.tx !== tx || f.ty !== ty || ((id==='sidewalk_parking') !== (f.kind==='sidewalk_parking'))) return false;
-        if(f.kind==='forest')return false;
+        if (f.tx !== tx || f.ty !== ty || f.kind!==id) return false;
         const fAnc = fixtureAnchor163(f);
         return fAnc && fAnc.side === anc.side;
       });
@@ -22936,7 +22959,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         toast(state.lang === 'vi' ? 'Mép vỉa hè này đã có vật trang trí rồi!' : 'Already placed on this curb side!');
         return false;
       }
-      if(id!=='sidewalk_parking'&&treeBlocksPole167(anc,tx,ty)){toast(state.lang==='vi'?'Cây quá sát chân cột, hãy dịch cây sang bên.':'Tree too close to the pole base. Move the tree aside.');return false;}
+      if(id!=='sidewalk_parking'&&treeBlocksPole167(anc,tx,ty,id)){toast(state.lang==='vi'?'Cây quá sát chân cột, hãy dịch cây sang bên.':'Tree too close to the pole base. Move the tree aside.');return false;}
       if (state.money < def.cost) {
         toast(state.lang === 'vi' ? `Cần $${def.cost} để đặt ${bName(id)}.` : `Need $${def.cost} for ${def.name}.`);
         return false;
@@ -25414,9 +25437,9 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       return;
     }
     if (state.pendingTile && isStreetFixture(state.pendingTile.tool)) {
-      const edges = getFixtureEdges(state.pendingTile.tx, state.pendingTile.ty);
+      const edges = fixtureEdges172(state.pendingTile.tx, state.pendingTile.ty,state.pendingTile.tool);
       if (edges.length > 1) {
-        const curAnc = computeFixtureAnchor(state.pendingTile.tx, state.pendingTile.ty, state.pendingFixtureSide, state.lastTapWorld);
+        const curAnc = computeFixtureAnchor(state.pendingTile.tx, state.pendingTile.ty, state.pendingFixtureSide, state.lastTapWorld,state.pendingTile.tool);
         const curIdx = edges.findIndex(e => curAnc && e.side === curAnc.side);
         state.pendingFixtureSide = edges[(curIdx + 1) % edges.length].side;
         playSfx('click');
