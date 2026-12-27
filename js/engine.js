@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v277-glass-tiers-perf';
+    badge.textContent='v278-smooth-loop';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3191,9 +3191,41 @@
     let radius=3;
     let degrees=90,ghostTurn=0,aim=null,edit=null,aimMode=false,axisLock244=true;
     const profiles=new WeakMap();
+    // A single quintic Bezier has zero endpoint curvature, with arc-length
+    // parameterization for grades, traffic, splitting and edge following.
+    const loopProfiles278=new WeakMap();
+    function loopProfile278(a){
+      let profile=loopProfiles278.get(a.loop278);
+      if(profile)return profile;
+      const cp=a.loop278, derivative=cp.slice(1).map((p,i)=>delta(cp[i],p).map(v=>v*5));
+      const second=derivative.slice(1).map((p,i)=>delta(derivative[i],p).map(v=>v*4));
+      const evalAt=(points,t)=>{let row=points;while(row.length>1)row=row.slice(1).map((p,i)=>mix(row[i],p,t));return row[0];};
+      const xy=t=>evalAt(cp,t), velocity=t=>evalAt(derivative,t);
+      const n=256, lengths=[0];let prev=xy(0),minRadius=Infinity,valid=true;
+      for(let i=0;i<=n;i++){
+        const t=i/n,p=xy(t),v=velocity(t),acc=evalAt(second,t),speed=norm(v);
+        if(i)lengths.push(lengths[i-1]+dist(prev,p));
+        prev=p;if(speed<.001)valid=false;
+        const cross=Math.abs(v[0]*acc[1]-v[1]*acc[0]);
+        if(cross>1e-10)minRadius=Math.min(minRadius,speed**3/cross);
+      }
+      profile={xy,velocity,lengths,n,length:lengths[n],minRadius,valid};
+      loopProfiles278.set(cp,profile);return profile;
+    }
+    function loopPoint278(a,t){
+      const f=loopProfile278(a),u=a.lo+(a.hi-a.lo)*t,d=Math.max(0,Math.min(f.length,u*f.length));
+      let lo=0,hi=f.n;
+      while(hi-lo>1){const m=(lo+hi)>>1;if(f.lengths[m]<d)lo=m;else hi=m;}
+      const v=(lo+(d-f.lengths[lo])/(f.lengths[hi]-f.lengths[lo]||1))/f.n;
+      const forward=unit(f.velocity(v)),off=a.offset266||0;
+      const p=add(add(a.origin,f.xy(v),1),normal(forward),off);
+      const dir=forward.map(k=>k*Math.sign(a.hi-a.lo));
+      return {p,dir,length:f.length*Math.abs(a.hi-a.lo),radius:f.minRadius-Math.abs(off)};
+    }
     // Integrate the exact piecewise-linear curvature in arc length. Keep
     // the integral in local coordinates so cuts and reversals reuse the same spiral.
     function spiral(a,t){
+      if(a.loop278)return loopPoint278(a,t);
       const angle=a.degrees*Math.PI/180,z=a.transition264??EULER_ZONE,L=a.radius*angle/(1-z);
       const theta=u=>a.turn*angle/(1-z)*(u<z?u*u/(2*z):u>1-z?1-z-(1-u)**2/(2*z):u-z/2);
       const n=a.auto245?Math.max(192,Math.ceil(angle*240)):Math.max(96,Math.ceil(L/.025));
@@ -3238,6 +3270,14 @@
     function validArc(s){
       const {center,turn}=s.arc242;
       const a=s.arc242;
+      if(a.loop278){
+        const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
+        if(!point(a.origin)||!point(a.axis)||!Array.isArray(a.loop278)||a.loop278.length!==6||!a.loop278.every(point)||
+          ![a.lo,a.hi].every(t=>Number.isFinite(t)&&t>=0&&t<=1)||a.lo===a.hi)return false;
+        const f=loopProfile278(a);
+        return f.valid&&f.length>0&&loopPoint278(a,0).radius>=width(s)/2+.10&&
+          dist(loopPoint278(a,0).p,s.from)<1e-5&&dist(loopPoint278(a,1).p,s.to)<1e-5;
+      }
       if(a.axis){
         const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
         return point(a.axis)&&point(a.origin)&&Math.abs(norm(a.axis)-1)<1e-5&&Math.abs(turn)===1&&
@@ -4346,7 +4386,7 @@
       if(p.mode==='build')start(p.world,q);
       else if(p.mode==='select')selectHit252(q);
       else if(p.mode==='erase')eraseHover250=q;
-      else if(p.mode==='connect'&&connectA247)connectPreview247=route247(connectA247,connectCandidate252(q));
+      else if(p.mode==='connect'&&connectA247)connectPreview247=route247(connectA247,connectCandidate252(q),true);
       showPicker252();
     }
     function choose252(world,mode,list){
@@ -5327,9 +5367,10 @@
     }
     function refreshStep250(){if(hud)hud.querySelector('[data-undo]').disabled=connectMode247||!latestRoadStep250(penHistory250());}
     function commit(list,step=null,revise=false){
+      const started278=performance.now();
       failed249=null;
       const before=state.lanes237,prior=step?penHistory250(step.pen):penHistory250();
-      pushUndoSnapshot(false,prior);
+      pushRoadUndo278(before,list,prior);
       if(step){
         // The appended final piece belongs to this stroke, not to a road that
         // was split as a side effect of snapping or joining.
@@ -5340,7 +5381,7 @@
         reviseRoadStep250(before,list,penHistory250());
       }
       state.lanes237=list;markRoadYardDirty();layer65.key='';
-      updateUndoRedoUI();updateHUD();saveGame();sync();
+      updateUndoRedoUI();updateHUD();queueAutosave56();sync();perfPlace278=performance.now()-started278;
     }
 
     // V245: raw polyline only lives during the stroke; actual trimmed spans
@@ -6266,48 +6307,61 @@
       const q=pick(world,false);
       if(!q?.s)return null;const hit=closest247(q.s,q.p);return {...hit,h:quant248(hit.h)};
     }
-    function route247(a,b){
-      const chord=delta(a.p,b.p),length=norm(chord);
-      if(length<.08)return {error:'Hai điểm quá gần'};
-      const base=splitPoints247(state.lanes237,[a,b]);
-      const make=(from,to,h0,h1)=>({from,to,h0,h1,laneCount,oneWay:true,roadClass:'highway',axis244:true});
-      const forward=unit(chord);
-      const candidates=[];
-      // Existing directed tangent at both ends; keep a short approach where possible.
-      const lead=Math.min(length*.30,2.2);
-      const p=add(a.p,a.tangent,lead),q=add(b.p,b.tangent,-lead);
-      if(dot(a.tangent,forward)>.05&&dot(b.tangent,forward)>.05)candidates.push([a.p,p,q,b.p]);
-      const det=dot(normal(a.tangent),b.tangent);
-      if(Math.abs(det)>1e-5){
-        const u=dot(normal(chord),b.tangent)/det,v=dot(normal(chord),a.tangent)/det;
-        if(u>0&&v<0&&u<length*2&&-v<length*2)candidates.unshift([a.p,add(a.p,a.tangent,u),b.p]);
-      }
-      candidates.push([a.p,b.p]);
-      let error='Không đủ chỗ để bo góc';
-      for(const points of candidates){
-        const lens=points.slice(1).map((p,i)=>dist(points[i],p));
-        if(lens.some(l=>l<.026))continue;
-        const total=lens.reduce((x,y)=>x+y,0);let at=0;
-        const raw=lens.map((len,i)=>{
-          const start=at/total;at+=len;
-          return make(points[i],points[i+1],i===0?a.h:quant248(a.h+(b.h-a.h)*start),i===lens.length-1?b.h:quant248(a.h+(b.h-a.h)*at/total));
-        });
-        const result=solve245({base,raw,radius:autoRadius245,overrides:{}});
-        const pieces=result.list.slice(base.length);
-        if(result.missing||!pieces.length)continue;
-        if(pieces.some(z=>grade246(z)>GRADE_WARN246+1e-9)){error='Dốc quá lớn';continue;}
-        const first=pieces[0],last=pieces.at(-1);
-        if(dot(startDir244(first),a.tangent)<Math.cos(45*radians244)||dot(endDir244(last),b.tangent)<Math.cos(45*radians244)){error='Góc nhập quá gắt';continue;}
-        const bad=validateRoute248(result,base);
-        if(bad){error=bad;continue;}
-        const path277=new Path2D();
-        for(const e of pieces){
-          path277.moveTo(...project(e.from,e.h0));
-          for(const q of ribbon274(e))path277.lineTo(...project(q.p,q.h));
+    let loopMemo278=null;
+    function route247(a,b,previewOnly=false){
+      const start=performance.now();
+      try{
+        const chord=delta(a.p,b.p),length=norm(chord);
+        if(length<.08)return {error:'Hai điểm quá gần',a,b};
+        // Hover keys use quarter-tile XY, exact tier and source identity.
+        const key=[...a.p.map(v=>Math.round(v*4)),a.h,...b.p.map(v=>Math.round(v*4)),b.h,laneCount,autoRadius245].join(':');
+        if(previewOnly&&loopMemo278?.list===state.lanes237&&loopMemo278.a===a.s&&loopMemo278.b===b.s&&loopMemo278.key===key)
+          return loopMemo278.plan;
+        const finish=plan=>{
+          if(previewOnly)loopMemo278={list:state.lanes237,a:a.s,b:b.s,key,plan};
+          return plan;
+        };
+        const minRadius=Math.max(2.5,Math.min(3.5,2.5+(autoRadius245-1.5)/10.5),laneCount===2?1.5:1);
+        const forward=unit(chord);
+        const rotate=(d,v)=>[d[0]*Math.cos(v)-d[1]*Math.sin(v),d[0]*Math.sin(v)+d[1]*Math.cos(v)];
+        const angle=15*radians244;
+        const sideA=Math.sign(dot(chord,normal(a.tangent))),sideB=Math.sign(dot(chord,normal(b.tangent)));
+        const ta=sideA?rotate(a.tangent,sideA*angle):a.tangent;
+        const tb=sideB?rotate(b.tangent,sideB*angle):b.tangent;
+        const choices=[];
+        // Choose a broad single G2 curve, never concatenate straight chords.
+        for(const f of [.18,.25,.34,.43,.55,.72,.95,1.2]){
+          for(const g of [f,f*.75,f*1.3]){
+            const u=Math.max(minRadius*.32,length*f),v=Math.max(minRadius*.32,length*g);
+            const cp=[[0,0],add([0,0],ta,u/2),add([0,0],ta,u),add(chord,tb,-v),add(chord,tb,-v/2),chord];
+            const arc242={axis:ta,origin:a.p,lo:0,hi:1,turn:1,degrees:90,radius:minRadius,loop278:cp};
+            const e={from:a.p,to:b.p,h0:a.h,h1:b.h,laneCount,oneWay:true,roadClass:'highway',axis244:true,arc242};
+            const p=loopProfile278(arc242);
+            if(!p.valid||p.minRadius<minRadius||grade246(e)>GRADE_WARN246+1e-9)continue;
+            if(!normalize([e]).length)continue;
+            choices.push({e,length:p.length});
+          }
         }
-        return {list:result.list,pieces,a,b,path277};
-      }
-      return {error,a,b};
+        choices.sort((x,y)=>x.length-y.length);
+        if(!choices.length)return finish({error:'Cần thêm chỗ để bo vòng / giảm dốc',a,b});
+        // The hover path is geometry only. Exact collision validation is
+        // mandatory on tap before any saved road or history is mutated.
+        let error='Không đủ chỗ để nối';
+        for(const {e} of (previewOnly?choices.slice(0,1):choices.slice(0,5))){
+          let list=null;
+          if(!previewOnly){
+            const base=splitPoints247(state.lanes237,[a,b]);
+            list=base.concat(e);
+            const bad=invalid(e,base,build(list).lanes);
+            if(bad){error=bad;continue;}
+          }
+          const path277=new Path2D(),pts=ribbon274(e,Math.max(8,Math.ceil(spanLength246(e)/.20)));
+          path277.moveTo(...project(e.from,e.h0));
+          for(const q of pts)path277.lineTo(...project(q.p,q.h));
+          return finish({list,pieces:[e],a,b,path277});
+        }
+        return finish({error,a,b});
+      }finally{if(previewOnly)perfPrev278=performance.now()-start;}
     }
     function connectCandidate252(q){
       const hit=closest247(q.s,q.p);return {...hit,h:quant248(hit.h)};
@@ -6388,7 +6442,7 @@
       if(state.tool==='lane237'&&connectMode247){
         if(connectA247)badge(ctx,connectA247,'A · '+fmt(connectA247.h));
         const plan=connectPreview247;
-        if(plan?.b)badge(ctx,plan.b,plan.error?'⚠ '+plan.error:'B · Chạm để nối',14,plan.error?'#ff977d':'#79e69b');
+        if(plan?.b)badge(ctx,plan.b,plan.error?'⚠ '+plan.error:'B · Chạm để kiểm tra & nối',14,plan.error?'#ff977d':'#79e69b');
         if(plan?.pieces){
           ctx.save();ctx.globalAlpha=.5;
           ctx.strokeStyle='#79e69b';ctx.lineWidth=3;ctx.stroke(plan.path277);
@@ -6434,7 +6488,7 @@
       if(!preview||preview.list!==state.lanes237)return;
       const {l,error}=preview;
       ctx.save();ctx.globalAlpha=.54;
-      draw(ctx,l,night,'base');draw(ctx,l,night,'surface');draw(ctx,l,night,'details');stripes(ctx,[l]);draw(ctx,l,night,'rails');
+      draw(ctx,l,night,'surface');
       if(error){
         ctx.beginPath();
         const r=width(l.s)/2,outline=l.pts.map(q=>project(section(l,q,-r),q.h)).concat(l.pts.slice().reverse().map(q=>project(section(l,q,r),q.h)));
@@ -6626,17 +6680,23 @@
       if(menu)menu.hidden=true;
       sync();
     }
+    let ordinaryPreview278=null;
     function sync(){
-      preview=null;
+      const started278=performance.now();preview=null;
       if(!hud)return;
       network();updateGlass277();
       hud.hidden=state.tool!=='lane237';
       const output=hud.querySelector('output'),d=exitDirection();
       const next=pen&&(dir!==null?draft():ghostTurn?arcDraft(ghostTurn):null), nominalLen=shortStep&&!pen?.head276?SHORT_STEP_LEN:1;
       if(next&&state.tool==='lane237'){
-        const parts=splitAtEnds(next),net=build([...parts,next]);
-        const l=net.lanes.find(l=>l.source===next);
-        if(l)preview={list:state.lanes237,l,error:invalid(next,parts,net.lanes)};
+        const key=laneKey250(next);
+        if(ordinaryPreview278?.list===state.lanes237&&ordinaryPreview278.key===key)preview=ordinaryPreview278.preview;
+        else{
+          const parts=splitAtEnds(next),net=build([...parts,next]);
+          const l=net.lanes.find(l=>l.source===next);
+          if(l)preview={list:state.lanes237,l,error:invalid(next,parts,net.lanes)};
+          ordinaryPreview278={list:state.lanes237,key,preview};perfPrev278=performance.now()-started278;
+        }
       }
 
       const dh=pen?(next?next.h1:nextHeight246(pen.h,nominalLen))-pen.h:0;
@@ -6792,7 +6852,7 @@
         if(e.pointerType==='touch'||e.buttons||e.timeStamp-lastAim<90)return;lastAim=e.timeStamp;
         if(state.tool!=='lane237'||state.undergroundView)return;
         const box=canvas.getBoundingClientRect(),w=screenToWorld(e.clientX-box.left,e.clientY-box.top);
-        if(connectMode247){if(!picker252&&connectA247){const hit=connectHit247(w);connectPreview247=hit?route247(connectA247,hit):null;}return;}
+        if(connectMode247){if(!picker252&&connectA247){const hit=connectHit247(w);connectPreview247=hit?route247(connectA247,hit,true):null;}return;}
         if(!pen||!advanced245||follow266)return;
         aim=pick(w);if(!pen.head276&&!follow266&&advanced245&&aim&&exitDirection()&&!ghostTurn&&dir===null){ghostTurn=1;sync();}
       });
@@ -30771,13 +30831,13 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   document.addEventListener('visibilitychange',()=>{nextRenderTs51=null;lastFpsTs=0;fpsFrames=0;pacing60.lastRaf=0;pacing60.lastMenuFrame=-Infinity;});
   // V56 lightweight, opt-in profiling (CPU submission time; not GPU timer).
-  let pendingSave56=0,lastInput56=-Infinity,lastCam56=null;
+  let pendingSave56=0,lastSaveEdit278=0,lastInput56=-Infinity,lastCam56=null;
   const profile56={enabled:false,active:false,lastReport:0,lastFrame:0,rows:[],cur:null};
   function mark56(){return profile56.active?performance.now():-1;}
   function add56(key,t,bankShare=0,kind149=''){if(t>=0&&profile56.active&&profile56.cur){const dt=performance.now()-t,c=profile56.cur;c[key]=(c[key]||0)+dt;if(bankShare)c.bank=(c.bank||0)+dt*bankShare;if(kind149==='veh')c.veh149+=dt;else if(kind149==='npc')c.npc149+=dt;}}
-  function queueAutosave56(){if(!pendingSave56)pendingSave56=performance.now()||1;}
+  function queueAutosave56(){lastSaveEdit278=performance.now();if(!pendingSave56)pendingSave56=lastSaveEdit278||1;}
   function serviceAutosave56(){if(!pendingSave56)return;const now=performance.now();
-    if(now-pendingSave56>=5000||(!cameraMoving48()&&now-lastInput56>350))saveGame();}
+    if(now-pendingSave56>=10000||(!cameraMoving48()&&now-lastInput56>350&&now-lastSaveEdit278>=1800))saveGame();}
   canvas.addEventListener('pointerdown',()=>{lastInput56=performance.now();},{passive:true});
   canvas.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch')lastInput56=performance.now();},{passive:true});
   canvas.addEventListener('wheel',()=>{lastInput56=performance.now();},{passive:true});
@@ -30826,7 +30886,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function scheduleWarm58(){if(tyMode110)return;const h=stutter58;if(typeof window.requestIdleCallback!=='function'||h.idle||performance.now()-h.last<120||!idleAllowed58()||h.lastFrameCost>1000/fpsCap51*.8)return;h.idle=window.requestIdleCallback(warmOne58);}
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&stutter58.idle){window.cancelIdleCallback?.(stutter58.idle);stutter58.idle=0;}});
   const perf277=new URLSearchParams(location.search).get('perf')==='1';
-  let perfSum277=0;
+  let perfSum277=0,perfPlace278=0,perfPrev278=0;
   function loop(ts) {
     const loopStart58=performance.now();
     updatePacing60(ts);
@@ -30937,7 +30997,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
             if(elapsed>=.5){
               const fpsVal=Math.round(fpsFrames/elapsed);
               const fb=document.getElementById('fps-badge');
-              if(fb){fb.style.display='block';fb.textContent=perf277?`${fpsVal} FPS · ${(perfSum277/fpsFrames).toFixed(1)} ms`:`FPS ${fpsVal}`;perfSum277=0;}
+              if(fb){fb.style.display='block';fb.textContent=perf277?`${fpsVal} FPS · ${(perfSum277/fpsFrames).toFixed(1)} ms | place: ${perfPlace278.toFixed(1)} ms | prev: ${perfPrev278.toFixed(1)} ms`:`FPS ${fpsVal}`;perfSum277=0;}
               fpsFrames=0;lastFpsTs=ts;
             }
           }
@@ -30968,8 +31028,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   const canonical250=v=>v&&typeof v==='object'?(Array.isArray(v)?v.map(canonical250):Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical250(v[k])]))):v;
   const laneKey250=v=>JSON.stringify(canonical250(v));
   function laneDelta250(before,after){
-    const a=new Set(before.map(laneKey250)),b=new Set(after.map(laneKey250));
-    return {added:after.filter(e=>!a.has(laneKey250(e))),removed:before.flatMap((e,i)=>b.has(laneKey250(e))?[]:[{e,i}])};
+    const a=new Set(before),b=new Set(after);
+    const removed=before.flatMap((e,i)=>b.has(e)?[]:[{e,i}]),added=after.filter(e=>!a.has(e));
+    const oldKeys=new Set(removed.map(({e})=>laneKey250(e))),newKeys=new Set(added.map(laneKey250));
+    return {added:added.filter(e=>!oldKeys.has(laneKey250(e))),removed:removed.filter(({e})=>!newKeys.has(laneKey250(e)))};
   }
   function inverseRoad250(list,rec){
     if(!rec.added.length&&!rec.removed.length)return null;
@@ -31016,10 +31078,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const {i,r,list}=hit;
     // Always create a new global undo action. Do not consume the global
     // chronological history, even when this happens to be its latest build.
-    pushUndoSnapshot(false,lanes237.penHistory250());
+    pushRoadUndo278(state.lanes237,list,lanes237.penHistory250());
     if(i>=0)roadSteps250=roadSteps250.filter((_,j)=>j!==i);
     state.lanes237=list;lanes237.reset();lanes237.restorePen250(r.penBefore);
-    invalidateRoadMaskCache();layer65.key='';trafficPrune(vehicles,curveTrafficGraph220());recalcCity();updateHUD();saveGame();updateUndoRedoUI();playSfx('click');
+    invalidateRoadMaskCache();layer65.key='';trafficPrune(vehicles,curveTrafficGraph220());recalcCity();updateHUD();queueAutosave56();updateUndoRedoUI();playSfx('click');
   }
   function updateUndoRedoUI() {
     const bu = document.getElementById('btn-undo');
@@ -31042,6 +31104,23 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       money: state.money,
       ...(withPopulation135?{stockPop135:state.pop}:{})
     });
+  }
+  function pushRoadUndo278(before,after,pen){
+    undoStack.push({road278:laneDelta250(before,after),steps:roadSteps250,pen});
+    if(undoStack.length>MAX_UNDO_STEPS)undoStack.shift();
+    redoStack.length=0;
+  }
+  function swapRoadHistory278(from,to){
+    const entry=from.at(-1);
+    if(!entry?.road278)return false;
+    const next=inverseRoad250(state.lanes237,entry.road278);
+    if(!next){toast('Không thể khôi phục thao tác đường');return true;}
+    to.push({road278:laneDelta250(state.lanes237,next),steps:roadSteps250,pen:lanes237.penHistory250()});
+    if(to.length>MAX_UNDO_STEPS)to.shift();
+    from.pop();state.lanes237=next;roadSteps250=entry.steps;
+    lanes237.reset();lanes237.restorePen250(entry.pen);clearPendingErase();
+    invalidateRoadMaskCache();layer65.key='';recalcCity();updateHUD();queueAutosave56();updateUndoRedoUI();playSfx('click');
+    return true;
   }
   function pushUndoSnapshot(withPopulation135=false,roadPen250=lanes237.penHistory250()) {
     try {
@@ -31079,6 +31158,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function doUndo() {
     if (!undoStack.length) return;
+    if(swapRoadHistory278(undoStack,redoStack))return;
     redoStack.push(makeHistorySnapshot(Object.hasOwn(JSON.parse(undoStack[undoStack.length-1]),'stockPop135')));
     if (redoStack.length > MAX_UNDO_STEPS) redoStack.shift();
     applyHistorySnapshot(undoStack.pop());
@@ -31086,6 +31166,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function doRedo() {
     if (!redoStack.length) return;
+    if(swapRoadHistory278(redoStack,undoStack))return;
     undoStack.push(makeHistorySnapshot(Object.hasOwn(JSON.parse(redoStack[redoStack.length-1]),'stockPop135')));
     if (undoStack.length > MAX_UNDO_STEPS) undoStack.shift();
     applyHistorySnapshot(redoStack.pop());
