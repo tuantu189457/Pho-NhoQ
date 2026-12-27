@@ -19924,7 +19924,7 @@ function trafficGetPath(e,walk){
   // Cubic handles follow the incoming/outgoing lane; remain in current tile.
   let r=.29;
   if(ix===-ox&&iy===-oy)r=.36;
-  if(!walk&&diagAffected209(x,y)&&!(ix===-ox&&iy===-oy))r=.39;
+  if(!walk&&diagAffected209(x,y)&&!(ix===-ox&&iy===-oy))r=(ix&&iy&&ox&&oy&&ix*ox+iy*oy===0)?.48:.39;
   q={x,y,nx,ny,px,py,side,roadRevision:trafficRoadRevision38, ax:a.x,ay:a.y,bx:b.x,by:b.y,
     cx:a.x+ix*r,cy:a.y+iy*r,dx:b.x-ox*r,dy:b.y-oy*r,
     gx:x,gy:y,hx:ox,hy:oy};
