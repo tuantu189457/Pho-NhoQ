@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v229-no-apron';
+    badge.textContent='v230-curve-join';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3091,17 +3091,44 @@
   // It is invalidated with the road topology, never on animation frames.
   let junctionScope212=null;
   const junctionKey212=(x,y)=>y*MAP_SIZE+x;
-  // V222: extend a terminal only along its existing axis to a nearby curve.
+  // V230: snap a terminal to the actual curve mouth, even if the
+  // projected grid axis just misses its centerline. Keep the capture local.
   function curveTerminal222(x,y,ux,uy,items){
     let best=null;
-    for(const {g} of items)for(let i=1;i<g.nodes.length;i++){
-      const a=g.nodes[i-1].p,b=g.nodes[i].p;
-      const dx=b[0]-a[0],dy=b[1]-a[1],den=ux*dy-uy*dx;
-      if(Math.abs(den)<1e-8)continue;
-      const ax=a[0]-x,ay=a[1]-y;
-      const t=(ax*dy-ay*dx)/den,u=(ax*uy-ay*ux)/den;
-      if(t<0||t>g.outer+.48||u< -1e-7||u>1+1e-7)continue;
-      if(best===null||t<best)best=t;
+    for(const {g} of items){
+      const limit=g.outer+.48, lateral=Math.min(.32,g.asphalt+.08);
+      for(let i=1;i<g.nodes.length;i++){
+        const A=g.nodes[i-1],B=g.nodes[i],a=A.p,b=B.p;
+        const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);
+        if(len<1e-8)continue;
+        const ax=a[0]-x,ay=a[1]-y,den=ux*dy-uy*dx;
+        const offer=(u,exact)=>{
+          if(u< -1e-7||u>1+1e-7)return;
+          u=Math.max(0,Math.min(1,u));
+          const p=[a[0]+dx*u,a[1]+dy*u],px=p[0]-x,py=p[1]-y;
+          const t=px*ux+py*uy,d=Math.abs(ux*py-uy*px);
+          const s=A.s+(B.s-A.s)*u,end=s<.10||g.total-s<.10;
+          if(t<0||t>limit||d>(exact?1e-5:lateral))return;
+          // A parallel neighboring road is not a junction unless its end
+          // is actually close to the approach. Do not bridge buildings/water.
+          if(!exact){
+            if(!end&&Math.abs(den)/len<.25)return;
+            if(end&&t> .72&&d>.12)return;
+            for(let k=1;k<=Math.ceil(Math.hypot(px,py)/.10);k++){
+              const f=k/Math.ceil(Math.hypot(px,py)/.10),gx=Math.round(x+px*f),gy=Math.round(y+py*f);
+              const c=diagCell204(gx,gy);
+              if(!isInBounds(gx,gy)||isWaterTile(gx,gy)||(c&&!diagRoad207(c)))return;
+            }
+          }
+          const score=t+d*2+(exact?0:.12);
+          if(!best||score<best.score)best={g,p,s,t,score};
+        };
+        if(Math.abs(den)>1e-8)offer((ax*uy-ay*ux)/den,true);
+        // Segment endpoints and the closest point to the terminal are
+        // enough to detect a near miss of the finite centerline.
+        offer(0,false);offer(1,false);
+        offer(Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(len*len))),false);
+      }
     }
     return best;
   }
@@ -3453,6 +3480,7 @@
       }
       n.blockCap=n.curveJoin!==null||capBlocked(n);
     }
+    if(live)scope.curveJoins230=nodes.filter(n=>n.curveJoin!==null).map(n=>n.curveJoin);
     let holes=[],oldAsphalt=null;
     const curveSurface=curves.length?junctionIndex212():null;
     const cornerCenters=nodes.filter(n=>groupOf.has(key(n.x,n.y))||pairHubs.has(key(n.x,n.y)));
@@ -3477,8 +3505,9 @@
           const p=section(a,0,w,-1),q=section(a,0,w,1);
           draw(node,[p,section(a,joint,w,-1),section(a,end,ew,-1),section(a,end,ew,1),section(a,joint,w,1),q]);
           if(arms.length===1&&node.curveJoin!==null){
-            const t=-node.curveJoin;
-            draw(node,[p,section(a,t,w,-1),section(a,t,w,1),q],kind==='asphalt');
+            const j=node.curveJoin,cx=j.p[0]-node.x,cy=j.p[1]-node.y;
+            // Extend all three surface layers to the same physical target.
+            draw(node,[p,[cx-a.nx*w,cy-a.ny*w],[cx+a.nx*w,cy+a.ny*w],q],kind==='asphalt');
           }
           if(arms.length===1&&!node.blockCap){
             const cap=[];
@@ -3667,6 +3696,16 @@
             if(e-t>.045)paths.push([point(v,t),point(v,e)]);
           }
           continue;
+        }
+        const j=node.curveJoin;
+        if(!b&&j&&j.g.roadType==='road'&&(j.s<.10||j.g.total-j.s<.10)){
+          const tangent=curveAt215(j.g,j.s).dir;
+          if(Math.abs(tangent[0]*a.ux+tangent[1]*a.uy)>.85){
+            const p=point(a,a.n*.5),q={u:j.p[0],v:j.p[1]};
+            if([0,.25,.5,.75,1].every(f=>junctionContains212(surfaces.asphalt,p.u+(q.u-p.u)*f,p.v+(q.v-p.v)*f))){
+              paths.push([p,q]);continue;
+            }
+          }
         }
         const start=a=>Math.max(trim(node,a,0),node.arms.length===1?.12:0);
         const end=a=>a.n*.5;
@@ -7493,7 +7532,22 @@
       [[tol,0],[-tol,0],[0,tol],[0,-tol]].some(([dx,dy])=>junctionContains212(index,x+dx,y+dy));
     const onRoad=(x,y)=>covered(actual,x,y,walk?.085:.025)||legacyContains(x,y,walk?legacy.outer:legacy.asphalt);
     const gridContact=p=>covered(grid,p[0],p[1],.045)||legacyContains(p[0],p[1],legacy.asphalt);
-    const lanes=curveTopology215().items.flatMap(({g})=>[curveTrafficLane220(g,1,walk),curveTrafficLane220(g,-1,walk)]);
+    // Virtual lane slices expose mid-curve T joins to traffic without
+    // changing the saved curve, its ID, its shape or its render footprint.
+    const pieces=curveTopology215().items.flatMap(({g})=>{
+      if(g.roadType==='double')return [g]; // preserve median/direction rules
+      const cuts=(scope.curveJoins230||[]).filter(j=>j.g===g&&j.s>.14&&j.s<g.total-.14).map(j=>j.s).sort((a,b)=>a-b);
+      const ends=[0];for(const s of cuts)if(s-ends[ends.length-1]>.14)ends.push(s);
+      if(ends.length===1)return [g];
+      ends.push(g.total);
+      const base=g.base||g,offset=g.clip?.[0]||0,out=[];
+      for(let i=1;i<ends.length;i++){
+        const part=curveClip219(base,offset+ends[i-1],offset+ends[i],false);
+        if(part)out.push({...part,capStart:i===1&&!!g.capStart,capEnd:i===ends.length-1&&!!g.capEnd});
+      }
+      return out.length?out:[g];
+    });
+    const lanes=pieces.flatMap(g=>[curveTrafficLane220(g,1,walk),curveTrafficLane220(g,-1,walk)]);
     const entry=new Map(),candidates=[];
     curveTrafficConnect220(lanes,onRoad,walk);
     const flow=d=>d.axis==='u'?(d.side==='S'?[-1,0]:[1,0]):(d.side==='E'?[0,1]:[0,-1]);
