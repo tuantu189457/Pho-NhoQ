@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v223-build-fit';
+    badge.textContent='v224-curb-fit';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -2327,9 +2327,9 @@
       if(hi<=c-e+1e-7||lo>=c+e-1e-7)return false;
     }return true;
   }
-  function curveCells215(g,clearance=.025){
+  function curveCells215(g,clearance=.025,asphaltOnly=false){
     const cells=new Set();let bounds=true;
-    const w=Math.max(g.asphalt+.04,g.outer+clearance),polys=curveCaps219(g,w);
+    const w=asphaltOnly?g.asphalt:Math.max(g.asphalt+.04,g.outer+clearance),polys=curveCaps219(g,w);
     for(let i=1;i<g.nodes.length;i++){
       const a=g.nodes[i-1],b=g.nodes[i];
       polys.push([curveOffset215(a,-w),curveOffset215(b,-w),curveOffset215(b,w),curveOffset215(a,w)]);
@@ -2346,21 +2346,22 @@
     const list=state.curveRoads||[];
     if(curveCache215.ref===list)return curveCache215;
     const items=[],occupied=new Set(),buildingOccupied=new Set();
-    for(const c of list){const g=curveSaved219(c);if(!g)continue;const footprint=curveCells215(g);items.push({c,g,footprint});for(const k of footprint.cells)occupied.add(k);for(const k of curveCells215(g,-.04).cells)buildingOccupied.add(k);}
+    for(const c of list){const g=curveSaved219(c);if(!g)continue;const footprint=curveCells215(g);items.push({c,g,footprint});for(const k of footprint.cells)occupied.add(k);for(const k of curveCells215(g,0,true).cells)buildingOccupied.add(k);}
     return curveCache215={ref:list,items,occupied,buildingOccupied};
   }
   function curveReserve215(x,y){return !!state.curveRoads?.length&&curveTopology215().occupied.has(y*MAP_SIZE+x);}
   function curveValidate215(g,ignore=-1){
     if(!g)return 'Hai nhánh quá ngắn hoặc góc không hợp lệ.';
     const f=curveCells215(g);if(!f.bounds)return 'Đường vượt mép bản đồ.';
+    const asphaltCells=curveCells215(g,0,true).cells;
     for(const k of f.cells){
       const x=k%MAP_SIZE,y=Math.floor(k/MAP_SIZE);
       const cell=state.grid[y]?.[x];
       if(isWaterTile(x,y))return 'Vướng mặt nước.';
-      if(cell&&!isRoadType(cell.type))return 'Vướng công trình hoặc nhà.';
+      if(cell&&!isRoadType(cell.type)&&asphaltCells.has(k))return 'Vướng công trình hoặc nhà.';
       // Special roads have independent surfaces; preserve those instead of
       // repainting their decks as an ordinary two-lane road.
-      if(cell&&!diagRoad207(cell))return 'Chưa hỗ trợ nối loại đường đặc biệt này.';
+      if(cell&&isRoadType(cell.type)&&!diagRoad207(cell))return 'Chưa hỗ trợ nối loại đường đặc biệt này.';
       if(!cell&&!diagReserve204(x,y)&&state.streetFixtures?.some(v=>v.tx===x&&v.ty===y))return 'Vướng vật trang trí trên đất trống.';
       // Ordinary, paired, diagonal and saved curve roads share the union.
     }return '';
@@ -2655,7 +2656,7 @@
     return type==='road'&&!diagCell204(x,y)&&(diagReserve204(x,y)||curveReserve215(x,y))&&!isWaterTile(x,y);
   }
 
-  // V223: preserve road topology; buildings may approach the outer curb.
+  // V224: keep the road reservation for traffic, but buildings only collide with the asphalt polygons.
   function buildingCurveReserve223(x,y){return !!state.curveRoads?.length&&curveTopology215().buildingOccupied.has(y*MAP_SIZE+x);}
   function placementCell223(tx,ty,type,ignoreOrigin=null){
     if(!isInBounds(tx,ty))return {ok:false,reason:'bounds'};
@@ -2669,7 +2670,7 @@
     }
     return {ok:true};
   }
-  function placementReason223(reason){return (state.lang==='vi'?{bounds:'Ngoài bản đồ',water:'Vướng mặt nước',road:'Vướng đường/vỉa hè',occupied:'Vướng công trình',need_road:'Cần sát đường'}:{bounds:'Outside map',water:'Water',road:'Road/curb overlap',occupied:'Building overlap',need_road:'Road required'})[reason]||(state.lang==='vi'?'Không hợp lệ':'Invalid location');}
+  function placementReason223(reason){return (state.lang==='vi'?{bounds:'Ngoài bản đồ',water:'Vướng mặt nước',road:'Vướng lòng đường',occupied:'Vướng công trình',need_road:'Cần sát đường'}:{bounds:'Outside map',water:'Water',road:'Road overlap',occupied:'Building overlap',need_road:'Road required'})[reason]||(state.lang==='vi'?'Không hợp lệ':'Invalid location');}
   let placementHint223=null;
   function syncPlacementHint223(){
     const pt=state.pendingTile,el=document.getElementById('mode-banner-text'),confirm=document.getElementById('btn-confirm-pending');
