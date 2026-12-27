@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v263-sealed-divider';
+    badge.textContent='v264-flowing-ramps';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3194,9 +3194,9 @@
     // Integrate the exact piecewise-linear curvature in arc length. Keep
     // the integral in local coordinates so cuts and reversals reuse the same spiral.
     function spiral(a,t){
-      const angle=a.degrees*Math.PI/180,z=EULER_ZONE,L=a.radius*angle/(1-z);
+      const angle=a.degrees*Math.PI/180,z=a.transition264??EULER_ZONE,L=a.radius*angle/(1-z);
       const theta=u=>a.turn*angle/(1-z)*(u<z?u*u/(2*z):u>1-z?1-z-(1-u)**2/(2*z):u-z/2);
-      const n=a.auto245?Math.max(128,Math.ceil(angle*160)):Math.max(96,Math.ceil(L/.025));
+      const n=a.auto245?Math.max(192,Math.ceil(angle*240)):Math.max(96,Math.ceil(L/.025));
       const vec=u=>[Math.cos(theta(u)),Math.sin(theta(u))];
       let table=profiles.get(a);
       if(!table){
@@ -3238,7 +3238,7 @@
       if(a.axis){
         const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
         return point(a.axis)&&point(a.origin)&&Math.abs(norm(a.axis)-1)<1e-5&&Math.abs(turn)===1&&
-          (a.auto245?Number.isFinite(a.degrees)&&a.degrees>0&&a.degrees<=135&&Number.isFinite(a.radius)&&a.radius>=.1&&a.radius<=6:BENDS243.includes(a.degrees)&&CLOVER_RADII.includes(a.radius))&&[a.lo,a.hi].every(t=>Number.isFinite(t)&&t>=0&&t<=1)&&
+          (a.auto245?Number.isFinite(a.degrees)&&a.degrees>0&&a.degrees<=135&&Number.isFinite(a.radius)&&a.radius>=.1&&a.radius<=12:BENDS243.includes(a.degrees)&&CLOVER_RADII.includes(a.radius))&&[a.lo,a.hi].every(t=>Number.isFinite(t)&&t>=0&&t<=1)&&
           dist(spiral(a,0).p,s.from)<1e-5&&dist(spiral(a,1).p,s.to)<1e-5;
       }
       return Array.isArray(center)&&center.length===2&&center.every(Number.isFinite)&&
@@ -3632,7 +3632,7 @@
         const {s,a,b,dir}=l;
         if(s.arc242){
           l.length=s.arc242.axis?spiral(s.arc242,0).length:dist(s.from,s.arc242.center)*(s.arc242.span||1)*Math.PI/2;
-          const steps=Math.max(ARC_SAMPLES,Math.ceil(l.length/.065),Math.ceil((s.arc242.degrees||90)*ARC_SAMPLES/90));
+          const steps=Math.max(ARC_SAMPLES,Math.ceil(l.length/(s.arc242.transition264?.035:.065)),Math.ceil((s.arc242.degrees||90)*ARC_SAMPLES/90));
           l.sample=t=>circular(s,t);
           l.pts=Array.from({length:steps+1},(_,i)=>({...l.sample(i/steps),d:i*l.length/steps}));
           l.mid=l.sample(.5).p;l.depth=project(l.mid)[1];continue;
@@ -4677,7 +4677,7 @@
 
     // V245: raw polyline only lives during the stroke; actual trimmed spans
     // and G2 curves persist through the existing lane schema.
-    const AUTO_DEFAULT245=3,AUTO_MAX245=6,AUTO_SHARE245=.48;
+    const AUTO_DEFAULT245=6,AUTO_MAX245=12,AUTO_SHARE245=.48;
     let auto245=null,autoResult245=null,autoRadius245=AUTO_DEFAULT245,advanced245=false;
     let handleLayer245=null,drag245=null;
     const handles245=new Map();
@@ -4702,7 +4702,7 @@
         const cos=Math.max(-1,Math.min(1,dot(a.d,b.d))),angle=Math.acos(cos)/radians244;
         if(angle<.05||angle>135.000001)continue;
         const turn=Math.sign(dot(normal(a.d),b.d));
-        const template={axis:a.d,origin:[0,0],turn,radius:1,degrees:Math.min(135,angle),lo:0,hi:1,auto245:true};
+        const template={axis:a.d,origin:[0,0],turn,radius:1,degrees:Math.min(135,angle),lo:0,hi:1,auto245:true,transition264:.32};
         const sum=add(a.d,b.d,1),coef=dot(spiral(template,1).p,sum)/dot(sum,sum);
         if(!(coef>0))continue;
         const c={id:b.id,a,b,template,coef,p:b.from,h:b.h0,min:minR245(b.s)};
@@ -4741,7 +4741,7 @@
         let changed=false;
         for(const c of result.corners){
           if(!c.arc||!invalid(c.arc,result.list.filter(e=>e!==c.arc)))continue;
-          limits[c.id]=attempt===6||c.radius<=c.min+.005?0:Math.max(c.min,c.radius*.72);changed=true;
+          limits[c.id]=attempt===6||c.radius<=c.min+.005?0:Math.max(c.min,c.radius*.85);changed=true;
         }
         if(!changed)return result;
         result=geometry245(route,limits);
