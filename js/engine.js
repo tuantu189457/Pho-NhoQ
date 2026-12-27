@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v222-curve-terminal';
+    badge.textContent='v223-build-fit';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -2327,9 +2327,9 @@
       if(hi<=c-e+1e-7||lo>=c+e-1e-7)return false;
     }return true;
   }
-  function curveCells215(g){
+  function curveCells215(g,clearance=.025){
     const cells=new Set();let bounds=true;
-    const w=g.outer+.025,polys=curveCaps219(g,w);
+    const w=Math.max(g.asphalt+.04,g.outer+clearance),polys=curveCaps219(g,w);
     for(let i=1;i<g.nodes.length;i++){
       const a=g.nodes[i-1],b=g.nodes[i];
       polys.push([curveOffset215(a,-w),curveOffset215(b,-w),curveOffset215(b,w),curveOffset215(a,w)]);
@@ -2345,9 +2345,9 @@
   function curveTopology215(){
     const list=state.curveRoads||[];
     if(curveCache215.ref===list)return curveCache215;
-    const items=[],occupied=new Set();
-    for(const c of list){const g=curveSaved219(c);if(!g)continue;const footprint=curveCells215(g);items.push({c,g,footprint});for(const k of footprint.cells)occupied.add(k);}
-    return curveCache215={ref:list,items,occupied};
+    const items=[],occupied=new Set(),buildingOccupied=new Set();
+    for(const c of list){const g=curveSaved219(c);if(!g)continue;const footprint=curveCells215(g);items.push({c,g,footprint});for(const k of footprint.cells)occupied.add(k);for(const k of curveCells215(g,-.04).cells)buildingOccupied.add(k);}
+    return curveCache215={ref:list,items,occupied,buildingOccupied};
   }
   function curveReserve215(x,y){return !!state.curveRoads?.length&&curveTopology215().occupied.has(y*MAP_SIZE+x);}
   function curveValidate215(g,ignore=-1){
@@ -2655,6 +2655,45 @@
     return type==='road'&&!diagCell204(x,y)&&(diagReserve204(x,y)||curveReserve215(x,y))&&!isWaterTile(x,y);
   }
 
+  // V223: preserve road topology; buildings may approach the outer curb.
+  function buildingCurveReserve223(x,y){return !!state.curveRoads?.length&&curveTopology215().buildingOccupied.has(y*MAP_SIZE+x);}
+  function placementCell223(tx,ty,type,ignoreOrigin=null){
+    if(!isInBounds(tx,ty))return {ok:false,reason:'bounds'};
+    if(isWaterTile(tx,ty)&&!isRoadType(type))return {ok:false,reason:'water'};
+    const reserved=isRoadType(type)?(curveReserve215(tx,ty)&&(type!=='road'||isWaterTile(tx,ty))):buildingCurveReserve223(tx,ty);
+    if(diagReserve204(tx,ty)||reserved)return {ok:false,reason:'road'};
+    const existing=state.grid[ty][tx];
+    if(existing&&!canClearNatural95(existing)){
+      const exOrig=getOrigin(tx,ty);
+      if(!(ignoreOrigin&&exOrig&&exOrig.x===ignoreOrigin.x&&exOrig.y===ignoreOrigin.y))return {ok:false,reason:isRoadType(existing.type)?'road':'occupied'};
+    }
+    return {ok:true};
+  }
+  function placementReason223(reason){return (state.lang==='vi'?{bounds:'Ngoài bản đồ',water:'Vướng mặt nước',road:'Vướng đường/vỉa hè',occupied:'Vướng công trình',need_road:'Cần sát đường'}:{bounds:'Outside map',water:'Water',road:'Road/curb overlap',occupied:'Building overlap',need_road:'Road required'})[reason]||(state.lang==='vi'?'Không hợp lệ':'Invalid location');}
+  let placementHint223=null;
+  function syncPlacementHint223(){
+    const pt=state.pendingTile,el=document.getElementById('mode-banner-text'),confirm=document.getElementById('btn-confirm-pending');
+    if(!el||!confirm)return;
+    let button=document.getElementById('btn-placement-hint223');
+    if(!button){
+      button=document.createElement('button');button.id='btn-placement-hint223';button.type='button';button.className='hud-btn banner-btn';button.style.cssText='display:none;flex-shrink:0';button.textContent='↪';
+      button.addEventListener('click',e=>{e.stopPropagation();const h=placementHint223,p=state.pendingTile;if(!h||!p||h.tool!==p.tool)return;const sz=getBuildingFootprint(p.tool,p.previewState?.variant??state.pendingBuild?.variant,normalizeRot(state.pendingRot||0));if(!canPlaceFootprint(h.tx,h.ty,sz.w,sz.h,p.tool).ok)return;p.tx=h.tx;p.ty=h.ty;syncConfirmBtnState(p.tx,p.ty,p.tool,state.pendingRot);});
+      confirm.before(button);
+    }
+    button.style.display='none';button.classList.remove('show');placementHint223=null;
+    const base=el.textContent.split(' · ⛔ ')[0];if(el.textContent!==base)el.textContent=base;
+    if(!pt||!BUILDINGS[pt.tool]||isRoadType(pt.tool)||isStreetFixture(pt.tool)||pt.tool!==state.tool)return;
+    const sz=getBuildingFootprint(pt.tool,pt.previewState?.variant??state.pendingBuild?.variant,normalizeRot(state.pendingRot||0));
+    const check=canPlaceFootprint(pt.tx,pt.ty,sz.w,sz.h,pt.tool);if(check.ok)return;
+    el.textContent=base+' · ⛔ '+placementReason223(check.reason);
+    let best=null;
+    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+      if(!dx&&!dy)continue;const tx=pt.tx+dx,ty=pt.ty+dy,d=dx*dx+dy*dy;
+      if(best&&d>=best.d)continue;if(!canPlaceFootprint(tx,ty,sz.w,sz.h,pt.tool).ok)continue;
+      if(BUILDINGS[pt.tool].needsRiver&&!isAdjacentToWater(tx,ty))continue;best={tx,ty,d,tool:pt.tool,w:sz.w,h:sz.h};
+    }
+    if(best){placementHint223=best;button.title=state.lang==='vi'?'Chuyển tới ô xanh gợi ý':'Move to suggested green tile';button.setAttribute('aria-label',button.title);button.style.display='inline-flex';button.classList.add('show');}
+  }
   function canPlaceFootprint(ox, oy, w, h, type, ignoreOrigin = null) {
     if (isStreetFixture(type)) {
       if (!isInBounds(ox, oy)) return { ok: false, reason: 'bounds' };
@@ -2668,16 +2707,7 @@
     for (let dy = 0; dy < h; dy++) {
       for (let dx = 0; dx < w; dx++) {
         const tx = ox + dx, ty = oy + dy;
-        if (!isInBounds(tx, ty)) return { ok: false, reason: 'bounds' };
-        if(diagReserve204(tx,ty)||(curveReserve215(tx,ty)&&(type!=='road'||isWaterTile(tx,ty))))return {ok:false,reason:'occupied'};
-        if (isWaterTile(tx, ty) && !isRoadType(type)) return { ok: false, reason: 'water' };
-        const existing = state.grid[ty][tx];
-        if (existing) {
-          if (canClearNatural95(existing)) continue;
-          const exOrig = getOrigin(tx, ty);
-          const isIgnored = ignoreOrigin && exOrig && exOrig.x === ignoreOrigin.x && exOrig.y === ignoreOrigin.y;
-          if (!isIgnored) return { ok: false, reason: 'occupied' };
-        }
+        const chk=placementCell223(tx,ty,type,ignoreOrigin);if(!chk.ok)return chk;
       }
     }
     return { ok: true };
@@ -5665,6 +5695,9 @@
     ctx.setLineDash([]);
     ctx.restore();
 
+    if(state.pendingTile&&placementHint223?.tool===pType&&!canFit){
+      const h=placementHint223;ctx.save();isoFootprintPath(ctx,h.tx,h.ty,h.w,h.h,.04);ctx.fillStyle='rgba(116,179,108,.27)';ctx.strokeStyle='#568451';ctx.lineWidth=1.8;ctx.setLineDash([4,3]);ctx.fill();ctx.stroke();ctx.restore();
+    }
     // Ghost sprite nằm TRÊN drawList -> hết lỗi nhà bên cạnh đè xuyên mái
     const _pb = (state.pendingBuild && state.pendingBuild.type === pType)
       ? state.pendingBuild
@@ -24586,6 +24619,11 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         ctx.fill();
         ctx.lineWidth = isPending ? 2.6 : 1.9;
         ctx.stroke();
+        if(isPending&&!canFit&&BUILDINGS[pType]&&!isRoadType(pType)&&!isStreetFixture(pType)&&state.tool!=='move'){
+          for(let dy=0;dy<pSz.h;dy++)for(let dx=0;dx<pSz.w;dx++){
+            const ok=placementCell223(tx+dx,ty+dy,pType).ok;isoFootprintPath(ctx,tx+dx,ty+dy,1,1,.025);ctx.fillStyle=ok?'rgba(116,179,108,.42)':'rgba(214,118,124,.42)';ctx.strokeStyle=ok?'#568451':'#B85860';ctx.lineWidth=1.3;ctx.fill();ctx.stroke();
+          }
+        }
         if (pSz.w > 1 || pSz.h > 1) {
           ctx.strokeStyle = canFit ? 'rgba(255,255,255,0.65)' : 'rgba(255,235,235,0.65)';
           ctx.lineWidth = 1.0;
@@ -26273,7 +26311,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if (!chk.ok) {
       if (chk.reason === 'bounds') toast(state.lang === 'vi' ? 'Ngoài ranh giới! Bấm Mở rộng.' : 'Outside town border! Tap Expand.');
       else if (chk.reason === 'water') toast(state.lang === 'vi' ? 'Không thể xây đè lên mặt sông!' : 'Cannot build on the river!');
-      else toast(state.lang === 'vi' ? 'Vùng đất bị vướng công trình khác!' : 'Footprint overlaps an existing building!');
+      else toast(placementReason223(chk.reason));
       return false;
     }
     const def = BUILDINGS[actualId];
@@ -26884,6 +26922,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     btn.disabled = !valid;
     btn.style.opacity = valid ? '' : '0.38';
     btn.style.pointerEvents = valid ? '' : 'none';
+    syncPlacementHint223();
   }
 
   function worldToScreen(wx, wy) {
@@ -27380,7 +27419,9 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const swE = document.getElementById('btn-switch-erase');
       if (swE) swE.classList.toggle('show', state.tool === 'erase');
       b.classList.add('show');
+      if(showConfirm)syncPlacementHint223();else{placementHint223=null;const h=document.getElementById('btn-placement-hint223');if(h)h.style.display='none';}
     } else {
+      placementHint223=null;const h=document.getElementById('btn-placement-hint223');if(h)h.style.display='none';
       const swE = document.getElementById('btn-switch-erase');
       if (swE) swE.classList.remove('show');
       if (confirmBtn) {
@@ -27519,7 +27560,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         : (state.pendingBuild?.type === tool ? state.pendingBuild.variant : null);
       const _cSz = getBuildingFootprint(tool, _cVar, _cRot);
       if (!canPlaceFootprint(tx, ty, _cSz.w, _cSz.h, tool).ok) {
-        toast(state.lang === 'vi' ? 'Vị trí này không hợp lệ để đặt công trình!' : 'Invalid tile for placement!');
+        toast(placementReason223(canPlaceFootprint(tx,ty,_cSz.w,_cSz.h,tool).reason));
         return;
       }
     }
