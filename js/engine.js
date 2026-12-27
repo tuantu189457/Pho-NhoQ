@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v266-follow-edge';
+    badge.textContent='v267-grade-join';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -4452,6 +4452,53 @@
       }
       return best;
     }
+    // V267: flat D-pad strokes stop at the first actual same-grade junction.
+    // Work in source space so splitting an Euler arc keeps exact graph nodes.
+    function gradeJoin267(base,run,list){
+      if(pendingSlope!=='flat'||base.h0!==base.h1)return null;
+      const from=base.from,raw=base.to,h=base.h0,len=dist(from,raw),n=normal(run);
+      let crossing=null,near=null;
+      for(const e of list){
+        if(e.h0!==h||e.h1!==h||dist(e.from,from)>spanLength246(e)+len+1)continue;
+        if(dist(closest247(e,from).p,from)<.04)continue;
+        const signed=q=>dot(delta(from,q.p),n);
+        const offer=(q,exact)=>{
+          const v=delta(from,q.p),forward=dot(v,run),lateral=Math.abs(dot(v,n)),d=dist(raw,q.p);
+          const align=Math.abs(dot(q.tangent,run));
+          if(forward<.055||forward>len+(exact?1e-6:.32)||norm(v)>len+.4)return;
+          // Do not eat a neighboring parallel carriageway or its shoulder.
+          if(align>.995&&q.t>1e-5&&q.t<.99999&&dist(closest247(e,from).p,from)>width(e)/2+.04)return;
+          if(q.t<1e-5&&dot(unit(v),q.tangent)<TURN_LIMIT244)return;
+          if(exact){
+            if(!crossing||forward<crossing.rank)crossing={q,rank:forward};
+          }else if(d<=.34&&lateral<=.27&&forward>=Math.min(.29,len*.45)){
+            const rank=d+.08*(1-align);
+            if(!near||rank<near.rank)near={q,rank};
+          }
+        };
+        const steps=e.arc242?Math.max(12,Math.ceil(spanLength246(e)/.08)):1;
+        let a=sourcePoint247(e,0),fa=signed(a);
+        if(Math.abs(fa)<1e-8)offer(a,true);
+        for(let i=1;i<=steps;i++){
+          const b=sourcePoint247(e,i/steps),fb=signed(b);
+          if(Math.abs(fb)<1e-8)offer(b,true);
+          if(fa*fb<0){
+            let lo=a.t,hi=b.t;
+            for(let k=0;k<42;k++){
+              const mid=(lo+hi)/2,fm=signed(sourcePoint247(e,mid));
+              if(fm*fa>0)lo=mid;else hi=mid;
+            }
+            offer(sourcePoint247(e,(lo+hi)/2),true);
+          }
+          a=b;fa=fb;
+        }
+        for(const q of [sourcePoint247(e,0),sourcePoint247(e,1),closest247(e,raw)])offer(q,false);
+      }
+      const q=(crossing||near)?.q;
+      if(!q)return null;
+      const candidate={...base,to:q.p,h1:h};
+      return !parallelBlocked256(candidate,list)&&normalize([candidate]).length?candidate:null;
+    }
     function draft(){
       if(!pen||dir===null)return null;
       if(follow266)return followDraft266(unit(step(dir)));
@@ -4479,6 +4526,8 @@
         const q={...base,to:parallel.q,h1:parallel.h};
         if(!parallelBlocked256(q,list))return q;
       }
+      const gradeJoin=gradeJoin267(base,run,list);
+      if(gradeJoin)return gradeJoin;
       const target=snap247(from,raw,h1,run);
       if(target){
         const q={...base,to:target.p,h1:target.h};
@@ -4687,7 +4736,13 @@
             const hit=intersection249(a.p,b.p,c.p,d.p);if(!hit)continue;
             const {t,k}=hit,ends=(i===1&&t<1e-5||i===l.pts.length-1&&t>.99999)&&(j===1&&k<1e-5||j===o.pts.length-1&&k>.99999);
             const h=a.h+t*(b.h-a.h),z=c.h+k*(d.h-c.h),gap=Math.abs(h-z);
-            if(ends&&joined&&gap<.025)continue;
+            if(joined&&gap<.025){
+              const ld=a.d+(b.d-a.d)*t,od=c.d+(d.d-c.d)*k;
+              const localJoin=Math.min(l.a===o.a?ld+od:Infinity,l.a===o.b?ld+o.length-od:Infinity,
+                l.b===o.a?l.length-ld+od:Infinity,l.b===o.b?l.length-ld+o.length-od:Infinity);
+              if(ends||localJoin<limit+.32){crossings.push(mix(a.p,b.p,t));continue;}
+            }
+            if(gap<.025&&s.h0===s.h1&&o.source.h0===o.source.h1)return 'Cùng cao độ · Nối vào nút giao';
             if(clearanceGap252(h,z)<MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)return clearanceMessage249();
             crossings.push(mix(a.p,b.p,t));
           }
@@ -5361,6 +5416,7 @@
       function offer(p,h,z,t,d,exact,source=null){
         if(!Number.isFinite(h)||!Number.isFinite(z))return;
         if(t<.045&&Math.abs(h-s.h0)<.025)return;
+        if(lookahead&&source&&s.h0===s.h1&&source.h0===source.h1&&Math.abs(h-z)<.025)return;
         if(clearanceGap252(z,h)>=MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)return;
         if(!exact)return;
         const labelH=tier252(h),target=required249(h),score=(exact?0:10)+t+d*.12,q={p,h,target,t,score,labelH,source,upper:!!source&&tier252(h)>tier252(z),upperTarget:Math.ceil((z+MIN_OVERPASS_CLEARANCE-1e-7)*4)/4};
