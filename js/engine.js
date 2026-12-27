@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v220-curve-traffic';
+    badge.textContent='v221-curve-network';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3306,6 +3306,7 @@
       layer('asphalt',asphaltColor,ROAD_Z,capRoad,0,true);
       if(live){
         scope.surface=surfaces;
+        scope.gridAsphalt221=oldAsphalt;
         // Deterministic furniture budget for an entire shared junction.
         // Only outward-facing sidewalk feet; no trapped/back-facing posts.
         if(!scope.props214){
@@ -3451,6 +3452,29 @@
             const p=point(t,w);return junctionContains212(surfaces.asphalt,p.u,p.v)&&!junctionContains212(curveSurface,p.u,p.v)&&(isCore||!junctionContains212(core,p.u,p.v));
           });
           const lo=pair.before?-.5:-.13,hi=pair.after?.5:.13;
+          // V221: the old all-width mask erased both carriageway guides
+          // even when only one side touched a curve. Restore each lane
+          // independently, only on genuine straight grid approaches.
+          const ax=pair.h?pair.k:pair.f,ay=pair.h?pair.f:pair.k;
+          const curveApproach=curves.length&&!isCore&&!diagAffected209(ax,ay)&&
+            !diagAffected209(ax+Number(!pair.h),ay+Number(pair.h));
+          if(curveApproach){
+            for(const w of [-sec.middle,sec.middle,-.039,.039]){
+              let run=null;const n=Math.ceil((hi-lo)/.025);
+              for(let i=0;i<=n;i++){
+                const t=lo+(hi-lo)*i/n,p=point(t,w);
+                const ok=junctionContains212(surfaces.asphalt,p.u,p.v)&&
+                  !junctionContains212(curveSurface,p.u,p.v);
+                if(ok&&run===null)run=t;
+                if(run!==null&&(!ok||i===n)){
+                  const end=ok?t:t-(hi-lo)/n;
+                  if(end-run>.045)(Math.abs(w)>.1?lanes:centers).push([point(run,w),point(end,w)]);
+                  run=null;
+                }
+              }
+            }
+            continue;
+          }
           let start=null;
           const add=(a,b)=>{
             if(b-a<.055)return;
@@ -7131,10 +7155,10 @@
 
   // V220: analytic, directed vehicle lanes for free curves. Only actual
   // cut endpoints are linked; touching sidewalk/caps never bridges a gap.
-  let curveTrafficCache220=null;
+  const curveTrafficCaches221=[null,null];
   const curveTrafficEdgeKey220=(px,py,x,y)=>px+','+py+'>'+x+','+y;
-  function curveTrafficLane220(g,sign){
-    const offset=sign*(g.roadType==='double'?.30:.13),length=curveAt215(g,0,offset).total;
+  function curveTrafficLane220(g,sign,walk=false){
+    const offset=sign*(walk?(g.roadType==='double'?.85:.36):(g.roadType==='double'?.30:.13)),length=curveAt215(g,0,offset).total;
     const point=t=>{const a=curveAt215(g,(sign>0?t:1-t)*length,offset);return {p:a.p,dir:a.dir.map(v=>v*sign)};};
     return {kind:'lane',g,sign,length,centerStart:sign>0?g.p0:g.p2,centerEnd:sign>0?g.p2:g.p0,
       start:point(0),end:point(1),links:[],canExit:false,
@@ -7143,14 +7167,23 @@
   function curveTrafficJoin220(a,b,onRoad,limit=.95,turn=false){
     const d=Math.hypot(b.p[0]-a.p[0],b.p[1]-a.p[1]);
     if(d>limit||(!turn&&a.dir[0]*b.dir[0]+a.dir[1]*b.dir[1]<-.30))return null;
-    const r=turn?.13:Math.min(.32,d*.38),c=a.p.map((v,i)=>v+a.dir[i]*r),e=b.p.map((v,i)=>v-b.dir[i]*r);
-    const pts=[],cum=[0],n=Math.max(6,Math.ceil((d+2*r)/.045));
-    for(let i=0;i<=n;i++){
-      const t=i/n,u=1-t,p=a.p.map((v,k)=>u*u*u*v+3*u*u*t*c[k]+3*u*t*t*e[k]+t*t*t*b.p[k]);
-      if(!onRoad(p[0],p[1]))return null;
-      if(i)cum.push(cum[i-1]+Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1]));
-      pts.push(p);
+    // Try the normal tangent join first. At a tight road mouth a shorter
+    // handle can stay entirely on the real paved surface when the first
+    // cubic overshoots. Never bridge an unpaved gap.
+    const base=turn?.13:Math.min(.32,d*.38);
+    let pts,cum,n;
+    for(const factor of [1,.55,.2,0]){
+      const r=base*factor,c=a.p.map((v,i)=>v+a.dir[i]*r),e=b.p.map((v,i)=>v-b.dir[i]*r);
+      const trial=[],lengths=[0],count=Math.max(8,Math.ceil((d+2*r)/.025));let valid=true;
+      for(let i=0;i<=count;i++){
+        const t=i/count,u=1-t,p=a.p.map((v,k)=>u*u*u*v+3*u*u*t*c[k]+3*u*t*t*e[k]+t*t*t*b.p[k]);
+        if(!onRoad(p[0],p[1])){valid=false;break;}
+        if(i)lengths.push(lengths[i-1]+Math.hypot(p[0]-trial[i-1][0],p[1]-trial[i-1][1]));
+        trial.push(p);
+      }
+      if(valid){pts=trial;cum=lengths;n=count;break;}
     }
+    if(!pts)return null;
     const total=cum[n];
     return {kind:'join',length:Math.max(.025,total),sample(t){
       if(total<1e-7)return {gx:b.p[0],gy:b.p[1],hx:b.dir[0],hy:b.dir[1]};
@@ -7159,16 +7192,16 @@
       return {gx:p[0]+(q[0]-p[0])*f,gy:p[1]+(q[1]-p[1])*f,hx:q[0]-p[0],hy:q[1]-p[1]};
     }};
   }
-  function curveTrafficConnect220(lanes,onRoad){
+  function curveTrafficConnect220(lanes,onRoad,walk=false){
     for(const a of lanes)for(const b of lanes){
       if(a===b||a.g===b.g||Math.hypot(a.centerEnd[0]-b.centerStart[0],a.centerEnd[1]-b.centerStart[1])>.075)continue;
-      const leg=curveTrafficJoin220(a.end,b.start,onRoad,.48);
+      const leg=curveTrafficJoin220(a.end,b.start,onRoad,walk?.65:.48);
       if(leg)a.links.push({leg,lane:b});
     }
     // A cut single-road stub may turn back, but never jump to the far side
     // of a missing interval or U-turn across a double-road planted median.
     for(const a of lanes){
-      if(a.g.roadType==='double'||a.links.length||!(a.sign>0?a.g.capEnd:a.g.capStart))continue;
+      if(walk||a.g.roadType==='double'||a.links.length||!(a.sign>0?a.g.capEnd:a.g.capStart))continue;
       const b=lanes.find(b=>b.g===a.g&&b.sign===-a.sign);
       if(b){const leg=curveTrafficJoin220(a.end,b.start,onRoad,.35,true);if(leg)a.links.push({leg,lane:b});}
     }
@@ -7181,51 +7214,80 @@
       if(!changed)break;
     }
   }
-  function curveTrafficGraph220(){
-    if(!state.curveRoads?.length){curveTrafficCache220=null;return null;}
-    if(curveTrafficCache220?.ref===state.curveRoads&&curveTrafficCache220.rev===trafficRoadRevision38&&curveTrafficCache220.grid===state.grid)return curveTrafficCache220;
-    // The renderer already builds a cached, shared asphalt union. Do not
-    // compute or guess connectivity before that union is available.
-    const surface=diagScope212().surface?.asphalt;if(!surface)return null;
-    const onRoad=(x,y)=>junctionContains212(surface,x,y)||[[.018,0],[-.018,0],[0,.018],[0,-.018]].some(([dx,dy])=>junctionContains212(surface,x+dx,y+dy));
-    const lanes=curveTopology215().items.flatMap(({g})=>[curveTrafficLane220(g,1),curveTrafficLane220(g,-1)]);
+  // V221: distinguish the true grid surface from the curved union. The
+  // curve end must actually contact a grid road; a nearby cap or island
+  // cannot invent an edge. Include the original approach beyond the
+  // shared renderer's ownership boundary.
+  function curveTrafficGraph220(walk=false){
+    const slot=Number(walk),cache=curveTrafficCaches221[slot];
+    if(!state.curveRoads?.length){curveTrafficCaches221[slot]=null;return null;}
+    if(cache?.ref===state.curveRoads&&cache.rev===trafficRoadRevision38&&cache.grid===state.grid)return cache;
+    const scope=diagScope212(),surface=scope.surface;if(!surface)return null;
+    const actual=walk?surface.outer:surface.asphalt,grid=scope.gridAsphalt221;
+    const legacy=diagWidths209();
+    function legacyContains(x,y,w){
+      const cx=Math.round(x),cy=Math.round(y);
+      for(let j=cy-1;j<=cy+1;j++)for(let i=cx-1;i<=cx+1;i++){
+        if(!diagRoad207(diagCell204(i,j)))continue;
+        for(const b of getNeighbors(i,j)){
+          if(!diagRoad207(diagCell204(b.x,b.y)))continue;
+          // Shared nodes already have exact polygons; only recover the
+          // unowned legacy approach at the cache boundary.
+          if(scope.cells.has(junctionKey212(i,j))&&scope.cells.has(junctionKey212(b.x,b.y)))continue;
+          const dx=b.x-i,dy=b.y-j,len=dx*dx+dy*dy;
+          if(!len)continue;
+          const t=Math.max(0,Math.min(1,((x-i)*dx+(y-j)*dy)/len));
+          if(Math.hypot(x-i-t*dx,y-j-t*dy)<=w)return true;
+        }
+      }return false;
+    }
+    const covered=(index,x,y,tol)=>junctionContains212(index,x,y)||
+      [[tol,0],[-tol,0],[0,tol],[0,-tol]].some(([dx,dy])=>junctionContains212(index,x+dx,y+dy));
+    const onRoad=(x,y)=>covered(actual,x,y,walk?.085:.025)||legacyContains(x,y,walk?legacy.outer:legacy.asphalt);
+    const gridContact=p=>covered(grid,p[0],p[1],.045)||legacyContains(p[0],p[1],legacy.asphalt);
+    const lanes=curveTopology215().items.flatMap(({g})=>[curveTrafficLane220(g,1,walk),curveTrafficLane220(g,-1,walk)]);
     const entry=new Map(),candidates=[];
-    curveTrafficConnect220(lanes,onRoad);
+    curveTrafficConnect220(lanes,onRoad,walk);
     const flow=d=>d.axis==='u'?(d.side==='S'?[-1,0]:[1,0]):(d.side==='E'?[0,1]:[0,-1]);
     function legal(px,py,x,y){
+      if(walk)return true;
       const a=getDualRoadInfo(px,py),b=getDualRoadInfo(x,y),dx=x-px,dy=y-py;
       for(const d of [a,b])if(d){const f=flow(d);if(dx===-f[0]&&dy===-f[1])return false;}
       if(a&&!a.isStart&&!a.isEnd&&!a.isGap){
         const across=a.axis==='u'?(a.side==='S'?dy===1:dy===-1):(a.side==='E'?dx===1:dx===-1);
         if(across)return false;
-      }
-      return true;
+      }return true;
     }
     function edges(p,visit){
+      if(!gridContact(p))return;
       const cx=Math.round(p[0]),cy=Math.round(p[1]);
       for(let y=cy-1;y<=cy+1;y++)for(let x=cx-1;x<=cx+1;x++){
         if(!diagRoad207(diagCell204(x,y)))continue;
         for(const b of getNeighbors(x,y)){
           const nx=b.x,ny=b.y;if(!diagRoad207(diagCell204(nx,ny))||!legal(x,y,nx,ny))continue;
-          const dx=nx-x,dy=ny-y,len=Math.hypot(dx,dy),q=trafficEdge(x,y,dx,dy,false,1),a={p:[q.x,q.y],dir:[dx/len,dy/len]};
-          if(Math.hypot(q.x-p[0],q.y-p[1])>.95)continue;
-          visit(x,y,nx,ny,a);
+          const dx=nx-x,dy=ny-y,len=Math.hypot(dx,dy);
+          for(const side of walk?[-1,1]:[1]){
+            const q=trafficEdge(x,y,dx,dy,walk,side),a={p:[q.x,q.y],dir:[dx/len,dy/len]};
+            if(Math.hypot(q.x-p[0],q.y-p[1])>(walk?1.35:1.10))continue;
+            visit(x,y,nx,ny,a,side);
+          }
         }
       }
     }
     for(const lane of lanes){
-      const fits=(a,b)=>lane.g.roadType!=='double'||a.dir[0]*b.dir[0]+a.dir[1]*b.dir[1]>.25;
-      edges(lane.centerStart,(px,py,x,y,a)=>{
+      const fits=(a,b)=>walk||lane.g.roadType!=='double'||a.dir[0]*b.dir[0]+a.dir[1]*b.dir[1]>.25;
+      edges(lane.centerStart,(px,py,x,y,a,side)=>{
         if(!fits(a,lane.start))return;
-        const leg=curveTrafficJoin220(a,lane.start,onRoad);
-        if(leg)candidates.push({key:curveTrafficEdgeKey220(px,py,x,y),leg,lane});
+        const leg=curveTrafficJoin220(a,lane.start,onRoad,walk?1.15:1.10,walk);
+        if(leg)candidates.push({key:curveTrafficEdgeKey220(px,py,x,y),leg,lane,side,px,py,x,y});
       });
-      edges(lane.centerEnd,(px,py,x,y,b)=>{
+      edges(lane.centerEnd,(px,py,x,y,b,side)=>{
         if(!fits(lane.end,b))return;
-        const leg=curveTrafficJoin220(lane.end,b,onRoad);if(!leg)return;
-        for(const next of getNeighbors(x,y)){
-          if((next.x===px&&next.y===py)||!diagRoad207(diagCell204(next.x,next.y))||!legal(x,y,next.x,next.y))continue;
-          lane.links.push({leg,grid:{px,py,tx:x,ty:y,nx:next.x,ny:next.y}});
+        const leg=curveTrafficJoin220(lane.end,b,onRoad,walk?1.15:1.10,walk);if(!leg)return;
+        const nexts=getNeighbors(x,y).filter(next=>diagRoad207(diagCell204(next.x,next.y))&&legal(x,y,next.x,next.y));
+        const onward=nexts.filter(next=>next.x!==px||next.y!==py);
+        for(const next of onward.length?onward:nexts){
+          lane.links.push({leg,grid:{px,py,tx:x,ty:y,nx:next.x,ny:next.y,...(walk?{side}: {})}});
         }
       });
     }
@@ -7234,7 +7296,10 @@
       if(!entry.has(a.key))entry.set(a.key,[]);
       entry.get(a.key).push(a);
     }
-    return curveTrafficCache220={ref:state.curveRoads,rev:trafficRoadRevision38,grid:state.grid,lanes,entry};
+    // Nearest valid connector first, rather than randomly taking a long
+    // cross-lane detour. The graph is rebuilt only on topology changes.
+    for(const list of entry.values())list.sort((a,b)=>a.leg.length-b.leg.length);
+    return curveTrafficCaches221[slot]={ref:state.curveRoads,rev:trafficRoadRevision38,grid:state.grid,lanes,entry,walk};
   }
   function curveTrafficSet220(v,graph,leg,after=null){
     v._curve220={graph,leg,after};v.t=0;v.isUturn=false;
@@ -7242,16 +7307,17 @@
   }
   function curveTrafficEnter220(v,graph){
     if(!graph)return false;
-    const links=graph.entry.get(curveTrafficEdgeKey220(v.tx,v.ty,v.nx,v.ny));
-    if(!links?.length)return false;
+    const links=(graph.entry.get(curveTrafficEdgeKey220(v.tx,v.ty,v.nx,v.ny))||[]).filter(a=>!graph.walk||a.side===(v.side<0?-1:1));
+    if(!links.length)return false;
     const onward=getNeighbors(v.nx,v.ny).some(p=>p.x!==v.tx||p.y!==v.ty);
-    if(onward&&Math.random()>.55)return false;
-    const a=links[Math.floor(Math.random()*links.length)];
+    const active=(graph.walk?citizens:vehicles).some(e=>e._curve220?.graph===graph);
+    if(active&&onward&&Math.random()>.55)return false;
+    const a=links[0];
     curveTrafficSet220(v,graph,a.leg,{lane:a.lane});return true;
   }
   function curveTrafficAdvance220(v,dt,slow,index,near){
     const r=v._curve220,leg=r.leg;let t=Math.min(1,v.t+dt*v.spd*slow/leg.length);
-    if(r.after?.grid&&ROAD_CONTROL.enableVehicleStopAtRed){
+    if(!r.graph.walk&&r.after?.grid&&ROAD_CONTROL.enableVehicleStopAtRed){
       const g=r.after.grid,axis=g.tx!==g.px?0:1;
       if(rcHasSignal(g.tx,g.ty)&&!rcNoPower(g.tx,g.ty)&&rcPhase(g.tx,g.ty,axis)!==2&&v.t<=.82)t=Math.min(t,.82);
     }
@@ -7283,8 +7349,8 @@
       vehicles = [];
       return;
     }
-    const curveGraph220=curveTrafficGraph220();
-    trafficPrune(citizens); trafficPrune(vehicles,curveGraph220);
+    const curveGraph220=curveTrafficGraph220(),walkGraph221=curveTrafficGraph220(true);
+    trafficPrune(citizens,walkGraph221); trafficPrune(vehicles,curveGraph220);
     const maxWalkers = Math.min(TRAFFIC_V7.maxPeople, Math.max(4, Math.floor(Math.sqrt(state.pop) * 1.4)));
     // V178: Noir adds 25% total vehicles, within the existing spawn/spacing and render LOD rules.
     const noirDensity178=tyMode110?1.25:1;
@@ -7334,8 +7400,16 @@
       const vacant = poolRoads.filter(r => !busy56.has(r.y*MAP_SIZE+r.x));
       if (!vacant.length) break;
       const rt = vacant[Math.floor(Math.random() * vacant.length)];
+      let approach=null;
+      if(curveGraph220?.entry.size&&!vehicles.some(v=>v._curve220)){
+        const spots=new Set(vacant.map(r=>r.y*MAP_SIZE+r.x));
+        for(const list of curveGraph220.entry.values()){
+          const a=list[0];if(spots.has(a.py*MAP_SIZE+a.px)&&!busy56.has(a.y*MAP_SIZE+a.x)){approach=a;break;}
+        }
+      }
       vehicles.push({
-        tx: rt.x, ty: rt.y, nx: rt.x, ny: rt.y, px: rt.x, py: rt.y, t: 1,
+        tx: approach?.px??rt.x, ty: approach?.py??rt.y, nx: approach?.x??rt.x, ny: approach?.y??rt.y,
+        px: approach?2*approach.px-approach.x:rt.x, py: approach?2*approach.py-approach.y:rt.y, t: approach?.x!==undefined?0:1,
         spd: spec.spd,
         isMoto: spec.isMoto,
         kind: spec.vKind,
@@ -7351,9 +7425,11 @@
     const trafficSlow = 1 - (state.metrics.traffic / 240);
 
     for (const c of citizens) {
+      if(c._curve220){c.phase+=dt*7;curveTrafficAdvance220(c,dt,state.weather==='rain'?.85:1,null,[]);continue;}
       c.t += dt * c.spd * (state.weather === 'rain' ? 0.85 : 1) / trafficGetPath(c,true).length;
       c.phase += dt * 7;
       if (c.t >= 1) {
+        if(curveTrafficEnter220(c,walkGraph221))continue;
         const curX = c.nx, curY = c.ny;
         const nb = getNeighbors(curX, curY);
         if (nb.length === 0) { c.t = 0; continue; }
@@ -21034,7 +21110,7 @@ function trafficSample(q,t){
   if(Math.abs(q.hx)+Math.abs(q.hy)<1e-6){q.hx=q.nx-q.x||1;q.hy=q.ny-q.y;}
   return q;
 }
-function trafficPose(e,walk,t=e.t){return !walk&&e._curve220?e._curve220.leg.sample(trafficClamp(t)):trafficSample(trafficGetPath(e,walk),t);}
+function trafficPose(e,walk,t=e.t){return e._curve220?e._curve220.leg.sample(trafficClamp(t)):trafficSample(trafficGetPath(e,walk),t);}
 function trafficFacing(dx,dy){return Math.abs(dx)>=Math.abs(dy)?(dx>=0?0:2):(dy>=0?1:3);}
 function trafficIndex(s){let n=0;for(let i=0;i<s.length;i++)n=(Math.imul(n,31)+s.charCodeAt(i))>>>0;return n;}
 function trafficSprite(kind,paint,shirt,hat,dir,phase,mono){
@@ -24952,7 +25028,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const drawX=(q.gx-q.gy)*ISO_HW,footY=(q.gx+q.gy)*ISO_HH;
       const nx=Math.round(q.gx),ny=Math.round(q.gy),nu=Math.abs(q.gx-nx),nv=Math.abs(q.gy-ny);
       const crossing=rcJunction(nx,ny)&&((nu>=.34&&nv<.24)||(nv>=.34&&nu<.24));
-      const surfaceZ=pedestrianSurfaceZ(q.gx,q.gy);
+      const surfaceZ=c._curve220?(junctionContains212(diagScope212().surface?.asphalt,q.gx,q.gy)?ROAD_Z:SIDEWALK_ELEV):pedestrianSurfaceZ(q.gx,q.gy);
       const drawY=footY-surfaceZ;
       if(isVis(drawX,drawY)){const r=trafficRecord59(dynamic59.people,c);r.sy=footY;r.kind='npc';r.c=c;r.drawX=drawX;r.drawY=drawY;r.crossing=surfaceZ<ROAD_Z+.4;r.gx=q.gx;r.gy=q.gy;r.hx=q.hx;r.hy=q.hy;drawList.push(r);}
     }
