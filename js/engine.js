@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v284-rich-palette';
+    badge.textContent='v285-merge-mouth';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3658,6 +3658,12 @@
           l=next;
         }
         mark(ramp,n,-j.side,reach,[...related.keys()].filter(l=>l!==ramp));
+        // Mouth is physically inside the outer lane. Ensure both ramp
+        // edge lines terminate at the mouth instead of drawing a stub.
+        for(const q of ramp.pts)if((incoming?ramp.length-q.d:q.d)<=.18){
+          (q.edgeOpen283??={})[-1]=true;q.edgeOpen283[1]=true;
+        }
+        for(const l of [mainIn,mainOut])for(const q of l.pts)if((l.a===n?q.d:l.length-q.d)<=.18)(q.edgeOpen283??={})[j.side]=true;
         // Incoming cars continue onto the outer lane, then gradually return
         // to the normal traffic centerline within the actual outgoing deck.
         if(incoming&&mainOut.length>.12){
@@ -5163,19 +5169,29 @@
       for(const e of localSources278(s)){
         if(e===s||e.edgeTo283||e.edgeFrom283)continue;
         const q0=closest247(e,s.to),near=dist(q0.p,s.to);
-        if(near>1.2||Math.abs(q0.h-s.h1)>.600001||tier277(q0.h)!==tier277(s.h1))continue;
-        if(dist(closest247(e,s.from).p,s.from)<width(e)/2+.10)continue;
-        if(dot(end,q0.tangent)<.12||Math.abs(dot(end,q0.tangent))>.995&&near>spacing(s,e)*.75)continue;
-        const side=Math.sign(dot(delta(q0.p,s.from),normal(q0.tangent)));
-        if(!side||Math.abs(dot(delta(q0.p,s.from),normal(q0.tangent)))<width(e)/2+.08)continue;
-        const anchorAt=t=>sourcePoint247(e,clamp247(t));
-        for(const q of [q0,anchorAt(q0.t+.22/spanLength246(e)),anchorAt(q0.t+.48/spanLength246(e))]){
-          if(q.t<.025/spanLength246(e)||q.t>1-.025/spanLength246(e))continue;
+        // Measure distance to the road shoulder, not only its centerline.
+        if(near>1.2+width(e)/2||Math.abs(q0.h-s.h1)>.600001||tier277(q0.h)!==tier277(s.h1))continue;
+        if(dist(e.to,s.from)<.035&&Math.abs(e.h1-s.h0)<.025||dist(e.from,s.from)<.035&&Math.abs(e.h0-s.h0)<.025)continue;
+        if(dot(end,q0.tangent)<.12)continue;
+        const probe=sourcePoint247(s,Math.max(0,1-.65/Math.max(length,.65))).p;
+        const sideOf=p=>dot(delta(q0.p,p),normal(q0.tangent));
+        const lateral=sideOf(probe),side=Math.sign(Math.abs(lateral)>.035?lateral:sideOf(s.to)||sideOf(s.from));
+        if(!side)continue;
+        const span=spanLength246(e),anchorAt=t=>sourcePoint247(e,clamp247(t));
+        const seen285=new Set();
+        for(const q of [q0,anchorAt(q0.t+.22/span),anchorAt(q0.t+.48/span),anchorAt(q0.t-.22/span),anchorAt(q0.t-.48/span),anchorAt(0),anchorAt(1)]){
+          // Existing through-nodes are valid mouths too. Snap near-end
+          // projections exactly onto the node; topology validation below
+          // still requires both main-road arms.
+          if(q.t*span<.035){q.t=0;Object.assign(q,anchorAt(0));}
+          else if((1-q.t)*span<.035){q.t=1;Object.assign(q,anchorAt(1));}
+          const key285=q.t.toFixed(6);if(seen285.has(key285))continue;seen285.add(key285);
           if(Math.abs(q.h-quant248(q.h))>1e-6)continue; // do not distort an existing grade
-          if(dist(s.to,q.p)>1.2||Math.abs(q.h-s.h1)>.600001||tier277(q.h)!==tier277(s.h1))continue;
+          if(dist(s.to,q.p)>1.2+width(e)/2||Math.abs(q.h-s.h1)>.600001||tier277(q.h)!==tier277(s.h1)||dot(end,q.tangent)<.12)continue;
           const lane=network().lanes.find(l=>l.source===e&&dist(closest247(l.s,q.p).p,q.p)<.035);
           if(lane?.inner===side)continue;
           const to=add(q.p,normal(q.tangent),side*width(e)*(count(e)-1)/(2*count(e)));
+          if(dist(s.to,to)>1.2)continue;
           const chord=delta(s.from,to),d=norm(chord);
           if(d<.22||(!s.arc242&&dot(chord,start)<.08))continue;
           const angle=-side*15*radians244,c=Math.cos(angle),v=Math.sin(angle);
@@ -5197,7 +5213,7 @@
       options.sort((a,b)=>a.rank-b.rank);
       // Full placement still checks every source and building. A magnet
       // must not convert a valid standalone stroke into an invalid one.
-      for(const {candidate} of options.slice(0,4)){
+      for(const {candidate} of options.slice(0,12)){
         const parts=splitPoints247(localSources278(candidate),joinPoints283(candidate));
         const built=build([...parts,candidate]).lanes;
         if(!built.some(l=>l.source===candidate&&l.b.edgeJoin283?.ramp===l))continue;
