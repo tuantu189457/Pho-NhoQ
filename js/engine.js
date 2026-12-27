@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v259-seam-car-deck';
+    badge.textContent='v260-flush-deck';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3146,7 +3146,7 @@
   // Modular one-way highways. All topology lives in grid space, including height.
   const lanes237 = (() => {
     const MAX_ELEVATION = 6, MAX_TIER_RISE_PER_TILE=.50, TIER_HEIGHT_PX=ISO_HH*.69, rise=TIER_HEIGHT_PX;
-    const MIN_OVERPASS_CLEARANCE=1.0,SNAP_TOLERANCE248=.35,SIDE_GAP248=.15;
+    const MIN_OVERPASS_CLEARANCE=1.0,SNAP_TOLERANCE248=.35,SIDE_GAP248=.15,SHOULDER_SNAP260=.55;
     const quant248=h=>Math.round(Math.max(0,Math.min(MAX_ELEVATION,h))*4)/4;
     const GRADE_WARN246=.10, TIER_TO_TILE246=TIER_HEIGHT_PX/(2*ISO_HH), ARROW_END_CLEAR246=.8;
     const twoLaneAsphaltWidth = () => 2 * diagWidths209().asphalt;
@@ -3276,7 +3276,7 @@
             if(Math.abs(dot(d,heading(other)))<.9998)continue;
             const a=delta(s.from,other.from),b=delta(s.from,other.to);
             const side=dot(a,n),gap=Math.abs(side)-width(s);
-            if(gap<-.02||gap>.35001)continue;
+            if(gap<-.02||gap>SHOULDER_SNAP260+.00001)continue;
             // Keep curve-connected centerlines fixed; close positive gaps with a shared derived seam.
             const anchored=[s,other].some(a=>arcNodes244.has(key(a,false))||arcNodes244.has(key(a,true)));
             if(anchored&&gap< -AXIS_EPS244)continue;
@@ -3328,7 +3328,7 @@
           // Keep actual source endpoints; meet halfway across a small positive gap.
           const lateral=Math.abs(dot(delta(b.s.from,a.s.from),normal(heading(b.s))));
           const gap=lateral-spacing(a.s,b.s);
-          if(gap<-.02001||gap>.35001)continue;
+          if(gap<-.02001||gap>SHOULDER_SNAP260+.00001)continue;
           a.mate=b;b.mate=a;a.primary=true;
           a.seam258=b.seam258=Math.max(0,gap)/2;
           const same=dot(heading(a.s),heading(b.s))>0;
@@ -3550,7 +3550,7 @@
         const h=o.a.h+(o.b.h-o.a.h)*u;
         if(Math.abs(h-q.h)>.025)continue;
         const offset=delta(q.p,mix(o.a.p,o.b.p,u)),side=dot(offset,n),gap=Math.abs(side)-spacing(l.s,o.l.s);
-        if(Math.abs(dot(offset,unit(q.dir)))>.12||gap<-.025||gap>.35001)continue;
+        if(Math.abs(dot(offset,unit(q.dir)))>.12||gap<-.025||gap>SHOULDER_SNAP260+.00001)continue;
         const k=Math.sign(side);
         if(k&&(!best[k]||gap<best[k].gap))best[k]={gap,extension:Math.max(0,gap)*.5+.001};
       }
@@ -4293,7 +4293,7 @@
       const n=normal(heading(s)),options=[];
       for(const e of list){
         const q=parallelSpan255(s,e),w=spacing(s,e);
-        if(!q||q.maxGap>.025||q.side<w-.002||q.side>w+.35)continue;
+        if(!q||q.maxGap>.025||q.side<w-.002||q.side>w+SHOULDER_SNAP260)continue;
         const side=dot(delta(s.from,e.from),n);
         const offset=side-Math.sign(side)*w;
         if(Math.abs(offset)>.001)options.push(offset);
@@ -4442,6 +4442,43 @@
             list=candidate;changed=found=true;break;
           }}
           if(found)break;
+        }
+      }
+      // V260: after separating true collisions, close the positive shoulder gap
+      // of independent, equal-grade two-lane carriageways. Never move one
+      // segment away from its own junction or join decks at different heights.
+      const tried260=new Set();
+      for(let pass=0;pass<Math.min(12,groups.length*2);pass++){
+        let pair=null;
+        outer260:for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
+          if(groupOf[i]===groupOf[j]||tried260.has(i+':'+j)||count(list[i])!==2||count(list[j])!==2)continue;
+          const q=parallelSpan255(list[i],list[j]),w=spacing(list[i],list[j]);
+          if(q&&q.maxGap<.025&&q.side>w+.003&&q.maxSide<=w+SHOULDER_SNAP260&&q.maxSide-q.side<.003){
+            pair=[i,j];break outer260;
+          }
+        }
+        if(!pair)break;
+        const [i,j]=pair;tried260.add(i+':'+j);
+        const order=[i,j].sort((a,b)=>groups[groupOf[a]].length-groups[groupOf[b]].length||b-a);
+        for(const k of order){
+          const fixed=k===i?j:i,s=list[k],e=list[fixed],group=groups[groupOf[k]],moving=new Set(group);
+          const n=normal(heading(s)),side=dot(delta(s.from,e.from),n);
+          const amount=side-Math.sign(side)*spacing(s,e);
+          if(Math.abs(amount)<.003||Math.abs(amount)>SHOULDER_SNAP260+.001)continue;
+          const candidate=list.map((z,t)=>moving.has(t)?translate257(z,n,amount):z);
+          if(group.some(t=>!normalize([candidate[t]]).length))continue;
+          if(group.some(t=>candidate.some((z,u)=>!moving.has(u)&&deckConflict257(candidate[t],z))))continue;
+          // Preserve existing flush neighboring carriageways; don't trade one seam for another.
+          if(group.some(t=>list.some((z,u)=>{
+            if(moving.has(u))return false;
+            const old=parallelSpan255(list[t],z),w=spacing(list[t],z);
+            if(!old||old.maxGap>=.025||Math.abs(old.side-w)>.005)return false;
+            const next=parallelSpan255(candidate[t],candidate[u]);
+            return !next||next.maxGap>=.025||Math.abs(next.side-w)>.005;
+          })))continue;
+          const built=build(candidate).lanes;
+          if(group.some(t=>invalid(candidate[t],candidate.filter((_,u)=>u!==t),built)))continue;
+          list=candidate;changed=true;break;
         }
       }
       return changed?list:input;
@@ -8414,7 +8451,7 @@
       state.terrain = (Array.isArray(d.terrain) && d.terrain.length === MAP_SIZE) ? d.terrain : generateRiverTerrain();
       const repaired257=lanes237.separate257(state.lanes237);
       if(repaired257!==state.lanes237){
-        try{const backup=SAVE_KEY+'_before_v257';if(!localStorage.getItem(backup))localStorage.setItem(backup,raw);}catch(_){}
+        try{const backup=SAVE_KEY+'_before_v260';if(!localStorage.getItem(backup))localStorage.setItem(backup,raw);}catch(_){}
         state.lanes237=repaired257;lanes237.reset();
       }
       state.shore201=d.shore201&&typeof d.shore201==='object'&&!Array.isArray(d.shore201)?d.shore201:{};
