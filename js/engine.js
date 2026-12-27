@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v271-edge-buttons';
+    badge.textContent='v272-bend-snap';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -4545,6 +4545,52 @@
       }
       return false;
     }
+    // Recover a free approach that stopped short, drifted or overshot a bend.
+    // Replace only its last straight span, atomically with the first offset arc.
+    function recoverBend272(){
+      if(!pen||!edgeAnchor270(pen))return false;
+      const roads=state.lanes237,at=(p,h)=>h===pen.h&&dist(p,pen.p)<1e-5;
+      const incident=roads.filter(e=>at(e.to,e.h1)||at(e.from,e.h0));
+      if(incident.length!==1)return false;
+      const tail=incident[0];
+      if(tail.arc242||!at(tail.to,tail.h1)||tail.h0!==pen.h||count(tail)!==laneCount)return false;
+      const forward=heading(tail),choices=[];
+      if(dot(forward,exitDirection()||forward)<.9)return false;
+      for(const e of roads){
+        if(!e.arc242||e.h0!==pen.h||e.h1!==pen.h)continue;
+        const len=spanLength246(e);
+        if(Math.min(dist(e.from,pen.p),dist(e.to,pen.p))>len+2.5)continue;
+        for(const side of [-1,1]){
+          const near=edgeParam268(e,pen.p,side);
+          for(const sign of [1,-1]){
+            const start=sign===1?0:1;
+            for(const t of new Set([start,near])){
+              const left=sign===1?1-t:t;
+              if(left*len<.026)continue;
+              const p=edgePoint266(e,t,side),miss=dist(p,pen.p);
+              if(miss<1e-6||miss>1.05)continue;
+              const run=unit(delta(tail.from,p)),tangent=sourcePoint247(e,t).tangent.map(x=>sign*x);
+              if(dot(run,forward)<.94||dot(run,tangent)<.94)continue;
+              const approach={...tail,to:p,axis244:true,follow266:true};
+              let dt=Math.min(left,(shortStep?SHORT_STEP_LEN:1)/len);
+              if((left-dt)*len<.06)dt=left;
+              const arc=edgePiece266(e,t,clamp247(t+sign*dt),side);
+              if(arc)choices.push({approach,arc,score:miss+4*(1-dot(run,tangent))+(t===start?0:.3)});
+            }
+          }
+        }
+      }
+      const base=roads.filter(e=>e!==tail);
+      for(const {approach,arc} of choices.sort((a,b)=>a.score-b.score)){
+        if(invalid(approach,base)||invalid(arc,[...base,approach]))continue;
+        const step={s:arc,before:roads,pen,autoBefore:auto245,resultBefore:autoResult245};
+        stack.push(step);aim=null;auto245=autoResult245=null;
+        pen={p:arc.to,h:arc.h1,tangent:endDir244(arc)};
+        commit([...base,approach,arc],step);
+        return true;
+      }
+      return false;
+    }
     function pressEdge269(){
       follow266=true;connectMode247=false;connectA247=connectPreview247=null;
       dir=null;ghostTurn=0;pendingSlope='flat';failed249=ahead249=null;auto245=autoResult245=null;clearHandles245();
@@ -4553,7 +4599,7 @@
         const next=forward&&(followDraft266(forward,true)||(!anchored&&!pen.source251&&followDraft266(forward.map(x=>-x),true)));
         if(next&&!invalid(next,splitAtEnds(next))){accept(next);return;}
       }
-      if(autoEdge269())return;
+      if(recoverBend272()||autoEdge269())return;
       toast(edgeAnchor270(pen)?'Không có mép nối liền đầu bút · Giữ nguyên cao độ':'Chưa tìm thấy mép trống cùng cao độ gần đầu bút');sync();
     }
     function continueEdge268(){
