@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v269-one-button-edge';
+    badge.textContent='v270-continuous-edge';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -4471,25 +4471,39 @@
       }
       return best;
     }
-    // V269: use the active pen (or view centre) as the reference, no shoulder tap required.
+    // V270: a committed endpoint is an anchor, never a disposable search cursor.
+    function edgeAnchor270(q){
+      return !!q&&state.lanes237.some(e=>
+        (Math.abs(e.h0-q.h)<1e-6&&dist(e.from,q.p)<1e-5)||
+        (Math.abs(e.h1-q.h)<1e-6&&dist(e.to,q.p)<1e-5));
+    }
+    function edgeBridge270(old,q,forward){
+      if(!old||!forward)return null;
+      const v=delta(old.p,q.p),len=norm(v),run=unit(v);
+      if(len<=.025||len>1.05||dot(run,forward)<.87||dot(run,q.tangent)<.87)return null;
+      if(Math.abs(q.h-old.h)>Math.min(.5,quant248(len*MAX_TIER_RISE_PER_TILE))+1e-8)return null;
+      return {from:old.p,to:q.p,h0:old.h,h1:q.h,laneCount,oneWay:true,roadClass:'highway',axis244:true,follow266:true};
+    }
     function autoEdge269(){
       const old=pen,ref=old?project(old.p,old.h):[state.cam.x,state.cam.y],forward=old&&exitDirection();
-      const options=[];
+      const anchored=edgeAnchor270(old),options=[];
       for(const e of state.lanes237){
         const len=spanLength246(e),w=spacing(e,{laneCount});
         if(len<.026||dist(project(e.from,e.h0),ref)>len*ISO_HW*2+w*ISO_HW*2+160/state.cam.zoom)continue;
-        const n=e.h0===e.h1?Math.max(2,Math.ceil(len/.18)):Math.max(1,Math.round(Math.abs(e.h1-e.h0)*4));
+        if(anchored&&((e.h0===old.h&&dist(e.from,old.p)<1e-5)||(e.h1===old.h&&dist(e.to,old.p)<1e-5)))continue;
+        const n=e.h0===e.h1?Math.max(2,Math.ceil(len/.12)):Math.max(1,Math.round(Math.abs(e.h1-e.h0)*4));
         for(const side of [-1,1]){
           let ts=Array.from({length:n+1},(_,i)=>i/n);
           if(old&&e.h0===e.h1)ts.push(edgeParam268(e,old.p,side));
           for(const t of new Set(ts)){
             const q=sourcePoint247(e,t),p=edgePoint266(e,t,side),h=quant248(q.h);
-            if(Math.abs(h-q.h)>1e-5||(old&&Math.abs(old.h-h)>.025))continue;
-            const d=dist(project(p,h),ref)*state.cam.zoom;
-            if(d>(old?Math.max(72,(w+.8)*ISO_HW*state.cam.zoom):160))continue;
+            if(Math.abs(h-q.h)>1e-5||(old&&Math.abs(old.h-h)>(anchored?.500001:.025)))continue;
+            const d=old?dist(p,old.p):dist(project(p,h),ref)*state.cam.zoom;
+            if(d>(old?(anchored?1.05:w+.35):160))continue;
             for(const sign of [-1,1]){
               const left=sign>0?1-t:t;if(left*len<.026)continue;
               const tangent=q.tangent.map(v=>v*sign);
+              if(anchored&&(!forward||dot(forward,tangent)<.75))continue;
               let dt=Math.min(left,(shortStep?SHORT_STEP_LEN:1)/len);
               if(e.h0!==e.h1){
                 const quarter=1/Math.max(1,Math.round(Math.abs(e.h1-e.h0)*4));
@@ -4498,16 +4512,33 @@
               if((left-dt)*len<.06)dt=left;
               const piece=edgePiece266(e,t,clamp247(t+sign*dt),side);
               if(!piece)continue;
-              const score=d+(forward?(1-dot(forward,tangent))*12:sign<0?1:0);
-              options.push({p,h,tangent,piece,score});
+              const exact=old&&d<.000008&&Math.abs(h-old.h)<1e-6;
+              const candidate={p,h,tangent,piece,exact};
+              const bridge=anchored&&!exact?edgeBridge270(old,candidate,forward):null;
+              if(anchored&&!exact&&!bridge)continue;
+              const score=(old?d*30:d)+(forward?(1-dot(forward,tangent))*12:sign<0?1:0)+(old?Math.abs(h-old.h)*15:0);
+              options.push({...candidate,bridge,score});
             }
           }
         }
       }
       options.sort((a,b)=>a.score-b.score);
-      for(const q of options.slice(0,32)){
+      for(const q of options.slice(0,48)){
+        if(anchored){
+          if(q.exact){
+            const piece={...q.piece,from:old.p,h0:old.h};
+            if(invalid(piece,splitAtEnds(piece)))continue;
+            accept(piece);return true;
+          }
+          const bridge=q.bridge,parts=splitAtEnds(bridge);
+          if(invalid(bridge,parts))continue;
+          const nextParts=splitPoints247([...parts,bridge],[{p:q.piece.from,h:q.piece.h0},{p:q.piece.to,h:q.piece.h1}]);
+          if(invalid(q.piece,nextParts))continue;
+          // One click lays the missing approach from the original endpoint.
+          // The next click can follow the exact source offset without a gap.
+          accept(bridge);return true;
+        }
         if(invalid(q.piece,splitAtEnds(q.piece)))continue;
-        // Start a new parallel stroke rather than shifting any committed road.
         pen={p:q.p,h:q.h,tangent:q.tangent,edge268:true};
         stack=[];aim=null;auto245=autoResult245=null;
         accept(q.piece);return true;
@@ -4515,17 +4546,15 @@
       return false;
     }
     function pressEdge269(){
-      const active=follow266;
       follow266=true;connectMode247=false;connectA247=connectPreview247=null;
       dir=null;ghostTurn=0;pendingSlope='flat';failed249=ahead249=null;auto245=autoResult245=null;clearHandles245();
       if(pen){
-        const forward=exitDirection();
-        const next=forward&&(followDraft266(forward,true)||(!pen.source251&&followDraft266(forward.map(x=>-x),true)));
+        const forward=exitDirection(),anchored=edgeAnchor270(pen);
+        const next=forward&&(followDraft266(forward,true)||(!anchored&&!pen.source251&&followDraft266(forward.map(x=>-x),true)));
         if(next&&!invalid(next,splitAtEnds(next))){accept(next);return;}
-        if(active&&pen.source251){toast('Hết mép đường liền mạch');sync();return;}
       }
       if(autoEdge269())return;
-      toast('Chưa tìm thấy mép trống cùng cao độ gần đầu bút');sync();
+      toast(edgeAnchor270(pen)?'Không có mép nối liền đầu bút · Giữ nguyên cao độ':'Chưa tìm thấy mép trống cùng cao độ gần đầu bút');sync();
     }
     function continueEdge268(){
       pressEdge269();
@@ -5991,7 +6020,7 @@
       if(follow266)output.textContent=pen?'Bám mép · h = '+fmt(pen.h)+' · Nhấn tiếp để kéo dài':'Bám mép · Tự tìm đường gần nhất';
       const nextEdge=hud.querySelector('[data-nextedge268]');nextEdge.hidden=!follow266;nextEdge.disabled=false;hud.querySelector('[data-stopedge269]').hidden=!follow266;
       if(connectMode247)output.textContent=connectA247?'Nối: chạm đường B':'Nối: chạm đường A';
-      const follow=hud.querySelector('[data-follow266]');follow.setAttribute('aria-pressed',String(follow266));follow.textContent=follow266?'Bám tiếp ➜':'Bám mép';
+      const follow=hud.querySelector('[data-follow266]');follow.setAttribute('aria-pressed',String(follow266));follow.textContent=follow266?'Bám tiếp ➜':'Bám mép';follow.hidden=follow266;
       const join=hud.querySelector('[data-connect247]');join.setAttribute('aria-pressed',String(connectMode247));join.textContent=connectMode247?'Hủy nối':'Nối';
       hud.classList.toggle('advanced245',advanced245);
       const advanced=hud.querySelector('[data-advanced245]');
@@ -6048,7 +6077,7 @@
       handleLayer245=document.createElement('div');handleLayer245.id='cornerLayer245';handleLayer245.hidden=true;
       document.body.append(handleLayer245);
       const css245=document.createElement('style');
-      css245.textContent='#lane237 [data-stopedge269][hidden]{display:none!important}#lane237 [data-nextedge268][hidden]{display:none!important}#lane237 [data-nextedge268]{min-height:42px;background:#9ce6c7;color:#173f35;font-weight:800;touch-action:manipulation;width:100%}'+
+      css245.textContent='#lane237 [data-follow266][hidden]{display:none!important}#lane237 [data-stopedge269][hidden]{display:none!important}#lane237 [data-nextedge268][hidden]{display:none!important}#lane237 [data-nextedge268]{min-height:42px;background:#9ce6c7;color:#173f35;font-weight:800;touch-action:manipulation;width:100%}'+
         '#lane237 [data-raise249][hidden]{display:none!important}#lane237 [data-raise249]{background:#f5ca84;color:#392c1b;border:1px solid #fff0c2;font-weight:800}'+
         '#lane237:not(.advanced245) .arcs242,#lane237:not(.advanced245) [data-step],#lane237:not(.advanced245) [data-axis244],#lane237:not(.advanced245) .aux-axis{display:none!important}'+
         '#lane237:not(.advanced245) .compass{grid-template:40px 12px 40px/42px 12px 42px;gap:1px}'+
