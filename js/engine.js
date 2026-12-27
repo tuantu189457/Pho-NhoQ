@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v262-closed-median';
+    badge.textContent='v263-sealed-divider';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3524,11 +3524,12 @@
       }
     }
 
+    function medianSide263(l,k){return !l.merge&&!l.flare?.has(k);}
     function shoulderContacts259(lanes){
   // Cache local, same-height shoulder contacts using the actual curved ribbons.
   const bins=new Map(), key=(x,y)=>x+","+y;
   for(const l of lanes){
-    if(l.merge||l.flare)continue;
+    if(l.merge)continue;
     for(let i=1;i<l.pts.length;i++){
       const a=l.pts[i-1],b=l.pts[i],v=delta(a.p,b.p),vv=dot(v,v);
       if(vv<1e-10)continue;
@@ -3538,7 +3539,7 @@
     }
   }
   for(const l of lanes){
-    if(l.merge||l.flare)continue;
+    if(l.merge)continue;
     for(const q of l.pts){
       const n=normal(unit(q.dir)),x=Math.floor(q.p[0]),y=Math.floor(q.p[1]),best={};
       for(let i=x-1;i<=x+1;i++)for(let j=y-1;j<=y+1;j++)for(const o of bins.get(key(i,j))||[]){
@@ -3552,7 +3553,8 @@
         const offset=delta(q.p,mix(o.a.p,o.b.p,u)),side=dot(offset,n),gap=Math.abs(side)-spacing(l.s,o.l.s);
         if(Math.abs(dot(offset,unit(q.dir)))>.12||gap<-.065||gap>SHOULDER_SNAP260+.00001)continue;
         const k=Math.sign(side);
-        if(k&&(!best[k]||gap<best[k].gap))best[k]={gap,extension:Math.max(0,gap)*.5+.001,other:o.l,p:mix(q.p,mix(o.a.p,o.b.p,u),.5),h:(q.h+h)*.5};
+        const otherSide=Math.sign(dot(delta(mix(o.a.p,o.b.p,u),q.p),normal(d)));
+        if(k&&medianSide263(l,k)&&medianSide263(o.l,otherSide)&&(!best[k]||gap<best[k].gap))best[k]={gap,extension:Math.max(0,gap)*.5+.004,other:o.l,p:add(q.p,n,side*.5),h:(q.h+h)*.5};
       }
       if(best[-1]||best[1])q.contact259=best;
     }
@@ -3561,8 +3563,9 @@
     // Fill tiny sampling holes on a shared shoulder, without bridging real junctions.
     function smoothMedianContacts261(lanes){
       for(const l of lanes){
-        if(l.merge||l.flare)continue;
+        if(l.merge)continue;
         for(const k of [-1,1]){
+          if(!medianSide263(l,k))continue;
           const pts=l.pts;
           // Straight matched spans already have an exact shared shoulder.
           if(l.inner===k&&l.mate)for(const q of pts){
@@ -4887,8 +4890,9 @@
     // One raised barrier along the true shared edge, never two inset rails.
     // The facing world-space normal gives the same owner regardless of traffic direction.
     function medianSegments261(l,emit){
-      if(l.merge||l.flare)return;
+      if(l.merge)return;
       for(const k of [-1,1]){
+        if(!medianSide263(l,k))continue;
         const open=n=>n.ins.length+n.outs.length>2&&(!n.openSide||n.openSide===k);
         const trim=Math.min(l.length*.45,width(l.s)/2+.035);
         for(let i=1;i<l.pts.length;i++){
@@ -4900,7 +4904,11 @@
           if(b.d<=lo||a.d>=hi||b.d-a.d<1e-8)continue;
           const t0=Math.max(0,(lo-a.d)/(b.d-a.d)),t1=Math.min(1,(hi-a.d)/(b.d-a.d));
           const point=t=>project(mix(u.p,v.p,t),u.h+(v.h-u.h)*t);
-          const z=Math.max(l.paintZ,u.other?.paintZ??l.paintZ,v.other?.paintZ??l.paintZ);
+          // Keep a welded divider above both adjoining deck end caps, even on grades.
+          const joined=[];
+          if(a.d<.32)joined.push(...l.a.ins,...l.a.outs);
+          if(l.length-b.d<.32)joined.push(...l.b.ins,...l.b.outs);
+          const z=Math.max(l.paintZ,u.other?.paintZ??l.paintZ,v.other?.paintZ??l.paintZ,...joined.map(o=>o.paintZ));
           emit(z,point(t0),point(t1));
         }
       }
