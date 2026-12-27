@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v238-lanes';
+    badge.textContent='v238-short-curve';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3177,8 +3177,9 @@
         .map(s=>({...s,oneWay:true})):[];
     }
 
-    let cache,pen=null,grade=0,dir=3,laneCount=2,stack=[],hud,menu,selected;
-    // Split the quadratic fillet at the shared node. Both halves use the same
+    const SHORT_STEP_LEN=.5, FILLET_LENGTH=.42; // combined setback along both arms
+    let cache,pen=null,grade=0,dir=3,laneCount=2,shortStep=false,stack=[],hud,menu,selected;
+    // Split the circular fillet at the shared node. Both halves use the same
     // tangent, even at a crest. Leave multi-arm branch nodes coincident.
     function build(list){
       const nodes=new Map(),occupied=new Set(),access=new Set();
@@ -3197,11 +3198,14 @@
         if(n.ins.length!==1||n.outs.length!==1)continue;
         const u=n.ins[0],v=n.outs[0],cos=dot(u.dir,v.dir);
         if(cos<-.05||cos>.9999)continue;
-        const p=u.s.to,r=Math.min(.32,dist(u.s.from,p)*.35,dist(v.s.to,p)*.35);
-        const a=add(p,u.dir,-r),b=add(p,v.dir,r);
+        const p=u.s.to,trim=Math.min(FILLET_LENGTH/2,dist(u.s.from,p)*.44,dist(v.s.to,p)*.44);
+        const turn=Math.atan2(dot(normal(u.dir),v.dir),cos);
+        const radius=trim/Math.tan(turn/2);
+        const start=add(p,u.dir,-trim),center=add(start,normal(u.dir),radius);
         n.arc=Array.from({length:13},(_,i)=>{
-          const t=i/12;
-          return {p:mix(mix(a,p,t),mix(p,b,t),t),dir:unit(mix(u.dir,v.dir,t))};
+          const t=turn*i/12,c=Math.cos(t),s=Math.sin(t),[x,y]=u.dir;
+          const dir=[x*c-y*s,x*s+y*c];
+          return {p:add(center,normal(dir),-radius),dir};
         });
       }
       for(const l of lanes){
@@ -3210,14 +3214,36 @@
         let length=0;
         const distances=pts.map((q,i)=>{if(i)length+=dist(pts[i-1].p,q.p);return length;});
         l.length=length;
-        l.pts=pts.map((q,i)=>({...q,d:distances[i],h:s.h0+(s.h1-s.h0)*distances[i]/length}));
+        const dh=s.h1-s.h0;
+        const flat=other=>other&&other.s.h0===other.s.h1;
+        const easeIn=dh!==0&&a.ins.some(flat),easeOut=dh!==0&&b.outs.some(flat);
+        // Ease the grade only near the deck. Keep the shared node at its exact saved height.
+        const zone=.2,scale=1-zone*(Number(easeIn)+Number(easeOut))/2;
+        function height(t){
+          if(t<=0)return s.h0;
+          if(t>=1)return s.h1;
+          if(easeIn&&t<zone)return s.h0+dh*t*t/(2*zone*scale);
+          if(easeOut&&t>1-zone)return s.h1-dh*(1-t)*(1-t)/(2*zone*scale);
+          return s.h0+dh*(t-(easeIn?zone/2:0))/scale;
+        }
+        l.pts=pts.map((q,i)=>({...q,d:distances[i],h:height(distances[i]/length)}));
         l.sample=t=>{
           const d=t*length;let i=1;
           while(i<l.pts.length-1&&l.pts[i].d<d)i++;
           const a=l.pts[i-1],b=l.pts[i],k=(d-a.d)/(b.d-a.d||1);
           const [gx,gy]=mix(a.p,b.p,k),[hx,hy]=unit(mix(a.dir,b.dir,k));
-          return {gx,gy,hx,hy,h:s.h0+(s.h1-s.h0)*t};
+          return {gx,gy,hx,hy,h:height(t)};
         };
+        if(easeIn||easeOut){
+          const extra=[];
+          for(let i=1;i<=5;i++)for(const t of [zone*i/5,1-zone*i/5]){
+            if(t<.5?!easeIn:!easeOut)continue;
+            if(l.pts.some(q=>Math.abs(q.d-length*t)<1e-6))continue;
+            const q=l.sample(t);
+            extra.push({p:[q.gx,q.gy],dir:unit([q.hx,q.hy]),d:length*t,h:q.h});
+          }
+          l.pts=l.pts.concat(extra).sort((a,b)=>a.d-b.d);
+        }
         const mid=l.sample(.5);
         l.mid=[mid.gx,mid.gy];l.depth=project(l.mid)[1];
         for(let i=0;i<=12;i++){
@@ -3326,8 +3352,8 @@
     }
     function draft(){
       if(!pen)return null;
-      const {p:from,h:h0}=pen,h1=h0+grade,raw=add(from,step(dir),1);
-      const to=snap(raw,h1,.155,true);
+      const {p:from,h:h0}=pen,h1=h0+grade,raw=add(from,step(dir),shortStep?SHORT_STEP_LEN:1);
+      const to=snap(raw,h1,shortStep ? .085 : .155,true);
       return {from,to,h0,h1,laneCount,oneWay:true};
     }
     function crossing(a,b){
@@ -3377,8 +3403,16 @@
         if(size){ctx.strokeStyle=color;ctx.lineWidth=size;ctx.stroke();}
         else{ctx.closePath();ctx.fillStyle=color;ctx.fill();}
       };
+      // The asphalt and both rails meet at the same cross-section, including width changes.
+      const joint=n=>n.ins.length===1&&n.outs.length===1?spacing(n.ins[0].s,n.outs[0].s)/2:r;
+      const startR=joint(l.a),endR=joint(l.b);
+      const edge=(q,k)=>{
+        const t=q.d/l.length;
+        const shift=(startR-r)*Math.max(0,1-2*t)+(endR-r)*Math.max(0,2*t-1);
+        return add(q.p,normal(q.dir),k+Math.sign(k)*shift);
+      };
       const side=(k,z=0,flat=false)=>l.pts.map(q=>{
-        const a=project(add(q.p,normal(q.dir),k),flat?0:q.h);
+        const a=project(edge(q,k),flat?0:q.h);
         a[1]+=z;return a;
       });
       const band=(a,b,color)=>line(a.concat(b.reverse()),color);
@@ -3406,11 +3440,16 @@
       const color=ghost?'#278d83':tyMode110?noirRoadFill116('road'):state.colorMode?asphalt184(night):'#999e9f';
       const a=side(-r),b=side(r);
       band(a,b,color);
+      // Cover the subpixel seam where two inclined polygons share a cross-section.
+      if(deck)for(const [node,q] of [[l.a,l.pts[0]],[l.b,l.pts[l.pts.length-1]]]){
+        if(node.ins.length===1&&node.outs.length===1&&q.h>0)
+          line([project(edge(q,-r),q.h),project(edge(q,r),q.h)],color,.65);
+      }
       for(const k of [-1,1])if(!l.hidden.has(k)){
         line(side(k*(r-.014)),'rgba(255,255,248,.86)',.56);
         if(deck){
           for(const q of [l.pts[0],l.pts[l.pts.length-1]]){
-            const [x,y]=project(add(q.p,normal(q.dir),k*(r+.02)),q.h);
+            const [x,y]=project(edge(q,k*(r+.02)),q.h);
             line([[x,y],[x,y-2.4]],'#858995',.85);
           }
           line(side(k*(r+.02),-2.4),'#edece4',1.15);
@@ -3424,7 +3463,7 @@
       for(let i=0;i<lanes;i++){
         const offset=(2*i+1-lanes)*halfLane;
         const arrow=([x,y])=>{
-          const q=l.sample(.5+x/l.length),n=normal(unit([q.hx,q.hy]));
+          const q=l.sample(.5+x/Math.max(.49,l.length)),n=normal(unit([q.hx,q.hy]));
           return project(add([q.gx,q.gy],n,offset+y*halfLane),q.h);
         };
         line([[.19,0],[.015,.84],[.015,.29],[-.16,.29],[-.16,-.29],[.015,-.29],[.015,-.84]].map(arrow),'#fff');
@@ -3497,7 +3536,7 @@
       return true;
     }
     function reset(){
-      pen=null;grade=0;dir=3;laneCount=2;stack=[];selected=null;
+      pen=null;grade=0;dir=3;laneCount=2;shortStep=false;stack=[];selected=null;
       if(menu)menu.hidden=true;
       sync();
     }
@@ -3507,6 +3546,8 @@
       hud.hidden=state.tool!=='lane237';
       hud.querySelector('output').textContent=pen?'Cao độ: Tầng '+pen.h:'Chạm điểm đầu';
       hud.querySelector('[data-undo]').disabled=!stack.length;
+      for(const b of hud.querySelectorAll('[data-step]'))
+        b.setAttribute('aria-pressed',String((b.dataset.step==='short')===shortStep));
       for(const b of hud.querySelectorAll('[data-count]'))
         b.setAttribute('aria-pressed',String(Number(b.dataset.count)===laneCount));
       for(const b of hud.querySelectorAll('[data-grade]')){
@@ -3521,6 +3562,7 @@
     function init(){
       hud=document.createElement('section');hud.id='lane237';
       hud.innerHTML='<div class="compass"></div><div class="controls"><div class="lane-width"><output></output>'+
+        '<button data-step="short">Ngắn</button><button data-step="normal">Chuẩn</button>'+
         '<button data-count="2">2 làn</button><button data-count="1">1 làn</button></div>'+
         '<div><button data-grade="1">Đẩy lên</button><button data-grade="0">Giữ ngang</button><button data-grade="-1">Hạ thấp</button></div>'+
         '<div><button data-undo>Lùi 1 đốt</button><button data-done>Xong</button></div></div>';
@@ -3532,6 +3574,9 @@
         b.onpointerenter=e=>{if(e.pointerType==='mouse'){dir=i;sync();}};
         b.onclick=()=>place(i);hud.firstChild.append(b);
       });
+      for(const b of hud.querySelectorAll('[data-step]'))b.onclick=()=>{
+        shortStep=b.dataset.step==='short';sync();
+      };
       for(const b of hud.querySelectorAll('[data-count]'))b.onclick=()=>{
         laneCount=Number(b.dataset.count);
         if(pen?.anchor){
