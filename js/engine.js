@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v217-curve-handles';
+    badge.textContent='v218-curve-crossing';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -2595,6 +2595,13 @@
     return !c || canClearNatural95(c);
   }
 
+  // V218: ordinary grid roads may cross a curve, but buildings and special roads may not.
+  function roadVacant218(x,y,type){
+    if(!isInBounds(x,y))return false;
+    if(vacant95(x,y))return true;
+    return type==='road'&&!diagCell204(x,y)&&(diagReserve204(x,y)||curveReserve215(x,y))&&!isWaterTile(x,y);
+  }
+
   function canPlaceFootprint(ox, oy, w, h, type, ignoreOrigin = null) {
     if (isStreetFixture(type)) {
       if (!isInBounds(ox, oy)) return { ok: false, reason: 'bounds' };
@@ -2609,7 +2616,7 @@
       for (let dx = 0; dx < w; dx++) {
         const tx = ox + dx, ty = oy + dy;
         if (!isInBounds(tx, ty)) return { ok: false, reason: 'bounds' };
-        if(diagReserve204(tx,ty)||curveReserve215(tx,ty))return {ok:false,reason:'occupied'};
+        if(diagReserve204(tx,ty)||(curveReserve215(tx,ty)&&(type!=='road'||isWaterTile(tx,ty))))return {ok:false,reason:'occupied'};
         if (isWaterTile(tx, ty) && !isRoadType(type)) return { ok: false, reason: 'water' };
         const existing = state.grid[ty][tx];
         if (existing) {
@@ -2776,7 +2783,7 @@
     const n=Math.max(1,Math.round((Math.abs(dx)+Math.abs(dy))/2)),tiles=[],planned=new Map();
     for(let i=0;i<=n;i++){
       const x=x0+i*sx,y=y0+i*sy,c=diagCell204(x,y);
-      if(!isInBounds(x,y)||isWaterTile(x,y)||curveReserve215(x,y)||(c&&!diagRoad207(c)))return empty;
+      if(!isInBounds(x,y)||isWaterTile(x,y)||(c&&!diagRoad207(c)))return empty;
       const oldMask=diagMask207(x,y),mask=oldMask|(i>0?diagBit207(-sx,-sy):0)|(i<n?diagBit207(sx,sy):0);
       if(!c||mask!==oldMask){const p={tx:x,ty:y,actualId:diagType204,axis204:axis,diagEdges207:mask,cost:c?0:BUILDINGS[diagType204].cost};tiles.push(p);}
       planned.set(y*MAP_SIZE+x,{...(c||{type:diagType204,axis204:axis}),diagEdges207:mask});
@@ -26335,7 +26342,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         else if(forestCanPlace162(c.x,c.y))pr={tx:c.x,ty:c.y,actualId:'forest',cost:BUILDINGS.forest.cost};
         if(pr){pr.variant=treeSelected166;tiles.push(pr);totalCost+=pr.cost;}continue;
       }
-      if(curveReserve215(c.x,c.y)||!vacant95(c.x,c.y)&&!(tool==='road'&&!diagCell204(c.x,c.y)&&diagReserve204(c.x,c.y)))continue;
+      if(!roadVacant218(c.x,c.y,tool))continue;
       const actualId = isWaterTile(c.x, c.y) ? 'bridge' : tool;
       const def = BUILDINGS[actualId];
       if (!def) continue;
@@ -27055,12 +27062,12 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const planting=state.tool==='forest';
       if(state.pendingRoads.some(q=>q.actualId===diagType204)){
         const p=state.pendingRoads;
-        if(p.some(q=>!isInBounds(q.tx,q.ty)||isWaterTile(q.tx,q.ty)||curveReserve215(q.tx,q.ty)||(diagCell204(q.tx,q.ty)&&!diagRoad207(diagCell204(q.tx,q.ty))))){toast('Đường xiên bị vướng.');cancelPendingTile(true);return;}
+        if(p.some(q=>!isInBounds(q.tx,q.ty)||isWaterTile(q.tx,q.ty)||(diagCell204(q.tx,q.ty)&&!diagRoad207(diagCell204(q.tx,q.ty))))){toast('Đường xiên bị vướng.');cancelPendingTile(true);return;}
         const m=new Map(p.map(q=>[q.ty*MAP_SIZE+q.tx,{...(diagCell204(q.tx,q.ty)||{type:diagType204,axis204:q.axis204}),diagEdges207:q.diagEdges207}]));
         const get=(x,y)=>isInBounds(x,y)?m.get(y*MAP_SIZE+x)||diagCell204(x,y):null;
         if(p.some(q=>!diagDirs204.slice(4).some(([dx,dy])=>diagLink204(q.tx,q.ty,q.tx+dx,q.ty+dy,get)))){toast('Đường xiên bị vướng.');cancelPendingTile(true);return;}
       }
-      const valid = state.pendingRoads.filter(pr => pr.actualId===diagType204?true:pr.actualId==='forest'?(pr.side?curbTreeFree163(pr):forestCanPlace162(pr.tx,pr.ty)):(pr.actualId==='road'&&!diagCell204(pr.tx,pr.ty)&&diagReserve204(pr.tx,pr.ty)||vacant95(pr.tx,pr.ty)) && (isWaterTile(pr.tx,pr.ty) ? pr.actualId === 'bridge' : true));
+      const valid = state.pendingRoads.filter(pr => pr.actualId===diagType204?true:pr.actualId==='forest'?(pr.side?curbTreeFree163(pr):forestCanPlace162(pr.tx,pr.ty)):roadVacant218(pr.tx,pr.ty,pr.actualId) && (isWaterTile(pr.tx,pr.ty) ? pr.actualId === 'bridge' : true));
       if (valid.length === 0) {
         cancelPendingTile(true);
         return;
