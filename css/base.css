@@ -3445,3 +3445,16 @@ body.corrupted-mode #stock119 .s-fomo{align-items:center;font-size:11px;flex-wra
 #laneActions237{flex-wrap:wrap;justify-content:center}
 #laneActions237 output{white-space:nowrap;padding:0 4px}
 #lane237 .compass button:active{background:#ffd37b;color:#493618}
+
+#lane237 .arcs242{display:grid;gap:6px;width:136px;text-align:center}
+#lane237 .arcs242 div{display:flex;gap:4px}
+#lane237 .arcs242 button{flex:1;padding:3px;min-height:34px}
+#lane237 .arcs242 [data-arc]{background:#9de5cd;font-size:15px;min-height:42px}
+#lane237 .arcs242 small{font-size:11px;color:#f1f5ef}
+@media(max-width:620px){
+  #lane237{flex-wrap:wrap;justify-content:center}
+  #lane237 .arcs242{display:flex;width:100%;justify-content:center;align-items:center}
+  #lane237 .arcs242 button{min-width:38px}
+  #lane237 .arcs242 [data-arc]{min-width:58px;min-height:34px}
+  #lane237 .arcs242 small{display:none}
+}
