@@ -1,11 +1,12 @@
 
 (() => {
   'use strict';
+  const HIGHWAY_MEDIAN_WIDTH=.048, MERGE_STRAIGHT_LEN=1.4, MERGE_TAPER_LEN=1.1;
   const HIGHWAY_LANE_LINE_COLOR='#fff', HIGHWAY_SPEED=1.8;
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v239-highway';
+    badge.textContent='v240-highway-merge';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3174,7 +3175,7 @@
       const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&isInBounds(...p.map(Math.round));
       return Array.isArray(list)?list.filter(s=>s&&point(s.from)&&point(s.to)&&
         [s.h0,s.h1].every(h=>Number.isInteger(h)&&h>=0&&h<=MAX_ELEVATION)&&
-        Math.abs(s.h0-s.h1)<=1&&dist(s.from,s.to)>.025&&dist(s.from,s.to)<2.01)
+        Math.abs(s.h0-s.h1)<=1&&dist(s.from,s.to)>.025&&dist(s.from,s.to)<2.46)
         .map(s=>({...s,roadClass:'highway',laneCount:count(s),oneWay:true})):[];
     }
 
@@ -3182,6 +3183,252 @@
     let cache,pen=null,pendingSlope=0,dir=null,laneCount=2,shortStep=false,stack=[],hud,menu,selected;
     // Split the circular fillet at the shared node. Both halves use the same
     // tangent, even at a crest. Leave multi-arm branch nodes coincident.
+    // Resolve paired carriageways without rewriting saved coordinates. Split only
+    // the derived geometry when a short segment meets part of a longer one.
+    function carriageways(list){
+      const cells=new Map(),shift=new Map(),cuts=new Map(),pairs=[],paired=new Map();
+      const key=(s,end)=>end?node(s.to,s.h1):node(s.from,s.h0);
+      const cut=(s,t)=>{
+        if(t<.001||t>.999)return;
+        if(!cuts.has(s))cuts.set(s,new Set());
+        cuts.get(s).add(+t.toFixed(6));
+      };
+      for(const s of list){
+        if(count(s)!==2)continue;
+        const d=heading(s),n=normal(d),len=dist(s.from,s.to);
+        const [x,y]=mix(s.from,s.to,.5).map(Math.floor),matches=[];
+        for(let i=x-2;i<=x+2;i++)for(let j=y-2;j<=y+2;j++){
+          for(const other of cells.get(i+','+j)||[]){
+            if(Math.abs(dot(d,heading(other)))<.9998)continue;
+            const a=delta(s.from,other.from),b=delta(s.from,other.to);
+            const side=dot(a,n),gap=Math.abs(side)-width(s);
+            if(gap<-.02||gap>.35001)continue;
+            const p=dot(a,d),q=dot(b,d),lo=Math.max(0,Math.min(p,q)),hi=Math.min(len,Math.max(p,q));
+            if(hi-lo<.045)continue;
+            const level=t=>Math.abs(s.h0+(s.h1-s.h0)*t/len-other.h0-(other.h1-other.h0)*(t-p)/(q-p));
+            if(level(lo)>.025||level(hi)>.025)continue;
+            matches.push({other,side,gap,p,q,lo,hi});
+          }
+        }
+        matches.sort((a,b)=>a.gap-b.gap);
+        for(const {other,side,gap,p,q,lo,hi} of matches){
+          const sign=Math.sign(side),back=-sign*Math.sign(q-p);
+          if((paired.has(s)&&paired.get(s)!==sign)||(paired.has(other)&&paired.get(other)!==back))continue;
+          paired.set(s,sign);paired.set(other,back);
+          const move=add([0,0],n,sign*gap);
+          for(const end of [false,true])shift.set(key(s,end),move);
+          cut(s,lo/len);cut(s,hi/len);cut(other,(lo-p)/(q-p));cut(other,(hi-p)/(q-p));
+          pairs.push({s,other,lo:lo/len,hi:hi/len});
+        }
+        const k=x+','+y;
+        if(!cells.has(k))cells.set(k,[]);
+        cells.get(k).push(s);
+      }
+      const spans=[],bySource=new Map();
+      for(const source of list){
+        const start=add(source.from,shift.get(key(source,false))||[0,0],1);
+        const end=add(source.to,shift.get(key(source,true))||[0,0],1);
+        const ts=[0,...(cuts.get(source)||[]),1].sort((a,b)=>a-b),parts=[];
+        for(let i=1;i<ts.length;i++){
+          const lo=ts[i-1],hi=ts[i];
+          if(hi-lo<1e-5)continue;
+          const h=t=>source.h0+t*(source.h1-source.h0);
+          const s=ts.length===2&&!shift.has(key(source,false))&&!shift.has(key(source,true))?source:
+            {...source,from:mix(start,end,lo),to:mix(start,end,hi),h0:h(lo),h1:h(hi)};
+          const span={s,source,lo,hi};
+          parts.push(span);spans.push(span);
+        }
+        bySource.set(source,parts);
+      }
+      const neighbors=new Map();
+      for(const {s,other,lo,hi} of pairs){
+        for(const b of bySource.get(s)){
+          if(b.lo<lo-.001||b.hi>hi+.001||b.mate)continue;
+          const mid=mix(b.s.from,b.s.to,.5);
+          const a=bySource.get(other).find(z=>!z.mate&&Math.abs(dot(delta(mid,mix(z.s.from,z.s.to,.5)),heading(s)))<.03);
+          if(!a)continue;
+          a.mate=b;b.mate=a;a.primary=true;
+          const same=dot(heading(a.s),heading(b.s))>0;
+          const together=other.flow240==='same'||s.flow240==='same';
+          if(same!==together)b.s={...b.s,from:b.s.to,to:b.s.from,h0:b.s.h1,h1:b.s.h0};
+          for(const v of [a,b]){
+            v.inner=Math.sign(dot(delta(v.s.from,v.mate.s.from),normal(heading(v.s))));
+            for(const k of [key(v.s,false),key(v.s,true)]){
+              if(!neighbors.has(k))neighbors.set(k,[]);
+              neighbors.get(k).push(v);
+            }
+          }
+        }
+      }
+      for(const v of spans)if(v.mate&&!v.group){
+        const group=new Set(),queue=[v];
+        while(queue.length){
+          const a=queue.pop();if(a.group)continue;
+          a.group=group;group.add(a.source);queue.push(a.mate);
+          for(const k of [key(a.s,false),key(a.s,true)])for(const b of neighbors.get(k))if(!b.group)queue.push(b);
+        }
+      }
+      return spans;
+    }
+
+    // Recover dangling v239 ramps in the render/traffic graph only. Do not
+    // attach to another dead end, a sibling carriageway or the ramp's own bend.
+    function recoverRamps(spans){
+      const ends=new Map(),near=new Map();
+      const key=(s,k)=>k?node(s.to,s.h1):node(s.from,s.h0);
+      for(const row of spans){
+        const {s}=row;
+        for(const k of [0,1]){
+          const id=key(s,k);
+          if(!ends.has(id))ends.set(id,[]);
+          ends.get(id).push(row);
+        }
+        if(s.h0!==s.h1)continue;
+        const id=mix(s.from,s.to,.5).map(Math.floor).join(',');
+        if(!near.has(id))near.set(id,[]);
+        near.get(id).push(row);
+      }
+      const splits=new Map();
+      for(const row of spans){
+        if(row.mate)continue;
+        const {s}=row;
+        let best;
+        for(const k of [0,1]){
+          if(ends.get(key(s,k)).length!==1)continue;
+          const h=k?s.h1:s.h0,p=k?s.to:s.from,base=k?s.from:s.to;
+          const [x,y]=p.map(Math.floor),run=unit(delta(base,p));
+          for(let i=x-2;i<=x+2;i++)for(let j=y-2;j<=y+2;j++)
+            for(const other of near.get(i+','+j)||[]){
+              const main=other.s;
+              if(row===other||main.h0!==h||count(main)<count(s)||splits.has(row))continue;
+              const aligned=dot(heading(main),heading(s));
+              if(aligned<-.4||aligned>.98&&count(main)===1)continue;
+              if(ends.get(key(s,1-k)).includes(other))continue;
+              const q=closestOn(main,p),d=dist(p,q);
+              if(d<.001||d>.9+width(main)/2||d>=(best?.d??Infinity))continue;
+              const offset=delta(p,q);
+              if(dot(offset,run)<-.015||dot(delta(base,q),run)<.3)continue;
+              if(Math.abs(dot(delta(base,q),normal(heading(main))))<=spacing(s,main)+.02)continue;
+              const at=q===main.from?0:q===main.to?1:-1;
+              if(at!==-1&&ends.get(key(main,at)).length!==2)continue;
+              if(![0,1].some(e=>ends.get(key(main,e)).some(a=>a!==other&&dot(heading(a.s),heading(main))>.8)))continue;
+              if(other.mate&&Math.sign(dot(delta(q,base),normal(heading(main))))===other.inner)continue;
+              if(at===-1&&other.mate)continue;
+              // Never route an inferred connector through an existing building.
+              let clear=true;
+              for(let u=0;u<=8;u++){
+                const [tx,ty]=mix(p,q,u/8).map(Math.round),o=getOrigin(tx,ty);
+                if(o&&!isRoadType(o.cell.type)&&buildingHeight68(o.cell,o.x,o.y)>=h*rise-2){clear=false;break;}
+              }
+              if(clear)best={other,k,q,d,at};
+            }
+        }
+        if(!best)continue;
+        const {other,k,q,at}=best;
+        row.s=k?{...s,to:q}:{...s,from:q};
+        if(at===-1){
+          if(!splits.has(other))splits.set(other,[]);
+          splits.get(other).push(q);
+        }
+      }
+      return spans.flatMap(row=>{
+        const points=splits.get(row);
+        if(!points)return [row];
+        const {s}=row;
+        points.sort((a,b)=>dist(s.from,a)-dist(s.from,b));
+        const path=[s.from,...points,s.to];
+        return path.slice(1).flatMap((to,i)=>dist(path[i],to)<1e-5?[]:[{...row,s:{...s,from:path[i],to}}]);
+      });
+    }
+
+    // Distances in grid space. Traffic and paint sample the same arc-length table.
+    function path240(points){
+      let length=0;
+      const pts=points.map((q,i)=>{
+        if(i)length+=dist(points[i-1].p,q.p);
+        return {...q,d:length};
+      });
+      const sample=t=>{
+        const d=Math.max(0,Math.min(1,t))*length;
+        let lo=0,hi=pts.length-1;
+        while(hi-lo>1){const i=(hi+lo)>>1;if(pts[i].d<d)lo=i;else hi=i;}
+        const a=pts[lo],b=pts[hi],f=(d-a.d)/(b.d-a.d||1);
+        const [gx,gy]=mix(a.p,b.p,f),[hx,hy]=unit(mix(a.dir,b.dir,f));
+        return {gx,gy,hx,hy,h:a.h+(b.h-a.h)*f};
+      };
+      return {pts,length,sample};
+    }
+    function mergeGeometry(nodes){
+      const busy=new Set();
+      for(const joint of nodes.values()){
+        const incoming=joint.ins.length===2&&joint.outs.length===1;
+        if(!incoming&&!(joint.outs.length===2&&joint.ins.length===1))continue;
+        const sign=incoming?1:-1,main=(incoming?joint.outs:joint.ins)[0];
+        const arms=(incoming?joint.ins:joint.outs).slice().sort((a,b)=>
+          Number(!!b.mate)-Number(!!a.mate)||dot(b.dir,main.dir)-dot(a.dir,main.dir));
+        const [through,ramp]=arms;
+        if(ramp.mate||busy.has(ramp)||dot(through.dir,main.dir)<.55)continue;
+        const anchor=incoming?ramp.pts[0]:ramp.pts.at(-1);
+        const center=incoming?main.s.from:main.s.to;
+        const side=Math.sign(dot(delta(center,anchor.p),normal(main.dir)));
+        if(!side||main.inner===side||Math.abs(dot(delta(center,anchor.p),normal(main.dir)))<width(main.s)/2)continue;
+        const run=[],full=MERGE_STRAIGHT_LEN+MERGE_TAPER_LEN,seen=new Set();
+        let total=0,l=main;
+        // Walk downstream for an entrance and upstream for an exit. Never
+        // extend past the end of a real deck or turn across the median.
+        while(l&&!seen.has(l)&&l.inner!==side&&!l.flare?.has(side)&&!busy.has(l)){
+          seen.add(l);
+          const end=incoming?l.b:l.a;
+          run.push({l,start:total,end});total+=l.length;
+          if(total>=full+.28||end.ins.length!==1||end.outs.length!==1)break;
+          const next=(incoming?end.outs:end.ins)[0];
+          if(dot(next.dir,l.dir)<.65)break;
+          l=next;
+        }
+        if(total<.27)continue;
+        const lead=Math.min(.32,total*.18),scale=Math.min(1,(total-lead)/full);
+        const straight=MERGE_STRAIGHT_LEN*scale,taper=MERGE_TAPER_LEN*scale;
+        const w=width(ramp.s),lane=[],endAt=lead+straight+taper;
+        for(const row of run){
+          const {l,start}=row;
+          const rows=[],steps=Math.max(8,Math.ceil(l.length/.055));
+          const ts=new Set(Array.from({length:steps+1},(_,i)=>i/steps));
+          for(const x of [lead,lead+straight,endAt])if(x>start&&x<start+l.length)ts.add((x-start)/l.length);
+          for(const t of [...ts].sort((a,b)=>a-b)){
+            const x=start+t*l.length,q=l.sample(incoming?t:1-t),p=[q.gx,q.gy],dir=unit([q.hx,q.hy]);
+            const n=normal(dir),r=width(l.s)/2;
+            const u=Math.max(0,Math.min(1,(x-lead-straight)/taper));
+            const f=1-u*u*(3-2*u);
+            const at=k=>add(p,n,side*k);
+            rows.push({x,h:q.h,inner:at(r-.012),outer:at(r+w*f),guide:at(r+w*f-.012),rail:at(r+w*f+.02)});
+            if(x>=lead-1e-6&&(!lane.length||t>0)){
+              lane.push({p:at((r+w/2)*f),dir,h:q.h});
+            }
+          }
+          (l.flare??=new Map()).set(side,{rows,lead,endAt,straight,incoming,w,side});
+          l.hidden.add(side);
+        }
+        // The through rail ends on the inside of the branch, not across its mouth.
+        joint.openSide=side;
+        const mouth=lane[0],out=add([0,0],mouth.dir,sign);
+        const a=anchor.p,b=mouth.p,handle=Math.min(dist(a,b)*.48,.55);
+        const c=add(a,anchor.dir,sign*handle),d=add(b,out,-handle);
+        const bend=[];
+        for(let i=0;i<=18;i++){
+          const t=i/18,u=mix(mix(a,c,t),mix(c,d,t),t),v=mix(mix(c,d,t),mix(d,b,t),t);
+          const dir=unit(delta(u,v)).map(k=>k*sign);
+          bend.push({p:mix(u,v,t),dir,h:anchor.h+(mouth.h-anchor.h)*t*t*(3-2*t)});
+        }
+        if(!incoming){bend.reverse();lane.reverse();}
+        const road=path240(bend);
+        Object.assign(ramp,road);
+        const mid=road.sample(.5);ramp.mid=[mid.gx,mid.gy];ramp.depth=project(ramp.mid)[1];
+        ramp.merge={incoming,side,straight,taper,target:run.at(-1).end,travel:path240(
+          incoming?bend.concat(lane.slice(1)):lane.slice(0,-1).concat(bend))};
+        busy.add(ramp);
+      }
+    }
+
     function build(list){
       const nodes=new Map(),occupied=new Set(),access=new Set();
       function at(p,h){
@@ -3189,9 +3436,11 @@
         if(!nodes.has(k))nodes.set(k,{ins:[],outs:[]});
         return nodes.get(k);
       }
-      const lanes=list.map(s=>{
+      const lanes=recoverRamps(carriageways(list)).map(span=>{
+        const {s}=span;
         const a=at(s.from,s.h0),b=at(s.to,s.h1);
-        const lane={s,a,b,dir:heading(s),floor:Math.max(s.h0,s.h1),hidden:new Set()};
+        const lane={...span,a,b,dir:heading(s),floor:Math.ceil(Math.max(s.h0,s.h1)),hidden:new Set()};
+        if(lane.inner)lane.hidden.add(lane.inner);
         a.outs.push(lane);b.ins.push(lane);
         return lane;
       });
@@ -3247,6 +3496,9 @@
         }
         const mid=l.sample(.5);
         l.mid=[mid.gx,mid.gy];l.depth=project(l.mid)[1];
+      }
+      mergeGeometry(nodes);
+      for(const l of lanes){
         for(let i=0;i<=12;i++){
           const q=l.sample(i/12),x=Math.round(q.gx),y=Math.round(q.gy);
           occupied.add(y*MAP_SIZE+x);
@@ -3284,8 +3536,9 @@
         while(l&&!visited.has(l)){
           visited.add(l);
           const junction=n=>n.ins.length+n.outs.length>2;
-          const straight=l.length>=.43&&!l.a.arc&&!l.b.arc&&!junction(l.a)&&!junction(l.b);
-          l.arrow=straight&&gap+l.length/2>=2.6;
+          const projected=dist(project(l.s.from,l.s.h0),project(l.s.to,l.s.h1));
+          const straight=!l.merge&&!l.flare&&l.length>=.43&&projected>=13&&!l.a.arc&&!l.b.arc&&!junction(l.a)&&!junction(l.b);
+          l.arrow=straight&&gap+l.length/2>=3.2;
           gap=l.arrow?l.length/2:gap+l.length;
           l.next=simple(l.b)?l.b.outs[0]:null;
           l=l.next;
@@ -3319,6 +3572,9 @@
           if(l.sample(t).h>.3)continue;
         }
         if(pointDistance([x,y],l)<width(l.s)/2+.035)return true;
+        if(l.flare)for(const {lead,rows} of l.flare.values()){
+          if(rows.some(q=>q.h<=.3&&q.x>=lead&&dist([x,y],mix(q.inner,q.outer,.5))<dist(q.inner,q.outer)/2+.04))return true;
+        }
       }
       return false;
     }
@@ -3388,14 +3644,21 @@
       const run=continuing?unit(delta(pen.p,p)):null;
       function tryPoint(q,span){
         const d=dist(p,q);
-        if(d>=best)return;
+        if(d>best+1e-7||(run&&span&&d>.9+width(span)/2+1e-7))return;
         if(run){
           const offset=delta(pen.p,q);
-          if(dot(offset,run)<.29||norm(offset)>1.99)return;
+          if(dot(offset,run)<.29||norm(offset)>2.45)return;
           if(span){
             // Keep a parallel lane or an intentional short step independent.
-            if(d>.002&&Math.abs(dot(heading(span),run))>.98&&
-              Math.abs(dot(normal(run),offset))>.05)return;
+            const parallel=Math.abs(dot(heading(span),run))>.98;
+            const lateral=Math.abs(dot(normal(run),offset));
+            if(d>.002&&parallel&&lateral>.05){
+              if(count(span)===2&&laneCount===2&&lateral<=width(span)+.35)return;
+              // Do not magnetize two deliberately flush parallel single lanes.
+              if(Math.abs(lateral-spacing(span,{laneCount}))<.025||
+                 state.lanes237.some(z=>Math.abs(dot(heading(z),run))>.98&&Math.abs(Math.abs(dot(normal(run),delta(pen.p,z.from)))-spacing(z,{laneCount}))<.012&&dist(closestOn(z,p),p)<.4))return;
+            }
+            if(d>.002&&dist(closestOn(span,pen.p),pen.p)<.025)return;
             if(d>.002&&(dist(span.from,pen.p)<.01||dist(span.to,pen.p)<.01))return;
           }
         }
@@ -3407,7 +3670,9 @@
         if(h===s.h0&&h===s.h1)tryPoint(closestOn(s,p),s);
       }
       if(best<.01)return result;
-      if(!h)legacy(p,limit+width(),(c,d)=>{
+      if(continuing&&result!==p)return result;
+      if(continuing)best=.52;
+      if(!h)legacy(p,Math.min(limit,.52)+width(),(c,d)=>{
         if(continuing&&Math.abs(dot(run,d))>.98&&dist(c,p)>.16)return;
         if(laneCount===2)return tryPoint(c);
         for(const side of [-1,1])tryPoint(add(c,normal(d),side*twoLaneAsphaltWidth()/4));
@@ -3455,7 +3720,7 @@
     function draft(){
       if(!pen||dir===null)return null;
       const {p:from,h:h0}=pen,h1=h0+pendingSlope,raw=add(from,step(dir),shortStep?SHORT_STEP_LEN:1);
-      const to=snap(raw,h1,.52,true);
+      const to=snap(raw,h1,.9+twoLaneAsphaltWidth()/2,true);
       return {from,to,h0,h1,laneCount,oneWay:true,roadClass:'highway'};
     }
     function crossing(a,b){
@@ -3483,8 +3748,8 @@
         }
         if(e.h1===s.h0&&dist(e.to,s.from)<.001&&dot(heading(e),heading(s))<-.98)return 'Không thể quay đầu';
       }
-      const lane=build([...parts,s]).lanes.find(l=>l.s===s);
-      for(let i=0;i<=24;i++){
+      const segments=build([...parts,s]).lanes.filter(l=>l.source===s);
+      for(const lane of segments)for(let i=0;i<=24;i++){
         const q=lane.sample(i/24),n=normal(unit([q.hx,q.hy]));
         for(const offset of [-width(s)/2,0,width(s)/2]){
           const [x,y]=add([q.gx,q.gy],n,offset).map(Math.round);
@@ -3542,9 +3807,10 @@
         return;
       }
       if(pass==='pier'){
-        if(l.s.h0!==l.s.h1)return;
-        const [x,y]=project(l.mid),top=y-rise*l.floor;
-        const [i,j]=l.mid.map(Math.round);
+        if(l.s.h0!==l.s.h1||l.merge||(l.mate&&(!l.primary||l.length<.32)))return;
+        const footing=l.mate?add(l.mid,normal(l.dir),l.inner*r):l.mid;
+        const [x,y]=project(footing),top=y-rise*l.floor;
+        const [i,j]=footing.map(Math.round);
         if(state.grid[j]?.[i]||curveReserve215(i,j)||diagReserve204(i,j)||
           l.overRoad)return;
         ctx.fillStyle=night?'#646575':'#acaea9';ctx.fillRect(x-2,top,4,y-top);
@@ -3552,7 +3818,16 @@
         ctx.fillRect(x-3.3,top,6.6,3);return;
       }
       if(pass==='base'){
-        if(deck)band(side(-r-.035,2.4),side(r+.035,2.4),night?'#515665':'#899098');
+        if(deck){
+          const underside=night?'#515665':'#899098';
+          band(side(-r-.035,2.4),side(r+.035,2.4),underside);
+          if(l.flare)for(const {rows,lead} of l.flare.values()){
+            const span=rows.filter(q=>q.x>=lead-1e-6);
+            if(span.length>1)band(span.map(q=>project(q.rail,q.h)),span.map(q=>{
+              const p=project(q.rail,q.h);p[1]+=2.4;return p;
+            }),underside);
+          }
+        }
         for(const k of [-1,1])if(!l.hidden.has(k))
           band(side(k*(r+.042)),side(k*(r-.008)),night?'#838693':'#d6d3c9');
         return;
@@ -3562,6 +3837,11 @@
       if(pass==='surface'){
         const a=side(-r),b=side(r);
         band(a,b,color);
+        if(l.flare)for(const {rows,lead} of l.flare.values()){
+          const span=rows.filter(q=>q.x>=lead-1e-6);
+          if(span.length>1)band(span.map(q=>project(q.inner,q.h)),span.map(q=>project(q.outer,q.h)),color);
+        }
+        if(l.merge)return;
         for(const [n,p,h] of [[l.a,l.s.from,l.s.h0],[l.b,l.s.to,l.s.h1]]){
           if(!junction(n))continue;
           const radius=Math.max(...n.ins.concat(n.outs).map(o=>width(o.s)))/2;
@@ -3574,19 +3854,43 @@
           line([project(edge(q,-r),q.h),project(edge(q,r),q.h)],color,.65);
       }
       if(pass==='surface')return;
+      if(pass==='details'&&l.flare)for(const {rows,lead,straight,endAt,side:k,w} of l.flare.values()){
+        const outer=rows.filter(q=>q.x>=lead-1e-6);
+        if(outer.length<2)continue;
+        const rim=outer.map(q=>project(q.rail,q.h));
+        if(deck)line(rim.map(([x,y])=>[x,y-2.4]),night?'#888c92':'#acafb0',.92);
+        else line(rim,night?'#838693':'#c3c2bb',.85);
+        const guide=outer.filter(q=>q.x<=endAt+1e-6&&(k<0||q.x>=lead+straight-1e-6));
+        if(guide.length>1)line(guide.map(q=>project(q.guide,q.h)),k<0?HIGHWAY_LANE_LINE_COLOR:'rgba(250,250,245,.62)',.55);
+        if(w>twoLaneAsphaltWidth()*.9){
+          const middle=outer.filter(q=>q.x<endAt-.18);
+          if(middle.length>1)line(middle.map(q=>project(mix(q.inner,q.outer,.5),q.h)),HIGHWAY_LANE_LINE_COLOR,.6);
+        }
+      }
+      if(pass==='median'){
+        if(!l.primary)return;
+        const m=l.inner*r,w=HIGHWAY_MEDIAN_WIDTH/2;
+        band(side(m-w),side(m+w),'#858681');
+        band(side(m-w,-1.15),side(m+w,-1.15),night?'#b0b3b7':'#dad9cd');
+        line(side(m,-1.35),'#bbb9ac',.45);return;
+      }
       if(deck)for(const k of [-1,1])if(!l.hidden.has(k)){
         const rail=side(k*(r+.02),-2.4);
         // End guardrails short of a branch mouth instead of fencing off the turn.
-        if(junction(l.a)||junction(l.b)){
+        const opening=n=>junction(n)&&(!n.openSide||n.openSide===k);
+        if(!l.merge&&(opening(l.a)||opening(l.b))){
           const trim=Math.min(.43,(twoLaneAsphaltWidth()/2+.035)/l.length);
-          const a=junction(l.a)?trim:0,b=junction(l.b)?1-trim:1;
+          const a=opening(l.a)?trim:0,b=opening(l.b)?1-trim:1;
           const point=t=>{
             const q=l.sample(t),p=project(add([q.gx,q.gy],normal(unit([q.hx,q.hy])),k*(r+.02)),q.h);
             p[1]-=2.4;return p;
           };
           rail.splice(0,rail.length,point(a),...rail.filter((_,i)=>l.pts[i].d/l.length>a&&l.pts[i].d/l.length<b),point(b));
         }
-        for(const [x,y] of [rail[0],rail[rail.length-1]])line([[x,y+2.4],[x,y]],'#858995',.8);
+        // No transverse white end caps at repeated segment boundaries.
+        if(!l.a.ins.length&&!l.merge){
+          const [x,y]=rail[0];line([[x,y],[x,y+2.4]],'#858995',.75);
+        }
         line(rail,night?'#888c92':'#acafb0',.92);
       }
       const lanes=count(l.s),halfLane=r/lanes;
@@ -3652,6 +3956,7 @@
         if(!group.length)return;
         for(const pass of ['base','surface','details'])for(const l of group)draw(ctx,l,night,pass);
         stripes(ctx,group);
+        for(const l of group)if(l.primary)draw(ctx,l,night,'median');
       }
       if(!cars){
         layer(0);
@@ -3670,7 +3975,7 @@
     function ghost(ctx,night){
       if(state.undergroundView)return;
       if(state.tool==='select'&&selected&&state.lanes237.includes(selected)){
-        const l=network().lanes.find(l=>l.s===selected);
+        const l=network().lanes.find(l=>l.source===selected);
         ctx.save();ctx.strokeStyle='#f5b54c';ctx.lineWidth=1.6;ctx.beginPath();
         for(const q of l.pts)ctx.lineTo(...project(q.p,q.h));
         ctx.stroke();ctx.restore();
@@ -3682,7 +3987,7 @@
       }
       if(!preview||preview.list!==state.lanes237){
         const s=draft(),net=build([...splitAtEnds(s),s]);
-        const l=net.lanes.find(l=>l.s===s);
+        const l=net.lanes.find(l=>l.source===s);
         preview={list:state.lanes237,l,error:invalid(s)};
       }
       const {l,error}=preview;
@@ -3707,12 +4012,16 @@
       for(const l of network().lanes){
         for(let i=0;i<=20;i++){
           const q=l.sample(i/20),d=dist([world.x,world.y],project([q.gx,q.gy],q.h));
-          if(d<=best){selected=l.s;best=d;}
+          if(d<=best){selected=l.source;best=d;}
         }
       }
       if(!selected)return false;
       closeInspector();menu.hidden=false;menu.querySelector('div').hidden=true;
-      menu.querySelector('output').textContent='Đường cao tốc · '+count(selected)+' làn';
+      const pair=network().lanes.find(l=>l.source===selected&&l.group);
+      menu.querySelector('output').textContent='Đường cao tốc · '+(pair?4:count(selected))+' làn';
+      const flow=menu.querySelector('[data-flow]');
+      flow.hidden=!pair;menu.querySelector('div button').hidden=!!pair;
+      if(pair)flow.textContent=selected.flow240==='same'?'Đảo chiều 1 bên':'4 làn cùng chiều';
       return true;
     }
     function reset(){
@@ -3773,8 +4082,21 @@
         pen={p:s.from,h:s.h0};laneCount=count(s);pendingSlope=0;dir=null;commit(before);
       };
       menu=document.createElement('section');menu.id='laneActions237';
-      menu.innerHTML='<output></output><button>Thao tác ▸</button><div hidden><button>Đảo chiều</button><button>Xóa đốt</button></div><button aria-label="Đóng">×</button>';
-      const [toggle,reverse,remove,close]=menu.querySelectorAll('button');
+      menu.innerHTML='<output></output><button>Thao tác ▸</button><div hidden><button>Đảo chiều</button><button>Xóa đốt</button><button data-flow hidden>4 làn cùng chiều</button></div><button aria-label="Đóng">×</button>';
+      const [toggle,reverse,remove]=menu.querySelectorAll('button');
+      const close=menu.querySelector('[aria-label]'),flow=menu.querySelector('[data-flow]');
+      flow.onclick=()=>{
+        const pair=network().lanes.find(l=>l.source===selected&&l.group);
+        if(!pair)return;
+        const mode=selected.flow240==='same'?'opposed':'same';
+        const list=state.lanes237.map(s=>{
+          if(!pair.group.has(s))return s;
+          const updated={...s,flow240:mode};
+          if(s===selected)selected=updated;
+          return updated;
+        });
+        commit(list);flow.textContent=mode==='same'?'Đảo chiều 1 bên':'4 làn cùng chiều';
+      };
       toggle.onclick=()=>{const panel=menu.querySelector('div');panel.hidden=!panel.hidden;};
       reverse.onclick=()=>{
         const s=selected;if(!state.lanes237.includes(s))return reset();
@@ -3807,8 +4129,9 @@
     function extend(lanes){
       const old=lanes.slice(),map=new Map();
       for(const l of network().lanes){
-        const {s,pts,length,sample,floor}=l;
-        const lane={source:!l.a.ins.length,kind:'lane',g:s,s,floor,length,sample,links:[],centerStart:s.from,centerEnd:s.to,
+        const {s,floor}=l;
+        const {pts,length,sample}=l.merge?.travel||l;
+        const lane={source:!l.a.ins.length,kind:'lane',g:s,s,floor,length,sample,merge:l.merge,links:[],centerStart:pts[0].p,centerEnd:pts.at(-1).p,
           start:pts[0],end:pts[pts.length-1]};
         map.set(l,lane);lanes.push(lane);
       }
@@ -3822,11 +4145,17 @@
         a.links.push({leg,lane:b});
       }
       for(const [l,a] of map){
-        for(const next of l.b.outs)connect(a,map.get(next));
+        const end=l.merge?.incoming?l.merge.target:l.b;
+        for(const next of end.outs){
+          if(next.merge&&!next.merge.incoming)continue;
+          connect(a,map.get(next));
+        }
+        if(l.merge&&!l.merge.incoming)
+          for(const prev of l.merge.target.ins)connect(map.get(prev),a);
         for(const b of old){
           const range=b.g.roadType==='double' ? .39:width()/2+.02;
-          if(!a.s.h1&&dist(a.s.to,b.centerStart)<range&&dist(a.end.p,b.start.p)<.16)connect(a,b);
-          if(!a.s.h0&&dist(a.s.from,b.centerEnd)<range&&dist(a.start.p,b.end.p)<.16)connect(b,a);
+          if(!l.merge?.incoming&&!a.s.h1&&dist(a.s.to,b.centerStart)<range&&dist(a.end.p,b.start.p)<.16)connect(a,b);
+          if((!l.merge||l.merge.incoming)&&!a.s.h0&&dist(a.s.from,b.centerEnd)<range&&dist(a.start.p,b.end.p)<.16)connect(b,a);
         }
       }
     }
@@ -3847,7 +4176,7 @@
     // Reserve the common exit for the straightest approach. Break ties
     // by arrival distance and stable vehicle order, never by random retries.
     function parallel(leg,other){
-      if(!leg.s||!other?.s||leg===other)return false;
+      if(!leg.s||!other?.s||leg===other||leg.merge||other.merge)return false;
       const d=heading(leg.s);
       return Math.abs(dot(d,heading(other.s)))>.999&&
         Math.abs(dot(normal(d),delta(leg.s.from,other.s.from)))>width()*.9;
@@ -3858,6 +4187,7 @@
       for(const a of leg.links){
         if(!a.lane?.s||!other.links.some(b=>b.lane===a.lane))continue;
         const d=a.lane.start.dir;
+        if(!!other.merge?.incoming!==!!leg.merge?.incoming)return !!leg.merge?.incoming;
         const priority=dot(other.end.dir,d)-dot(leg.end.dir,d);
         if(Math.abs(priority)>.001)return priority>0;
         return o.t===v.t?vehicles.indexOf(o)<vehicles.indexOf(v):o.t>v.t;
@@ -8904,13 +9234,13 @@
     }
     for(const lane of lanes){
       const fits=(a,b)=>walk||lane.g.roadType!=='double'||a.dir[0]*b.dir[0]+a.dir[1]*b.dir[1]>.25;
-      if(!lane.s?.h0)edges(lane.centerStart,!!lane.s,(px,py,x,y,a,side)=>{
+      if((!lane.merge||lane.merge.incoming)&&!lane.s?.h0)edges(lane.centerStart,!!lane.s,(px,py,x,y,a,side)=>{
         if(!fits(a,lane.start))return;
         if(lane.s&&(!lanes237.matches(a,lane.start,lane.s)||!laneContact(...lane.start.p)))return;
         const leg=curveTrafficJoin220(a,lane.start,lane.s?laneContact:onRoad,lane.s ? .82 : walk?1.15:1.10,walk);
         if(leg)candidates.push({key:curveTrafficEdgeKey220(px,py,x,y),leg,lane,side,px,py,x,y});
       });
-      if(!lane.s?.h1)edges(lane.centerEnd,!!lane.s,(px,py,x,y,b,side)=>{
+      if(!lane.merge?.incoming&&!lane.s?.h1)edges(lane.centerEnd,!!lane.s,(px,py,x,y,b,side)=>{
         if(!fits(lane.end,b))return;
         if(lane.s&&(!lanes237.matches(b,lane.end,lane.s)||!laneContact(...lane.end.p)))return;
         const leg=curveTrafficJoin220(lane.end,b,lane.s?laneContact:onRoad,lane.s ? .82 : walk?1.15:1.10,walk);if(!leg)return;
@@ -26714,7 +27044,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const v=vehicles[vi];const q=trafficPose(v,false);
       const vx=(q.gx-q.gy)*ISO_HW,vy=(q.gx+q.gy)*ISO_HH-ROAD_Z;
       const dxs=(q.hx-q.hy)*ISO_HW,dys=(q.hx+q.hy)*ISO_HH;
-      const floor=v._curve220?.leg.floor;
+      const floor=v._curve220?.leg.merge?Math.ceil(q.h):v._curve220?.leg.floor;
       if(floor){
         const y=vy-q.h*lanes237.rise;
         if(isVis(vx,y))elevated237.push({v,vi,vx,vy:y,dxs,dys,sy:vy,floor});
