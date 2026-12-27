@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v224-curb-fit';
+    badge.textContent='v225-move-fit';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -2316,18 +2316,18 @@
   function curveRibbon215(g,lo,hi){
     return g.nodes.map(n=>curveOffset215(n,lo)).concat(g.nodes.slice().reverse().map(n=>curveOffset215(n,hi)));
   }
-  function curveQuadHits215(poly,x,y){
+  function curveQuadHits215(poly,x,y,half=.5){
     // Separating axes of the convex segment strip and the square tile.
     const axes=[[1,0],[0,1]];
     for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];axes.push([b[1]-a[1],a[0]-b[0]]);}
     for(const [nx,ny] of axes){
       if(Math.abs(nx)+Math.abs(ny)<1e-9)continue;
       let lo=Infinity,hi=-Infinity;for(const p of poly){const d=p[0]*nx+p[1]*ny;lo=Math.min(lo,d);hi=Math.max(hi,d);}
-      const c=x*nx+y*ny,e=.5*(Math.abs(nx)+Math.abs(ny));
+      const c=x*nx+y*ny,e=half*(Math.abs(nx)+Math.abs(ny));
       if(hi<=c-e+1e-7||lo>=c+e-1e-7)return false;
     }return true;
   }
-  function curveCells215(g,clearance=.025,asphaltOnly=false){
+  function curveCells215(g,clearance=.025,asphaltOnly=false,inset=0){
     const cells=new Set();let bounds=true;
     const w=asphaltOnly?g.asphalt:Math.max(g.asphalt+.04,g.outer+clearance),polys=curveCaps219(g,w);
     for(let i=1;i<g.nodes.length;i++){
@@ -2339,15 +2339,15 @@
       if(l<-.5||t<-.5||r>MAP_SIZE-.5||d>MAP_SIZE-.5)bounds=false;
       for(let y=Math.max(0,Math.ceil(t-.5));y<=Math.min(MAP_SIZE-1,Math.floor(d+.5));y++)
         for(let x=Math.max(0,Math.ceil(l-.5));x<=Math.min(MAP_SIZE-1,Math.floor(r+.5));x++)
-          if(curveQuadHits215(q,x,y))cells.add(y*MAP_SIZE+x);
+          if(curveQuadHits215(q,x,y,.5-inset))cells.add(y*MAP_SIZE+x);
     }return {cells,bounds};
   }
   function curveTopology215(){
     const list=state.curveRoads||[];
     if(curveCache215.ref===list)return curveCache215;
-    const items=[],occupied=new Set(),buildingOccupied=new Set();
-    for(const c of list){const g=curveSaved219(c);if(!g)continue;const footprint=curveCells215(g);items.push({c,g,footprint});for(const k of footprint.cells)occupied.add(k);for(const k of curveCells215(g,0,true).cells)buildingOccupied.add(k);}
-    return curveCache215={ref:list,items,occupied,buildingOccupied};
+    const items=[],occupied=new Set(),buildingOccupied=new Set(),compactOccupied225=new Set();
+    for(const c of list){const g=curveSaved219(c);if(!g)continue;const footprint=curveCells215(g);items.push({c,g,footprint});for(const k of footprint.cells)occupied.add(k);for(const k of curveCells215(g,0,true).cells)buildingOccupied.add(k);for(const k of curveCells215(g,0,true,.12).cells)compactOccupied225.add(k);}
+    return curveCache215={ref:list,items,occupied,buildingOccupied,compactOccupied225};
   }
   function curveReserve215(x,y){return !!state.curveRoads?.length&&curveTopology215().occupied.has(y*MAP_SIZE+x);}
   function curveValidate215(g,ignore=-1){
@@ -2358,7 +2358,7 @@
       const x=k%MAP_SIZE,y=Math.floor(k/MAP_SIZE);
       const cell=state.grid[y]?.[x];
       if(isWaterTile(x,y))return 'Vướng mặt nước.';
-      if(cell&&!isRoadType(cell.type)&&asphaltCells.has(k))return 'Vướng công trình hoặc nhà.';
+      if(cell&&!isRoadType(cell.type)&&asphaltCells.has(k)){if(cell.type!=='landmark_vietcombank'||curveCells215(g,0,true,.12).cells.has(k))return 'Vướng công trình hoặc nhà.';}
       // Special roads have independent surfaces; preserve those instead of
       // repainting their decks as an ordinary two-lane road.
       if(cell&&isRoadType(cell.type)&&!diagRoad207(cell))return 'Chưa hỗ trợ nối loại đường đặc biệt này.';
@@ -2657,11 +2657,11 @@
   }
 
   // V224: keep the road reservation for traffic, but buildings only collide with the asphalt polygons.
-  function buildingCurveReserve223(x,y){return !!state.curveRoads?.length&&curveTopology215().buildingOccupied.has(y*MAP_SIZE+x);}
+  function buildingCurveReserve223(x,y,type){return !!state.curveRoads?.length&&(type==='landmark_vietcombank'?curveTopology215().compactOccupied225:curveTopology215().buildingOccupied).has(y*MAP_SIZE+x);}
   function placementCell223(tx,ty,type,ignoreOrigin=null){
     if(!isInBounds(tx,ty))return {ok:false,reason:'bounds'};
     if(isWaterTile(tx,ty)&&!isRoadType(type))return {ok:false,reason:'water'};
-    const reserved=isRoadType(type)?(curveReserve215(tx,ty)&&(type!=='road'||isWaterTile(tx,ty))):buildingCurveReserve223(tx,ty);
+    const reserved=isRoadType(type)?(curveReserve215(tx,ty)&&(type!=='road'||isWaterTile(tx,ty))):buildingCurveReserve223(tx,ty,type);
     if(diagReserve204(tx,ty)||reserved)return {ok:false,reason:'road'};
     const existing=state.grid[ty][tx];
     if(existing&&!canClearNatural95(existing)){
@@ -2672,26 +2672,34 @@
   }
   function placementReason223(reason){return (state.lang==='vi'?{bounds:'Ngoài bản đồ',water:'Vướng mặt nước',road:'Vướng lòng đường',occupied:'Vướng công trình',need_road:'Cần sát đường'}:{bounds:'Outside map',water:'Water',road:'Road overlap',occupied:'Building overlap',need_road:'Road required'})[reason]||(state.lang==='vi'?'Không hợp lệ':'Invalid location');}
   let placementHint223=null;
+  function placementContext225(pt){
+    if(!pt)return null;
+    if(pt.tool==='move'&&state.tool==='move'&&state.movingFrom&&!movingTree165()){
+      const m=state.movingFrom;return {type:m.type,sz:{w:m.w,h:m.h},ignore:{x:m.tx,y:m.ty}};
+    }
+    if(!BUILDINGS[pt.tool]||isRoadType(pt.tool)||isStreetFixture(pt.tool)||pt.tool!==state.tool)return null;
+    return {type:pt.tool,sz:getBuildingFootprint(pt.tool,pt.previewState?.variant??state.pendingBuild?.variant,normalizeRot(state.pendingRot||0)),ignore:null};
+  }
   function syncPlacementHint223(){
     const pt=state.pendingTile,el=document.getElementById('mode-banner-text'),confirm=document.getElementById('btn-confirm-pending');
     if(!el||!confirm)return;
     let button=document.getElementById('btn-placement-hint223');
     if(!button){
       button=document.createElement('button');button.id='btn-placement-hint223';button.type='button';button.className='hud-btn banner-btn';button.style.cssText='display:none;flex-shrink:0';button.textContent='↪';
-      button.addEventListener('click',e=>{e.stopPropagation();const h=placementHint223,p=state.pendingTile;if(!h||!p||h.tool!==p.tool)return;const sz=getBuildingFootprint(p.tool,p.previewState?.variant??state.pendingBuild?.variant,normalizeRot(state.pendingRot||0));if(!canPlaceFootprint(h.tx,h.ty,sz.w,sz.h,p.tool).ok)return;p.tx=h.tx;p.ty=h.ty;syncConfirmBtnState(p.tx,p.ty,p.tool,state.pendingRot);});
+      button.addEventListener('click',e=>{e.stopPropagation();const h=placementHint223,p=state.pendingTile,c=placementContext225(p);if(!h||!c||h.tool!==c.type)return;if(!canPlaceFootprint(h.tx,h.ty,c.sz.w,c.sz.h,c.type,c.ignore).ok)return;p.tx=h.tx;p.ty=h.ty;syncConfirmBtnState(p.tx,p.ty,p.tool,state.pendingRot);});
       confirm.before(button);
     }
     button.style.display='none';button.classList.remove('show');placementHint223=null;
     const base=el.textContent.split(' · ⛔ ')[0];if(el.textContent!==base)el.textContent=base;
-    if(!pt||!BUILDINGS[pt.tool]||isRoadType(pt.tool)||isStreetFixture(pt.tool)||pt.tool!==state.tool)return;
-    const sz=getBuildingFootprint(pt.tool,pt.previewState?.variant??state.pendingBuild?.variant,normalizeRot(state.pendingRot||0));
-    const check=canPlaceFootprint(pt.tx,pt.ty,sz.w,sz.h,pt.tool);if(check.ok)return;
+    const c=placementContext225(pt);if(!c)return;
+    const {type,sz,ignore}=c;
+    const check=canPlaceFootprint(pt.tx,pt.ty,sz.w,sz.h,type,ignore);if(check.ok)return;
     el.textContent=base+' · ⛔ '+placementReason223(check.reason);
     let best=null;
     for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
       if(!dx&&!dy)continue;const tx=pt.tx+dx,ty=pt.ty+dy,d=dx*dx+dy*dy;
-      if(best&&d>=best.d)continue;if(!canPlaceFootprint(tx,ty,sz.w,sz.h,pt.tool).ok)continue;
-      if(BUILDINGS[pt.tool].needsRiver&&!isAdjacentToWater(tx,ty))continue;best={tx,ty,d,tool:pt.tool,w:sz.w,h:sz.h};
+      if(best&&d>=best.d)continue;if(!canPlaceFootprint(tx,ty,sz.w,sz.h,type,ignore).ok)continue;
+      if(BUILDINGS[type].needsRiver&&!isAdjacentToWater(tx,ty))continue;best={tx,ty,d,tool:type,w:sz.w,h:sz.h};
     }
     if(best){placementHint223=best;button.title=state.lang==='vi'?'Chuyển tới ô xanh gợi ý':'Move to suggested green tile';button.setAttribute('aria-label',button.title);button.style.display='inline-flex';button.classList.add('show');}
   }
@@ -24620,9 +24628,9 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         ctx.fill();
         ctx.lineWidth = isPending ? 2.6 : 1.9;
         ctx.stroke();
-        if(isPending&&!canFit&&BUILDINGS[pType]&&!isRoadType(pType)&&!isStreetFixture(pType)&&state.tool!=='move'){
+        if(isPending&&!canFit&&BUILDINGS[pType]&&!isRoadType(pType)&&!isStreetFixture(pType)){
           for(let dy=0;dy<pSz.h;dy++)for(let dx=0;dx<pSz.w;dx++){
-            const ok=placementCell223(tx+dx,ty+dy,pType).ok;isoFootprintPath(ctx,tx+dx,ty+dy,1,1,.025);ctx.fillStyle=ok?'rgba(116,179,108,.42)':'rgba(214,118,124,.42)';ctx.strokeStyle=ok?'#568451':'#B85860';ctx.lineWidth=1.3;ctx.fill();ctx.stroke();
+            const ok=placementCell223(tx+dx,ty+dy,pType,state.tool==='move'&&state.movingFrom?{x:state.movingFrom.tx,y:state.movingFrom.ty}:null).ok;isoFootprintPath(ctx,tx+dx,ty+dy,1,1,.025);ctx.fillStyle=ok?'rgba(116,179,108,.42)':'rgba(214,118,124,.42)';ctx.strokeStyle=ok?'#568451':'#B85860';ctx.lineWidth=1.3;ctx.fill();ctx.stroke();
           }
         }
         if (pSz.w > 1 || pSz.h > 1) {
@@ -26634,13 +26642,6 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if (!state.movingFrom) return;
     if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) return;
     const { w, h, type, tx: fx, ty: fy } = state.movingFrom;
-    const chk = canPlaceFootprint(tx, ty, w, h, type, { x: fx, y: fy });
-    if (!chk.ok) {
-      if (chk.reason === 'bounds') toast(state.lang === 'vi' ? 'Vui lòng chọn vùng trong ranh giới đất.' : 'Must place inside active borders.');
-      else if (chk.reason === 'water') toast(state.lang === 'vi' ? 'Không thể chuyển công trình lên mặt nước.' : 'Cannot move building onto water.');
-      else toast(state.lang === 'vi' ? 'Vùng này bị vướng công trình khác.' : 'That area is occupied.');
-      return;
-    }
     state.pendingTile = { tx, ty, tool: 'move' };
     const nm = bName(type);
     updateModeBanner(
@@ -26649,6 +26650,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         : `Move ${nm} here?`,
       true
     );
+    syncConfirmBtnState(tx,ty,'move',state.movingFrom.rot);
     playSfx('click');
   }
 
@@ -28958,6 +28960,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const chk = canPlaceFootprint(state.pendingTile.tx, state.pendingTile.ty, nextSz.w, nextSz.h, state.movingFrom.type, { x: state.movingFrom.tx, y: state.movingFrom.ty });
         if (!chk.ok) toast(state.lang === 'vi' ? `Xoay ${nextSz.w}×${nextSz.h} bị vướng ở ô này!` : `Rotated ${nextSz.w}×${nextSz.h} does not fit here!`);
         updateModeBanner(state.lang === 'vi' ? `Chuyển ${nm} (${nextSz.w}×${nextSz.h}) tới đây?` : `Move ${nm} (${nextSz.w}×${nextSz.h}) here?`, true);
+        syncConfirmBtnState(state.pendingTile.tx,state.pendingTile.ty,'move',nextRot);
       } else {
         updateModeBanner(state.lang === 'vi' ? `Chuyển ${nm} (${nextSz.w}×${nextSz.h}): chạm ô trống` : `Moving ${nm} (${nextSz.w}×${nextSz.h}): tap empty tile`, false);
       }
