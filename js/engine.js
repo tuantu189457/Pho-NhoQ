@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v275-seam-corner-fix';
+    badge.textContent='v276-seam-coords-fix';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3587,7 +3587,7 @@
           if(l.inner===k&&l.mate)for(const q of pts){
             if(q.contact259?.[k])continue;
             const n=normal(unit(q.dir)),gap=2*(l.seam258||0);
-            (q.contact259??={})[k]={gap,extension:gap/2+.001,p:add(q.p,n,k*(width(l.s)/2+gap/2)),h:q.h};
+            (q.contact259??={})[k]={gap,extension:gap/2+.001,p:add(q.p,n,k*(width(l.s)/2+gap/2)),h:q.h,other:l.mate};
           }
           let prev=-1;
           for(let i=0;i<pts.length;i++){
@@ -3794,12 +3794,55 @@
             if(lower===upper||m.q.h>=q.h-.04||lower.a===upper.b||lower.b===upper.a||
               lower.a===upper.a||lower.b===upper.b)continue;
             if(dist(m.q.p,q.p)>width(lower.s)/2+width(upper.s)/2+.12)continue;
+            // Differing sample stations on one incline are not an overpass.
+            if(q.h-m.q.h<MIN_OVERPASS_CLEARANCE-1e-7)continue;
             (upper.over??=new Set()).add(lower);
             upper.noSkirt247=true;
             (lower.shadowFrom247??=new Set()).add(upper);
           }
       }
       lanes.forEach(order);
+      // Group physically connected decks (including the opposite shoulder).
+      // Order whole groups by real overpasses, not by average span height.
+      const component=new Map(),groups=[];
+      for(const first of lanes){
+        if(!first.floor||component.has(first))continue;
+        const g={members:[first],below:new Set(),above:new Set(),z:1};
+        component.set(first,g);groups.push(g);
+        const include=l=>{
+          if(l?.floor&&!component.has(l)){component.set(l,g);g.members.push(l);}
+        };
+        for(const l of g.members){
+          for(const n of [l.a,l.b]){n.ins.forEach(include);n.outs.forEach(include);}
+          include(l.mate);
+          for(const q of l.pts){
+            include(q.contact259?.[1]?.other);include(q.contact259?.[-1]?.other);
+          }
+        }
+      }
+      for(const [l,g] of component)for(const lower of l.over||[]){
+        const under=component.get(lower);
+        if(under){g.below.add(under);under.above.add(g);}
+      }
+      const queue=groups.filter(g=>!g.below.size);
+      let level=1;
+      for(const g of queue){
+        for(const l of g.members)l.paintZ=g.z;
+        level=Math.max(level,g.z);
+        for(const upper of g.above){
+          upper.z=Math.max(upper.z,g.z+1);
+          upper.below.delete(g);
+          if(!upper.below.size)queue.push(upper);
+        }
+      }
+      // A loop can cross itself. Preserve its existing local depth ordering.
+      const cycle=groups.filter(g=>g.below.size).flatMap(g=>g.members).sort((a,b)=>a.paintZ-b.paintZ);
+      const batch=new Set();
+      level++;
+      for(const l of cycle){
+        if(l.over&&[...l.over].some(lower=>batch.has(lower))){level++;batch.clear();}
+        l.paintZ=level;batch.add(l);
+      }
       function addSupport244(span,q){
         const p=[q.gx,q.gy];
         if(q.h<.19||span.merge||pierBlocked244(p)||!clearBelow(span,p,q.h,.24)||supports.some(o=>dist(o,p)<1.35))return;
@@ -4198,7 +4241,7 @@
     }
     function choose252(world,mode,list){
       const previous=picker252;
-      if(previous?.mode===mode&&dist([world.x,world.y],[previous.world.x,previous.world.y])*state.cam.zoom<=CYCLE_RADIUS_PX&&
+      if(previous?.mode===mode&&Boolean(previous.list[0]?.head276)===Boolean(list[0]?.head276)&&dist([world.x,world.y],[previous.world.x,previous.world.y])*state.cam.zoom<=CYCLE_RADIUS_PX&&
          previous.list.every(q=>live252(q))&&previous.list.some(x=>list.some(q=>identity252(x)===identity252(q)))){
         previous.index=(previous.index+1)%previous.list.length;
         activatePicker252();return true;
@@ -4227,7 +4270,81 @@
       }
       updatePickerPosition252();
     }
+    // Use saved nodes, not derived carriageway cuts or reversed display lanes.
+    let headCache276;
+    function heads276(){
+      if(headCache276?.list===state.lanes237)return headCache276.heads;
+      const endpoints=new Map();
+      for(const s of state.lanes237)for(const t of [0,1]){
+        const q=sourcePoint247(s,t),key=node(q.p,q.h);
+        if(endpoints.has(key))endpoints.set(key,null);
+        else endpoints.set(key,{...q,head276:true,tangent:t?q.tangent:q.tangent.map(x=>-x)});
+      }
+      const heads=[...endpoints.values()].filter(Boolean);
+      headCache276={list:state.lanes237,heads};return heads;
+    }
+    function headHits276(world,list){
+      const finger=[world.x,world.y],z=state.cam.zoom,hits=new Map();
+      for(const q of heads276()){
+        const d=dist(project(q.p,q.h),finger);
+        if(d*z>Math.min(22,Math.max(10,ISO_HH*z*.72)))continue;
+        if(!hits.has(q.s)||hits.get(q.s).d>d)hits.set(q.s,{...q,d,inside:2});
+      }
+      if(hits.size&&!connectMode247)return [...hits.values()].sort(rank252);
+      return [...hits.values(),...list.filter(q=>!hits.has(q.s))].sort(rank252);
+    }
+    function lockHead276(q){
+      pen={...q,p:q.p.slice(),tangent:q.tangent.slice(),source251:laneKey250(q.s)};
+      laneCount=count(q.s);pendingSlope='flat';dir=null;ghostTurn=0;
+      stack=[];aim=failed249=lastRun249=auto245=autoResult245=null;
+      sync();
+    }
+    const xy276=x=>String(Math.round(x*2)/2);
+    const coord276=q=>'('+xy276(q.p[0])+', '+xy276(q.p[1])+') · h = '+fmt(q.h);
+    function tags276(ctx){
+      const ref=connectMode247?connectA247:pen,z=state.cam.zoom;
+      const origin=ref?project(ref.p,ref.h):[state.cam.x,state.cam.y];
+      const screen=p=>[(p[0]-state.cam.x)*z+vw/2,(p[1]-state.cam.y)*z+vh/2];
+      const candidates=[];
+      for(const q of heads276()){
+        if(ref&&ref.h===q.h&&close245(q.p,ref.p))continue;
+        const p=project(q.p,q.h),[x,y]=screen(p);
+        if(x<0||x>vw||y<0||y>vh)continue;
+        candidates.push({q,p,x,y,d:dist(p,origin)});
+      }
+      candidates.sort((a,b)=>a.d-b.d);
+      const [ox,oy]=screen(origin);
+      const boxes=ref?[[Math.max(4,Math.min(vw-155,ox+5)),oy-29,155,26]]:[];
+      ctx.save();ctx.font='600 10px sans-serif';ctx.textBaseline='middle';
+      const signed=n=>(n>=.005?'+':'')+Number(n.toFixed(2));
+      for(const [i,{q,p,x,y}] of candidates.slice(0,5).entries()){
+        const lines=[coord276(q)];
+        if(!i&&ref){
+          const [dx,dy]=delta(ref.p,q.p);
+          lines.push('Δx '+signed(dx)+'  Δy '+signed(dy)+'  Δh '+signed(q.h-ref.h));
+          if(Math.abs(dx)<=.1||Math.abs(dy)<=.1){
+            ctx.save();ctx.beginPath();ctx.moveTo(...origin);ctx.lineTo(...p);
+            ctx.strokeStyle='rgba(255,244,169,.65)';ctx.lineWidth=1/z;
+            ctx.setLineDash([4/z,4/z]);ctx.stroke();ctx.restore();
+          }
+        }
+        const w=Math.max(...lines.map(t=>ctx.measureText(t).width))+10,h=lines.length*14+4;
+        const left=Math.max(4,Math.min(vw-w-4,x+7));
+        const top=[y+9,y-h-10,y+48,y-h-48,y+75,y-h-75].find(t=>
+          t>=2&&t+h<vh-2&&!boxes.some(([a,b,c,d])=>left<a+c+2&&left+w+2>a&&t<b+d+2&&t+h+2>b));
+        if(top===undefined)continue;
+        boxes.push([left,top,w,h]);ctx.save();ctx.translate(...p);ctx.scale(1/z,1/z);
+        ctx.fillStyle=i?'#d5e6e3':'#8dfadd';ctx.beginPath();ctx.arc(0,0,2.6,0,Math.PI*2);ctx.fill();
+        ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(left-x+5,top-y+h/2);
+        ctx.strokeStyle='#d0eeea88';ctx.lineWidth=1;ctx.stroke();
+        ctx.fillStyle='rgba(18,40,48,.86)';ctx.fillRect(left-x,top-y,w,h);
+        ctx.fillStyle=i?'#e7efef':'#9bffe3';
+        lines.forEach((t,j)=>ctx.fillText(t,left-x+5,top-y+9+j*14));ctx.restore();
+      }
+      ctx.restore();
+    }
     function start(world,chosen=null){
+      if(chosen?.head276){lockHead276(chosen);return;}
       failed249=null;lastRun249=null;
       const finger=[world.x,world.y];
       let hit=chosen||pick(world),best=chosen||hit?.inside?0:Math.min(14,9/state.cam.zoom);
@@ -4771,10 +4888,11 @@
     function draft(){
       if(!pen||dir===null)return null;
       if(follow266)return locked273()?plan273(lock273).pieces?.[0]:null;
-      const {p:from,h:h0}=pen,raw=add(from,step(dir),shortStep?SHORT_STEP_LEN:1);
+      const {p:from,h:h0}=pen,raw=add(from,step(dir),shortStep&&!pen.head276?SHORT_STEP_LEN:1);
       const h1=nextHeight246(h0,dist(from,raw));
       const run=unit(delta(from,raw)),list=state.lanes237;
       const base={from,to:raw,h0,h1,laneCount,oneWay:true,roadClass:'highway',axis244:axisLock244};
+      if(pen.head276)return {...base,axis244:true};
       const exit=offsetTail275();
       if(exit&&dot(endDir244(exit),run)<ALIGN274)return base;
       // Resolve raw parallel overlap BEFORE endpoint/centerline magnets.
@@ -4983,6 +5101,14 @@
       // Only the exact traversed span can be a mate here. Other arms,
       // crossings and older pieces of the stroke still undergo all checks.
       const exempt=new Set();
+      // Only the parent at the locked end is eligible. Backtracking or an
+      // actual intersection farther along a curved parent remains invalid.
+      if(pen?.head276&&s.h0===pen.h&&close245(s.from,pen.p)&&parts.includes(pen.s)&&
+         dot(pen.tangent,startDir244(s))>=-1e-8&&!s.arc242){
+        const outward=heading(s),parent=pen.s;
+        const behind=q=>dot(delta(s.from,q.p),outward)<=1e-6;
+        if(ribbon274(parent,parent.arc242?16:1).every(behind))exempt.add(parent);
+      }
       if(link&&link.end>link.start){
         const {prev,anchor}=link;
         if(prev&&prev.h1===s.h0&&close245(prev.to,s.from)&&dot(endDir244(prev),startDir244(s))>=MIN_ALIGN274)
@@ -5094,11 +5220,15 @@
     }
     function penHistory250(q=pen){
       return q?{p:q.p.slice(),h:q.h,tangent:q.tangent?.slice(),anchor:q.anchor?.slice(),laneCount,
-        step251:q.step251,source251:q.s?laneKey250(q.s):q.source251}:null;
+        head276:!!q.head276,step251:q.step251,source251:q.s?laneKey250(q.s):q.source251}:null;
     }
     function restorePen250(q){
       if(!q||state.tool!=='lane237')return;
       pen={p:q.p.slice(),h:q.h,tangent:q.tangent?.slice(),anchor:q.anchor?.slice(),step251:q.step251,source251:q.source251};
+      if(q.head276){
+        const head=heads276().find(a=>a.h===q.h&&close245(a.p,q.p)&&laneKey250(a.s)===q.source251);
+        if(head)Object.assign(pen,head);
+      }
       laneCount=q.laneCount||2;pendingSlope='flat';dir=null;ghostTurn=0;sync();
     }
     // For saved/older roads without draft history, only remove the selected
@@ -5482,30 +5612,84 @@
   ctx.restore();
 }
     // One raised barrier along the true shared edge, never two inset rails.
-    // The facing world-space normal gives the same owner regardless of traffic direction.
-    function medianSegments261(l,emit){
-      if(l.merge)return;
-      for(const k of [-1,1]){
-        if(!medianSide263(l,k))continue;
-        const open=n=>n.ins.length+n.outs.length>2&&(!n.openSide||n.openSide===k);
-        const trim=Math.min(l.length*.45,width(l.s)/2+.035);
-        for(let i=1;i<l.pts.length;i++){
-          const a=l.pts[i-1],b=l.pts[i],u=a.contact259?.[k],v=b.contact259?.[k];
-          if(!u||!v)continue;
-          // A paired offset owns the shared divider; suppress its duplicate.
-          if(!l.s.isOffsetCurve&&u.other?.s.isOffsetCurve&&v.other?.s.isOffsetCurve)continue;
-          const lo=open(l.a)?trim:0,hi=open(l.b)?l.length-trim:l.length;
-          if(b.d<=lo||a.d>=hi||b.d-a.d<1e-8)continue;
-          const t0=Math.max(0,(lo-a.d)/(b.d-a.d)),t1=Math.min(1,(hi-a.d)/(b.d-a.d));
-          const point=t=>project(mix(u.p,v.p,t),u.h+(v.h-u.h)*t);
-          // Keep a welded divider above both adjoining deck end caps, even on grades.
-          const joined=[];
-          if(a.d<.32)joined.push(...l.a.ins,...l.a.outs);
-          if(l.length-b.d<.32)joined.push(...l.b.ins,...l.b.outs);
-          const z=Math.max(l.paintZ,u.other?.paintZ??l.paintZ,v.other?.paintZ??l.paintZ,...joined.map(o=>o.paintZ));
-          emit(z,point(t0),point(t1));
+    // Chain shoulder runs in world space. Project only after joining so
+    // two decks crossing in screen space can never weld to each other.
+    function dividers276(lanes){
+      const runs=[],groups=new Map(),index=new Map(lanes.map((l,i)=>[l,i]));
+      for(const l of lanes){
+        if(l.merge)continue;
+        for(const side of [-1,1]){
+          if(!medianSide263(l,side))continue;
+          let run=null;
+          for(const q of l.pts){
+            const c=q.contact259?.[side],other=c?.other||l.mate;
+            if(!c){run=null;continue;}
+            const primary=other&&!!l.s.isOffsetCurve!==!!other.s.isOffsetCurve?
+              l.s.isOffsetCurve:!other||index.get(l)<index.get(other);
+            if(!primary){run=null;continue;}
+            if(!run){
+              run={pts:[],level:l.paintZ,deck:!!l.floor};
+              runs.push(run);
+            }
+            run.level=Math.max(run.level,other?.paintZ??l.paintZ);
+            run.deck ||= !!other?.floor;
+            run.pts.push({p:c.p,h:c.h});
+          }
         }
       }
+      const bins=new Map(),key=(x,y)=>x+','+y;
+      const sector=q=>q.p.map(x=>Math.floor(x*12));
+      for(const r of runs)if(r.pts.length>1){
+        for(const end of [0,1]){
+          const q=end?r.pts.at(-1):r.pts[0],k=key(...sector(q));
+          if(!bins.has(k))bins.set(k,[]);
+          bins.get(k).push({r,q,end});
+        }
+      }
+      for(const root of runs){
+        if(root.used||root.pts.length<2)continue;
+        root.used=true;
+        const pts=root.pts.slice();
+        for(let pass=0;pass<2;pass++){
+          pts.reverse();
+          for(;;){
+            const q=pts.at(-1),[x,y]=sector(q);
+            let best=null,score=.08;
+            for(let i=x-1;i<=x+1;i++)for(let j=y-1;j<=y+1;j++)for(const a of bins.get(key(i,j))||[]){
+              if(a.r.used||a.r.deck!==root.deck||a.r.level!==root.level||Math.abs(a.q.h-q.h)>.13)continue;
+              const d=dist(q.p,a.q.p);
+              if(d>=score)continue;
+              const forward=unit(delta(pts.at(-2).p,q.p)),next=unit(delta(a.q.p,a.r.pts.at(a.end?-2:1).p));
+              if(dot(forward,next)<.7)continue;
+              best=a;score=d;
+            }
+            if(!best)break;
+            best.r.used=true;
+            const next=best.end?best.r.pts.slice().reverse():best.r.pts;
+            if(score<.0001)pts.pop();
+            for(const p of next)pts.push(p);
+          }
+        }
+        const level=root.deck?root.level:0;
+        if(!groups.has(level))groups.set(level,[]);
+        groups.get(level).push(pts.map(q=>project(q.p,q.h)));
+      }
+      return groups;
+    }
+    function gore276(ctx,l,night){
+      if(!l.merge)return;
+      const {incoming,side}=l.merge,pts=l.pts;
+      const at=d=>incoming?pts.at(-1-d):pts[d];
+      const lip=q=>add(q.p,normal(q.dir),-side*width(l.s)/2);
+      const tip=at(0);
+      let j=1;
+      while(j+1<pts.length&&dist(tip.p,at(j).p)<.22)j++;
+      const back=at(j),n=normal(back.dir),p=lip(back);
+      const poly=[project(lip(tip),tip.h),project(add(p,n,.034),back.h),project(add(p,n,-.034),back.h)];
+      ctx.save();ctx.lineJoin='round';ctx.lineWidth=1.5;
+      ctx.fillStyle=ctx.strokeStyle=night?'#a9b3bd':'#deded2';
+      ctx.beginPath();ctx.moveTo(...poly[0]);ctx.lineTo(...poly[1]);ctx.lineTo(...poly[2]);
+      ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
     }
     function paintMedian261(ctx,segments,night){
       if(!segments?.length)return;
@@ -5513,7 +5697,10 @@
       // Stroke all the pieces as one material pass: no closed capsule end-caps or troughs.
       const stroke=(offset,color,width)=>{
         ctx.beginPath();
-        for(const [a,b] of segments){ctx.moveTo(a[0],a[1]-offset);ctx.lineTo(b[0],b[1]-offset);}
+        for(const path of segments){
+          ctx.moveTo(path[0][0],path[0][1]-offset);
+          for(let i=1;i<path.length;i++)ctx.lineTo(path[i][0],path[i][1]-offset);
+        }
         ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
       };
       stroke(.15,night?'#343945':'#777d83',3.5);
@@ -5561,11 +5748,11 @@
           band(soffit(-1),soffit(1),underside);
           if(skirt){
             band(side(-half,0,true),side(half,0,true),underside);
-            // Close the abutment across the full width, including a bent crest.
-            const q=l.s.h1>l.s.h0?l.pts.at(-1):l.pts[0];
-            const cap=h=>[-half,half].map(k=>project(edge(q,k),h));
-            band(cap(q.h),cap(0),night?'#585e68':'#979e9e');
-            line(cap(0),ink,.57);
+          }
+          for(const [n,q] of [[l.a,l.pts[0]],[l.b,l.pts.at(-1)]]){
+            if(n.ins.length+n.outs.length!==1||q.h<=0||l.merge)continue;
+            const cap=h=>[-1,1].map(k=>project(edge(q,k*(q.contact259?.[k]?r:half)),h));
+            band(cap(q.h),cap(skirt?0:bottomAt(q)),night?'#585e68':'#979e9e');
           }
           for(const k of [-1,1])if(!l.hidden.has(k))for(const run of exposed259(l,k)){
             const lip=k*half,top=side(lip,0,false,run),bottom=soffit(k,run);
@@ -5609,21 +5796,18 @@
           line(Array.from({length:24},(_,i)=>project(add(p,[Math.cos(i*Math.PI/12),Math.sin(i*Math.PI/12)],radius),h)),color);
         }
       }
-      // Cover the subpixel seam where two inclined polygons share a cross-section.
-      if(pass==='surface'&&deck)for(const [node,q] of [[l.a,l.pts[0]],[l.b,l.pts[l.pts.length-1]]]){
-        if(node.ins.length===1&&node.outs.length===1&&q.h>0)
-          line([project(edge(q,-r),q.h),project(edge(q,r),q.h)],color,.65);
-      }
       if(pass==='surface')return;
-      if(pass==='details'&&l.flare)for(const {rows,lead,straight,endAt,side:k,w} of l.flare.values()){
+      if((pass==='details'||pass==='rails')&&l.flare)for(const {rows,lead,straight,endAt,side:k,w} of l.flare.values()){
         const outer=rows.filter(q=>q.x>=lead-1e-6);
         if(outer.length<2)continue;
-        const rim=outer.map(q=>project(q.rail,q.h));
-        if(deck){
-          const rail=rim.map(([x,y])=>[x,y-2.4]);
-          line(rail,ink,1.65);line(rail,night?'#999da6':'#c6c7be',.8);
+        if(pass==='rails'){
+          const rim=outer.map(q=>project(q.rail,q.h));
+          if(deck){
+            const rail=rim.map(([x,y])=>[x,y-2.4]);
+            line(rail,ink,1.65);line(rail,night?'#999da6':'#c6c7be',.8);
+          }else line(rim,night?'#838693':'#c3c2bb',.85);
+          continue;
         }
-        else line(rim,night?'#838693':'#c3c2bb',.85);
         const guide=outer.filter(q=>q.x<endAt-.16&&(k<0||q.x>=lead+straight-1e-6));
         if(guide.length>1)line(guide.map(q=>project(q.guide,q.h)),k<0?HIGHWAY_LANE_LINE_COLOR:'rgba(250,250,245,.62)',.55);
         if(w>twoLaneAsphaltWidth()*.9){
@@ -5631,7 +5815,10 @@
           if(middle.length>1)line(middle.map(q=>project(mix(q.inner,q.outer,.5),q.h)),HIGHWAY_LANE_LINE_COLOR,.6);
         }
       }
-      if(deck)drawExposedRails259(ctx,l,night,r,edge,line,ink,junction);
+      if(pass==='rails'){
+        if(deck)drawExposedRails259(ctx,l,night,r,edge,line,ink,junction);
+        gore276(ctx,l,night);return;
+      }
       const lanes=count(l.s),halfLane=r/lanes;
       if(!l.arrows)return;
       // Follow the same centerline and height interpolation on ramps and curves.
@@ -5720,16 +5907,15 @@
       if(!state.lanes237.length||state.undergroundView)return;
       const lanes=network().lanes.filter(l=>visible(...project(l.mid,(l.s.h0+l.s.h1)/2))||l.pts.some(q=>visible(...project(q.p,q.h))));
       ctx.save();ctx.lineJoin='round';ctx.setLineDash([]);
-      const medianLevels261=new Map();
-      const medianPool=lanes.filter(l=>cars?l.floor:!l.floor);
-      for(const l of medianPool)medianSegments261(l,(z,a,b)=>{if(!medianLevels261.has(z))medianLevels261.set(z,[]);medianLevels261.get(z).push([a,b]);});
+      const net=network();
+      const medianLevels261=net.dividers276??=dividers276(net.lanes);
       function layer(pool){
         const levels=new Map();
         for(const l of pool){
           if(!levels.has(l.paintZ))levels.set(l.paintZ,[]);
           levels.get(l.paintZ).push(l);
         }
-        for(const level of [...new Set([...levels.keys(),...medianLevels261.keys()])].sort((a,b)=>a-b)){deckLayer(levels.get(level)||[],level);paintMedian261(ctx,medianLevels261.get(level),night);}
+        for(const level of [...new Set([...levels.keys()])].sort((a,b)=>a-b)){deckLayer(levels.get(level)||[],level);paintMedian261(ctx,medianLevels261.get(level),night);}
       }
       function deckLayer(group,h){
         if(!group.length)return;
@@ -5755,6 +5941,7 @@
         }
         for(const pass of ['surface','details'])for(const l of group)draw(ctx,l,night,pass);
         stripes(ctx,group);
+        for(const l of group)draw(ctx,l,night,'rails');
 
       }
       function crossingShadows247(group){
@@ -5790,9 +5977,9 @@
           carLevels.get(z).push(car);
         }
         crossingShadows247(lanes.filter(l=>!l.floor));
-        for(const z of [...new Set([...levels.keys(),...carLevels.keys(),...medianLevels261.keys()])].sort((a,b)=>a-b)){
+        for(const l of lanes)if(l.floor)draw(ctx,l,night,'pier');
+        for(const z of [...new Set([...levels.keys(),...carLevels.keys(),...[...medianLevels261.keys()].filter(z=>z>0)])].sort((a,b)=>a-b)){
           const group=levels.get(z)||[];
-          for(const l of group)draw(ctx,l,night,'pier');
           deckLayer(group,z);
           paintMedian261(ctx,medianLevels261.get(z),night);
           for(const car of (carLevels.get(z)||[]).sort((a,b)=>a.sy-b.sy))trafficDrawVehicle(ctx,car,night);
@@ -6035,7 +6222,7 @@
         if(highlightCache252?.list!==state.lanes237||highlightCache252.key!==key)highlightCache252={list:state.lanes237,key,source:state.lanes237.find(e=>laneKey250(e)===key)};
         source=highlightCache252.source;
       }
-      if(state.tool==='erase')return;
+      if(state.tool==='erase'||state.tool==='lane237'&&pen?.head276&&!connectMode247)return;
       if(!source&&q?.curve&&state.curveRoads.includes(q.curve)){
         const item=curveTopology215().items.find(it=>it.c===q.curve);
         if(item)curvePoly215(ctx,curveRibbon215(item.g,-item.g.outer,item.g.outer),SIDEWALK_ELEV+q.h*rise,'rgba(255,224,120,.14)','#ffe37a');
@@ -6065,6 +6252,13 @@
         const r=width(l.s)/2+.03,poly=l.pts.map(p=>project(section(l,p,-r),p.h)).concat(l.pts.slice().reverse().map(p=>project(section(l,p,r),p.h)));
         ctx.beginPath();poly.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();
         ctx.fillStyle='rgba(255,221,110,.15)';ctx.fill();
+        ctx.beginPath();
+        for(const k of [-r,r]){
+          l.pts.forEach((q,i)=>{
+            const p=project(section(l,q,k),q.h);
+            if(i)ctx.lineTo(...p);else ctx.moveTo(...p);
+          });
+        }
         ctx.strokeStyle='#27363e';ctx.lineWidth=4/state.cam.zoom;ctx.stroke();
         ctx.strokeStyle=l.source===source?'#ffe37a':'#ffdba0';ctx.lineWidth=(l.source===source?2.8:1.5)/state.cam.zoom;ctx.stroke();
       }
@@ -6078,8 +6272,9 @@
         if(aim)badge(ctx,aim,'Đích '+fmt(aim.h),12);
       }
       activeOutline252(ctx);
+      if(state.tool==='lane237')tags276(ctx);
       if(state.tool==='lane237'&&connectMode247){
-        if(connectA247)badge(ctx,connectA247,'A · Chạm đường B');
+        if(connectA247)badge(ctx,connectA247,'A · '+coord276(connectA247));
         const plan=connectPreview247;
         if(plan?.b)badge(ctx,plan.b,plan.error?'⚠ '+plan.error:'B · Chạm để nối',14,plan.error?'#ff977d':'#79e69b');
         if(plan?.pieces){
@@ -6122,7 +6317,7 @@
         ctx.beginPath();ctx.arc(x,foot,3.4*u,0,Math.PI*2);ctx.fillStyle='#594e37';ctx.fill();ctx.stroke();ctx.restore();
       }
       const direction=exitDirection();
-      const label=(aim&&advanced245?compare(pen,aim):'h = '+fmt(pen.h))+(advanced245?' · θ '+theta244(direction):'');
+      const label=coord276(pen);
       if(dir===null&&(!ghostTurn||!exitDirection())){
         badge(ctx,pen,label,-26,axisColor244(direction));
         ctx.save();ctx.beginPath();ctx.arc(...project(pen.p,pen.h),4.8/state.cam.zoom,0,Math.PI*2);
@@ -6138,7 +6333,7 @@
       }
       const {l,error}=preview;
       ctx.save();ctx.globalAlpha=.54;
-      draw(ctx,l,night,'base');draw(ctx,l,night,'surface');draw(ctx,l,night,'details');stripes(ctx,[l]);
+      draw(ctx,l,night,'base');draw(ctx,l,night,'surface');draw(ctx,l,night,'details');stripes(ctx,[l]);draw(ctx,l,night,'rails');
       if(error){
         ctx.beginPath();
         const r=width(l.s)/2,outline=l.pts.map(q=>project(section(l,q,-r),q.h)).concat(l.pts.slice().reverse().map(q=>project(section(l,q,r),q.h)));
@@ -6287,10 +6482,15 @@
       if(state.undergroundView){clearPicker252();return false;}
       if(state.tool==='lane237'){
         if(follow266){clearPicker252();edgeStart266(world);return true;}
-        const list=pick(world,false,true).filter(q=>!connectMode247||q.s);
+        const list=headHits276(world,pick(world,false,true).filter(q=>!connectMode247||q.s));
+        if(!connectMode247&&pen?.head276&&!list[0]?.head276){
+          clearPicker252();
+          if(!list.some(q=>q.inside||q.d*state.cam.zoom<6))start(world);
+          return true;
+        }
         if((connectMode247||list.some(q=>q.s||q.curve||q.h>0))&&choose252(world,connectMode247?'connect':'build',list))return true;
         clearPicker252();
-        if(connectMode247)connectTap247(world,list[0]);else start(world);
+        if(connectMode247)connectTap247(world,list[0]);else start(world,list[0]?.head276?list[0]:null);
         return true;
       }
       if(state.tool!=='select')return false;
@@ -6326,7 +6526,7 @@
       if(!hud)return;
       hud.hidden=state.tool!=='lane237';
       const output=hud.querySelector('output'),d=exitDirection();
-      const next=pen&&(dir!==null?draft():ghostTurn?arcDraft(ghostTurn):null), nominalLen=shortStep?SHORT_STEP_LEN:1;
+      const next=pen&&(dir!==null?draft():ghostTurn?arcDraft(ghostTurn):null), nominalLen=shortStep&&!pen?.head276?SHORT_STEP_LEN:1;
       const dh=pen?(next?next.h1:nextHeight246(pen.h,nominalLen))-pen.h:0;
       const steep=!!pen&&(next?grade246(next)>GRADE_WARN246+1e-9:Math.abs(dh)*TIER_TO_TILE246/nominalLen>GRADE_WARN246+1e-9);
       ahead249=state.tool==='lane237'?look249(dir!==null?step(dir):lastRun249||d):null;
@@ -6480,7 +6680,7 @@
         const box=canvas.getBoundingClientRect(),w=screenToWorld(e.clientX-box.left,e.clientY-box.top);
         if(connectMode247){if(!picker252&&connectA247){const hit=connectHit247(w);connectPreview247=hit?route247(connectA247,hit):null;}return;}
         if(!pen)return;
-        aim=pick(w);if(!follow266&&advanced245&&aim&&exitDirection()&&!ghostTurn&&dir===null){ghostTurn=1;sync();}
+        aim=pick(w);if(!pen.head276&&!follow266&&advanced245&&aim&&exitDirection()&&!ghostTurn&&dir===null){ghostTurn=1;sync();}
       });
       const close=menu.querySelector('[aria-label]'),flow=menu.querySelector('[data-flow]');
       flow.onclick=()=>{
