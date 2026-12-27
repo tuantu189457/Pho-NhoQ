@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v252-smart-picker';
+    badge.textContent='v253-underpass-autoraise';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -4188,7 +4188,15 @@
       if(!pen||dir===null)return null;
       const {p:from,h:h0}=pen,raw=add(from,step(dir),shortStep?SHORT_STEP_LEN:1);
       const h1=nextHeight246(h0,dist(from,raw));
-      const target=snap247(from,raw,h1,unit(delta(from,raw)));
+      const run=unit(delta(from,raw));
+      for(const e of state.lanes237){
+        const a=closest247(e,from),b=closest247(e,raw),w=spacing(e,{laneCount});
+        const side=dot(delta(a.p,from),normal(a.tangent));
+        if(Math.abs(dot(a.tangent,run))<.98||Math.abs(dot(b.tangent,run))<.98||Math.abs(a.h-h0)>.25||Math.abs(b.h-h1)>.25||Math.abs(Math.abs(side)-w)>.08||dist(a.p,b.p)<.15)continue;
+        const q=add(b.p,normal(b.tangent),Math.sign(side)*w);
+        if(dist(q,raw)<.12)return {from,to:q,h0,h1,laneCount,oneWay:true,roadClass:'highway',axis244:axisLock244};
+      }
+      const target=snap247(from,raw,h1,run);
       if(target)return {from,to:target.p,h0,h1:target.h,laneCount,oneWay:true,roadClass:'highway',axis244:axisLock244};
       const candidate=snap(raw,h1,.9+twoLaneAsphaltWidth()/2,true);
       // A snap must not silently change the target level or exceed the fixed grade.
@@ -4278,8 +4286,9 @@
                (l.hidden.has(Math.sign(side))||o.hidden.has(Math.sign(dot(delta(b.p,a.p),normal(b.dir))))||
                 l.mate?.source===o.source||o.mate?.source===l.source))continue;
             if(!aligned&&crossings.some(p=>dist(a.p,p)<limit+.12&&dist(b.p,p)<limit+.12))continue;
+            if(aligned&&gap<=.25+1e-7&&Math.abs(side)>.02)continue;
             if(d<limit-.035&&clearanceGap252(a.h,b.h)<MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)return clearanceMessage249();
-            if(flank&&gap<.025&&Math.abs(side)<limit+SIDE_GAP248)return 'Hai sườn quá sát · Cách ≥ 0.15 ô hoặc nối đường';
+            // Adjacent parallel ribbons are allowed to continue across span boundaries.
           }
         }
       }
@@ -4824,7 +4833,7 @@
       ctx.strokeStyle=night?'rgba(225,236,245,.21)':'rgba(52,79,65,.22)';
       ctx.setLineDash([3/z,4/z]);ctx.lineWidth=.78/z;ctx.stroke();ctx.restore();
     }
-    let preview,failed249=null,lastRun249=null,ahead249=null;
+    let preview,failed249=null,lastRun249=null,ahead249=null,autoRaise253=false;
     // Scan a candidate in XY, preserving the blocking road's actual height.
     // Exact crossings outrank mere shoulder proximity for the map annotation.
     function probe249(s,parts,lookahead=false){
@@ -4832,12 +4841,12 @@
       const length=spanLength246(s),n=Math.max(8,Math.ceil(length/.12));
       const path=Array.from({length:n+1},(_,i)=>sourcePoint247(s,i/n));
       let best=null,max=null;
-      function offer(p,h,z,t,d,exact){
+      function offer(p,h,z,t,d,exact,source=null){
         if(!Number.isFinite(h)||!Number.isFinite(z))return;
         if(t<.045&&Math.abs(h-s.h0)<.025)return;
         if(!lookahead&&clearanceGap252(z,h)>=MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)return;
         if(lookahead&&!exact&&d>.25)return;
-        const labelH=tier252(h),target=required249(h),score=(exact?0:10)+t+d*.12,q={p,h,target,t,score,labelH};
+        const labelH=tier252(h),target=required249(h),score=(exact?0:10)+t+d*.12,q={p,h,target,t,score,labelH,source,upper:!!source&&h>z+1e-7,upperTarget:Math.ceil((z+MIN_OVERPASS_CLEARANCE-1e-7)*4)/4};
         if(!best||score<best.score)best=q;
         if(!max||target>max.target||target===max.target&&score<max.score)max=q;
       }
@@ -4852,14 +4861,14 @@
           const a=path[i-1],b=path[i],c=other[j-1],d=other[j],hit=intersection249(a.p,b.p,c.p,d.p);
           if(!hit)continue;crossed=true;
           const {t,k}=hit;
-          offer(mix(c.p,d.p,k),c.h+(d.h-c.h)*k,a.h+(b.h-a.h)*t,(i-1+t)/n,0,true);
+          offer(mix(c.p,d.p,k),c.h+(d.h-c.h)*k,a.h+(b.h-a.h)*t,(i-1+t)/n,0,true,e);
         }
         if(crossed&&lookahead)continue;
         for(const a of path){
           const b=closest247(e,a.p),d=dist(a.p,b.p);
           if(d>=spacing(s,e)-.035)continue;
           if(lookahead&&Math.abs(dot(a.tangent,b.tangent))>.95)continue;
-          offer(b.p,b.h,a.h,a.t,d,false);
+          offer(b.p,b.h,a.h,a.t,d,false,e);
         }
       }
       const r=width(s)/2+diagWidths209().asphalt;
@@ -4875,6 +4884,7 @@
         const hit=probe249(s,parts)||probe249(s,parts,true);
         failed249=hit?{s,hit,parts}:null;
       }else failed249=null;
+      if(autoRaise253&&failed249?.hit.upper&&raiseUpper253())return;
       sync();toast(error);
     }
     function look249(d){
@@ -4883,7 +4893,42 @@
       const s={from:pen.p,to,h0:pen.h,h1:pen.h,laneCount};
       return probe249(s,state.lanes237,true);
     }
+    function upperPlan253(){
+      const f=failed249;if(!f?.hit.upper)return null;
+      const {s,hit}=f,list=state.lanes237,source=hit.source;
+      if(!list.includes(source)||hit.upperTarget>MAX_ELEVATION)return null;
+      const key=(p,h)=>p.map(v=>Math.round(v*1e5)).join(',')+'@'+Math.round(h*4);
+      const heights=new Map(),edges=list.map(e=>({e,a:key(e.from,e.h0),b:key(e.to,e.h1)}));
+      const set=(k,h)=>{if(h>(heights.get(k)??-Infinity)+1e-7){heights.set(k,h);return true;}return false;};
+      for(const {e,a,b} of edges){set(a,e.h0);set(b,e.h1);}
+      const seed=edges.find(x=>x.e===source);
+      set(seed.a,hit.upperTarget);set(seed.b,hit.upperTarget);
+      // Propagate ramps over the existing connected deck, preserving joins.
+      for(let i=0;i<=edges.length;i++){
+        let changed=false;
+        for(const {e,a,b} of edges){
+          const rise=Math.max(.25,Math.floor(spanLength246(e)*MAX_TIER_RISE_PER_TILE*4+1e-7)/4);
+          if(heights.get(a)>e.h0+1e-7)changed=set(b,heights.get(a)-rise)||changed;
+          if(heights.get(b)>e.h1+1e-7)changed=set(a,heights.get(b)-rise)||changed;
+        }
+        if(!changed)break;
+      }
+      const next=edges.map(({e,a,b})=>heights.get(a)===e.h0&&heights.get(b)===e.h1?e:{...e,h0:heights.get(a),h1:heights.get(b)});
+      const result=[...next,s];
+      const all=build(result).lanes;
+      for(const e of result)if(!list.includes(e)&&invalid(e,result.filter(x=>x!==e),all))return null;
+      return {s,next,result,changed:next.filter(e=>!list.includes(e))};
+    }
+    function raiseUpper253(){
+      const plan=upperPlan253();if(!plan){toast('Không đủ khoảng trống để nâng cầu trên');return false;}
+      const {s,result}=plan;
+      stack.push({s,before:state.lanes237,pen,autoBefore:auto245,resultBefore:autoResult245});
+      auto245=autoResult245=null;aim=null;ghostTurn=0;dir=null;
+      pen={p:s.to,h:s.h1,tangent:canonical244(endDir244(s))};
+      commit(result,stack.at(-1));toast('Đã nâng cầu trên và xây đường dưới');return true;
+    }
     function raise249(){
+      if(failed249?.hit.upper){raiseUpper253();return;}
       if(!failed249||!pen||connectMode247)return;
       const {s,hit}=failed249;
       if(dist(s.from,pen.p)>.001||Math.abs(s.h0-pen.h)>.001)return;
@@ -5066,7 +5111,9 @@
       }
       if(state.tool!=='lane237'||!pen)return;
       const obstacle=failed249?.hit||ahead249;
-      if(obstacle)badge(ctx,obstacle,'Dưới: h = '+fmt(obstacle.labelH??Math.round(obstacle.h*4)/4)+' · Vượt ≥ '+fmt(obstacle.target),-48,'#ffdc91');
+      if(obstacle)badge(ctx,obstacle,obstacle.upper?'Trên: h = '+fmt(obstacle.labelH)+' · Nâng ≥ '+fmt(obstacle.upperTarget):'Dưới: h = '+fmt(obstacle.labelH)+' · Vượt ≥ '+fmt(obstacle.target),-76,'#ffdc91');
+      const raised=failed249?.plan253;
+      if(raised){ctx.save();ctx.globalAlpha=.55;for(const l of build(raised.result).lanes)if(raised.changed.includes(l.source)){draw(ctx,l,night,'pier');draw(ctx,l,night,'base');draw(ctx,l,night,'surface');}ctx.restore();}
       if(pen.h>0){
         const [x,y]=project(pen.p,pen.h),foot=project(pen.p,0)[1],u=1/state.cam.zoom;
         ctx.save();ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,foot);
@@ -5261,8 +5308,11 @@
       const steep=!!pen&&(next?grade246(next)>GRADE_WARN246+1e-9:Math.abs(dh)*TIER_TO_TILE246/nominalLen>GRADE_WARN246+1e-9);
       ahead249=state.tool==='lane237'?look249(dir!==null?step(dir):lastRun249||d):null;
       const raise=hud.querySelector('[data-raise249]'),hit=failed249?.hit;
-      raise.hidden=!hit||connectMode247;raise.disabled=!hit||hit.target>MAX_ELEVATION;
-      if(hit)raise.textContent=hit.target>MAX_ELEVATION?'Cần '+fmt(hit.target)+' (quá trần)':'Nâng lên '+fmt(hit.target)+' để vượt';
+      raise.hidden=!hit||connectMode247;raise.disabled=!hit||(hit.upper?hit.upperTarget:hit.target)>MAX_ELEVATION;
+      if(failed249?.hit.upper&&!('plan253' in failed249))failed249.plan253=upperPlan253();
+      if(hit?.upper)raise.disabled=!failed249.plan253;
+      if(hit)raise.textContent=hit.upper?'Nâng cầu trên lên '+fmt(hit.upperTarget)+' để chui qua':hit.target>MAX_ELEVATION?'Cần '+fmt(hit.target)+' (quá trần)':'Nâng lên '+fmt(hit.target)+' để vượt';
+      hud.querySelector('[data-autoraise253]').textContent='Tự động nâng cầu trên: '+(autoRaise253?'Bật':'Tắt');
       const nextLabel=Math.abs(dh)<1e-9?'ngang':(dh>0?'↑ +':'↓ −')+Math.abs(dh).toFixed(2);
       output.textContent=pen?'Cao độ: '+pen.h.toFixed(2)+' (tiếp: '+nextLabel+')'+(advanced245?' · θ '+theta244(d):'')+(autoResult245?.missing?' · Thêm đốt để bo':'')+(steep?' · ⚠ Dốc':''):'Chạm điểm đầu';
       if(connectMode247)output.textContent=connectA247?'Nối: chạm đường B':'Nối: chạm đường A';
@@ -5307,10 +5357,11 @@
         '<div><button data-undo>Lùi 1 đốt</button><button data-axis244 aria-pressed="true">Khóa trục ✓</button><button data-connect247>Nối</button><button data-done>Xong</button></div>'+
         '<label class="round245">Độ bo <span>Gọn</span><input type="range" min="0" max="100" value="50" aria-label="Độ bo góc"><span>Rộng</span></label>'+
         '<button data-advanced245 aria-expanded="false">Nâng cao ▸</button></div>'+
-        '<div class="arcs242"><div><button data-arc="-1" aria-label="Rẽ trái tròn 90 độ">↺ 90°</button><button data-arc="1" aria-label="Rẽ phải tròn 90 độ">↻ 90°</button></div>'+
+        '<div class="arcs242"><button data-autoraise253>Tự động nâng cầu trên: Tắt</button><div><button data-arc="-1" aria-label="Rẽ trái tròn 90 độ">↺ 90°</button><button data-arc="1" aria-label="Rẽ phải tròn 90 độ">↻ 90°</button></div>'+
         '<div>'+BENDS243.map(v=>'<button data-angle="'+v+'">'+v+'°</button>').join('')+'</div>'+
         '<div><b>R</b>'+CLOVER_RADII.map(v=>'<button data-radius="'+v+'">'+v.toFixed(1)+'</button>').join('')+'</div></div>';
       hud.querySelector('[data-raise249]').onclick=raise249;
+      hud.querySelector('[data-autoraise253]').onclick=()=>{autoRaise253=!autoRaise253;sync();};
       hud.querySelector('[data-advanced245]').onclick=()=>{advanced245=!advanced245;ghostTurn=0;sync();};
       hud.querySelector('.round245 input').oninput=e=>{
         autoRadius245=Math.max(.1,AUTO_MAX245*Number(e.target.value)/100);
