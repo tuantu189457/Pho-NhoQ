@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v228-no-slab';
+    badge.textContent='v229-no-apron';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -20606,7 +20606,7 @@
   }
 
   const _NO_APRON_CATS = new Set(['special', 'util', 'infra', 'nature', 'park', 'decor', 'road']);
-  const _NO_APRON_TYPES = new Set(['water_tower', 'water_pump', 'power_line', 'water_pipe', 'grass', 'empty', 'tree', 'park']);
+  const _NO_APRON_TYPES = new Set(['water_tower', 'water_pump', 'power_line', 'water_pipe', 'grass', 'empty', 'tree', 'park', 'landmark_vietcombank']); // V229: no generic frontage concrete on the compact tower.
 
   function isApronTile(gx, gy) {
     const nc = state.grid[gy]?.[gx];
