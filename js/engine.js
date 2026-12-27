@@ -5369,7 +5369,15 @@
           const joined=l.a===o.a||l.a===o.b||l.b===o.a||l.b===o.b;
           const limit=spacing(l.s,o.s),crossings=[];
           const offset281=feeders281.get(o),reach281=offset281===undefined?0:tangentReach281(l.s,o.s);
-          const taper281=(ld,od,gap)=>offset281!==undefined&&gap<.025&&l.length-ld<=reach281&&offset281+o.length-od<=reach281;
+          const auto282=!!(l.s.arc242?.auto281||o.s.arc242?.auto281);
+          const parent282=(arc,other,ad,bd)=>{
+            if(!arc.s.arc242?.auto281||arc.a!==other.b||
+               dot(startDir244(arc.s),endDir244(other.s))<.999)return false;
+            const reach=tangentReach281(arc.s,other.s);
+            return ad<=reach&&other.length-bd<=reach;
+          };
+          const taper281=(ld,od,gap)=>(offset281!==undefined&&gap<.025&&l.length-ld<=reach281&&offset281+o.length-od<=reach281)||
+            parent282(l,o,ld,od)||parent282(o,l,od,ld);
           for(let i=1;i<l.pts.length;i++)for(let j=1;j<o.pts.length;j++){
             const a=l.pts[i-1],b=l.pts[i],c=o.pts[j-1],d=o.pts[j];
             const hit=intersection249(a.p,b.p,c.p,d.p);if(!hit)continue;
@@ -5402,8 +5410,26 @@
               l.length-a.d+(local.get(o.b)??Infinity)+o.length-b.d);
             return length<limit+.32;
           };
-          for(const a of l.pts)for(const b of o.pts){
+          // For auto arcs compare actual sampled centerline segments, not
+          // their chord or a rectangular envelope. Interpolate height at
+          // the projected contact, including between stored sample points.
+          function* contacts282(){
+            if(!auto282){for(const a of l.pts)for(const b of o.pts)yield [a,b];return;}
+            const project282=(q,a,b)=>{
+              const v=delta(a.p,b.p),len2=dot(v,v);
+              const t=len2>1e-12?clamp247(dot(delta(a.p,q.p),v)/len2):0;
+              return {p:mix(a.p,b.p,t),h:a.h+(b.h-a.h)*t,d:a.d+(b.d-a.d)*t,dir:unit(v)};
+            };
+            for(let i=1;i<l.pts.length;i++)for(let j=1;j<o.pts.length;j++){
+              const a=l.pts[i-1],b=l.pts[i],c=o.pts[j-1],d=o.pts[j];
+              if(dist(a.p,c.p)>limit+dist(a.p,b.p)+dist(c.p,d.p)+SIDE_GAP248)continue;
+              yield [a,project282(a,c,d)];yield [b,project282(b,c,d)];
+              yield [project282(c,a,b),c];yield [project282(d,a,b),d];
+            }
+          }
+          for(const [a,b] of contacts282()){
             const d=dist(a.p,b.p),gap=Math.abs(a.h-b.h);
+            if(auto282&&gap>=MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)continue;
             if(d>limit+SIDE_GAP248||localApproach(a,b))continue;
             const aligned=Math.abs(dot(a.dir,b.dir))>.98,offset=delta(a.p,b.p),side=dot(offset,normal(a.dir));
             const flank=aligned&&Math.abs(dot(offset,a.dir))<.15;
@@ -6658,7 +6684,7 @@
       ctx.beginPath();ctx.arc(...project(pen.p,pen.h),4.8/state.cam.zoom,0,Math.PI*2);
       ctx.fillStyle=error?'#de564c':'#ffe694';ctx.fill();ctx.restore();
       badge(ctx,pen,label,-26,axisColor244(direction));
-      badge(ctx,{p:l.s.to,h:l.s.h1},error?'⚠ '+error:'Đích '+fmt(l.s.h1),16,error?'#ff977d':axisColor244(endDir244(l.s)));
+      if(!error)badge(ctx,{p:l.s.to,h:l.s.h1},'Đích '+fmt(l.s.h1),16,axisColor244(endDir244(l.s)));
     }
 
     function podium(ctx,x,y,cell,sz){
@@ -6899,7 +6925,8 @@
       advanced.textContent=advanced245?'Nâng cao ▾':'Nâng cao ▸';
       advanced.setAttribute('aria-expanded',String(advanced245));
       if(state.tool!=='lane237')clearHandles245();
-      output.style.color=steep?'#ffb879':'#8BFFB0';
+      if(preview?.error)output.textContent=preview.error;
+      output.style.color=preview?.error||steep?'#ffb879':'#8BFFB0';
       layout252();
       const axisButton=hud.querySelector('[data-axis244]');
       if(axisButton){axisButton.setAttribute('aria-pressed',String(axisLock244));axisButton.textContent=axisLock244?'Khóa trục ✓':'Khóa trục';}
