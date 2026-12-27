@@ -1,6 +1,13 @@
 
 (() => {
   'use strict';
+  // Temporary diagnostic: reflects the JS that actually executed, not URL text.
+  if(new URLSearchParams(location.search).has('v')){
+    const badge=document.createElement('span');
+    badge.textContent='v211-junction-core';
+    badge.style.cssText='position:fixed;top:3px;left:50%;transform:translateX(-50%);padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
+    document.body.appendChild(badge);
+  }
 
   // =========================================================================
   // === [1. CONFIG & DATA] ===
@@ -2454,6 +2461,30 @@
     return {outer:.5,curb,gutter:curb-bevel,asphalt,edge:asphalt-BOULEVARD.lanePaintInsetPx/TILE_SIZE};
   }
   function diagAffected209(x,y,get=diagCell204){return !!diagAxis204(get(x,y))||diagMixed206(x,y,get);}
+  // V211: detect the double-road corridor independently of the strict
+  // legacy pair test, which deliberately fails at crossings with extra arms.
+  function diagPairRaw211(h,f,k){
+    return h?isDualRoadTile(k,f)&&isDualRoadTile(k,f+1):
+      isDualRoadTile(f,k)&&isDualRoadTile(f+1,k);
+  }
+  function diagPairCore211(h,f,k){
+    if(!diagPairRaw211(h,f,k))return false;
+    const mixed=t=>h?diagMixed206(t,f)||diagMixed206(t,f+1):
+      diagMixed206(f,t)||diagMixed206(f+1,t);
+    // Also open a single section trapped between two mixed junction cells.
+    return mixed(k)||(mixed(k-1)&&mixed(k+1));
+  }
+  function diagPairSupported211(h,f,k){
+    if(!diagPairRaw211(h,f,k))return false;
+    const exact=t=>h?isExactHPair(t,f):isExactVPair(f,t);
+    let continued=false,strict=exact(k);
+    for(const dir of [-1,1])for(let n=1;n<=3;n++){
+      const t=k+n*dir;
+      if(!diagPairRaw211(h,f,t))break;
+      continued=true;strict=strict||exact(t);
+    }
+    return continued&&strict;
+  }
   function diagPaint204(ctx,cells,get=diagCell204,night=false){
     if(!cells.length)return;
     const byKey=new Map(),add=(x,y)=>byKey.set(y*MAP_SIZE+x,{x,y});
@@ -2468,22 +2499,35 @@
     // world-space sidewalk. Cardinal approaches retain their existing section.
     const D={outer:.32,curb:.255,gutter:.225,asphalt:.195,edge:.178};
     const widths=a=>a.dx&&a.dy?D:W;
-    // Open the complete paired carriageway at a mixed node, including the
-    // opposite half even if it is not itself linked diagonally.
+    // V211: find the full core even where the legacy pair becomes non-exact.
+    // Preserve ordinary roads outside this local mixed-junction footprint.
     const pairs=new Map(),pairCells=new Set();
-    if(get===diagCell204)for(const {x,y} of byKey.values()){
-      if(get(x,y)?.type!=='road')continue;
-      const d=getDualRoadInfo(x,y);
-      if(!d)continue;
-      const h=d.axis==='u',sign=d.side==='S'||d.side==='E'?1:-1;
-      const px=x+(h?0:sign),py=y+(h?sign:0);
-      const mx=(x+px)*.5,my=(y+py)*.5;
-      const fixed=h?Math.min(y,py):Math.min(x,px);
-      const along=h?x:y;
-      const before=h?isExactHPair(along-1,fixed):isExactVPair(fixed,along-1);
-      const after=h?isExactHPair(along+1,fixed):isExactVPair(fixed,along+1);
-      pairs.set(h+':'+fixed+':'+along,{x:mx,y:my,h,before,after});
-      pairCells.add(y*MAP_SIZE+x);pairCells.add(py*MAP_SIZE+px);
+    if(get===diagCell204){
+      const seeds=[...byKey.values()];
+      const put=(h,f,k)=>{
+        if(!diagPairRaw211(h,f,k))return;
+        const x=h?k:f+.5,y=h?f+.5:k;
+        pairs.set(h+':'+f+':'+k,{x,y,h,f,k,before:diagPairRaw211(h,f,k-1),after:diagPairRaw211(h,f,k+1)});
+        const ax=h?k:f,ay=h?f:k,bx=ax+Number(!h),by=ay+Number(h);
+        pairCells.add(ay*MAP_SIZE+ax);pairCells.add(by*MAP_SIZE+bx);
+        add(ax,ay);add(bx,by);
+      };
+      for(const {x,y} of seeds){
+        if(!diagMixed206(x,y,get))continue;
+        const d=getDualRoadInfo(x,y);
+        if(d){
+          const h=d.axis==='u',f=h?y-Number(d.side==='N'):x-Number(d.side==='W');
+          put(h,f,h?x:y);
+        }
+        for(const h of [true,false]){
+          const k=h?x:y,c=h?y:x;
+          for(const f of [c-1,c]){
+            if(!diagPairSupported211(h,f,k))continue;
+            put(h,f,k);
+            for(const t of [k-1,k+1])if(diagPairCore211(h,f,t))put(h,f,t);
+          }
+        }
+      }
     }
     const nodes=[...byKey.values()].map(({x,y})=>{
       const arms=diagDirs204.filter(([dx,dy])=>diagNeighbor204(x,y,x+dx,y+dy,get)).map(([dx,dy])=>{
@@ -2502,13 +2546,20 @@
     };
     for(const n of nodes)for(let i=0;i<n.arms.length;i++)for(let j=i+1;j<n.arms.length;j++){
       const a=n.arms[i],b=n.arms[j],p=nodeMap.get(key(n.x+a.dx,n.y+a.dy)),q=nodeMap.get(key(n.x+b.dx,n.y+b.dy));
-      if(!p||!q||!diagNeighbor204(p.x,p.y,q.x,q.y,get))continue;
-      const area=Math.abs(a.dx*b.dy-a.dy*b.dx)/2;if(area<1e-8)continue;
+      if(!p||!q)continue;
+      const linked=diagNeighbor204(p.x,p.y,q.x,q.y,get);
+      // The graph intentionally removes shortcut edges at diagonal joins.
+      // For surface cleanup only, close their small wedge beside a paired core.
+      const paired=pairCells.has(key(n.x,n.y))&&(pairCells.has(key(p.x,p.y))||pairCells.has(key(q.x,q.y)));
+      const near=Math.max(Math.abs(p.x-q.x),Math.abs(p.y-q.y))===1;
+      if(!linked&&!(paired&&near))continue;
+      const area=Math.abs(a.dx*b.dy-a.dy*b.dx)/2;if(area<1e-8||(!linked&&area>.5))continue;
       const id=[key(n.x,n.y),key(p.x,p.y),key(q.x,q.y)].sort((a,b)=>a-b).join(':');
       if(seen.has(id))continue;seen.add(id);
       const radius=2*area/(a.n+b.n+Math.hypot(p.x-q.x,p.y-q.y));
-      const gap=area*Math.pow(Math.max(0,1-W.asphalt/radius),2);
-      if(gap>.20&&radius-W.asphalt>=.35*(D.outer-D.asphalt))continue;
+      const asphaltWidth=Math.min(widths(a).asphalt,widths(b).asphalt);
+      const gap=area*Math.pow(Math.max(0,1-asphaltWidth/radius),2);
+      if(gap>.20&&radius-asphaltWidth>=.35*(D.outer-D.asphalt))continue;
       tiny.push({n,points:[[0,0],[a.dx,a.dy],[b.dx,b.dy]]});
       mark(n,p,q);mark(p,n,q);mark(n,q,p);mark(q,n,p);mark(p,q,n);mark(q,p,n);
     }
@@ -2558,7 +2609,9 @@
       // Draw a single full-width paired cross-section after the individual
       // arms. It closes the central sidewalk strip and acute boundary slivers.
       for(const pair of pairs.values()){
-        const w=.5+W[kind],lo=pair.before?-.51:-W[kind],hi=pair.after?.51:W[kind];
+        // The core spans the full two-row carriageway. A 0.015 tile overlap
+        // across connected sections avoids anti-aliased hairline seams.
+        const w=.5+W[kind],lo=pair.before?-.515:-W[kind],hi=pair.after?.515:W[kind];
         const p=pair.h?[[lo,-w],[hi,-w],[hi,w],[lo,w]]:[[-w,lo],[w,lo],[w,hi],[-w,hi]];
         poly(pair,p,z);
       }
@@ -5237,8 +5290,8 @@
       const h=d.axis==='u', fixed=h?(d.side==='S'?ty:ty-1):(d.side==='E'?tx:tx-1);
       const c=h?tx:ty;
       // Any outward branch, including alleys, opens the median for both halves.
-      const crossAt=k=>h ? isRoadType(state.grid[fixed-1]?.[k]?.type)||isRoadType(state.grid[fixed+2]?.[k]?.type)||diagMixed206(k,fixed)||diagMixed206(k,fixed+1)
-                        : isRoadType(state.grid[k]?.[fixed-1]?.type)||isRoadType(state.grid[k]?.[fixed+2]?.type)||diagMixed206(fixed,k)||diagMixed206(fixed+1,k);
+      const crossAt=k=>h ? isRoadType(state.grid[fixed-1]?.[k]?.type)||isRoadType(state.grid[fixed+2]?.[k]?.type)||diagPairCore211(true,fixed,k)
+                        : isRoadType(state.grid[k]?.[fixed-1]?.type)||isRoadType(state.grid[k]?.[fixed+2]?.type)||diagPairCore211(false,fixed,k);
       d.isCross=!!crossAt(c);
       const explicit=k=>BOULEVARD.uturnOpenings.includes(`${d.axis}:${fixed}:${k}`);
       d.isGap=d.isCross||explicit(c);
