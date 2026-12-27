@@ -788,8 +788,8 @@
   // id, full name, card, lot width/depth, vertical clearance, price, description, section
   const district196=[
     ['lm_sg_centre','Saigon Centre / Takashimaya','Saigon<br>Centre',3,2,151,2800,'Tháp kính xanh xám trên khối đế mua sắm Takashimaya.','com'],
-    ['lm_sg_times','Times Square Saigon','Times Square<br>Saigon',2,2,66,2600,'Hai tháp kính xanh ngọc nối bằng khe đèn dọc.','com'],
-    ['lm_sg_ifc','IFC One Saigon','IFC One<br>Saigon',2,2,64,2500,'Tháp kính than mặt cong với tum tròn và sảnh hàng cột.','com'],
+    ['lm_sg_times','Times Square Saigon','Times Square<br>Saigon',2,2,80,2600,'Hai tháp kính xanh ngọc nối bằng khe đèn dọc.','com'],
+    ['lm_sg_ifc','IFC One Saigon','IFC One<br>Saigon',2,2,77,2500,'Tháp kính xám khói mặt cong với tum tròn và sảnh hàng cột.','com'],
     ['lm_sg_haus','Deutsches Haus / Ngôi Nhà Đức','Deutsches<br>Haus',2,2,105,2100,'Văn phòng kính bạc giật cấp và ban công xanh.','com'],
     ['lm_sg_sunwah','Sunwah Tower','Sunwah<br>Tower',2,2,119,2300,'Cao ốc đá kem với kính xanh đậm và biển hiệu trên đỉnh.','com'],
     ['lm_sg_market','Chợ Bến Thành','Chợ Bến<br>Thành',3,2,54,1600,'Chợ mái ngói đỏ với tháp đồng hồ ở cửa Nam.','heritage'],
@@ -804,7 +804,7 @@
   ]}];
   const LANDMARK_IDS=cityPacks196.flatMap(p=>p.groups.flatMap(g=>g.ids));
   const isLandmarkItem=id=>LANDMARK_IDS.includes(id);
-  const legacy198=[['landmark_bitexco',null,null,1,1,69],['landmark_vietcombank',null,null,1,1,69]];
+  const legacy198=[['landmark_bitexco',null,null,1,1,80],['landmark_vietcombank',null,null,1,1,79]];
   for(const [id,,,,,height] of legacy198){BUILDINGS[id].renderHeight=height;cache192.set(id,[]);}
   const compact198=new Set(['landmark_bitexco','landmark_vietcombank','lm_sg_times','lm_sg_ifc']);
   const landmarkScale197=id=>id==='lm_sg_palace'?.76:id==='lm_sg_cathedral'?.80:compact198.has(id)?1:id==='lm_sg_centre'?.82:.86;
@@ -854,7 +854,7 @@
       const x=[u,v,W-u,D-v][r],y=[v,W-u,D-v,u][r];
       return [(x-y)*ISO_HW/34,(x+y)*ISO_HH/34-z];
     };
-    const ink='#393739',stone='#e5dcc8',ivory='#f5ecd8',steel='#71848b',dark='#445566',
+    const softTower=compact198.has(id),ink=softTower?'#617483':'#393739',stone='#e5dcc8',ivory='#f5ecd8',steel='#71848b',dark='#445566',
       gold=n?'#ffe29c':'#cc9858',red='#a34749',jade='#478c86',cold=n?'#d6f6ff':'#a2c3ca';
     c.lineJoin='round';c.lineCap='round';
     function poly(pts,fill,edge=ink,lw=.72){
@@ -874,7 +874,12 @@
     function block(x,y,w,d,z,h,roof,wall,paint,cut=0){
       const pts=cut?[[0,cut],[cut,0],[w-cut,0],[w,cut],[w,d-cut],[w-cut,d],[cut,d],[0,d-cut]]:[[0,0],[w,0],[w,d],[0,d]];
       const top=pts.map(([a,b])=>P(x+a,y+b,z+h));
-      if(finish&&z===0&&w>5&&d>5)foot194(c,pts.map(([a,b])=>P(x+a,y+b,0)));
+      if(finish&&z===0&&w>5&&d>5){
+        c.save();
+        if(softTower)c.globalAlpha*=.55;
+        foot194(c,pts.map(([a,b])=>P(x+a,y+b,0)));
+        c.restore();
+      }
       for(let i=0;i<pts.length;i++){
         const [a,b]=pts[i],[e,f]=pts[(i+1)%pts.length],p=P(x+a,y+b,z),q=P(x+e,y+f,z);
         if(q[0]>=p[0])continue;
@@ -882,12 +887,12 @@
         const shade=q[1]>p[1];
         c.save();c.transform((p[0]-q[0])/L,(p[1]-q[1])/L,0,-1,...q);
         c.fillStyle=wall;c.fillRect(0,0,L,h);
-        if(shade){c.fillStyle='rgba(36,43,59,.19)';c.fillRect(0,0,L,h);}
+        if(shade){c.fillStyle=softTower?'rgba(55,79,99,.12)':'rgba(36,43,59,.19)';c.fillRect(0,0,L,h);}
         if(paint)paint(L,h,side,shade);
-        if(finish&&h>=6){c.fillStyle=shade?'rgba(20,35,53,.085)':'rgba(255,248,218,.052)';c.fillRect(0,0,L,h);}
-        c.strokeStyle=ink;c.lineWidth=.78;c.strokeRect(0,0,L,h);c.restore();
+        if(finish&&!softTower&&h>=6){c.fillStyle=shade?'rgba(20,35,53,.085)':'rgba(255,248,218,.052)';c.fillRect(0,0,L,h);}
+        c.strokeStyle=ink;c.lineWidth=softTower?.54:.78;c.strokeRect(0,0,L,h);c.restore();
       }
-      poly(top,roof,n&&id==='lm_sg_times'&&z+h===66?'#bdefff':ink,.82);
+      poly(top,roof,n&&id==='lm_sg_times'&&z+h===80?'#c8e7ee':ink,softTower?.56:.82);
       if(finish&&w>=26&&d>=20&&h>=12)roofDeck193(c,top);
     }
     const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
@@ -993,110 +998,109 @@
         for(let j=11;j<w-4;j+=10)line(P(x+j,y+3,z+h),P(x+j,y+d-3,z+h),'#73878b',.35);
       }
     }
-    tile(.6,.6,W-1.2,D-1.2,0,'#dbd3c4','#938c82');
-    for(let x=6;x<W-1;x+=6)line(P(x,1),P(x,D-1),'#bfb6a8',.36);
-    for(let y=6;y<D-1;y+=6)line(P(1,y),P(W-1,y),'#bfb6a8',.36);
-    // Compact skyline: 57.6-unit apartment reference, including crowns <= 69.
-
-    if(compact198.has(id)){
+    // Transparent lots. Draw these towers before the paved plaza pass.
+    if(softTower){
       const teal=id==='lm_sg_times',bank=id==='landmark_vietcombank';
-      const rim=n?'#b5eff7':'#d7e4e5',glow=n?'#ffe1a0':'#577789';
+      const rim=n?'#c5e4eb':'#e3eeee',glow=n?'#f2dcae':'#94b2bb';
       const facade=(L,h,s,shade)=>{
         const cols=Math.max(1,Math.round(L/3.8)),rows=Math.max(1,Math.round(h/5));
         const a=L/cols,b=h/rows;
         for(let i=0;i<cols;i++){
-          rect(i*a,0,.68,h,teal?'#214451':'#d2dfe2');
+          rect(i*a,0,.56,h,teal?'#577e8c94':'#e9f1f3aa');
           for(let j=0;j<rows;j++){
             const k=(i*7+j*3+i*j+Number(shade)*4)%11;
-            if(n&&k<(teal?2:4))rect(i*a+.7,j*b+.6,a-.95,b-1.2,k<2?'#ffdea0':'#b6e8ef');
+            if(n&&k<(teal?2:4))rect(i*a+.7,j*b+.6,a-.95,b-1.2,k<2?'#f0d6a5':'#c3dfe6');
             if(!n&&k<4)rect(i*a+.7,j*b+.5,a-.8,b-.6,'#ffffff24');
           }
         }
-        for(let j=0;j<rows;j++)rect(0,j*b,L,.52,teal?'#305665':'#536371');
+        for(let j=0;j<rows;j++)rect(0,j*b,L,.48,teal?'#55798970':'#657b8e78');
         if(teal||bank){
           rect(.25,0,.85,h,rim);rect(0,h-.8,L,.76,rim);
-          if(teal)rect(L-.9,0,.7,h,n?'#dcadff':'#89cacc');
+          if(teal)rect(L-.9,0,.7,h,n?'#c3bfde':'#799fa9');
         }
       };
       const portico=(L,h)=>{
-        rect(0,0,L,1.5,'#353c45');
+        rect(0,0,L,1.1,'#748693');
         for(let i=0;i<L;i+=4.5)rect(i,1,1.25,h-1,bank?'#d7bf94':'#adb5b5');
       };
       // Front half of a tapered drum, drawn in projected space.
       function drum(x,y,base,h,width,ifc){
         const [u,v]=P(x,y,base),N=12,rows=ifc?10:13;
         function point(i,t){
-          const a=i*Math.PI/N,dx=-Math.cos(a),w=width*(ifc?1:1+.075*Math.sin(t*5)-.54*t*t);
+          const a=i*Math.PI/N,dx=-Math.cos(a),w=width*(ifc?1:1+.153*Math.sin(t*Math.PI*.85)-.5*t);
           return [u+w*dx+(ifc?0:2*t*t),v-h*t+w*.44*Math.sin(a)-(ifc?0:dx*5*t**5)];
         }
         const path=t=>Array.from({length:N+1},(_,i)=>point(i,t));
-        const colors=ifc?['#494852','#60595b','#716a68','#51515a','#414553','#343846']:['#667989','#869da9','#a3b9c4','#cbd9db','#889ead','#657988'];
+        const colors=ifc?['#8d9ea9','#9fadb4','#b1bcbf','#a4b2b8','#90a1ae','#8396a4']:['#8cb7ce','#9ec6dc','#b1d5e6','#c1dfed','#a5cbdd','#8bb5cd'];
         for(let j=0;j<rows;j++){
           const t=j/rows,b=(j+1)/rows;
           for(let i=0;i<N;i++){
             const k=(i*3+j*7+i*j)%17;
-            const col=n&&k<3?(k<2?'#ffd88e':'#b4dce7'):n?'#334456':colors[i>>1];
+            const col=n&&k<3?(k<2?'#eed1a0':'#b9d5e1'):n?'#576779':colors[i>>1];
             poly([point(i,t),point(i+1,t),point(i+1,b),point(i,b)],col,col,.42);
-            if(i%2===0)line(point(i,t),point(i,b),i===8&&n?rim:ifc?'#a3a19e':'#4c6172',.55);
+            if(i%2===0)line(point(i,t),point(i,b),i===8&&n?rim:ifc?'#d7e2e593':'#e3f1f694',.55);
           }
-          poly(path(t),null,ifc?'#afaead':'#455868',ifc?.83:.58);
+          poly(path(t),null,ifc?'#e4eaecaa':'#617e955e',ifc?.66:.55);
         }
-        for(const i of [0,N])poly(Array.from({length:rows+1},(_,j)=>point(i,j/rows)),null,ink,.82);
-        poly([...path(1),...path(1).slice(1,-1).reverse().map(([a,b])=>[a,2*(v-h)-b-(ifc?0:10*(a-u-2)/(width*(.46+.075*Math.sin(5))))])],ifc?'#868385':'#aab9bf',n?rim:ink,.85);
+        for(const i of [0,N])poly(Array.from({length:rows+1},(_,j)=>point(i,j/rows)),null,ink,.6);
+        poly([...path(1),...path(1).slice(1,-1).reverse().map(([a,b])=>[a,2*(v-h)-b-(ifc?0:10*(a-u-2)/(width*(.5+.153*Math.sin(Math.PI*.85))))])],ifc?'#b6c4cb':'#c4e1f0',n?rim:ink,.6);
       }
       if(bank){
         const annex=()=>{
-          block(22,5,7,21,0,15,ivory,'#839bab',facade);
+          block(22,5,7,21,0,15,ivory,'#b6ccd6',facade);
           poly([P(22,5,18),P(29,5,15),P(29,26,15),P(22,26,18)],'#e0e4e2');
           poly([P(22,26,18),P(29,26,15),P(22,26,15)],steel);
         };
         if(r===1||r===2)annex();
         block(6,5,16,23,0,7,steel,glow,portico);
-        block(6,5,16,23,7,40,steel,n?'#395264':'#8099ad',facade);
+        block(6,5,16,23,7,50,steel,n?'#586f85':'#b3cbd8',facade);
         for(let j=0;j<3;j++){
-          const x=6+j*3,y=5+j,w=16-4*j,d=23-2*j,z=47+4*j;
-          block(x,y,w,d,z,4,'#536373','#bdcbd1',facade);
+          const x=6+j*3,y=5+j,w=16-4*j,d=23-2*j,z=57+4*j;
+          block(x,y,w,d,z,4,'#8397a4','#d2dfe4',facade);
           for(let a=0;a<d-3;a+=4){
-            line(P(x+w-3,y+a,z+4),P(x+w,y+a+4,z+4),ivory,.72);
-            line(P(x+w,y+a,z+4),P(x+w-3,y+a+4,z+4),ivory,.72);
+            line(P(x+w-3,y+a,z+4),P(x+w,y+a+4,z+4),ivory,.55);
+            line(P(x+w,y+a,z+4),P(x+w-3,y+a+4,z+4),ivory,.55);
           }
         }
-        block(12,15,2,9,59,5,ivory,'#e0e3dd');
-        block(11,24,2,2,55,14,'#fff2c9','#d7bf92');
+        block(12,15,2,9,69,5,ivory,'#e0e3dd');
+        block(11,24,2,2,65,14,'#fff2c9','#d7bf92');
         if(r===0||r===3)annex();
-        if(r<2)tile(6,28,16,4,4,'#90cbd1');
+        if(r<2)tile(6,28,16,4,4,'#b1d5d9');
       }else if(teal){
-        block(12,17,44,34,0,10,'#666771','#393944',(L,h)=>{portico(L,6);rect(0,6,L,1,steel);},2);
-        block(25,26,18,13,10,53,'#53767b',n?'#443c60':'#285665',facade);
+        block(12,17,44,34,0,10,'#a9b8c2','#8796a3',(L,h)=>{portico(L,6);rect(0,6,L,1,steel);},2);
+        block(25,26,18,13,10,67,'#9fbcc4',n?'#63718a':'#82a6b2',facade);
         const pair=[[13,25],[38,21]].sort(([a,b],[x,y])=>P(a,b)[1]-P(x,y)[1]);
-        for(const [x,y] of pair)block(x,y,17,22,10,56,'#799da1',n?'#234456':'#50979e',facade,2.6);
-        if(r<2)block(13,50,23,6,0,9,'#afb9bb','#414452',(L,h)=>{for(let j=1;j<h;j+=3)rect(0,j,L,1,ivory);});
+        for(const [x,y] of pair)block(x,y,17,22,10,70,'#b7d3d6',n?'#4f7080':'#9fc8cb',facade,2.6);
+        if(r<2)block(13,50,23,6,0,9,'#afb9bb','#899aa9',(L,h)=>{for(let j=1;j<h;j+=3)rect(0,j,L,1,ivory);});
       }else if(id==='landmark_bitexco'){
         block(4,6,25,22,0,6,steel,glow,portico,3);
-        const wing=()=>block(16,6,14,18,6,7,'#f0eee6','#60828a',(L,h)=>poly([[0,0],[L*.35,0],[L,3],[L,7],[0,7]],ivory,null),3);
+        const wing=()=>block(16,6,14,18,6,7,'#f0eee6','#99bac3',(L,h)=>poly([[0,0],[L*.35,0],[L,3],[L,7],[0,7]],ivory,null),3);
         if(r===1||r===2)wing();
-        drum(14,18,6,58,10,false);
+        drum(14,18,6,69,10,false);
         if(r===0||r===3)wing();
-        const [x,y]=P(14,18,51),d=r===0||r===1?-1:1;
+        const [x,y]=P(14,18,60),d=r===0||r===1?-1:1;
         poly([[x+4*d,y+4],[x+16*d,y],[x+5*d,y-1]],dark);
-        oval([x+14*d,y],6,2.35,'#303842',n?gold:ink);
-        oval([x+14*d,y-.6],4.8,1.45,'#475362',n?rim:steel);
+        oval([x+14*d,y],6,2.35,'#62778a',n?gold:ink);
+        oval([x+14*d,y-.6],4.8,1.45,'#8198aa',n?rim:steel);
       }else{
-        block(16,17,36,34,0,6,dark,glow,portico,5);
-        block(16,17,36,34,6,9,steel,'#58555a',(L,h)=>{for(let j=2;j<h;j+=3)rect(0,j,L,.8,'#b3b2ac');},5);
+        block(16,17,36,34,0,6,steel,glow,portico,5);
+        block(16,17,36,34,6,9,steel,'#899aa7',(L,h)=>{for(let j=2;j<h;j+=3)rect(0,j,L,.8,'#b3b2ac');},5);
         const rear=()=>{
-          block(18,26,10,20,15,46,'#969491','#605e61',facade);
-          block(19,30,6,7,61,2,steel,dark);
-          block(19,39,5,4,61,2,steel,dark);
+          block(18,26,10,20,15,59,'#bac6ca','#94a5af',facade);
+          block(19,30,6,7,74,2,steel,steel);
+          block(19,39,5,4,74,2,steel,steel);
         };
         if(r===0||r===3)rear();
-        drum(38,32,15,46,16,true);
-        const [x,y]=P(38,32,61);
-        oval([x,y],10,4.5,dark);oval([x,y-3],10,4.5,'#a7a5a1');
+        drum(38,32,15,59,16,true);
+        const [x,y]=P(38,32,74);
+        oval([x,y],10,4.5,steel);oval([x,y-3],10,4.5,'#c0c9c9');
         if(r===1||r===2)rear();
       }
       return;
     }
+    tile(.6,.6,W-1.2,D-1.2,0,'#dbd3c4','#938c82');
+    for(let x=6;x<W-1;x+=6)line(P(x,1),P(x,D-1),'#bfb6a8',.36);
+    for(let y=6;y<D-1;y+=6)line(P(1,y),P(W-1,y),'#bfb6a8',.36);
     if(isLandmarkItem(id)){
       // Scale around the rotated lot centre, leaving the paving and grid anchor unchanged.
       const k=landmarkScale197(id),[cx,cy]=P(W/2,D/2);
@@ -19526,7 +19530,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     townhouse:39,duplex:43,villa:41,low_apt:38,apartment:54,res_tower:72,chung_cu:57.6,luxury_condo:108,
     commercial:15,cafe:22,bookstore:23,minimart:22,supermarket:22,restaurant:25,gas_station:26.5,
     boutique_hotel:42,bank:39,mall:38,office_tower:68,skyscraper:124,tycoon_hq:178,grand_hotel:68,
-    landmark_bitexco:69,landmark_vietcombank:69,shop_lv1:18,shop_lv2:32,factory:36,
+    landmark_bitexco:80,landmark_vietcombank:79,shop_lv1:18,shop_lv2:32,factory:36,
     wind_turbine:43,solar_panel:8,power_plant:43,substation:8,water_tower:25,water_pump:18,
     kindergarten:26,primary_school:32,secondary_school:43,school_thcs:42,school:28,university:44,
     health_station:20,health_center:29,hospital:39,specialty_hospital:48,central_hospital:66,
