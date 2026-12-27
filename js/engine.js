@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v235-me-linh-half-tile';
+    badge.textContent='v236-cheems';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -31,9 +31,10 @@
   const MELINH234='lm_sg_me_linh';
   const MELINH_CORE_RADIUS234=.84, MELINH_FLOWER_SPACING234=.65;
   const MELINH_SNAP235=.5, MELINH_PEDESTAL235=.32, MELINH_ISLAND_SNAP235=.38;
+  const CHEEMS_STATUE_COLOR='#D9AA43';
   const MELINH_PALETTE234=Object.freeze({
     waterDark:'#568b7b',waterLight:'#b7b873',stone:'#e7dfcb',stoneSide:'#b8a68e',
-    pillar:'#bba07b',pillarShade:'#987f60',bronze:'#404a46',bronzeLight:'#6b7770',
+    pillar:'#bba07b',pillarShade:'#987f60',
     hedge:'#67975d',leaf:'#9fb96e',line:'#988b76'
   });
   const curbCompact232 = id => id==='landmark_vietcombank'||id===HILTON232;
@@ -168,7 +169,7 @@
         office_tower: 'Văn phòng', skyscraper: 'Nhà chọc trời', tycoon_hq: 'Trụ sở tài phiệt', grand_hotel: 'Khách sạn lớn',
         factory: 'Nhà máy',
         wind_turbine: 'Tuabin gió', solar_panel: 'Pin mặt trời', power_plant: 'Nhà máy điện vô hạn',
-        substation: 'Trạm biến áp', water_tower: 'Nhà máy nước vô hạn', water_pump: 'Nhà máy nước vô hạn', kindergarten: 'Trường mầm non', primary_school: 'Trường tiểu học', secondary_school: 'Trường THCS', school_thcs: 'Trường THCS Lớn', shop_lv1: 'Nhóm nhà cấp 1', shop_lv2: 'Nhóm công trình cấp 2', landmark_bitexco: 'Tháp Bitexco', landmark_vietcombank: 'Tháp Vietcombank',
+        substation: 'Trạm biến áp', water_tower: 'Nhà máy nước vô hạn', water_pump: 'Nhà máy nước vô hạn', kindergarten: 'Trường mầm non', primary_school: 'Trường tiểu học', secondary_school: 'Trường THCS', school_thcs: 'Trường THCS Lớn', shop_lv1: 'Nhóm nhà cấp 1', shop_lv2: 'Nhóm công trình cấp 2', landmark_bitexco: 'Tháp Bitexco', landmark_vietcombank: 'Tháp VietBonk',
         fire_post: 'Chốt PCCC', fire_station: 'Trạm cứu hỏa', fire_district: 'Đội cứu hỏa khu vực', fire_rescue: 'Trung tâm cứu nạn cứu hộ', fire_hq: 'Sở PCCC & Cứu hộ', police_post: 'Chốt công an', police_station: 'Công an phường', police_district: 'Công an quận', police_city: 'Công an thành phố', police_hq: 'Trung tâm gián điệp',
         health_station: 'Trạm y tế', health_center: 'Trung tâm y tế', hospital: 'Bệnh viện đa khoa', specialty_hospital: 'Bệnh viện chuyên khoa', central_hospital: 'Bệnh viện trung ương',
         school: 'Trường học', university: 'Đại học',
@@ -555,7 +556,7 @@
     shop_lv1: { id: 'shop_lv1', name: 'Shop Lv1', cost: 70, maint: 2, unlockPop: 0, power: -1, water: -1, popCap: 0, jobs: 4, income: 7, happy: 2, poll: 0, radius: 1, cat: 'com', desc: 'Cozy neighborhood shop (20 unique styles).' },
     shop_lv2: { id: 'shop_lv2', name: 'Shop Lv2', cost: 130, maint: 4, unlockPop: 0, power: -3, water: -2, popCap: 0, jobs: 6, income: 14, happy: 3, poll: 0, radius: 2, cat: 'com', desc: '20 mẫu thương mại cấp 2 (1×1 · 2×1 · 2×2). Chạm đặt lẻ, nhấn giữ kéo quy hoạch tự xây.' },
     landmark_bitexco: { id: 'landmark_bitexco', name: 'Tháp Bitexco', cost: 2200, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 0, poll: 0, radius: 0, cat: 'com', desc: 'Khánh thành: 2010 · Chiều cao: 262,5 m (68 tầng) · Địa chỉ: 2 Hải Triều, Quận 1, TP.HCM', landmarkInfo: ['Khánh thành: 2010', 'Chiều cao: 262,5 m (68 tầng)', 'Địa chỉ: 2 Hải Triều, Quận 1, TP.HCM'] },
-    landmark_vietcombank: { id: 'landmark_vietcombank', name: 'Tháp Vietcombank', cost: 2400, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 0, poll: 0, radius: 0, cat: 'com', desc: 'Khánh thành: 2015 · Chiều cao: 206 m (35 tầng) · Địa chỉ: 5 Công trường Mê Linh, Quận 1, TP.HCM', landmarkInfo: ['Khánh thành: 2015', 'Chiều cao: 206 m (35 tầng)', 'Địa chỉ: 5 Công trường Mê Linh, Quận 1, TP.HCM'] },
+    landmark_vietcombank: { id: 'landmark_vietcombank', name: 'Tháp VietBonk', cost: 2400, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 0, poll: 0, radius: 0, cat: 'com', desc: 'Cao ốc ngân hàng kính xanh cao vút, nhận gửi tiền lẻ nhưng lại thu phí bảo trì tinh thần mỗi tháng.', landmarkInfo: ['Vị trí: Phố Tài Chính · Phố Nhỏ', 'Cao ốc ngân hàng kính xanh cao vút, nhận gửi tiền lẻ nhưng lại thu phí bảo trì tinh thần mỗi tháng.'] },
     school: { id: 'school', name: 'School', cost: 300, maint: 11, unlockPop: 30, power: -5, water: -4, popCap: 0, jobs: 6, income: 0, happy: 12, poll: 0, radius: 4, cat: 'service', desc: 'Elementary school raising tax & happiness.' },
     university: { id: 'university', name: 'Univ.', cost: 620, maint: 22, unlockPop: 85, power: -12, water: -8, popCap: 0, jobs: 16, income: 10, happy: 18, poll: 0, radius: 6, cat: 'service', desc: 'Major campus boosting citywide education!' },
     recycling: { id: 'recycling', name: 'Cơ sở tái chế', cost: 340, maint: 10, unlockPop: 35, power: -6, water: -4, popCap: 0, jobs: 6, income: 8, happy: 6, poll: -14, radius: 4, cat: 'service', desc: 'Cuts pollution & earns recycling credit.' },
@@ -827,8 +828,8 @@
   }
   // id, full name, card, lot width/depth, vertical clearance, price, description, section
   const district196=[
-    [MELINH234,'Công trường Mê Linh (Tượng đài Trần Hưng Đạo)','Công trường<br>Mê Linh',1,1,46,1200,'Hồ chữ D, tượng đài đồng và sân hoa tự khớp mép đường cong.','square'],
-    [HILTON232,'Hilton Saigon Hotel','Hilton Saigon<br>Hotel',1,1,hiltonHeight232,1800,'Khách sạn tháp kính chàm–ngọc vát cạnh, đế giật cấp, chỉ sàn bạc và crown khung thép hở ôm lõi hổ phách.','com'],
+    [MELINH234,'Công trường Mê Cheems','Công trường<br>Mê Cheems',1,1,46,1200,'Quảng trường hồ bán nguyệt giữa bùng binh, trên đỉnh là tượng vàng Cheems trấn giữ ngã tư khỏi lũ đi sai làn.','square','Vòng xoay bờ sông · Phố Nhỏ','Tượng đài Thánh Cheems'],
+    [HILTON232,'HilBonk Sài Gòn','HilBonk<br>Sài Gòn',1,1,hiltonHeight232,1800,'Khách sạn kính xanh vát góc bệ vệ, đỉnh lồng thép phát sáng vàng ấm để Thánh Cheems tiện soi toàn phường.','com','Bến Bạch Đằng · Phố Nhỏ'],
     ['lm_sg_centre','Saigon Centre / Takashimaya','Saigon<br>Centre',3,2,151,2800,'Tháp kính xanh xám trên khối đế mua sắm Takashimaya.','com'],
     ['lm_sg_times','Times Square Saigon','Times Square<br>Saigon',2,2,122,2600,'Hai tháp kính xanh ngọc nối bằng khe đèn dọc.','com'],
     ['lm_sg_ifc','IFC One Saigon','IFC One<br>Saigon',2,2,111,2500,'Tháp kính xám khói mặt cong với tum tròn và sảnh hàng cột.','com'],
@@ -851,9 +852,9 @@
   for(const [id,,,,,height] of legacy198){BUILDINGS[id].renderHeight=height;cache192.set(id,[]);}
   const compact198=new Set(['landmark_bitexco','landmark_vietcombank','lm_sg_times','lm_sg_ifc',HILTON232]);
   const landmarkScale197=id=>id===MELINH234?1:id==='lm_sg_palace'?.76:id==='lm_sg_cathedral'?.80:compact198.has(id)?1:id==='lm_sg_centre'?.82:.86;
-  for(const [id,name,card,w,h,renderHeight,cost,desc,group] of district196){
+  for(const [id,name,card,w,h,renderHeight,cost,desc,group,location,subtitle] of district196){
     BUILDING_SIZES[id]={w,h};
-    BUILDINGS[id]={id,name,card,cost,renderHeight:Math.ceil(renderHeight*landmarkScale197(id)),desc,landmarkInfo:[name,'Quận 1 · TP-HCM',desc],
+    BUILDINGS[id]={id,name,card,cost,renderHeight:Math.ceil(renderHeight*landmarkScale197(id)),desc,subtitle,location,landmarkInfo:[subtitle||name,location?'Vị trí: '+location:'Khu trung tâm · Phố Nhỏ',desc],
       cat:group==='com'?'com':'special',maint:0,unlockPop:0,power:0,water:0,popCap:0,jobs:0,income:0,happy:0,poll:0,radius:0};
     cache192.set(id,[]);
   }
@@ -1050,8 +1051,8 @@
       c.save();c.transform((p[0]-q[0])/L,(p[1]-q[1])/L,0,1,...o);
       c.font='bold 3.1px sans-serif';c.textAlign='right';c.textBaseline='top';
       c.strokeStyle=pal.glassLeft;c.lineWidth=.8;c.lineJoin='round';
-      c.strokeText('Hilton',L-.35,0,Math.max(1,L-.7));
-      c.fillStyle=pal.signText;c.fillText('Hilton',L-.35,0,Math.max(1,L-.7));c.restore();
+      c.strokeText('HilBonk',L-.35,0,Math.max(1,L-.7));
+      c.fillStyle=pal.signText;c.fillText('HilBonk',L-.35,0,Math.max(1,L-.7));c.restore();
     }
     c.restore();
   }
@@ -1118,16 +1119,35 @@
       mlRound234(c,P,u,v-.08,.052,z0,col(p.hedge));
       mlRound234(c,P,u,v-.08,.038,z0+1.4,col(p.leaf));
     }
-    // Bronze figure: robe, two feet, head and arm directed toward the chord (-v).
-    const B=(u,w,z)=>P(u,v+w,z1+z);
-    const stroke=(pts,width,color)=>{c.beginPath();pts.forEach((q,i)=>i?c.lineTo(...q):c.moveTo(...q));c.lineWidth=width;c.strokeStyle=color;c.stroke();};
-    stroke([B(-.035,0,.6),B(-.026,0,6)],2.1,p.bronze);
-    stroke([B(.035,0,.6),B(.028,0,6)],2.1,p.bronze);
-    mlPaint234(c,[B(-.058,0,2),B(.052,0,2),B(.045,0,10),B(-.043,0,10)],screen,0,p.bronze,p.bronzeLight,.55);
-    stroke([B(0,0,9),B(0,-.09,9.2),B(0,-.20,9.2)],2.0,p.bronze);
-    stroke([B(.04,0,9),B(.068,.02,5.5)],1.6,p.bronze);
-    const head=B(0,0,12);c.fillStyle=p.bronze;c.beginPath();c.arc(...head,1.85,0,2*Math.PI);c.fill();
-    stroke([B(-.045,0,13.4),B(.045,0,13.4)],1,p.bronzeLight);
+    const base=P(0,v,z1),front=P(0,v-.2,z1);
+    drawCheemsStatue236(c,base,front[0]>base[0]?-1:1,night);
+    c.restore();
+  }
+  function drawCheemsStatue236(c,base,facing,night){
+    c.save();c.translate(...base);c.scale(facing,1);
+    const gold=CHEEMS_STATUE_COLOR,ink='#4D3925';
+    const hi=hexShade(gold,46),lo=hexShade(gold,-49);
+    const grad=c.createLinearGradient(-6,-16,7,0);
+    grad.addColorStop(0,hi);grad.addColorStop(.45,gold);grad.addColorStop(1,lo);
+    c.lineWidth=.48;c.lineJoin='round';c.lineCap='round';
+    const shape=(fill,fn)=>{c.beginPath();fn();c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle=ink;c.stroke();};
+    const oval=(x,y,rx,ry,fill)=>shape(fill,()=>c.ellipse(x,y,rx,ry,0,0,Math.PI*2));
+    // Curled tail, seated body and rounded haunch.
+    shape(lo,()=>{c.moveTo(5,-3);c.bezierCurveTo(10,-2,11,-9,7,-9);c.bezierCurveTo(4,-9,4,-5,7,-5);c.quadraticCurveTo(8,-7,7,-7);c.quadraticCurveTo(8,-3,5,-4);});
+    shape(grad,()=>{c.moveTo(-4,-10);c.bezierCurveTo(1,-12,7,-9,8,-4);c.bezierCurveTo(9,0,3,.2,-1,-.5);c.lineTo(-5,-1);c.quadraticCurveTo(-7,-6,-4,-10);});
+    oval(4,-3.2,3.6,3,grad);
+    shape(hi,()=>{c.moveTo(-4,-8);c.quadraticCurveTo(-.8,-6,-2,-2);c.lineTo(-2,0);c.lineTo(-5.5,0);c.quadraticCurveTo(-6.5,-1,-4.5,-2);c.closePath();});
+    oval(-1.7,-.8,2.2,.8,gold);oval(-4.7,-.8,2.1,.8,hi);
+    // Two pointed ears, round tilted head and muzzle.
+    shape(lo,()=>{c.moveTo(.1,-12);c.lineTo(3,-17);c.quadraticCurveTo(5,-15,4,-11);});
+    shape(grad,()=>{c.moveTo(-7,-11);c.lineTo(-7.5,-17);c.quadraticCurveTo(-5,-17,-3,-14);c.bezierCurveTo(1,-16,4,-13,3,-10);c.bezierCurveTo(2,-7,-3,-7,-5,-8);c.quadraticCurveTo(-8,-8,-8,-10);});
+    shape(hi,()=>{c.moveTo(-6,-11);c.quadraticCurveTo(-9,-11,-9,-9.4);c.quadraticCurveTo(-7,-7.8,-3,-9);c.quadraticCurveTo(-4,-11,-6,-11);});
+    oval(-8.1,-10.1,.72,.52,ink);
+    c.strokeStyle=ink;c.lineWidth=.65;c.beginPath();
+    c.moveTo(-6.3,-12);c.quadraticCurveTo(-5.4,-11.5,-4.4,-12.1);
+    c.moveTo(-2.8,-12);c.quadraticCurveTo(-1.6,-11.5,-.6,-12.3);
+    c.moveTo(-6.9,-9);c.quadraticCurveTo(-4.8,-8.4,-3.5,-9.7);c.stroke();
+    if(night){c.strokeStyle='rgba(255,224,142,.75)';c.lineWidth=.45;c.beginPath();c.moveTo(-7,-15.5);c.quadraticCurveTo(-5,-14,-4,-14.3);c.stroke();}
     c.restore();
   }
   function mlGeometry234(cell,x,y){
@@ -1194,7 +1214,7 @@
     const blocks=new Set(),asphalt=new Set(),solid=[],water=[],bounds=[...region,...fallback,anchor],minX=Math.max(0,Math.floor(Math.min(...bounds.map(p=>p[0]))-.6)),maxX=Math.min(MAP_SIZE-1,Math.ceil(Math.max(...bounds.map(p=>p[0]))+.6)),minY=Math.max(0,Math.floor(Math.min(...bounds.map(p=>p[1]))-.6)),maxY=Math.min(MAP_SIZE-1,Math.ceil(Math.max(...bounds.map(p=>p[1]))+.6));
     for(let yy=minY;yy<=maxY;yy++)for(let xx=minX;xx<=maxX;xx++){
       const k=junctionKey212(xx,yy),c=state.grid[yy]?.[xx];
-      for(const idx of [scope.surface?.outer,scope.surface?.asphalt,topology.moveOuter226])for(const p of idx?.get(k)||[])blocks.add(p);
+      for(const idx of [scope.surface?.outer,scope.surface?.asphalt,topology.moveOuter226,topology.moveAsphalt227])for(const p of idx?.get(k)||[])blocks.add(p);
       for(const idx of [scope.surface?.asphalt,topology.moveAsphalt227])for(const p of idx?.get(k)||[])asphalt.add(p);
       const ignore=cell.mlIgnore235??{x,y};
       const own=c===cell||c?.type===MELINH234&&((xx===ignore.x&&yy===ignore.y)||(c.partOf?.x===ignore.x&&c.partOf?.y===ignore.y));
@@ -1208,7 +1228,8 @@
         }
       }else{solid.push(tile);blocks.add(tile);}
     }
-    const usable=p=>p[0]>-.48&&p[1]>-.48&&p[0]<MAP_SIZE-.52&&p[1]<MAP_SIZE-.52&&mlInside234(p,region)&&(!manual||mlInside234(p,manual))&&![...blocks].some(b=>mlInside234(p,b));
+    const active=getActiveBounds();
+    const usable=p=>p.every(v=>v>active.min-.48&&v<active.max+.48)&&mlInside234(p,region)&&(!manual||mlInside234(p,manual))&&![...blocks].some(b=>mlInside234(p,b));
     let scale=1;
     for(;scale>.65;scale=Math.max(.65,scale-.05)){
       if(mlArc234(MELINH_CORE_RADIUS234*scale+.035,0,Math.PI,24).every(([u,v])=>usable(local(u,v+.012))))break;
@@ -1338,7 +1359,7 @@
     for(let y=t.ty-3;y<=t.ty+3;y++)for(let x=t.tx-3;x<=t.tx+3;x++){
       const c=state.grid[y]?.[x];if(c?.type!==MELINH234||c.partOf)continue;
       const g=mlGeometry234(c,x,y),base=g.local(0,.025),b=gridToIso(...base),v=mlSub234(q,g.chord);
-      if(Math.hypot(...mlSub234(q,base))<=MELINH_PEDESTAL235||Math.abs(p.x-b.x)<9&&p.y>=b.y-44&&p.y<=b.y||g.usable(q)&&mlDot234(v,g.n)>=0&&Math.hypot(...v)<=MELINH_CORE_RADIUS234*g.scale+.035)return {tx:x,ty:y};
+      if(Math.hypot(...mlSub234(q,base))<=MELINH_PEDESTAL235||Math.abs(p.x-b.x)<11&&p.y>=b.y-46&&p.y<=b.y||g.usable(q)&&mlDot234(v,g.n)>=0&&Math.hypot(...v)<=MELINH_CORE_RADIUS234*g.scale+.035)return {tx:x,ty:y};
     }
     return null;
   }
@@ -27147,7 +27168,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       return true;
     }
     let actualId = id;
-    if (isWaterTile(tx, ty) && isRoadType(id)) actualId = 'bridge';
+    if (isRoadType(id) && isWaterTile(tx, ty)) actualId = 'bridge';
     const rot = isRoadType(actualId) ? 0 : normalizeRot(forcedRot !== null ? forcedRot : (state.pendingRot || 0));
     const pSeed = (lockedPreview && typeof lockedPreview.seed === 'number') ? lockedPreview.seed >>> 0 : (state.pendingBuild?.type===actualId ? state.pendingBuild.seed >>> 0 : (((tx*73856093)^(ty*19349663))>>>0));
     let _placeVar = (lockedPreview && typeof lockedPreview.variant === 'number')
@@ -30460,9 +30481,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const card = document.createElement('button');
       const extraCls = (catObj.id === 'roads' && isRoadDecor(id)) ? ' road-decor-card' : '';
       card.className = 'drawer-card' + extraCls + (state.tool === id ? ' active' : '') + (unlocked ? '' : ' locked');
-      card.title = def.desc;
+      const tip=[def.subtitle,def.location,def.desc].filter(Boolean).join(' · ');
+      card.title = tip;
       const lockHtml = unlocked ? '' : `<span class="d-lock-badge" aria-hidden="true">${HAND_SVGS.lock}</span>`;
-      const infoHtml = (def.desc && unlocked) ? `<span class="d-info-btn" role="button" aria-label="Thông tin" title="${def.desc}">i</span>` : '';
+      const infoHtml = (def.desc && unlocked) ? `<span class="d-info-btn" role="button" aria-label="Thông tin" title="${tip}">i</span>` : '';
       const _sz = getBuildingSize(id);
       const _szTag = id==='park'?' · 2×1–3×2':id==='tile_house'?' · 1×1–2×1':utility69(id)?' · 2×2–3×3':(catObj.id==='places'||_sz.w > 1 || _sz.h > 1) ? ` · ${_sz.w}×${_sz.h}` : '';
       card.innerHTML = `${lockHtml}${infoHtml}<span class="d-icon-pill" style="--pill-bg:${extraCls ? '#DCE8D9' : stCat.pill}">${pastelItemSvg(id)}</span><span class="d-name">${id === 'shop_lv1' ? 'Nhóm nhà<br>cấp 1' : (id === 'shop_lv2' ? 'Nhóm công trình<br>cấp 2' : (def.card||bName(id)))}</span><span class="d-cost">${unlocked ? (id === 'shop_lv2' ? '$130–$520' : '$' + def.cost + _szTag) : def.unlockPop + ' ' + tr('pop')}</span>`;
@@ -30480,7 +30502,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         infoBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           ensureAudio(); playSfx('click');
-          toast(`${bName(id)} ($${def.cost}): ${def.desc}`);
+          toast(`${bName(id)} ($${def.cost}): ${tip}`);
         });
       }
       let _lpFired = false;
