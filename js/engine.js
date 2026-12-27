@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v273-curve-follow-fix';
+    badge.textContent='v274-offset-fillet-fix';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3283,7 +3283,7 @@
             const side=dot(a,n),gap=Math.abs(side)-width(s);
             if(gap<-.02||gap>SHOULDER_SNAP260+.00001)continue;
             // Keep curve-connected centerlines fixed; close positive gaps with a shared derived seam.
-            const anchored=[s,other].some(a=>arcNodes244.has(key(a,false))||arcNodes244.has(key(a,true)));
+            const anchored=[s,other].some(a=>a.isOffsetCurve||arcNodes244.has(key(a,false))||arcNodes244.has(key(a,true)));
             if(anchored&&gap< -AXIS_EPS244)continue;
             const p=dot(a,d),q=dot(b,d),lo=Math.max(0,Math.min(p,q)),hi=Math.min(len,Math.max(p,q));
             if(hi-lo<.045)continue;
@@ -3459,7 +3459,7 @@
         const arms=(incoming?joint.ins:joint.outs).slice().sort((a,b)=>
           Number(!!b.mate)-Number(!!a.mate)||alignment(b)-alignment(a));
         const [through,ramp]=arms;
-        if(ramp.s.arc242||ramp.mate||busy.has(ramp)||alignment(through)<.55)continue;
+        if(ramp.s.isOffsetCurve||ramp.s.arc242||ramp.mate||busy.has(ramp)||alignment(through)<.55)continue;
         const anchor=incoming?ramp.pts[0]:ramp.pts.at(-1);
         const center=incoming?main.s.from:main.s.to;
         const side=Math.sign(dot(delta(center,anchor.p),normal(axis)));
@@ -3558,12 +3558,18 @@
         const u=Math.max(0,Math.min(1,t)),d=unit(mix(o.a.dir,o.b.dir,u));
         if(Math.abs(dot(unit(q.dir),d))<.96)continue;
         const h=o.a.h+(o.b.h-o.a.h)*u;
-        if(Math.abs(h-q.h)>.025)continue;
+        const parallel=l.s.isOffsetCurve||o.l.s.isOffsetCurve;
+        if(Math.abs(h-q.h)>(parallel ? .250001:.025))continue;
         const offset=delta(q.p,mix(o.a.p,o.b.p,u)),side=dot(offset,n),gap=Math.abs(side)-spacing(l.s,o.l.s);
         if(Math.abs(dot(offset,unit(q.dir)))>.12||gap<-.065||gap>SHOULDER_SNAP260+.00001)continue;
+        if(parallel&&(Math.abs(gap-SEAM_CLEARANCE)>.028||Math.abs(dot(offset,q.dir))>.035))continue;
         const k=Math.sign(side);
         const otherSide=Math.sign(dot(delta(mix(o.a.p,o.b.p,u),q.p),normal(d)));
-        if(k&&medianSide263(l,k)&&medianSide263(o.l,otherSide)&&(!best[k]||gap<best[k].gap))best[k]={gap,extension:Math.max(0,gap)*.5+.004,other:o.l,p:add(q.p,n,side*.5),h:(q.h+h)*.5};
+        const error=parallel?Math.abs(gap-SEAM_CLEARANCE)+Math.abs(dot(offset,q.dir)):gap;
+        if(k&&medianSide263(l,k)&&medianSide263(o.l,otherSide)&&(!best[k]||error<best[k].error)){
+          const extension=parallel?SEAM_CLEARANCE/2:Math.max(0,gap)*.5+.004;
+          best[k]={gap,error,extension,other:o.l,p:add(q.p,n,k*(width(l.s)/2+Math.max(0,gap)/2)),h:(q.h+h)*.5};
+        }
       }
       if(best[-1]||best[1])q.contact259=best;
     }
@@ -3643,7 +3649,8 @@
           l.length=s.arc242.axis?spiral(s.arc242,0).length:dist(s.from,s.arc242.center)*(s.arc242.span||1)*Math.PI/2;
           const steps=Math.max(ARC_SAMPLES,Math.ceil(l.length/(s.arc242.transition264?.035:.065)),Math.ceil((s.arc242.degrees||90)*ARC_SAMPLES/90));
           l.sample=t=>circular(s,t);
-          l.pts=Array.from({length:steps+1},(_,i)=>({...l.sample(i/steps),d:i*l.length/steps}));
+          l.pts=ribbon274(s,steps);
+          for(const q of l.pts)q.d=q.t*l.length;
           l.mid=l.sample(.5).p;l.depth=project(l.mid)[1];continue;
         }
         const d0=s.axis244?dir:a.tangent||dir,d1=s.axis244?dir:b.tangent||dir,chord=dist(s.from,s.to);
@@ -4387,16 +4394,40 @@
       }
       return best?{...s,h1:best.h1}:null;
     }
+    // Facing shoulders share one barrier. The half-gap belongs to the
+    // divider on each side, never to a second row of outside rails.
+    const SEAM_CLEARANCE=.012,MITER_LIMIT274=1.1,MIN_ALIGN274=Math.cos(35*radians244);
+    const offset274=(e,n=laneCount)=>spacing(e,{laneCount:n})+SEAM_CLEARANCE;
+    // Check both lips, not only the centerline. The same samples drive
+    // construction validation, the translucent preview and the saved deck.
+    function ribbon274(s,steps=1){
+      const r=width(s)/2+.042,pts=[];
+      const at=t=>{
+        const q=sourcePoint247(s,t);
+        return {...q,dir:q.tangent,gx:q.p[0],gy:q.p[1],hx:q.tangent[0],hy:q.tangent[1]};
+      };
+      const lip=(q,k)=>add(q.p,normal(q.dir),k*r);
+      function append(a,b){
+        const m=at((a.t+b.t)/2);
+        if(b.t-a.t>1e-6&&(dot(a.dir,b.dir)<.998||
+          [-1,1].some(k=>dist(lip(m,k),mix(lip(a,k),lip(b,k),.5))>.003))){
+          append(a,m);append(m,b);
+        }else pts.push(b);
+      }
+      pts.push(at(0));
+      for(let i=1;i<=steps;i++)append(pts.at(-1),at(i/steps));
+      return pts;
+    }
     // Exact normal offsets preserve the source Euler transitions.
     function edgePoint266(e,t,side,newLanes=laneCount){
       const q=sourcePoint247(e,t);
-      return add(q.p,normal(q.tangent),side*spacing(e,{laneCount:newLanes}));
+      return add(q.p,normal(q.tangent),side*offset274(e,newLanes));
     }
     function edgePiece266(e,t0,t1,side,newLanes=laneCount){
-      const q0=sourcePoint247(e,t0),q1=sourcePoint247(e,t1),w=side*spacing(e,{laneCount:newLanes});
+      const q0=sourcePoint247(e,t0),q1=sourcePoint247(e,t1),w=side*offset274(e,newLanes);
 
       const s={from:edgePoint266(e,t0,side,newLanes),to:edgePoint266(e,t1,side,newLanes),
-        h0:quant248(q0.h),h1:quant248(q1.h),laneCount:newLanes,oneWay:true,roadClass:'highway',axis244:true,follow266:true};
+        h0:quant248(q0.h),h1:quant248(q1.h),laneCount:newLanes,oneWay:true,roadClass:'highway',axis244:true,follow266:true,isOffsetCurve:true};
       const a=e.arc242;
       if(a?.axis){
         s.arc242={...a,lo:a.lo+(a.hi-a.lo)*t0,hi:a.lo+(a.hi-a.lo)*t1,
@@ -4412,13 +4443,17 @@
       const finger=[world.x,world.y];let best=null,score=48/state.cam.zoom;
       for(const e of state.lanes237){
         if(dist(project(e.from,e.h0),finger)>spanLength246(e)*ISO_HW*2+score+ISO_HW*3)continue;
-        const n=e.h0===e.h1?Math.max(2,Math.ceil(spanLength246(e)/.12)):Math.max(1,Math.round(Math.abs(e.h1-e.h0)*4));
+        const n=Math.max(2,Math.ceil(spanLength246(e)/.05));
         for(const side of [-1,1])for(let i=0;i<=n;i++){
           const t=i/n,q=sourcePoint247(e,t),p=edgePoint266(e,t,side),h=quant248(q.h);
           // Accept touches on either the shoulder itself or the new centerline.
           const seam=add(q.p,normal(q.tangent),side*width(e)/2);
           const d=Math.min(dist(project(p,h),finger),dist(project(seam,h),finger));
-          if(d<score){score=d;best={p,h,tangent:q.tangent,edge268:true};}
+          if(d<score){
+            score=d;
+            const sign=t===1?-1:1;
+            best={p,h,tangent:q.tangent.map(v=>sign*v),edge268:true};
+          }
         }
       }
       if(!best){toast('Chạm gần sườn đường muốn bám');return;}
@@ -4480,12 +4515,23 @@
         seen.add(e);span.start=total;total+=span.length;span.end=total;
         anchorChain.push(span);
         const q=span.samples.at(-1);
-        let best=-.99999;next=null;
+        let best=MIN_ALIGN274-1e-9;next=null;
         for(const candidate of graph.get(node(q.p,q.h))||[]){
           if(seen.has(candidate.e))continue;
           const score=dot(q.d,candidate.d);
           if(score>best){next=candidate;best=score;}
         }
+      }
+      // Intersect the two offset lines on the angle bisector. The join
+      // belongs to both spans even if the player pauses exactly at it.
+      for(let i=1;i<anchorChain.length;i++){
+        const a=anchorChain[i-1],b=anchorChain[i],x=a.samples.at(-1),y=b.samples[0];
+        const na=normal(x.d),nb=normal(y.d),bisector=unit(add(na,nb,1));
+        const scale=Math.min(MITER_LIMIT274,1/Math.max(.01,dot(na,bisector)));
+        const joint=add(x.p,bisector,side*scale*Math.max(offset274(a.e),offset274(b.e)));
+        const tip=(q,e)=>add(q.p,normal(q.d),side*offset274(e));
+        if(!a.e.arc242)a.exit=b.e.arc242?tip(y,b.e):joint;
+        if(!b.e.arc242)b.entry=a.e.arc242?tip(x,a.e):joint;
       }
       const first=anchorChain[0];
       const s=first.at(seed.dir>0?seed.t:1-seed.t);
@@ -4499,7 +4545,7 @@
     function clampBend273(lock,i){
       const {anchorChain,side}=lock,span=anchorChain[i],{e,dir}=span,a=e.arc242;
       if(!a)return;
-      const w=spacing(e,{laneCount}),r=width({laneCount})/2+.12;
+      const w=offset274(e),r=width({laneCount})/2+.12;
       const radius=a.axis?spiral(a,0).radius:dist(e.from,a.center);
       const turn=a.turn*dir*(a.axis?Math.sign(a.hi-a.lo):1);
       if(turn!==side||radius-w>=r)return;
@@ -4522,7 +4568,7 @@
       const p=entry||edgePoint266(e,dir>0?0:1,side*dir);
       const q=exit||edgePoint266(e,dir>0?1:0,side*dir);
       const point=t=>safe?spiral(safe,t).p:mix(p,q,t);
-      const s={from:point(u),to:point(v),h0:quant248(a.h),h1:quant248(b.h),laneCount,oneWay:true,roadClass:'highway',axis244:true,follow266:true};
+      const s={from:point(u),to:point(v),h0:quant248(a.h),h1:quant248(b.h),laneCount,oneWay:true,roadClass:'highway',axis244:true,follow266:true,isOffsetCurve:true};
       if(safe)s.arc242={...safe,lo:u,hi:v};
       return s;
     }
@@ -4544,6 +4590,7 @@
         }
         const piece=piece273(span,u,v,lock.side);
         if(!piece)return {error:'Không đủ chỗ bo mép trong'};
+        if(pieces.length&&!close245(pieces.at(-1).to,piece.from))return {error:'Mép cầu không liên tục'};
         pieces.push(piece);
         const mark=q=>edge.push(project(add(q.p,normal(q.d),lock.side*width(span.e)/2),q.h));
         mark(span.sample(u));
@@ -4556,15 +4603,15 @@
 
     function acquire273(run){
       const graph=new Map(),options=[],old=pen,ref=[state.cam.x,state.cam.y];
-      const fixed=old&&state.lanes237.filter(e=>(e.h0===old.h&&close245(e.from,old.p))||(e.h1===old.h&&close245(e.to,old.p)));
+      const fixed=old&&!old.edge268&&state.lanes237.filter(e=>(e.h0===old.h&&close245(e.from,old.p))||(e.h1===old.h&&close245(e.to,old.p)));
       for(const e of state.lanes237){
-        if(fixed?.includes(e))continue;
+        if(fixed?.includes(e)&&e!==old.s)continue;
         for(const dir of [1,-1]){
           const q=sourcePoint247(e,dir>0?0:1),key=node(q.p,q.h);
           if(!graph.has(key))graph.set(key,[]);
           graph.get(key).push({e,dir,d:q.tangent.map(x=>x*dir)});
         }
-        const w=spacing(e,{laneCount}),range=2*w+1.5;
+        const w=offset274(e),range=2*w+2;
         if(old&&dist(old.p,e.from)>spanLength246(e)+range)continue;
         if(!old&&dist(project(e.from,e.h0),ref)>(spanLength246(e)+w)*ISO_HW*2+160/state.cam.zoom)continue;
         for(const side of [-1,1]){
@@ -4573,10 +4620,10 @@
             const t=old?edgeParam268(e,old.p,side):i/n,q=sourcePoint247(e,t);
             const p=edgePoint266(e,t,side),dh=old?Math.abs(old.h-q.h):0;
             const miss=old?dist(old.p,p):dist(project(p,q.h),ref)*state.cam.zoom;
-            if(old?(dist(q.p,old.p)>range||dh>.50001):miss>160)continue;
+            if(old?(dist(q.p,old.p)>range||dh>.250001):miss>160)continue;
             for(const dir of [1,-1]){
               const align=run?dir*dot(run,q.tangent):dir;
-              if(run&&align<-.05)continue;
+              if(run&&align<MIN_ALIGN274)continue;
               const remaining=(dir>0?1-t:t)*spanLength246(e);
               if(remaining<.026)continue;
               options.push({e,dir,t,side,score:miss+dh*1.5+(1-align)*(run ? .55 : .025)});
@@ -4597,28 +4644,37 @@
       let base=before;
       if(fixed?.length&&(!close245(old.p,first.from)||old.h!==first.h0)){
         const tail=fixed[0];
-        if(fixed.length===1&&!tail.arc242&&close245(tail.to,old.p)&&
-          dot(heading(tail),unit(delta(tail.from,first.from)))>.9&&dist(old.p,first.from)<1.1){
+        if(fixed.length===1&&!tail.isOffsetCurve&&!tail.arc242&&close245(tail.to,old.p)&&
+          dot(heading(tail),unit(delta(tail.from,first.from)))>.99&&dist(old.p,first.from)<.25){
           base=before.filter(e=>e!==tail);
           pieces.unshift({...tail,to:first.from,h1:first.h0,axis244:true});
-        }else if(!first.arc242&&dot(heading(first),unit(delta(old.p,first.to)))>.55){
-          first.from=old.p;first.h0=old.h;
-        }else{
-          if(dist(old.p,first.from)<.026||dist(old.p,first.from)>2.45)return 'Không đủ chỗ nối vào mép';
-          pieces.unshift({...first,arc242:undefined,from:old.p,h0:old.h,to:first.from,h1:first.h0});
-        }
-      }
-      for(let i=1;i<pieces.length;i++){
-        const prev=pieces[i-1],cur=pieces[i];
-        if(close245(prev.to,cur.from))continue;
-        if(!prev.arc242)prev.to=cur.from;
-        else if(!cur.arc242)cur.from=prev.to;
-        else return 'Không đủ chỗ nối hai cung';
+        }else if(dist(old.p,first.from)<.02&&old.h===first.h0&&!first.arc242){
+          first.from=old.p;
+        }else return 'Chạm mép gần đầu bút để chọn lại';
+      }else if(!fixed&&old&&lock.pen===old&&!old.edge268&&!close245(old.p,first.from)){
+        return 'Mép cầu không liên tục';
       }
       const last=pieces.at(-1);
       base=splitPoints247(base,[{p:pieces[0].from,h:pieces[0].h0},{p:last.to,h:last.h1}]);
       const list=base.concat(pieces),built=build(list).lanes;
+      // Validate against the rendered centerlines too. A recovered join or
+      // tight inside fillet must never use the general shoulder tolerance
+      // to cut into the adjacent deck.
+      const sources=new Set(lock.anchorChain.map(span=>span.e));
+      const anchors=built.filter(l=>sources.has(l.source));
       for(const piece of pieces){
+        if(piece.isOffsetCurve){
+          for(const lane of built)if(lane.source===piece)for(const other of anchors){
+            const clearance=spacing(lane.s,other.s);
+            if(dist(lane.mid,other.mid)>(lane.length+other.length)/2+clearance+.15)continue;
+            for(const q of lane.pts)for(let i=1;i<other.pts.length;i++){
+              const a=other.pts[i-1],b=other.pts[i],d=delta(a.p,b.p);
+              const t=clamp247(dot(delta(a.p,q.p),d)/(dot(d,d)||1));
+              if(Math.abs(q.h-a.h-t*(b.h-a.h))>.250001)continue;
+              if(dist(q.p,mix(a.p,b.p,t))<clearance-.001)return 'Không đủ chỗ cho mặt đường ở mép trong';
+            }
+          }
+        }
         const error=invalid(piece,list.filter(e=>e!==piece),built);
         if(error)return error;
       }
@@ -4645,11 +4701,13 @@
       const {options,graph,fixed}=acquire273(Array.isArray(run)?run:exitDirection());
       let message='';
       for(const option of options.slice(0,32)){
+        if(pen&&option.score>options[0].score+.06)break;
+        if(option.e===pen?.s&&fixed?.length&&stack.length)continue;
         const lock=chain273(option,graph);
-        const error=advance273(lock,fixed);
+        const error=advance273(lock,option.e===pen?.s?null:fixed);
         if(!error)return;
         message ||= error;
-        if(fixed?.length&&option.score>options[0].score+.4)break;
+
       }
       toast(message||'Chạm vào mép đường hoặc cầu muốn bám');sync();
     }
@@ -5054,6 +5112,16 @@
     const handles245=new Map();
     const close245=(a,b)=>dist(a,b)<1e-5;
     const minR245=s=>Math.max(width(s)/2+.12,(width(s)/2+.08)/.86);
+    const MIN_FILLET_RADIUS=1.5,ALIGN274=Math.cos(8*radians244);
+    // Merge the plan view only. Retain height knots at changes of grade.
+    function height274(run,d){
+      let a={d:0,h:run.h0};
+      for(const b of run.knots){
+        if(d<=b.d)return quant248(a.h+(b.h-a.h)*clamp247((d-a.d)/(b.d-a.d||1)));
+        a=b;
+      }
+      return run.h1;
+    }
     function geometry245(route,forced={}){
       const raw=route.raw,base=route.base,runs=[],corners=[];
       const attached=(p,h)=>base.some(e=>
@@ -5061,15 +5129,19 @@
         (!e.arc242&&e.h0===h&&e.h1===h&&dist(closestOn(e,p),p)<1e-5));
       for(let k=0;k<raw.length;k++){
         const s=raw[k],d=heading(s),len=dist(s.from,s.to),grade=(s.h1-s.h0)/len,prev=runs.at(-1);
-        if(prev&&count(prev.s)===count(s)&&close245(prev.to,s.from)&&prev.h1===s.h0&&
-          dot(prev.d,d)>.99999999&&Math.abs(prev.grade-grade)<1e-8&&!attached(s.from,s.h0)){
+        const pinned=s.isOffsetCurve||s.arc242;
+        if(prev&&!pinned&&!prev.pinned&&count(prev.s)===count(s)&&close245(prev.to,s.from)&&prev.h1===s.h0&&
+          dot(prev.d,d)>=ALIGN274&&dot(prev.axis,d)>=ALIGN274&&!attached(s.from,s.h0)){
           prev.to=s.to;prev.h1=s.h1;prev.len=dist(prev.from,prev.to);
-        }else runs.push({s,id:k,from:s.from,to:s.to,h0:s.h0,h1:s.h1,d,len,grade});
+          prev.d=unit(delta(prev.from,prev.to));
+          if(Math.abs(prev.grade-grade)<1e-8)prev.knots.pop();
+          prev.knots.push({d:prev.len,h:s.h1});prev.grade=grade;
+        }else runs.push({s,id:k,from:s.from,to:s.to,h0:s.h0,h1:s.h1,d,axis:d,len,grade,pinned,knots:[{d:len,h:s.h1}]});
       }
       const closed=runs.length>2&&close245(runs[0].from,runs.at(-1).to)&&runs[0].h0===runs.at(-1).h1;
       for(let j=0;j<runs.length;j++){
         const b=runs[j],a=runs[j-1]||(closed?runs.at(-1):null);
-        if(!a||!close245(a.to,b.from)||a.h1!==b.h0||count(a.s)!==count(b.s)||attached(b.from,b.h0))continue;
+        if(!a||a.pinned||b.pinned||!close245(a.to,b.from)||a.h1!==b.h0||count(a.s)!==count(b.s)||attached(b.from,b.h0))continue;
         const cos=Math.max(-1,Math.min(1,dot(a.d,b.d))),angle=Math.acos(cos)/radians244;
         if(angle<.05||angle>135.000001)continue;
         const turn=Math.sign(dot(normal(a.d),b.d));
@@ -5081,9 +5153,21 @@
       }
       for(const c of corners){
         const {a,b,coef,min}=c;
-        const max=Math.min(AUTO_MAX245,(a.prev?AUTO_SHARE245:.94)*a.len/coef,(b.next?AUTO_SHARE245:.94)*b.len/coef);
+        // Reserve only what the adjacent corner actually needs. If both
+        // floors fit, neither corner may consume the other's minimum.
+        const floor=x=>x.template.degrees>=30-1e-6?MIN_FILLET_RADIUS:x.min;
+        const available=(run,other)=>{
+          const space=run.len-.03;
+          if(!other)return space;
+          const need=floor(c)*coef,neighbor=floor(other)*other.coef;
+          if(need+neighbor>space)return space*AUTO_SHARE245;
+          const share=Math.max(need,space/2);
+          return Math.min(space-neighbor,Math.max(share,space-other.coef*Math.max(floor(other),route.overrides[other.id]??route.radius)));
+        };
+        const max=Math.min(AUTO_MAX245,available(a,a.prev)/coef,available(b,b.next)/coef);
         const desired=route.overrides[c.id]??route.radius;
-        const r=Math.min(max,Math.max(min,desired),forced[c.id]??Infinity);
+        c.floor=Math.max(min,Math.min(max,floor(c)));
+        const r=Math.min(max,Math.max(c.floor,desired),forced[c.id]??Infinity);
         c.max=max;c.radius=r;
         if(r+1e-8<min)continue;
         const trim=r*coef;
@@ -5091,26 +5175,36 @@
         const from=add(c.p,a.d,-trim),arc242={...c.template,origin:from,radius:r};
         const to=spiral(arc242,1).p;
         if(dist(to,add(c.p,b.d,trim))>1e-7)continue;
-        c.arc={...b.s,from,to,h0:quant248(c.h-a.grade*trim),
-          h1:quant248(c.h+b.grade*trim),arc242,axis244:true};
+        c.trim=trim;
+        c.arc={...b.s,from,to,h0:height274(a,a.len-trim),
+          h1:height274(b,trim),arc242,axis244:true};
         c.mid=circular(c.arc,.5);
       }
       const pieces=[];
       for(const a of runs){
+        if(a.pinned){pieces.push(a.s);continue;}
         const from=a.prev?.arc?.to||a.from,to=a.next?.arc?.from||a.to;
         const h0=a.prev?.arc?.h1??a.h0,h1=a.next?.arc?.h0??a.h1;
-        const len=dist(from,to),steps=Math.round(Math.abs(h1-h0)*4);
-        // Prefer subdivisions that preserve the original straight grade exactly.
-        // Every saved node remains on the quarter-tier lattice.
-        let n=Math.max(1,Math.ceil(len/1.4));
-        if(steps){
-          const min=Math.max(1,Math.ceil(len/2.40));
-          const choices=Array.from({length:Math.min(steps,n+3)},(_,i)=>i+1)
-            .filter(k=>k>=min&&steps%k===0&&len/k>.025);
-          if(choices.length)n=choices.sort((x,y)=>Math.abs(x-n)-Math.abs(y-n)||x-y)[0];
+        const lo=a.prev?.trim||0,hi=a.len-(a.next?.trim||0);
+        const cuts=[{p:from,h:h0}];
+        for(const knot of a.knots)if(knot.d>lo+.026&&knot.d<hi-.026)
+          cuts.push({p:add(a.from,a.d,knot.d),h:knot.h});
+        cuts.push({p:to,h:h1});
+        for(let i=1;i<cuts.length;i++){
+          const {p:from,h:h0}=cuts[i-1],{p:to,h:h1}=cuts[i];
+          const len=dist(from,to),steps=Math.round(Math.abs(h1-h0)*4);
+          // Prefer subdivisions that preserve the original straight grade exactly.
+          // Every saved node remains on the quarter-tier lattice.
+          let n=Math.max(1,Math.ceil(len/1.4));
+          if(steps){
+            const min=Math.max(1,Math.ceil(len/2.40));
+            const choices=Array.from({length:Math.min(steps,n+3)},(_,i)=>i+1)
+              .filter(k=>k>=min&&steps%k===0&&len/k>.025);
+            if(choices.length)n=choices.sort((x,y)=>Math.abs(x-n)-Math.abs(y-n)||x-y)[0];
+          }
+          if(len>.025)for(let j=0;j<n;j++)pieces.push({...a.s,from:j?mix(from,to,j/n):from,to:j===n-1?to:mix(from,to,(j+1)/n),
+            h0:j?quant248(h0+(h1-h0)*j/n):h0,h1:j===n-1?h1:quant248(h0+(h1-h0)*(j+1)/n),axis244:true});
         }
-        if(len>.025)for(let j=0;j<n;j++)pieces.push({...a.s,from:j?mix(from,to,j/n):from,to:j===n-1?to:mix(from,to,(j+1)/n),
-          h0:j?quant248(h0+(h1-h0)*j/n):h0,h1:j===n-1?h1:quant248(h0+(h1-h0)*(j+1)/n),axis244:true});
         if(a.next?.arc)pieces.push(a.next.arc);
       }
       return {list:base.concat(pieces),corners,missing:corners.filter(c=>!c.arc).length};
@@ -5121,7 +5215,11 @@
         let changed=false;
         for(const c of result.corners){
           if(!c.arc||!invalid(c.arc,result.list.filter(e=>e!==c.arc)))continue;
-          limits[c.id]=attempt===6||c.radius<=c.min+.005?0:Math.max(c.min,c.radius*.85);changed=true;
+          if(c.radius<=c.min+.0001)continue;
+          // Test the preferred floor first, then smaller feasible arcs if
+          // clearance is limited. Never delete an arc to pass validation.
+          const target=c.radius>c.floor+.001?c.floor:c.min;
+          limits[c.id]=attempt===6?c.min:Math.max(target,c.radius*.72);changed=true;
         }
         if(!changed)return result;
         result=geometry245(route,limits);
@@ -5129,6 +5227,7 @@
       return result;
     }
     function validateRoute248(result,base){
+      if(result.corners.some(c=>!c.arc&&c.template.degrees>=30-1e-6))return 'Cần thêm chiều dài để bo cua';
       const pieces=result.list.slice(base.length),all=build(result.list).lanes;
       for(const p of pieces){const bad=invalid(p,result.list.filter(e=>e!==p),all);if(bad)return bad;}
       return '';
@@ -5192,6 +5291,20 @@
       const canContinue=auto245&&parts.length===state.lanes237.length&&parts.every((e,j)=>e===state.lanes237[j]);
       const prior=canContinue?auto245:null;
       const route={base:prior?prior.base:parts,raw:[...(prior?.raw||[]),s],radius:autoRadius245,overrides:prior?.overrides||{}};
+      if(!prior&&stack.at(-1)?.s?.isOffsetCurve&&pen?.source251){
+        const tail=parts.at(-1),incoming=[];
+        if(tail?.isOffsetCurve&&!tail.arc242&&laneKey250(tail)===pen.source251&&dot(heading(tail),heading(s))<ALIGN274){
+          let point=s.from,h=s.h0;
+          for(let i=parts.length-1;i>=0;i--){
+            const e=parts[i];
+            if(!e.isOffsetCurve||e.arc242||count(e)!==count(s)||!close245(e.to,point)||e.h1!==h||dot(heading(e),heading(tail))<.999999)break;
+            if(parts.some(o=>o!==e&&o!==parts[i+1]&&((o.h0===h&&close245(o.from,point))||(o.h1===h&&close245(o.to,point)))))break;
+            incoming.unshift({from:e.from,to:e.to,h0:e.h0,h1:e.h1,laneCount:count(e),axis244:true,oneWay:true,roadClass:'highway'});
+            point=e.from;h=e.h0;
+          }
+          if(incoming.length){route.base=parts.slice(0,-incoming.length);route.raw=incoming.concat(s);}
+        }
+      }
       // A raw corner can overlap a shoulder that its final fillet clears.
       // Validate the actual saved geometry before rejecting the stroke.
       const result=solve245(route),finalError=validateRoute248(result,route.base);
@@ -5288,8 +5401,8 @@
         for(let i=1;i<l.pts.length;i++){
           const a=l.pts[i-1],b=l.pts[i],u=a.contact259?.[k],v=b.contact259?.[k];
           if(!u||!v)continue;
-          const n=normal(unit(mix(a.dir,b.dir,.5))).map(x=>x*k);
-          // Both facing shoulders contribute to the same material pass; do not drop a span when its normal changes sign.
+          // A paired offset owns the shared divider; suppress its duplicate.
+          if(!l.s.isOffsetCurve&&u.other?.s.isOffsetCurve&&v.other?.s.isOffsetCurve)continue;
           const lo=open(l.a)?trim:0,hi=open(l.b)?l.length-trim:l.length;
           if(b.d<=lo||a.d>=hi||b.d-a.d<1e-8)continue;
           const t0=Math.max(0,(lo-a.d)/(b.d-a.d)),t1=Math.min(1,(hi-a.d)/(b.d-a.d));
@@ -5353,7 +5466,7 @@
           const skirt=!l.noSkirt247&&!l.s.arc242&&Math.min(l.s.h0,l.s.h1)===0&&Math.max(l.s.h0,l.s.h1)<=1&&!l.pillars?.some(p=>p.terminal246);
           const half=r+.034;
           const bottomAt=q=>Math.max(0,q.h-3.2/rise);
-          const soffit=(k,pts=l.pts)=>pts.map(q=>project(edge(q,k*half),bottomAt(q)));
+          const soffit=(k,pts=l.pts)=>pts.map(q=>project(edge(q,k*(q.contact259?.[k]||l.hidden.has(k)?r:half)),bottomAt(q)));
           band(soffit(-1),soffit(1),underside);
           if(skirt){
             band(side(-half,0,true),side(half,0,true),underside);
@@ -5892,6 +6005,12 @@
       if(state.tool!=='lane237'||!pen)return;
       if(follow266&&locked273()){
         const edge=lock273.preview;
+        for(const polygon of lock273.ribbons||[]){
+          ctx.save();ctx.beginPath();ctx.moveTo(...polygon[0]);
+          for(const p of polygon.slice(1))ctx.lineTo(...p);
+          ctx.closePath();ctx.fillStyle='rgba(64,245,213,.46)';ctx.fill();
+          ctx.lineWidth=1/state.cam.zoom;ctx.strokeStyle='#bdfff1';ctx.stroke();ctx.restore();
+        }
         if(edge?.length){
           ctx.save();ctx.beginPath();ctx.moveTo(...edge[0]);
           for(const p of edge.slice(1))ctx.lineTo(...p);
@@ -6130,7 +6249,12 @@
       output.textContent=pen?'Cao độ: '+pen.h.toFixed(2)+' (tiếp: '+nextLabel+')'+(advanced245?' · θ '+theta244(d):'')+(autoResult245?.missing?' · Thêm đốt để bo':'')+(steep?' · ⚠ Dốc':''):'Chạm điểm đầu';
       if(follow266)output.textContent=pen?'Bám mép · h = '+fmt(pen.h)+' · Nhấn tiếp để kéo dài':'Bám mép · Tự tìm đường gần nhất';
       if(follow266&&locked273()){
-        lock273.preview=plan273(lock273).edge;
+        const plan=plan273(lock273);
+        lock273.preview=plan.edge;
+        lock273.ribbons=(plan.pieces||[]).map(s=>{
+          const pts=ribbon274(s),lip=k=>pts.map(q=>project(add(q.p,normal(q.dir),k*width(s)/2),q.h));
+          return lip(-1).concat(lip(1).reverse());
+        });
         if(lock273.s>=lock273.total-1e-8)output.textContent='Đã tới cuối mép · h = '+fmt(pen.h);
       }
       hud.classList.toggle('following273',follow266);
