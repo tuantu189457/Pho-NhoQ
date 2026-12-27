@@ -3612,10 +3612,13 @@
     // Outer-lane mouths retain a centerline topology node and a physical
     // lane-center endpoint. Open only the actual sides in the local taper.
     function edgeGeometry283(nodes){
-      const mark=(l,n,k,reach)=>{
+      const mark=(l,n,k,reach,others)=>{
         if(!k)return;
-        for(const q of l.pts)if((l.a===n?q.d:l.length-q.d)<=reach)
-          (q.edgeOpen283??={})[k]=true;
+        for(const q of l.pts){
+          if((l.a===n?q.d:l.length-q.d)>reach)continue;
+          if(others.some(o=>o.pts.some(p=>Math.abs(p.h-q.h)<.075&&dist(p.p,q.p)<=spacing(l.s,o.s)+.065)))
+            (q.edgeOpen283??={})[k]=true;
+        }
       };
       for(const n of nodes.values()){
         const entry=n.ins.find(l=>l.s.edgeTo283&&l.b===n);
@@ -3633,13 +3636,20 @@
         n.openSide=j.side;
         n.loopJoin278={ramp,through,side:j.side,incoming,reach};
         n.edgeJoin283={ramp,related,reach};
-        mark(ramp,n,-j.side,reach);
-        mark(forward,n,j.side,Math.min(.45,reach));
+        const mouthWidth=Math.min(width(ramp.s),width(mainOut.s)/count(mainOut.s));
+        const blend=Math.min(ramp.length,Math.max(.6,reach*.65));
+        for(const q of ramp.pts){
+          const d=incoming?ramp.length-q.d:q.d;
+          if(d>blend)continue;
+          const t=d/blend,f=t*t*(3-2*t);
+          q.edgeTaper283=mouthWidth/width(ramp.s)+(1-mouthWidth/width(ramp.s))*f;
+        }
+        mark(forward,n,j.side,Math.min(.45,reach),[ramp]);
         // Follow short main-road spans back from the merge nose.
         let l=through,at=n,walked=0;
         const seen=new Set();
         while(l&&!seen.has(l)&&walked<reach){
-          seen.add(l);related.set(l,walked);mark(l,at,j.side,reach-walked);
+          seen.add(l);related.set(l,walked);mark(l,at,j.side,reach-walked,[ramp]);
           walked+=l.length;
           at=incoming?l.a:l.b;
           if(at.ins.length!==1||at.outs.length!==1)break;
@@ -3647,6 +3657,7 @@
           if(next.inner===j.side||dot(l.dir,next.dir)<.9)break;
           l=next;
         }
+        mark(ramp,n,-j.side,reach,[...related.keys()].filter(l=>l!==ramp));
         // Incoming cars continue onto the outer lane, then gradually return
         // to the normal traffic centerline within the actual outgoing deck.
         if(incoming&&mainOut.length>.12){
@@ -5965,7 +5976,7 @@
       }
       const shift=shoulder(l.a,t)+shoulder(l.b,1-t);
       const seam=Math.abs(k)>r*.5?Math.max(l.inner===Math.sign(k)?(l.seam258||0):0,q.contact259?.[Math.sign(k)]?.extension||0):0;
-      const offset=k+Math.sign(k)*(shift+seam),cap=q.offsetCap244??Infinity;
+      const offset=k*(q.edgeTaper283??1)+Math.sign(k)*(shift+seam),cap=q.offsetCap244??Infinity;
       return add(q.p,normal(unit(q.dir)),Math.max(-cap,Math.min(cap,offset)));
     }
     function pierBlocked244(p){
@@ -5988,6 +5999,7 @@
   ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
   for(const k of [-1,1])if(!l.hidden.has(k)){
     const trim=n=>{
+      if(n.edgeJoin283)return 0;
       const j=n.loopJoin278;
       if(j){
         if(j.ramp===l&&k===-j.side||j.through===l&&k===j.side)return Math.min(.95,j.reach/l.length);
@@ -6640,8 +6652,15 @@
       const start=performance.now();
       try{
         const originalChord=delta(a.p,b.p);
-        const mouth=(q,side)=>side&&q.s&&Math.abs(q.h-sourcePoint247(q.s,q.t).h)<1e-6?add(q.p,normal(q.tangent),side*width(q.s)*(count(q.s)-1)/(2*count(q.s))):q.p;
-        const outSide=Math.sign(dot(originalChord,normal(a.tangent))),inSide=Math.sign(dot(originalChord,normal(b.tangent)))*-1;
+        const through283=q=>{
+          if(!q.s||Math.abs(q.h-sourcePoint247(q.s,q.t).h)>1e-6)return false;
+          if(q.t>1e-5&&q.t<.99999)return true;
+          const incoming=state.lanes237.some(e=>e.h1===q.h&&close245(e.to,q.p)&&dot(endDir244(e),q.tangent)>.90);
+          const outgoing=state.lanes237.some(e=>e.h0===q.h&&close245(e.from,q.p)&&dot(startDir244(e),q.tangent)>.90);
+          return incoming&&outgoing;
+        };
+        const mouth=(q,side)=>side?add(q.p,normal(q.tangent),side*width(q.s)*(count(q.s)-1)/(2*count(q.s))):q.p;
+        const outSide=through283(a)?Math.sign(dot(originalChord,normal(a.tangent))):0,inSide=through283(b)?-Math.sign(dot(originalChord,normal(b.tangent))):0;
         const physicalA=mouth(a,outSide),physicalB=mouth(b,inSide);
         const chord=delta(physicalA,physicalB),length=norm(chord);
         if(length<.08)return {error:'Hai điểm quá gần',a,b};
@@ -6684,9 +6703,10 @@
         for(const {e} of (previewOnly?choices.slice(0,1):choices.slice(0,5))){
           const base=splitPoints247(previewOnly?localSources278(e):state.lanes237,[a,b]);
           const list=base.concat(e);
-          const bad=invalid(e,base,build(list).lanes);
+          const built283=build(list).lanes;
+          const bad=invalid(e,base,built283);
           if(bad){error=bad;continue;}
-          const linked=build(list).lanes.find(l=>l.source===e);
+          const linked=built283.find(l=>l.source===e);
           if(!linked||e.edgeFrom283&& !linked.a.edgeJoin283||e.edgeTo283&& !linked.b.edgeJoin283){error='Chọn sườn ngoài trên thân đường thông suốt';continue;}
           const path277=new Path2D(),pts=ribbon274(e,Math.max(8,Math.ceil(spanLength246(e)/.20)));
           path277.moveTo(...project(e.from,e.h0));
