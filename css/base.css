@@ -3441,3 +3441,7 @@ body.corrupted-mode #stock119 .s-fomo{align-items:center;font-size:11px;flex-wra
   #lane237 .lane-width output{grid-column:1/-1;text-align:center}
   #lane237 .controls .lane-width button{padding:2px 4px;margin:0}
 }
+
+#laneActions237{flex-wrap:wrap;justify-content:center}
+#laneActions237 output{white-space:nowrap;padding:0 4px}
+#lane237 .compass button:active{background:#ffd37b;color:#493618}
