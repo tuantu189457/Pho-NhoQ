@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v233-curb-nudge';
+    badge.textContent='v234-me-linh';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -28,6 +28,13 @@
   const bitexcoHeight = BITEXCO_PODIUM_HEIGHT + BITEXCO_DRUM_HEIGHT;
   const hiltonHeight232 = bitexcoHeight * HILTON_TO_BITEXCO_RATIO;
   const HILTON232 = 'lm_sg_hilton';
+  const MELINH234='lm_sg_me_linh';
+  const MELINH_CORE_RADIUS234=.84, MELINH_FLOWER_SPACING234=.65;
+  const MELINH_PALETTE234=Object.freeze({
+    waterDark:'#568b7b',waterLight:'#b7b873',stone:'#e7dfcb',stoneSide:'#b8a68e',
+    pillar:'#bba07b',pillarShade:'#987f60',bronze:'#404a46',bronzeLight:'#6b7770',
+    hedge:'#67975d',leaf:'#9fb96e',line:'#988b76'
+  });
   const curbCompact232 = id => id==='landmark_vietcombank'||id===HILTON232;
   function hiltonPlan232(){
     const s=Math.min(1.15,Math.max(.65,HILTON_TO_BITEXCO_RATIO/.54));
@@ -819,6 +826,7 @@
   }
   // id, full name, card, lot width/depth, vertical clearance, price, description, section
   const district196=[
+    [MELINH234,'Công trường Mê Linh (Tượng đài Trần Hưng Đạo)','Công trường<br>Mê Linh',2,2,46,1200,'Hồ chữ D, tượng đài đồng và sân hoa tự khớp mép đường cong.','square'],
     [HILTON232,'Hilton Saigon Hotel','Hilton Saigon<br>Hotel',1,1,hiltonHeight232,1800,'Khách sạn tháp kính chàm–ngọc vát cạnh, đế giật cấp, chỉ sàn bạc và crown khung thép hở ôm lõi hổ phách.','com'],
     ['lm_sg_centre','Saigon Centre / Takashimaya','Saigon<br>Centre',3,2,151,2800,'Tháp kính xanh xám trên khối đế mua sắm Takashimaya.','com'],
     ['lm_sg_times','Times Square Saigon','Times Square<br>Saigon',2,2,122,2600,'Hai tháp kính xanh ngọc nối bằng khe đèn dọc.','com'],
@@ -833,14 +841,15 @@
   ];
   const cityPacks196=[{name:'TP.HCM',groups:[
     {name:'Thương mại',en:'Commerce',icon:'commercial',ids:['landmark_bitexco','landmark_vietcombank',...district196.filter(a=>a[8]==='com').map(a=>a[0])]},
-    {name:'Văn hóa & Di tích',en:'Culture & Heritage',icon:'landmark_folder',ids:district196.filter(a=>a[8]==='heritage').map(a=>a[0])}
+    {name:'Văn hóa & Di tích',en:'Culture & Heritage',icon:'landmark_folder',ids:district196.filter(a=>a[8]==='heritage').map(a=>a[0])},
+    {name:'Quảng trường',en:'Squares',icon:'landmark_folder',ids:district196.filter(a=>a[8]==='square').map(a=>a[0])}
   ]}];
   const LANDMARK_IDS=cityPacks196.flatMap(p=>p.groups.flatMap(g=>g.ids));
   const isLandmarkItem=id=>LANDMARK_IDS.includes(id);
   const legacy198=[['landmark_bitexco',null,null,1,1,166],['landmark_vietcombank',null,null,1,1,142]];
   for(const [id,,,,,height] of legacy198){BUILDINGS[id].renderHeight=height;cache192.set(id,[]);}
   const compact198=new Set(['landmark_bitexco','landmark_vietcombank','lm_sg_times','lm_sg_ifc',HILTON232]);
-  const landmarkScale197=id=>id==='lm_sg_palace'?.76:id==='lm_sg_cathedral'?.80:compact198.has(id)?1:id==='lm_sg_centre'?.82:.86;
+  const landmarkScale197=id=>id===MELINH234?1:id==='lm_sg_palace'?.76:id==='lm_sg_cathedral'?.80:compact198.has(id)?1:id==='lm_sg_centre'?.82:.86;
   for(const [id,name,card,w,h,renderHeight,cost,desc,group] of district196){
     BUILDING_SIZES[id]={w,h};
     BUILDINGS[id]={id,name,card,cost,renderHeight:Math.ceil(renderHeight*landmarkScale197(id)),desc,landmarkInfo:[name,'Quận 1 · TP-HCM',desc],
@@ -1045,6 +1054,201 @@
     }
     c.restore();
   }
+  // V234: fixed monument core and a non-owning, road-clipped landscape.
+  const meLinhLayoutCache234=new WeakMap();
+  const mlClamp234=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  const mlDot234=(a,b)=>a[0]*b[0]+a[1]*b[1];
+  const mlSub234=(a,b)=>[a[0]-b[0],a[1]-b[1]];
+  const mlAdd234=(a,b,k=1)=>[a[0]+b[0]*k,a[1]+b[1]*k];
+  const mlUnit234=a=>{const l=Math.hypot(...a)||1;return [a[0]/l,a[1]/l];};
+  function mlInside234(p,poly){
+    let hit=false;
+    for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+      const a=poly[i],b=poly[j];
+      if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+    }
+    return hit;
+  }
+  function mlArc234(r,a=0,b=Math.PI,n=40){
+    return Array.from({length:n+1},(_,i)=>{const t=a+(b-a)*i/n;return [r*Math.cos(t),r*Math.sin(t)];});
+  }
+  function mlPath234(c,points,P,z=0){
+    c.beginPath();for(let i=0;i<points.length;i++){const p=P(...points[i],z);if(i)c.lineTo(...p);else c.moveTo(...p);}c.closePath();
+  }
+  function mlPaint234(c,points,P,z,fill,edge=null,width=.5){
+    mlPath234(c,points,P,z);c.fillStyle=fill;c.fill();if(edge){c.strokeStyle=edge;c.lineWidth=width;c.stroke();}
+  }
+  function mlRound234(c,P,u,v,r,z,fill,edge=null){
+    mlPaint234(c,mlArc234(r,0,2*Math.PI,28).map(p=>[p[0]+u,p[1]+v]),P,z,fill,edge);
+  }
+  function drawMeLinhCore234(c,P,scale=1,night=false){
+    const p=MELINH_PALETTE234,R=MELINH_CORE_RADIUS234*scale;
+    const col=h=>night?hexShade(h,-30):h;
+    c.save();c.lineJoin='round';c.lineCap='round';
+    // All circles are sampled in world-plan coordinates, not screen ellipses.
+    mlPaint234(c,mlArc234(R+.035),P,0,col(p.stone),p.line);
+    mlPaint234(c,mlArc234(R),P,.3,col(p.waterLight));
+    c.save();mlPath234(c,mlArc234(R),P,.3);c.clip();
+    for(const [a,b] of [[.84,.73],[.56,.51],[.34,.29]]){
+      const ring=mlArc234(R*a).concat(mlArc234(R*b).reverse());
+      mlPaint234(c,ring,P,.3,col(p.waterDark));
+    }
+    c.restore();
+    // Pedestal is deliberately NOT scaled with the water.
+    const v=.025,shadow=P(0,v,0);
+    c.save();c.translate(...shadow);c.scale(1,.5);
+    const sh=c.createRadialGradient(0,0,1,0,0,17);sh.addColorStop(0,'rgba(65,53,43,.25)');sh.addColorStop(1,'rgba(65,53,43,0)');
+    c.fillStyle=sh;c.beginPath();c.arc(0,0,17,0,2*Math.PI);c.fill();c.restore();
+    for(let i=0;i<4;i++){
+      const r=.32-i*.034,z=1.3+i*1.35;
+      mlRound234(c,P,0,v,r,z-1,col(p.stoneSide),p.line);
+      mlRound234(c,P,0,v,r,z,col(p.stone),p.line);
+    }
+    const bottom=[[-.12,v-.105],[.12,v-.105],[.12,v+.105],[-.12,v+.105]];
+    const top=bottom.map(([u,w])=>[u*.84,v+(w-v)*.84]);
+    const z0=5.4,z1=28;
+    const faces=bottom.map((q,i)=>{const j=(i+1)%4;return {i,pts:[P(...q,z0),P(...bottom[j],z0),P(...top[j],z1),P(...top[i],z1)],depth:(P(...q)[1]+P(...bottom[j])[1])/2};}).sort((a,b)=>a.depth-b.depth);
+    const screen=(x,y)=>[x,y];
+    for(const f of faces)mlPaint234(c,f.pts,screen,0,col(f.i%2?p.pillarShade:p.pillar),p.line,.48);
+    mlPaint234(c,top,P,z1,col(p.stone),p.line);
+    for(const u of [-.19,.19]){
+      mlRound234(c,P,u,v-.08,.052,z0,col(p.hedge));
+      mlRound234(c,P,u,v-.08,.038,z0+1.4,col(p.leaf));
+    }
+    // Bronze figure: robe, two feet, head and arm directed toward the chord (-v).
+    const B=(u,w,z)=>P(u,v+w,z1+z);
+    const stroke=(pts,width,color)=>{c.beginPath();pts.forEach((q,i)=>i?c.lineTo(...q):c.moveTo(...q));c.lineWidth=width;c.strokeStyle=color;c.stroke();};
+    stroke([B(-.035,0,.6),B(-.026,0,6)],2.1,p.bronze);
+    stroke([B(.035,0,.6),B(.028,0,6)],2.1,p.bronze);
+    mlPaint234(c,[B(-.058,0,2),B(.052,0,2),B(.045,0,10),B(-.043,0,10)],screen,0,p.bronze,p.bronzeLight,.55);
+    stroke([B(0,0,9),B(0,-.09,9.2),B(0,-.20,9.2)],2.0,p.bronze);
+    stroke([B(.04,0,9),B(.068,.02,5.5)],1.6,p.bronze);
+    const head=B(0,0,12);c.fillStyle=p.bronze;c.beginPath();c.arc(...head,1.85,0,2*Math.PI);c.fill();
+    stroke([B(-.045,0,13.4),B(.045,0,13.4)],1,p.bronzeLight);
+    c.restore();
+  }
+  function mlGeometry234(cell,x,y){
+    const scope=diagScope212(),topology=curveTopology215(),old=meLinhLayoutCache234.get(cell);
+    const key=[x,y,cell.rot,cell.mlAngle234,cell.mlRadius234,cell.mlOpen234,trafficRoadRevision38,shadowCityRevision39].join(':');
+    if(old?.key===key&&old.scope===scope&&old.surface===scope.surface&&old.grid===state.grid)return old;
+    const anchor=[x+.5,y+.5],rot=normalizeRot(cell.rot||0),baseAngle=[-Math.PI/2,Math.PI,Math.PI/2,0][rot];
+    const point=(o,t,r)=>[o[0]+r*Math.cos(t),o[1]+r*Math.sin(t)];
+    let best=null;
+    for(const {g} of topology.items){
+      const b=g.base||g,lo=Math.max(b.l0,g.clip?.[0]??0),hi=Math.min(b.l0+b.arc,g.clip?.[1]??b.total);
+      if(hi-lo<.20)continue;
+      const r=b.R-g.outer-.035;if(r<=.10)continue;
+      const a=b.phi+b.sweep*(lo-b.l0)/b.arc,sw=b.sweep*(hi-lo)/b.arc;
+      const count=Math.max(8,Math.ceil(r*Math.abs(sw)/.10)),pts=Array.from({length:count+1},(_,i)=>point(b.O,a+sw*i/count,r));
+      const A=pts[0],B=pts[count],mid=mlAdd234(A,mlSub234(B,A),.5),inward=mlUnit234(mlSub234(pts[Math.floor(count/2)],mid));
+      const distance=Math.hypot(...mlSub234(anchor,mid));
+      const inside=mlInside234(anchor,pts);
+      const boundary=Math.min(...pts.map((q,i)=>{const d=mlSub234(pts[(i+1)%pts.length],q),v=mlSub234(anchor,q),f=mlClamp234(mlDot234(v,d)/Math.max(1e-8,mlDot234(d,d)),0,1);return Math.hypot(...mlSub234(v,d.map(a=>a*f)));}));
+      if(!inside&&boundary>.40)continue;
+      const score=(inside?0:10)+boundary+distance*.04;
+      if(!best||score<best.score)best={score,r,a,sw,O:b.O,pts,A,B,mid,inward};
+    }
+    // Prefer a real straight frontage near the chord, including diagonal links.
+    let n=best?best.inward:[Math.cos(baseAngle),Math.sin(baseAngle)],front=null;
+    const search=best?best.mid:anchor,span=best?Math.min(10,best.r+1):3;
+    for(let yy=Math.max(0,Math.floor(search[1]-span));yy<=Math.min(MAP_SIZE-1,Math.ceil(search[1]+span));yy++)for(let xx=Math.max(0,Math.floor(search[0]-span));xx<=Math.min(MAP_SIZE-1,Math.ceil(search[0]+span));xx++){
+      if(!diagRoad207(diagCell204(xx,yy)))continue;
+      for(const [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]){
+        if(!diagNeighbor204(xx,yy,xx+dx,yy+dy))continue;
+        const t=mlUnit234([dx,dy]),m=[-t[1],t[0]],q=[xx+dx/2,yy+dy/2];
+        if(mlDot234(mlSub234(anchor,q),m)<0){m[0]*=-1;m[1]*=-1;}
+        if(best&&mlDot234(m,n)<.94)continue;
+        const d=mlDot234(mlSub234(search,q),m),along=Math.abs(mlDot234(mlSub234(search,q),t));
+        if(d<-.20||d>(best?1.35:2.3)||along>span)continue;
+        const score=Math.abs(d-.5)+along*.08;
+        if(!front||score<front.score)front={q,m,score};
+      }
+    }
+    if(front)n=front.m;
+    if(Number.isFinite(cell.mlAngle234))n=[Math.cos(cell.mlAngle234),Math.sin(cell.mlAngle234)];
+    const t=[n[1],-n[0]],chord=mlAdd234(anchor,n,-.28),local=(u,v)=>mlAdd234(mlAdd234(chord,t,u),n,v);
+    const fallback=mlArc234(1.12).map(([u,v])=>local(u,v));
+    let region=fallback,arcPoints=fallback,arcCenter=chord,frontEdge=[fallback[0],fallback[fallback.length-1]];
+    if(best){
+      arcPoints=best.pts;arcCenter=best.O;
+      const a=best.A,b=best.B;
+      // Extend only to a nearby parallel frontage; exclusions below cut at its actual outer curb.
+      const edge=front?mlAdd234(front.q,front.m,.0):best.mid;
+      const shift=p=>mlAdd234(p,front?.m||best.inward,mlClamp234(-mlDot234(mlSub234(p,edge),front?.m||best.inward),-.85,0));
+      frontEdge=[shift(a),shift(b)];region=[...arcPoints,frontEdge[1],frontEdge[0]];
+    }
+    // A detached/open arc can be corrected manually, without ever expanding onto real roads.
+    let manual=null;
+    if(Number.isFinite(cell.mlRadius234)||Number.isFinite(cell.mlOpen234)){
+      const r=mlClamp234(cell.mlRadius234??(best?best.r:1.12),.70,8),open=mlClamp234(cell.mlOpen234??180,45,180)*Math.PI/180;
+      const center=best?arcCenter:chord,ang=Math.atan2(n[1],n[0]);
+      manual=Array.from({length:49},(_,i)=>point(center,ang-open/2+open*i/48,r));
+      if(!best){region=manual;arcPoints=manual;arcCenter=center;frontEdge=[manual[0],manual[48]];manual=null;}
+    }
+    // Clip to the map and every road/occupied lot independently (not XOR of overlapping obstacles).
+    const blocks=new Set(),bounds=[...region,...fallback],minX=Math.max(0,Math.floor(Math.min(...bounds.map(p=>p[0]))-.6)),maxX=Math.min(MAP_SIZE-1,Math.ceil(Math.max(...bounds.map(p=>p[0]))+.6)),minY=Math.max(0,Math.floor(Math.min(...bounds.map(p=>p[1]))-.6)),maxY=Math.min(MAP_SIZE-1,Math.ceil(Math.max(...bounds.map(p=>p[1]))+.6));
+    for(let yy=minY;yy<=maxY;yy++)for(let xx=minX;xx<=maxX;xx++){
+      const k=junctionKey212(xx,yy),c=state.grid[yy]?.[xx];
+      for(const idx of [scope.surface?.outer,scope.surface?.asphalt,topology.moveOuter226])for(const p of idx?.get(k)||[])blocks.add(p);
+      const own=xx>=x&&xx<x+2&&yy>=y&&yy<y+2&&(c===cell||c?.partOf?.x===x&&c?.partOf?.y===y);
+      if(!own&&(isWaterTile(xx,yy)||c&&c.type!=='empty'&&c.type!=='grass'&&(!isRoadType(c.type)||!scope.surface||!scope.cells.has(k))))blocks.add([[xx-.5,yy-.5],[xx+.5,yy-.5],[xx+.5,yy+.5],[xx-.5,yy+.5]]);
+    }
+    const usable=p=>p[0]>-.48&&p[1]>-.48&&p[0]<MAP_SIZE-.52&&p[1]<MAP_SIZE-.52&&mlInside234(p,region)&&(!manual||mlInside234(p,manual))&&![...blocks].some(b=>mlInside234(p,b));
+    let scale=1;
+    if(best||manual){for(;scale>.65;scale=Math.max(.65,scale-.05)){
+      if(mlArc234(MELINH_CORE_RADIUS234*scale,0,Math.PI,16).every(([u,v])=>usable(local(u,v+.012))))break;
+    }}
+    const enough=!!(best||Number.isFinite(cell.mlRadius234)||Number.isFinite(cell.mlOpen234))&&mlArc234(MELINH_CORE_RADIUS234*scale+.13,0,Math.PI,16).filter(([u,v])=>usable(local(u,v))).length>=10;
+    const result={key,scope,surface:scope.surface,grid:state.grid,anchor,n,t,chord,local,region,manual,arcPoints,arcCenter,frontEdge,blocks,usable,scale,enough,autoRadius:best?.r??1.12,autoOpen:best?Math.abs(best.sw)*180/Math.PI:180};
+    meLinhLayoutCache234.set(cell,result);return result;
+  }
+  function drawMeLinhOuter234(c,cell,x,y,night){
+    const g=mlGeometry234(cell,x,y),p=MELINH_PALETTE234,col=h=>night?hexShade(h,-25):h;
+    const P=(u,v,z=0)=>{const q=gridToIso(u,v);return [q.x,q.y-SIDEWALK_ELEV-z];};
+    c.save();mlPath234(c,g.region,P);c.clip();
+    if(g.manual){mlPath234(c,g.manual,P);c.clip();}
+    mlPath234(c,[[-.5,-.5],[MAP_SIZE-.5,-.5],[MAP_SIZE-.5,MAP_SIZE-.5],[-.5,MAP_SIZE-.5]],P);c.clip();
+    for(const b of g.blocks){
+      c.beginPath();c.rect(-MAP_SIZE*ISO_HW*3,-1000,MAP_SIZE*ISO_HW*6,MAP_SIZE*ISO_HH*4+2000);
+      const a=b.map(q=>P(...q));c.moveTo(...a[0]);for(const q of a.slice(1))c.lineTo(...q);c.closePath();c.clip('evenodd');
+    }
+    mlPaint234(c,g.region,P,0,col(p.stone),p.line,.45);
+    const minX=Math.floor(Math.min(...g.region.map(q=>q[0]))),maxX=Math.ceil(Math.max(...g.region.map(q=>q[0]))),minY=Math.floor(Math.min(...g.region.map(q=>q[1]))),maxY=Math.ceil(Math.max(...g.region.map(q=>q[1])));
+    c.strokeStyle='rgba(115,105,88,.17)';c.lineWidth=.36;c.beginPath();
+    for(let u=minX;u<=maxX;u+=.25){c.moveTo(...P(u,minY));c.lineTo(...P(u,maxY));}
+    for(let v=minY;v<=maxY;v+=.25){c.moveTo(...P(minX,v));c.lineTo(...P(maxX,v));}c.stroke();
+    if(g.enough){
+      const arc=g.manual||g.arcPoints,lengths=[0];for(let i=1;i<arc.length;i++)lengths.push(lengths[i-1]+Math.hypot(...mlSub234(arc[i],arc[i-1])));
+      const length=lengths[lengths.length-1],count=mlClamp234(Math.floor(length/MELINH_FLOWER_SPACING234),0,8);
+      const at=d=>{let i=1;while(i<lengths.length-1&&lengths[i]<d)i++;return mlAdd234(arc[i-1],mlSub234(arc[i],arc[i-1]),(d-lengths[i-1])/Math.max(.0001,lengths[i]-lengths[i-1]));};
+      const inward=q=>mlUnit234(mlSub234(g.arcCenter,q));
+      const hedge=arc.map(q=>mlAdd234(q,inward(q),.055)).concat(arc.slice().reverse().map(q=>mlAdd234(q,inward(q),.14)));
+      mlPaint234(c,hedge,P,0,col(p.hedge),p.line,.35);
+      for(let i=0;i<count;i++){
+        const q=at(length*(i+.5)/count),m=inward(q),a=[m[1],-m[0]],center=mlAdd234(q,m,.35);
+        const s=Math.min(.21,length/Math.max(1,count)*.25),shape=[[-1,-.65],[-.65,-1],[.65,-1],[1,-.65],[1,.65],[.65,1],[-.65,1],[-1,.65]];
+        const flower=k=>shape.map(([u,v])=>mlAdd234(mlAdd234(center,a,u*s*k),m,v*s*k));
+        const outer=flower(1);
+        if(!outer.every(g.usable)||Math.hypot(...mlSub234(center,g.chord))<MELINH_CORE_RADIUS234*g.scale+.28)continue;
+        mlPaint234(c,outer,P,0,col(p.hedge),p.line,.4);
+        mlPaint234(c,flower(.58),P,.5,col(p.stone));
+        mlRound234(c,P,...center,s*.34,1,col(p.leaf),p.hedge);
+      }
+      const [A,B]=g.frontEdge,d=mlSub234(B,A),L=Math.hypot(...d);
+      if(L>.7){
+        const a=mlUnit234(d),m=mlUnit234(mlSub234(g.anchor,mlAdd234(A,d,.5)));
+        for(const [lo,hi] of [[.12,.41],[.59,.88]]){
+          const q=[mlAdd234(mlAdd234(A,a,L*lo),m,.07),mlAdd234(mlAdd234(A,a,L*hi),m,.07),mlAdd234(mlAdd234(A,a,L*hi),m,.20),mlAdd234(mlAdd234(A,a,L*lo),m,.20)];
+          if(q.every(g.usable))mlPaint234(c,q,P,0,col(p.hedge),p.line,.35);
+        }
+      }
+    }
+    c.restore();
+  }
+  function drawMeLinhPlaced234(c,cell,x,y,night){
+    const g=mlGeometry234(cell,x,y),P=(u,v,z=0)=>{const q=gridToIso(...g.local(u,v));return [q.x,q.y-z];};
+    drawMeLinhCore234(c,P,g.scale,night);
+  }
   function drawShop192(c,id,W,D,r,n,finish=!n,skin){
     const contact=(x,y,z,size)=>{if(finish&&z>0)roofShade193(c,P(x,y,z),size);};
     // Local plan units are 1/34 tile. Front (+v) follows autoFaceRoadRot.
@@ -1053,6 +1257,7 @@
       return [(x-y)*ISO_HW/34,(x+y)*ISO_HH/34-z];
     };
     if(id===HILTON232){drawHilton232(c,P,n,finish);return;}
+    if(id===MELINH234){drawMeLinhCore234(c,(u,v,z=0)=>P(W/2+u*34,D/2+(.28-v)*34,z),1,n);return;}
     const softTower=compact198.has(id),ink=softTower?'#495b63':'#393739',stone='#e5dcc8',ivory='#f5ecd8',steel='#71848b',dark='#445566',
       gold=n?'#ffe29c':'#cc9858',red='#a34749',jade='#478c86',cold=n?'#d6f6ff':'#a2c3ca';
     c.lineJoin='round';c.lineCap='round';
@@ -9580,7 +9785,7 @@
       const shift=curbOffset227(cell,tx,ty);
       ctx.translate(cx+(shift.dx-shift.dy)*ISO_HW,cy+(shift.dx+shift.dy)*ISO_HH);ctx.lineJoin='round';ctx.lineCap='round';
       ctx.globalAlpha=baseAlpha*(1-hand);
-      if(cell.type!==HILTON232)trussGround(ctx,s,seed,state.colorMode);
+      if(cell.type!==HILTON232&&cell.type!==MELINH234)trussGround(ctx,s,seed,state.colorMode);
       // Whole modules only: rear and open floor beams first.
       for(let k=0;k<n;k++){
         const y=-m.ay-k*s.tier;
@@ -25278,6 +25483,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       // Finish mixed junctions after legacy median and marking passes so no
       // stale curb or zebra fragment can be painted over the union.
       diagPaint204(targetCtx,[...diagScope212().cells.values()],diagCell204,isNight);
+      for(const {x,y} of occupiedCells56()){
+        const cell=state.grid[y]?.[x];
+        if(cell?.type===MELINH234&&!cell.partOf&&!cell.construction&&!isMovingOriginCell(x,y))drawMeLinhOuter234(targetCtx,cell,x,y,isNight);
+      }
       bakeStreetLifeBays(targetCtx,visFn);
       const _apTop = state.colorMode ? '#EAE1D4' : '#ecebe3';
       const _apSW = state.colorMode ? '#B4A79A' : '#bfbdb5';
@@ -25878,6 +26087,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         if (item.cell.construction) {
           const mid=gridToIso(item.x+(sz.w-1)/2,item.y+(sz.h-1)/2);
           drawConstructionSite(noirVectorContext118(ctx,tyMode110?tyTintKind111(item.x,item.y,item.cell,sz):'gray'),mid.x,mid.y,item.cell.construction.progress,item.cell.seed||1,animTime,item.cell,item.x,item.y,sz,isNight);
+        } else if(item.cell.type===MELINH234){
+          drawMeLinhPlaced234(noirVectorContext118(ctx),item.cell,item.x,item.y,isNight);
         } else if (_isStaticBldg) {
           const motion70=hasUtilityMotion70(item.cell);
           const _sp = getOrCreateBuildingSprite(item.x, item.y, item.cell, sz, isNight&&!item.cell.rollingCut106,false,motion70);
@@ -26100,6 +26311,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
             constructionFinishes.set(cc,animTime);
             trussSites.delete(cc);
             delete cc.construction;
+            if(cc.type===MELINH234)roadYardDirty=true;
             spawnDust(cx, cy, 14);
             playSfx('pop');
             finishedAny = true;
@@ -29210,13 +29422,35 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       }
       host.appendChild(panel);
     }
-    panel.style.display=o&&!isRoadType(o.cell.type)&&BUILDINGS[o.cell.type]?'grid':'none';
+    panel.style.display=o&&o.cell.type!==MELINH234&&!isRoadType(o.cell.type)&&BUILDINGS[o.cell.type]?'grid':'none';
     if(o)panel.querySelector('[data-nudge-label]').textContent=(state.lang==='vi'?'Vi chỉnh 2px':'Nudge 2px')+' · '+(Number(o.cell.visualOffsetX)||0)+', '+(Number(o.cell.visualOffsetY)||0);
+  }
+  function meLinhActions234(){
+    const host=document.getElementById('insp-actions87'),o=selected81();
+    let panel=document.getElementById('me-linh-actions234');
+    if(!panel){panel=document.createElement('div');panel.id='me-linh-actions234';panel.style.cssText='display:grid;gap:7px;margin:8px 0;font-size:12px';host.appendChild(panel);}
+    if(o?.cell.type!==MELINH234){panel.style.display='none';return;}
+    panel.style.display='grid';panel.replaceChildren();
+    const vi=state.lang==='vi',g=mlGeometry234(o.cell,o.x,o.y);
+    const update=fn=>{const cur=selected81();if(!cur||cur.cell!==o.cell)return;
+      pushUndoSnapshot();fn(cur.cell);meLinhLayoutCache234.delete(cur.cell);roadYardDirty=true;shadowCityRevision39++;saveGame();meLinhActions234();positionUtilityTabs99();};
+    const button=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>update(fn);panel.appendChild(b);};
+    button(vi?'Xoay cạnh phẳng ↻ 45°':'Rotate frontage ↻ 45°',cell=>{cell.mlAngle234=(Math.atan2(g.n[1],g.n[0])+Math.PI/4)%(2*Math.PI);});
+    for(const [key,label,min,max,step,initial,unit] of [
+      ['mlRadius234',vi?'Bán kính vòng cung':'Arc radius',.70,8,.05,o.cell.mlRadius234??g.autoRadius,' ô'],
+      ['mlOpen234',vi?'Góc mở':'Opening angle',45,180,5,o.cell.mlOpen234??g.autoOpen,'°']
+    ]){
+      const l=document.createElement('label'),v=document.createElement('span'),input=document.createElement('input');
+      input.type='range';input.min=min;input.max=max;input.step=step;input.value=mlClamp234(initial,min,max);input.style.width='100%';
+      const refresh=()=>{v.textContent=label+' · '+Number(input.value).toFixed(step<1?2:0)+unit;};
+      refresh();input.oninput=refresh;input.onchange=()=>update(cell=>{cell[key]=Number(input.value);});l.append(v,input);panel.appendChild(l);
+    }
+    button(vi?'Tự động khớp đường':'Reset to road fit',cell=>{delete cell.mlAngle234;delete cell.mlRadius234;delete cell.mlOpen234;});
   }
   function setInspectorTools87(on) {
     document.getElementById('insp-actions87').hidden = !on;
     document.getElementById('insp-tools87').setAttribute('aria-expanded', String(on));
-    if(on){bitexcoActions202(selected81()?.cell);visualNudgeActions233();setInspectorDeep80(false);positionUtilityTabs99();}
+    if(on){bitexcoActions202(selected81()?.cell);visualNudgeActions233();meLinhActions234();setInspectorDeep80(false);positionUtilityTabs99();}
   }
   document.getElementById('insp-tools87').addEventListener('click',()=>{
     setInspectorTools87(document.getElementById('insp-actions87').hidden);
