@@ -3199,11 +3199,19 @@
       if(profile)return profile;
       const cp=a.loop278, derivative=cp.slice(1).map((p,i)=>delta(cp[i],p).map(v=>v*5));
       const second=derivative.slice(1).map((p,i)=>delta(derivative[i],p).map(v=>v*4));
-      const evalAt=(points,t)=>{let row=points;while(row.length>1)row=row.slice(1).map((p,i)=>mix(row[i],p,t));return row[0];};
-      const xy=t=>evalAt(cp,t), velocity=t=>evalAt(derivative,t);
+      const polynomial=points=>{
+        const binom=(n,k)=>{let v=1;for(let i=1;i<=k;i++)v=v*(n-i+1)/i;return v;};
+        const n=points.length-1,coeff=Array.from({length:n+1},()=>[0,0]);
+        for(let i=0;i<=n;i++)for(let j=0;j<=n-i;j++){
+          const k=binom(n,i)*binom(n-i,j)*(j%2?-1:1);
+          coeff[i+j][0]+=points[i][0]*k;coeff[i+j][1]+=points[i][1]*k;
+        }
+        return t=>{let x=coeff[n][0],y=coeff[n][1];for(let i=n-1;i>=0;i--){x=x*t+coeff[i][0];y=y*t+coeff[i][1];}return [x,y];};
+      };
+      const xy=polynomial(cp),velocity=polynomial(derivative),acceleration=polynomial(second);
       const n=256, lengths=[0];let prev=xy(0),minRadius=Infinity,valid=true;
       for(let i=0;i<=n;i++){
-        const t=i/n,p=xy(t),v=velocity(t),acc=evalAt(second,t),speed=norm(v);
+        const t=i/n,p=xy(t),v=velocity(t),acc=acceleration(t),speed=norm(v);
         if(i)lengths.push(lengths[i-1]+dist(prev,p));
         prev=p;if(speed<.001)valid=false;
         const cross=Math.abs(v[0]*acc[1]-v[1]*acc[0]);
@@ -3499,6 +3507,15 @@
         const arms=(incoming?joint.ins:joint.outs).slice().sort((a,b)=>
           Number(!!b.mate)-Number(!!a.mate)||alignment(b)-alignment(a));
         const [through,ramp]=arms;
+        if(ramp.s.arc242?.loop278&&!ramp.s.isOffsetCurve&&alignment(through)>.90&&alignment(ramp)>Math.cos(19*radians244)){
+          const rampDir=incoming?endDir244(ramp.s):startDir244(ramp.s);
+          const side=Math.sign(dot(rampDir,normal(axis)))*(incoming?-1:1);
+          if(side){
+            joint.openSide=side;
+            joint.loopJoin278={ramp,through,side,incoming,reach:Math.min(4,spacing(ramp.s,through.s)/Math.sin(15*radians244)+.25)};
+          }
+          continue;
+        }
         if(ramp.s.isOffsetCurve||ramp.s.arc242||ramp.mate||busy.has(ramp)||alignment(through)<.55)continue;
         const anchor=incoming?ramp.pts[0]:ramp.pts.at(-1);
         const center=incoming?main.s.from:main.s.to;
@@ -5282,6 +5299,14 @@
             crossings.push(mix(a.p,b.p,t));
           }
           const localApproach=(a,b)=>{
+            // Permit overlap of the two actual Y arms only within their
+            // taper, not unrelated crossings or distant parallel decks.
+            for(const n of [l.a,l.b]){
+              const j=n.loopJoin278;
+              if(!j||!((j.ramp===l&&j.through===o)||(j.ramp===o&&j.through===l)))continue;
+              const ad=n===l.a?a.d:l.length-a.d,bd=n===o.a?b.d:o.length-b.d;
+              if(ad<=j.reach&&bd<=j.reach&&Math.abs(a.h-b.h)<.25&&dot(a.dir,b.dir)>.9)return true;
+            }
             const length=Math.min(a.d+(local.get(o.a)??Infinity)+b.d,
               a.d+(local.get(o.b)??Infinity)+o.length-b.d,
               l.length-a.d+(local.get(o.a)??Infinity)+b.d,
@@ -5380,7 +5405,11 @@
         pen.source251=laneKey250(list.at(-1));
         reviseRoadStep250(before,list,penHistory250());
       }
-      state.lanes237=list;markRoadYardDirty();layer65.key='';
+      const changed=laneDelta250(before,list);
+      state.lanes237=list;
+      if(changed.added.concat(changed.removed.map(q=>q.e)).some(e=>Math.min(e.h0,e.h1)<=.25)){
+        markRoadYardDirty();layer65.key='';
+      }
       updateUndoRedoUI();updateHUD();queueAutosave56();sync();perfPlace278=performance.now()-started278;
     }
 
@@ -5657,6 +5686,7 @@
       commit(result.list,stack.at(-1));
     }
     function place(i){
+      const start278=performance.now();try{
       if(follow266){
         // Direction buttons and the large edge button share the recovery path.
         // Never strand the pen merely because a curved offset is not exact.
@@ -5666,6 +5696,7 @@
       }
       dir=i;lastRun249=step(i);const s=draft();dir=null;
       if(s)acceptAuto245(s);else sync();
+      }finally{perfPlace278=performance.now()-start278;}
     }
     function accept(s){
       if(!s){sync();return;}
@@ -5708,9 +5739,15 @@
     function drawExposedRails259(ctx,l,night,r,edge,line,ink,junction){
   ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
   for(const k of [-1,1])if(!l.hidden.has(k)){
-    const opening=n=>junction(n)&&(!n.openSide||n.openSide===k||!!l.merge);
-    const trim=Math.min(.43,(twoLaneAsphaltWidth()/2+.035)/l.length);
-    const lo=opening(l.a)?trim:0,hi=opening(l.b)?1-trim:1;
+    const trim=n=>{
+      const j=n.loopJoin278;
+      if(j){
+        if(j.ramp===l&&k===-j.side||j.through===l&&k===j.side)return Math.min(.95,j.reach/l.length);
+        return 0;
+      }
+      return junction(n)&&(!n.openSide||n.openSide===k||!!l.merge)?Math.min(.43,(twoLaneAsphaltWidth()/2+.035)/l.length):0;
+    };
+    const lo=trim(l.a),hi=1-trim(l.b);
     if(hi-lo<.05)continue;
     for(const run of exposed259(l,k)){
       const rail=[];
@@ -5797,6 +5834,21 @@
       return groups;
     }
     function gore276(ctx,l,night){
+      // White chevrons at both acute Y noses follow the same 3D ribbon.
+      for(const n of [l.a,l.b]){
+        const j=n.loopJoin278;
+        if(!j||j.ramp!==l)continue;
+        const atEnd=n===l.b,limit=Math.min(j.reach,l.length*.40);
+        ctx.save();ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle='#fff';ctx.lineWidth=.9;
+        for(let d=.3;d<limit-.12;d+=.25){
+          const q=l.sample(atEnd?1-d/l.length:d/l.length);
+          const p=[q.gx,q.gy],dir=[q.hx,q.hy],v=normal(dir);
+          const base=add(p,v,-j.side*width(l.s)*.40),tip=add(base,dir,atEnd?-.10:.10);
+          const a=project(add(base,v,.045),q.h),b=project(tip,q.h),c=project(add(base,v,-.045),q.h);
+          ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.lineTo(...c);ctx.stroke();
+        }
+        ctx.restore();
+      }
       if(!l.merge)return;
       const {incoming,side}=l.merge,pts=l.pts;
       const at=d=>incoming?pts.at(-1-d):pts[d];
@@ -6307,6 +6359,32 @@
       const q=pick(world,false);
       if(!q?.s)return null;const hit=closest247(q.s,q.p);return {...hit,h:quant248(hit.h)};
     }
+    // A coarse spatial source index bounds preview work to local geometry.
+    // The exact full-network check is retained before committing.
+    let sourceBuckets278=null;
+    function sourceBounds278(s){
+      if(s.arc242?.loop278){
+        const p=s.arc242.loop278.map(q=>add(s.arc242.origin,q,1)),pad=Math.abs(s.arc242.offset266||0);
+        return [Math.min(...p.map(q=>q[0]))-pad,Math.min(...p.map(q=>q[1]))-pad,Math.max(...p.map(q=>q[0]))+pad,Math.max(...p.map(q=>q[1]))+pad];
+      }
+      const pad=s.arc242?spanLength246(s):0;
+      return [Math.min(s.from[0],s.to[0])-pad,Math.min(s.from[1],s.to[1])-pad,Math.max(s.from[0],s.to[0])+pad,Math.max(s.from[1],s.to[1])+pad];
+    }
+    function localSources278(candidate){
+      const list=state.lanes237,cell=4;
+      const cells=(b,pad,visit)=>{
+        for(let x=Math.floor((b[0]-pad)/cell);x<=Math.floor((b[2]+pad)/cell);x++)
+          for(let y=Math.floor((b[1]-pad)/cell);y<=Math.floor((b[3]+pad)/cell);y++)visit(x+':'+y);
+      };
+      if(sourceBuckets278?.list!==list){
+        const index=new Map();
+        for(const e of list)cells(sourceBounds278(e),1,k=>{if(!index.has(k))index.set(k,[]);index.get(k).push(e);});
+        sourceBuckets278={list,index};
+      }
+      const near=new Set();
+      cells(sourceBounds278(candidate),5,k=>{for(const e of sourceBuckets278.index.get(k)||[])near.add(e);});
+      return [...near];
+    }
     let loopMemo278=null;
     function route247(a,b,previewOnly=false){
       const start=performance.now();
@@ -6348,13 +6426,10 @@
         // mandatory on tap before any saved road or history is mutated.
         let error='Không đủ chỗ để nối';
         for(const {e} of (previewOnly?choices.slice(0,1):choices.slice(0,5))){
-          let list=null;
-          if(!previewOnly){
-            const base=splitPoints247(state.lanes237,[a,b]);
-            list=base.concat(e);
-            const bad=invalid(e,base,build(list).lanes);
-            if(bad){error=bad;continue;}
-          }
+          const base=splitPoints247(previewOnly?localSources278(e):state.lanes237,[a,b]);
+          const list=base.concat(e);
+          const bad=invalid(e,base,build(list).lanes);
+          if(bad){error=bad;continue;}
           const path277=new Path2D(),pts=ribbon274(e,Math.max(8,Math.ceil(spanLength246(e)/.20)));
           path277.moveTo(...project(e.from,e.h0));
           for(const q of pts)path277.lineTo(...project(q.p,q.h));
@@ -6367,6 +6442,7 @@
       const hit=closest247(q.s,q.p);return {...hit,h:quant248(hit.h)};
     }
     function connectTap247(world,chosen=null){
+      const start278=performance.now();try{
       const hit=chosen?connectCandidate252(chosen):connectHit247(world);
       if(!hit){toast('Chạm đầu hoặc thân cao tốc');return;}
       if(!connectA247){connectA247=hit;connectPreview247=null;sync();return;}
@@ -6378,6 +6454,7 @@
       pen={p:hit.p,h:hit.h,tangent:hit.tangent};
       auto245=autoResult245=null;connectA247=connectPreview247=null;connectMode247=false;pendingSlope='flat';
       commit(plan.list,stack.at(-1));toast('Đã nối đường');
+      }finally{perfPlace278=performance.now()-start278;}
     }
     function activeOutline252(ctx){
       const q=picker252?.list[picker252.index]||(state.tool==='select'?edit:state.tool==='lane237'?pen:null);
@@ -6692,7 +6769,7 @@
         const key=laneKey250(next);
         if(ordinaryPreview278?.list===state.lanes237&&ordinaryPreview278.key===key)preview=ordinaryPreview278.preview;
         else{
-          const parts=splitAtEnds(next),net=build([...parts,next]);
+          const parts=splitPoints247(localSources278(next),[{p:next.from,h:next.h0},{p:next.to,h:next.h1}]),net=build([...parts,next]);
           const l=net.lanes.find(l=>l.source===next);
           if(l)preview={list:state.lanes237,l,error:invalid(next,parts,net.lanes)};
           ordinaryPreview278={list:state.lanes237,key,preview};perfPrev278=performance.now()-started278;
