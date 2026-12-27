@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v279-color-tier-box';
+    badge.textContent='v280-clean-tier-ruler';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -4194,7 +4194,7 @@
       });
       return changed?out:list;
     }
-    // V279: display-only wireframe. Saved ramp grades remain on the quarter lattice.
+    // V280: display-only active grid and height ruler. Saved ramp grades remain on the quarter lattice.
     const tier277=h=>Math.round(h/MIN_OVERPASS_CLEARANCE);
     const fmt=h=>'T'+tier277(h);
     const compare=(a,b)=>fmt(a.h)+' → '+fmt(b.h);
@@ -4210,69 +4210,57 @@
     function updateGlass277(){
       const focus=focus277();
       if(!focus||(!tierLocked279&&focus.h<=0)){glass277=null;return;}
-      const k=tier277(focus.h),x=Math.round(focus.p[0]),y=Math.round(focus.p[1]),net=network();
-      const curves=curveTopology215();
+      const k=Math.max(0,tier277(focus.h)),x=focus.p[0],y=focus.p[1];
+      const net=network(),curves=curveTopology215();
       if(glass277?.net===net&&glass277.curves===curves&&glass277.revision===shadowCityRevision39&&glass277.k===k&&glass277.x===x&&glass277.y===y)return;
-      const half=3.5;
-      // Index sampled elevations once per network, not once per pointer or frame.
-      if(!net.tierTiles279){
-        const index=new Map();
-        for(const l of net.lanes)if(l.floor)for(const q of l.pts){
-          const key=Math.round(q.p[0])+':'+Math.round(q.p[1]);
-          index.set(key,Math.max(index.get(key)||0,q.h));
-        }
-        net.tierTiles279=index;
-      }
-      let max=k+1;
-      for(let j=y-3;j<=y+3;j++)for(let i=x-3;i<=x+3;i++){
-        max=Math.max(max,Math.ceil((net.tierTiles279.get(i+':'+j)||0)/MIN_OVERPASS_CLEARANCE),
-          Math.ceil((state.grid[j]?.[i]?.base243||0)/MIN_OVERPASS_CLEARANCE));
-      }
-      for(const {g,c} of curves.items)if(c.base243&&g.nodes.some(q=>Math.abs(q.p[0]-x)<=half&&Math.abs(q.p[1]-y)<=half))
-        max=Math.max(max,Math.ceil(c.base243/MIN_OVERPASS_CLEARANCE));
-      max=Math.min(tier277(MAX_ELEVATION)+1,max);
       const pt=(i,j,t)=>project([x+i,y+j],t*MIN_OVERPASS_CLEARANCE);
-      const corners=(r,t)=>[pt(-r,-r,t),pt(r,-r,t),pt(r,r,t),pt(-r,r,t)];
-      const shape=points=>{
-        const path=new Path2D();path.moveTo(...points[0]);
-        for(let j=1;j<points.length;j++)path.lineTo(...points[j]);
+      const shape=(r,t)=>{
+        const path=new Path2D();path.moveTo(...pt(-r,-r,t));
+        for(const [i,j] of [[r,-r],[r,r],[-r,r]])path.lineTo(...pt(i,j,t));
         path.closePath();return path;
       };
-      const levels=[];
-      for(let t=0;t<=max;t++){
-        const rim=corners(half,t),grid=new Path2D();
-        for(let i=-half+1;i<half;i++){
-          grid.moveTo(...pt(i,-half,t));grid.lineTo(...pt(i,half,t));
-          grid.moveTo(...pt(-half,i,t));grid.lineTo(...pt(half,i,t));
-        }
-        levels.push({t,grid,rim:shape(rim),label:rim[1],dot:pt(0,0,t)});
+      const grid=shape(2,k),axis=new Path2D(),dots=[];
+      for(let i=-1;i<=1;i++){
+        grid.moveTo(...pt(i,-2,k));grid.lineTo(...pt(i,2,k));
+        grid.moveTo(...pt(-2,i,k));grid.lineTo(...pt(2,i,k));
       }
-      const columns=new Path2D(),axis=new Path2D();
-      const bottom=corners(half,0),top=corners(half,max);
-      for(let i=0;i<4;i++){columns.moveTo(...bottom[i]);columns.lineTo(...top[i]);}
-      axis.moveTo(...pt(0,0,0));axis.lineTo(...pt(0,0,k));
-      glass277={net,curves,revision:shadowCityRevision39,k,x,y,levels,columns,axis,cell:shape(corners(.5,k))};
+      for(let t=0;t<=k;t++)dots.push(pt(0,0,t));
+      axis.moveTo(...dots[0]);axis.lineTo(...dots[k]);
+      let other=null;
+      const offer=h=>{
+        if(Math.abs(h-focus.h)<.25)return;
+        if(other===null||Math.abs(h-focus.h)<Math.abs(other-focus.h))other=h;
+      };
+      const p=[x,y];
+      for(const l of net.lanes)for(let i=1;i<l.pts.length;i++){
+        const a=l.pts[i-1],b=l.pts[i];
+        if(x<Math.min(a.p[0],b.p[0])-1||x>Math.max(a.p[0],b.p[0])+1||y<Math.min(a.p[1],b.p[1])-1||y>Math.max(a.p[1],b.p[1])+1)continue;
+        const v=delta(a.p,b.p),t=Math.max(0,Math.min(1,dot(delta(a.p,p),v)/(dot(v,v)||1)));
+        if(dist(mix(a.p,b.p,t),p)<=width(l.s)/2)offer(a.h+(b.h-a.h)*t);
+      }
+      legacy(p,.3,(q,dir,g,s,h)=>{if(dist(q,p)<=.35)offer(h);});
+      glass277={net,curves,revision:shadowCityRevision39,k,x,y,grid,axis,dots,cell:shape(.5,k),
+        shadow:other===null?null:shape(.5,0),cross:other===null?null:project(p,other)};
     }
     function drawGlass277(ctx,g){
-      const u=1/state.cam.zoom;
+      const u=1/state.cam.zoom,color=tierColor279(g.k);
       ctx.save();ctx.lineJoin='miter';ctx.lineCap='butt';ctx.setLineDash([]);
-      ctx.strokeStyle='#64748B';ctx.globalAlpha=.48;ctx.lineWidth=u;ctx.stroke(g.columns);
-      // Two cached paths per level: grid and border need different opacity.
-      for(const level of g.levels){
-        const active=level.t===g.k,color=tierColor279(level.t);
-        ctx.strokeStyle=color;ctx.globalAlpha=active?.45:.18;ctx.lineWidth=.7*u;ctx.stroke(level.grid);
-        ctx.globalAlpha=active?.95:.55;ctx.lineWidth=(active?2.2:1.1)*u;ctx.stroke(level.rim);
-      }
-      ctx.fillStyle=tierColor279(g.k);ctx.globalAlpha=.14;ctx.fill(g.cell);
-      ctx.globalAlpha=.95;ctx.lineWidth=1.2*u;ctx.strokeStyle=tierColor279(g.k);ctx.stroke(g.cell);
-      ctx.globalAlpha=.72;ctx.stroke(g.axis);
+      if(g.shadow){ctx.strokeStyle='#64748B';ctx.globalAlpha=.45;ctx.lineWidth=u;ctx.stroke(g.shadow);}
+      ctx.strokeStyle='#64748B';ctx.globalAlpha=.65;ctx.lineWidth=u;ctx.stroke(g.axis);
+      ctx.strokeStyle=color;ctx.globalAlpha=.42;ctx.lineWidth=.8*u;ctx.stroke(g.grid);
+      ctx.fillStyle=color;ctx.globalAlpha=.14;ctx.fill(g.cell);
+      ctx.globalAlpha=.75;ctx.lineWidth=u;ctx.stroke(g.cell);
       ctx.font='bold '+(11*u)+'px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
-      for(const level of g.levels){
-        ctx.fillStyle=tierColor279(level.t);ctx.globalAlpha=level.t===g.k?1:.9;
-        ctx.fillText('T'+level.t,level.label[0]+5*u,level.label[1]);
-        if(level.t<=g.k){
-          ctx.beginPath();ctx.arc(...level.dot,(level.t===g.k?3:2.1)*u,0,Math.PI*2);ctx.fill();
-        }
+      for(let t=0;t<=g.k;t++){
+        const [x,y]=g.dots[t],c=tierColor279(t);
+        ctx.strokeStyle=ctx.fillStyle=c;ctx.globalAlpha=.85;ctx.lineWidth=u;
+        ctx.beginPath();ctx.moveTo(x-4*u,y);ctx.lineTo(x+4*u,y);ctx.stroke();
+        ctx.beginPath();ctx.arc(x,y,(t===g.k?3:2)*u,0,Math.PI*2);ctx.fill();
+        if(t===0||t===g.k)ctx.fillText('T'+t,x+7*u,y);
+      }
+      if(g.cross){
+        const [x,y]=g.cross;ctx.strokeStyle='#E2E8F0';ctx.globalAlpha=.85;ctx.lineWidth=1.5*u;
+        ctx.beginPath();ctx.moveTo(x-7*u,y);ctx.lineTo(x+7*u,y);ctx.stroke();
       }
       ctx.restore();
     }
@@ -4426,12 +4414,18 @@
     }
     function layout252(){
       if(hud){
-        if(!hud.hidden&&(innerHeight>innerWidth||follow266)){
+        if(!hud.hidden){
           const bottom=Math.max(follow266?54:8,bottomClearance252());
           hud.style.bottom=bottom+'px';
           hud.style.maxHeight=Math.max(72,innerHeight-bottom-72)+'px';
           hud.style.overflowY='auto';
         }else{hud.style.bottom='';hud.style.maxHeight='';hud.style.overflowY='';}
+      }
+      if(menu&&!menu.hidden){
+        const bottom=Math.max(65,bottomClearance252());
+        menu.style.bottom=bottom+'px';
+        menu.style.maxHeight=Math.max(72,innerHeight-bottom-72)+'px';
+        menu.style.overflowY='auto';
       }
       updatePickerPosition252();
     }
