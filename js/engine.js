@@ -100,7 +100,7 @@
       on: 'ON', off: 'OFF', demolish: 'Demolish', income: 'Income', maint: 'Maint',
       popCap: 'Pop Cap', jobs: 'Jobs', power: 'Power', water: 'Water', happy: 'Happy',
       pollut: 'Pollut', saved: 'City saved!', back: 'All Categories',
-      cats: { roads: 'Roads', res: 'Res', com: 'Com', ind: 'Ind', util: 'Util', service: 'Serv', special: 'Public' },
+      cats: { places:'Landmarks', roads: 'Roads', res: 'Res', com: 'Com', ind: 'Ind', util: 'Util', service: 'Serv', special: 'Public' },
       bnames: {}
     },
     vi: {
@@ -117,7 +117,7 @@
       on: 'BẬT', off: 'TẮT', demolish: 'Phá dỡ', income: 'Thu nhập', maint: 'Bảo trì',
       popCap: 'Sức chứa', jobs: 'Việc làm', power: 'Điện', water: 'Nước', happy: 'Hạnh phúc',
       pollut: 'Ô nhiễm', saved: 'Đã lưu thành phố!', back: 'Tất cả danh mục',
-      cats: { roads: 'Đường sá', res: 'Khu dân cư', com: 'Thương mại', ind: 'Công nghiệp', util: 'Tiện ích', service: 'Dịch vụ', special: 'Công cộng' },
+      cats: { places:'Địa danh', roads: 'Đường sá', res: 'Khu dân cư', com: 'Thương mại', ind: 'Công nghiệp', util: 'Tiện ích', service: 'Dịch vụ', special: 'Công cộng' },
       bnames: {
         dirt_road: 'Đường đất', alley: 'Đường bê tông', narrow_asphalt: 'Đường nhựa nhỏ', road: 'Đường 2 chiều', avenue: 'Đại lộ', one_way: 'Một chiều',
         roundabout: 'Vòng xoay', traffic_light: 'Đèn đỏ', highway: 'Cao tốc', bridge: 'Cầu',
@@ -785,9 +785,34 @@
       cat:'com',tier:3,unlockPop:0,popCap:0,happy:4,poll:0,radius:3,desc:'Thương mại cấp 3 · '+desc};
     cache192.set(id,[]);
   }
+  // id, full name, card, lot width/depth, vertical clearance, price, description, section
+  const district196=[
+    ['lm_sg_centre','Saigon Centre / Takashimaya','Saigon<br>Centre',3,2,151,2800,'Tháp kính xanh xám trên khối đế mua sắm Takashimaya.','com'],
+    ['lm_sg_times','Times Square Saigon','Times Square<br>Saigon',2,2,158,2600,'Tháp kính thuôn với những dải đèn bạc chạy lên đỉnh.','com'],
+    ['lm_sg_haus','Deutsches Haus / Ngôi Nhà Đức','Deutsches<br>Haus',2,2,105,2100,'Văn phòng kính bạc giật cấp và ban công xanh.','com'],
+    ['lm_sg_sunwah','Sunwah Tower','Sunwah<br>Tower',2,2,119,2300,'Cao ốc đá kem với kính xanh đậm và biển hiệu trên đỉnh.','com'],
+    ['lm_sg_market','Chợ Bến Thành','Chợ Bến<br>Thành',3,2,54,1600,'Chợ mái ngói đỏ với tháp đồng hồ ở cửa Nam.','heritage'],
+    ['lm_sg_cathedral','Nhà thờ Đức Bà','Nhà thờ<br>Đức Bà',3,2,90,2100,'Hai tháp chuông gạch đỏ và cửa kính hoa hồng.','heritage'],
+    ['lm_sg_post','Bưu điện Trung tâm','Bưu điện<br>Trung tâm',3,2,50,1700,'Bưu điện vàng nhạt với mái vòm dài và đồng hồ giữa sảnh.','heritage'],
+    ['lm_sg_palace','Dinh Độc Lập','Dinh<br>Độc Lập',4,2,58,2500,'Mặt tiền lam bê tông trắng nhìn ra thảm cỏ và đài phun nước.','heritage'],
+    ['lm_sg_opera','Nhà hát Thành phố','Nhà hát<br>Thành phố',3,2,63,1900,'Nhà hát cổ điển với vòm lớn và bậc thềm rộng.','heritage']
+  ];
+  const cityPacks196=[{name:'TP-HCM',groups:[
+    {name:'Thương mại',en:'Commerce',icon:'commercial',ids:['landmark_bitexco','landmark_vietcombank',...district196.filter(a=>a[8]==='com').map(a=>a[0])]},
+    {name:'Văn hóa & Di tích',en:'Culture & Heritage',icon:'landmark_folder',ids:district196.filter(a=>a[8]==='heritage').map(a=>a[0])}
+  ]}];
+  const LANDMARK_IDS=cityPacks196.flatMap(p=>p.groups.flatMap(g=>g.ids));
+  const isLandmarkItem=id=>LANDMARK_IDS.includes(id);
+  for(const [id,name,card,w,h,renderHeight,cost,desc,group] of district196){
+    BUILDING_SIZES[id]={w,h};
+    BUILDINGS[id]={id,name,card,cost,renderHeight,desc,landmarkInfo:[name,'Quận 1 · TP-HCM',desc],
+      cat:group==='com'?'com':'special',maint:0,unlockPop:0,power:0,water:0,popCap:0,jobs:0,income:0,happy:0,poll:0,radius:0};
+    cache192.set(id,[]);
+  }
+
   function sprite192(cell,night){
     const rot=normalizeRot(cell.rot),sp=cache192.get(cell.type)[rot+(night?4:0)];
-    if(!tyMode110||night)return sp;
+    if(!tyMode110||night||isLandmarkItem(cell.type))return sp;
     if(!sp.noirSource){
       const {w,h}=BUILDING_SIZES[cell.type],canvas=document.createElement('canvas');
       canvas.width=sp.canvas.width;canvas.height=sp.canvas.height;
@@ -799,7 +824,7 @@
     return sp.noirSource;
   }
   function initShops192(){
-    for(const [id,,,w,h,roof] of shops192){
+    for(const [id,,,w,h,roof] of shops192.concat(district196)){
       const list=cache192.get(id);
       if(list.length)continue;
       for(let i=0;i<8;i++){
@@ -807,10 +832,11 @@
         const ax=fh*ISO_HW+3,ay=roof+ISO_HH+7;
         const sw=(fw+fh)*ISO_HW+6,sh=ay+(fw+fh-1)*ISO_HH+4;
         const canvas=document.createElement('canvas');
-        canvas.width=Math.ceil(sw*1.6);canvas.height=Math.ceil(sh*1.6);
+        const density=isLandmarkItem(id)?1.32:1.6;
+        canvas.width=Math.ceil(sw*density);canvas.height=Math.ceil(sh*density);
         const c=canvas.getContext('2d');
         c.scale(canvas.width/sw,canvas.height/sh);c.translate(ax,ay-ISO_HH);
-        drawShop192(c,id,w*34,h*34,rot,night);
+        drawShop192(c,id,w*34,h*34,rot,night,isLandmarkItem(id)||!night);
         list.push({canvas,w:sw,h:sh,ax,ay,buildTop:ay-roof-4,buildBottom:ay+(fw+fh-2)*ISO_HH/2});
       }
     }
@@ -964,6 +990,242 @@
     tile(.6,.6,W-1.2,D-1.2,0,'#dbd3c4','#938c82');
     for(let x=6;x<W-1;x+=6)line(P(x,1),P(x,D-1),'#bfb6a8',.36);
     for(let y=6;y<D-1;y+=6)line(P(1,y),P(W-1,y),'#bfb6a8',.36);
+    if(isLandmarkItem(id)){
+      const ochre='#e9c382',brick='#bd6950',slate='#59777a',cream='#fff0ce',brass='#c19658',
+        light=n?'#fff1c7':ivory,deep=n?'#30384a':'#446475',front=r<2;
+      const ring=(x,y,radius,fill,stroke=ink,width=.55)=>{
+        c.beginPath();c.arc(x,y,radius,0,Math.PI*2);c.fillStyle=fill;c.fill();
+        if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke();}
+      };
+      function dial(x,y,R,rose=false){
+        ring(x,y,R+.75,cream);ring(x,y,R,rose?(n?'#ffd28a':'#578290'):light);
+        for(let i=0;i<12;i++){
+          const a=i*Math.PI/6,X=Math.cos(a),Y=Math.sin(a);
+          line([x+X*R*(rose?.18:.73),y+Y*R*(rose?.18:.73)],[x+X*R*.94,y+Y*R*.94],rose?ivory:ink,.58);
+        }
+        if(rose)ring(x,y,R*.26,gold);
+        else{line([x-R*.45,y+R*.29],[x,y],ink,.9);line([x,y],[x+R*.42,y+R*.55],ink,.76);}
+      }
+      function arch(x,y,w,h,glass,trim=ivory,lw=1){
+        const a=Math.min(h*.56,w*.5),b=y+h-a;
+        c.beginPath();c.moveTo(x,y);c.lineTo(x,b);
+        c.bezierCurveTo(x,b+a*1.33,x+w,b+a*1.33,x+w,b);c.lineTo(x+w,y);c.closePath();
+        c.fillStyle=glass;c.fill();c.strokeStyle=trim;c.lineWidth=lw;c.stroke();
+        line([x+w/2,y],[x+w/2,y+h-.55],trim,.51);line([x,b],[x+w,b],trim,.54);
+      }
+      const cornice=(L,h)=>{
+        rect(0,0,L,1.9,'#83796b');rect(0,h-3,L,2,'#ac977c');rect(0,h-2,L,1.7,light);
+        for(const x of [.3,L-2.3])rect(x,2,1.9,h-4,cream);
+      };
+      function arcade(L,h,s,sh){
+        cornice(L,h);
+        const count=Math.max(1,Math.round(L/9)),a=(L-3)/count;
+        for(let k=0;k<count;k++){
+          const x=1.5+k*a;
+          arch(x+1,1.7,a-2,h-5,n?(k%3?'#edae66':'#ffdf96'):sh?'#486574':'#66818a');
+          rect(x+.3,1.7,.6,h-4,stone);
+          rect(x+.15,h-4,1.5,1.1,cream);
+        }
+        if(n)rect(1,2,L-2,1,'rgba(255,204,103,.6)');
+      }
+      // Roof facets sorted by projected depth, including the end walls.
+      function roof(x,y,w,d,z,h,col,hip=0){
+        const p=[P(x,y,z),P(x+w,y,z),P(x+w,y+d,z),P(x,y+d,z)],
+          a=P(x+hip,y+d/2,z+h),b=P(x+w-hip,y+d/2,z+h);
+        const faces=[[p[0],p[1],b,a],[p[1],p[2],b,b],[p[3],p[2],b,a],[p[0],p[3],a,a]];
+        for(const j of [0,1,2,3].sort((u,v)=>(p[u][1]+p[(u+1)%4][1])-(p[v][1]+p[(v+1)%4][1]))){
+          const f=faces[j];
+          poly(f,j%2?hexShade(col,-29):j===2?col:hexShade(col,-14),ink,.68);
+          roofRibs193(c,f,Math.max(4,Math.round((j%2?d:w)/3.2)));
+        }
+        line(a,b,ink,1.65);line(a,b,hexShade(col,22),.85);
+      }
+      function vault(x,y,w,d,z,h,col){
+        const slice=(t,u)=>P(x+u,y+d*(1-Math.cos(t*Math.PI/12))/2,z+h*Math.sin(t*Math.PI/12));
+        const end=(r===0||r===3)?w:0;
+        poly(Array.from({length:13},(_,i)=>slice(i,end)),stone);
+        for(let k=0;k<12;k++){
+          const i=front?k:11-k;
+          poly([slice(i,0),slice(i,w),slice(i+1,w),slice(i+1,0)],hexShade(col,Math.round(22*Math.sin(i*.32)-i*2)),steel,.25);
+        }
+        for(let u=0;u<=w;u+=w/8)poly(Array.from({length:13},(_,i)=>slice(i,u)),null,'#40585c',.6);
+      }
+      function stairs(x,y,w,k){
+        for(let i=0;i<k;i++){
+          const X=x+i,Y=y+(k-i)*1.55,Z=(i+1)*.73;
+          tile(X,y,w-i*2,Y-y,Z,'#e4d9c7','#756c61',.38);
+          line(P(X,Y,Z),P(x+w-i,Y,Z),light,.57);
+        }
+      }
+      function spire(x,y,z,size,h,col){
+        const b=[[x-size,y-size],[x+size,y-size],[x+size,y+size],[x-size,y+size]].map(p=>P(...p,z)),tip=P(x,y,z+h);
+        for(let i=0;i<4;i++)if(b[i][0]>b[(i+1)%4][0])poly([b[i],b[(i+1)%4],tip],i%2?hexShade(col,-20):col);
+        line(tip,P(x,y,z+h+5),ink,1);
+        line(P(x-1.8,y,z+h+3),P(x+1.8,y,z+h+3),ink,1);
+      }
+      const garden=()=>{if(front)plants(5,60,19,0);if(front)plants(W-24,60,19,0);};
+      function pediment(x,y,z,paint){
+        const p=P(x,y,z),q=P(x+1,y,z);
+        c.save();c.transform(q[0]-p[0],q[1]-p[1],0,-1,...p);
+        paint();c.restore();
+      }
+      const stage=(body,porch)=>{if(!front)porch();body();if(front)porch();};
+      if(!front&&['lm_sg_centre','lm_sg_times','lm_sg_cathedral','lm_sg_post','lm_sg_opera'].includes(id)){
+        plants(5,60,19,0);plants(W-24,60,19,0);
+      }
+      if(id==='lm_sg_centre'){
+        block(4,4,94,52,0,37,stone,ivory,(L,h,s,sh)=>{
+          glass(L,1,34,4,Math.round(L/6),sh,steel,true);
+          rect(0,0,L,1.7,dark);
+          for(const z of [10,19,28,35])rect(0,z,L,1.5,light);
+          if(s==='F'){sign(L,12,6,'#9b4950',44);rect(L/2-13,1,26,9,deep);
+            for(let i=-2;i<=2;i++)rect(L/2+5*i-2,1,4,8.5,n?'#ffefb9':cold);}
+        },4);
+        canopy(31,56,40,10,ivory,9);
+        tower(14,9,49,37,37,100,13,'#d2dedd');
+        plantRoom(22,15,137);ac(47,18,137);mast(27,22,141,7);
+        plants(70,22,22,37);plants(70,31,22,37);garden();
+      }else if(id==='lm_sg_times'){
+        block(6,6,56,49,0,14,steel,stone,lobby,4);
+        canopy(20,55,28,10,slate);
+        for(let i=0;i<4;i++){
+          const w=44-3*i,d=36-2*i;
+          block(34-w/2,30-d/2,w,d,14+33*i,33,steel,'#a4bcc5',(L,h,s,sh)=>{
+            if(L<6){rect(.6,0,L-1.2,h,n?'#a2eeff':ivory);return;}
+            glass(L,0,h,4,Math.round(L/4.8),sh,'#597989');
+            for(let j=0;j<=4;j++)rect(.35+(L-2)*j/4,0,1.23,h,n?(j%2?'#a5f2ff':'#ffeba5'):'#f0f1db');
+          },3);
+        }
+        block(20,18,28,24,146,6,steel,slate,(L,h)=>{for(let j=1;j<L;j+=3)rect(j,0,1,h,light);rect(0,h-1,L,1,gold);},3);
+        mast(34,30,152,5);garden();
+      }else if(id==='lm_sg_haus'){
+        block(5,5,58,49,0,12,steel,stone,lobby);
+        for(const [x,y,w,d,z,h] of [[5,5,58,49,12,40],[5,5,58,39,52,23],[5,5,39,39,75,22]]){
+          block(x,y,w,d,z,h,'#acbaba','#9bafb8',(L,H,s,sh)=>{
+            glass(L,1,H-2,Math.round(H/7),Math.round(L/6),sh,'#d9e0de');
+            for(let j=0;j<L-2;j+=4.5)rect(j,1,.65,H-2,'rgba(245,253,251,.59)');
+            rect(0,H-2,L,2,n?'#d4f5ff':'#e4dfd2');
+          });
+          if(z===12&&!front)plants(9,48,46,52);
+          if(z===52&&(r===1||r===2))for(let y=10;y<40;y+=8)plants(49,y,11,75);
+        }
+        
+        if(front)plants(9,48,46,52);
+        if(r===0||r===3)for(let y=10;y<40;y+=8)plants(49,y,11,75);
+        ac(12,14,97);ac(22,14,97);canopy(18,54,32,9,steel);
+      }else if(id==='lm_sg_sunwah'){
+        block(6,6,56,49,0,13,stone,stone,lobby);
+        block(10,9,48,42,13,89,stone,stone,(L,H,s,sh)=>{
+          const k=Math.round(L/7);
+          for(let i=0;i<k;i++){
+            const x=2+i*(L-4)/k,w=(L-4)/k-1.9;
+            rect(x,1,w,H-2,deep);
+            for(let j=0;j<12;j++)rect(x+.35,j*7.2+2,w-.7,4.7,n?(i+j)%4?'#ffe4af':'#b9dbe9':sh?'#365869':'#507c88');
+            rect(x+w+.2,1,.82,H-2,ivory);
+          }
+          for(let j=1;j<4;j++)rect(0,j*22,L,1.45,ivory);
+        });
+        block(14,13,40,34,102,7,stone,steel,(L)=>sign(L,1,5,'#84423f'));
+        block(18,17,32,25,109,5,slate,stone);ac(22,22,114);canopy(23,55,22,10,brass);
+      }else if(id==='lm_sg_market'){
+        stage(()=>{
+          block(4,4,94,47,0,16,ochre,ochre,arcade);
+          roof(3,3,96,49,16,13,'#be6045',14);
+          for(const x of [26,39,52,65,78])for(const edge of [3,52])
+            line(P(x,edge,16),P(x,27.5,29),'#eeac7a',.55);
+        },()=>{
+          block(40,46,22,15,0,18,cream,ochre,(L,h)=>{cornice(L,h);arch(2,1,L-4,h-2,deep,cream,1.8);});
+          block(42,48,18,12,18,21,cream,ochre,(L,H)=>{cornice(L,H);dial(L/2,11,Math.min(5.7,L*.33));});
+          roof(41,47,20,14,39,7,brick,6);stairs(39,61,24,3);
+        });
+        for(const x of [8,65])canopy(x,51,29,10,'#bc6448',4);
+      }else if(id==='lm_sg_cathedral'){
+        stage(()=>{
+          block(24,4,54,42,0,25,brick,brick,arcade);
+          roof(23,3,56,44,25,14,'#994638',4);
+        },()=>{
+          block(37,43,28,14,0,32,brick,brick,(L,h,s)=>{
+            cornice(L,h);arch(L*.19,1,L*.62,14,deep,cream,1.3);
+            if(s==='F'||s==='B')dial(L/2,23,7.1,true);
+          });
+          roof(36,42,30,16,32,10,brick,10);stairs(37,57,28,6);
+          for(const x of (r===0||r===3?[18,67]:[67,18])){
+            block(x,39,17,18,0,51,stone,brick,(L,h)=>{
+              cornice(L,h);for(const z of [1,18,34]){arch(3,z+1,L-6,12,n?'#ffd98c':'#554745',cream,.87);rect(0,z+14,L,1.65,cream);}
+              for(const u of [1,L-2])rect(u,0,1,h,stone);
+            });
+            block(x-.5,38.5,18,19,51,2,ivory,steel);
+            spire(x+8.5,48,53,8.8,30,'#818e93');
+          }
+        });garden();
+      }else if(id==='lm_sg_post'){
+        block(4,6,94,43,0,22,ivory,'#edc574',arcade);
+        vault(6,7,90,40,22,12,'#729090');
+        if(front){
+          block(34,47,34,10,0,29,ivory,ochre,(L,h,s)=>{
+            if(s!=='F'){arcade(L,h,s,false);return;}
+            cornice(L,h);arch(6,1,22,22,n?'#ffe4a2':'#446574',cream,1.8);
+            for(let j=0;j<5;j++)rect(9+j*4,1,.68,15,brass);
+            
+          });
+          pediment(51,57,26,()=>{ring(0,0,7,ochre);dial(0,0,5.35);});
+          stairs(31,57,40,5);
+        }
+        garden();
+      }else if(id==='lm_sg_palace'){
+        tile(2,2,132,64,0,'#91af75');
+        tile(59,28,18,38,.1,'#ded1b3');tile(5,47,126,6,.1,'#ded1b3');
+        const yard=()=>{
+          const p=P(68,50,.4);oval(p,18,8.6,ivory);oval(p,15.6,7,'#65adaf',steel);
+          for(let i=-2;i<=2;i++){
+            const [x,y]=p;c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+i*3,y-14+Math.abs(i)*3,x+i*5,y+1);
+            c.strokeStyle='#e6f9ed';c.lineWidth=.84;c.stroke();
+          }
+          for(const x of [5,81]){
+            for(let i=0;i<=10;i++)line(P(x+i*5,64,0),P(x+i*5,64,4),ink,1);
+            line(P(x,64,4),P(x+50,64,4),ivory,1.5);plants(x,56,45,0);
+          }
+        };
+        stage(()=>{
+          block(10,5,116,28,0,34,stone,ivory,(L,h,s,sh)=>{
+            glass(L,2,30,3,Math.round(L/6),sh,dark);
+            for(let x=1;x<L-1;x+=3.8){
+              rect(x,9,1.15,23,ivory);
+              for(const z of [12,19,26])poly([[x-1,z],[x+.5,z+3],[x+2,z],[x+.5,z-3]],cream,null);
+            }
+            for(const z of [0,9,31])rect(0,z,L,2.4,z?ivory:steel);
+          });
+          block(49,10,38,17,34,6,stone,slate);mast(68,18,40,14);
+          poly([P(68,18,53),P(80,18,53),P(80,18,47),P(68,18,47)],'#bd4138',ink,.35);
+          oval(P(74,18,50),1.2,1.2,gold,null);
+          if(front){stairs(51,33,34,5);canopy(48,33,40,9,ivory,7);}
+        },yard);
+      }else if(id==='lm_sg_opera'){
+        stage(()=>{
+          block(10,6,82,39,0,23,stone,'#e8d9bf',arcade);
+          vault(16,8,70,34,23,12,'#81918d');
+          for(let j=0;j<6;j++){
+            const radius=Math.cos(j*.24)*15;
+            oval(P(51,24,35+Math.sin(j*.24)*15),radius*1.38,radius*.67,j%2?'#859793':'#93aaa4',steel);
+          }
+          mast(51,24,50,5);
+        },()=>{
+          block(29,40,44,14,0,28,cream,stone,(L,h,s)=>{
+            if(s!=='F'){arcade(L,h,s,false);return;}
+            cornice(L,h);
+            for(let k=0;k<3;k++)arch(6+k*11,1,10,19,n?'#ffcf84':'#665354',cream,1.5);
+            for(let k=0;k<4;k++){rect(4+k*11,0,2,22,cream);rect(3+k*11,21,4,2,ivory);}
+            });
+          if(front)pediment(29,54,0,()=>{
+            arch(6,23,32,16,'#bca98e',cream,2.6);
+            for(let k=-3;k<=3;k++)line([22,25],[22+3*k,35-k*k*.36],brass,.84);
+            ring(22,28,3,light);
+          });stairs(25,54,52,8);
+        });garden();
+      }
+      return;
+    }
+
     for(let i=1;i<=4;i++)tile(1+i,1+i,W-2-2*i,D-4-2*i,0,'rgba(43,41,48,.083)',null);
     const A=W-8,B=D-14;
     if(id==='com3_glass'||id==='com3_mix'){
@@ -1856,7 +2118,8 @@
   const CATEGORIES = [
     { id: 'roads', label: 'Roads', items: ['dirt_road', 'road', 'metro_rail', 'metro_station', 'narrow_asphalt', 'alley', 'bridge', ...fixtureIds185] },
     { id: 'res', label: 'Res', items: ['house', 'tile_house', 'student_motel', 'old_ktt', 'chung_cu', 'luxury_condo'] },
-    { id: 'com', label: 'Com', items: ['shop_lv1', 'shop_lv2', ...cache192.keys(), 'tycoon_hq', 'landmark_bitexco', 'landmark_vietcombank'] },
+    { id:'com', label:'Com', items:['shop_lv1','shop_lv2',...shops192.map(a=>a[0]),'tycoon_hq'] },
+    { id:'places', label:'Landmarks', items:LANDMARK_IDS },
     { id: 'util', label: 'Util', items: ['wind_turbine', 'solar_panel', 'power_plant', 'substation', 'water_tower', 'water_pump'] },
     { id: 'service', label: 'Serv', items: ['fire_post', 'fire_station', 'fire_district', 'fire_rescue', 'fire_hq', 'police_post', 'police_station', 'police_district', 'police_city', 'police_hq', 'health_station', 'health_center', 'hospital', 'specialty_hospital', 'central_hospital', 'kindergarten', 'primary_school', 'secondary_school', 'school', 'university', 'recycling', 'waste_center'] },
     { id: 'special', label: 'Parks', items: ['forest', 'park', 'plaza', 'fountain_park', 'playground', 'fb_street', 'fb_mini', 'fb_7v7', 'stadium', 'fb_complex', 'bm_outdoor', 'bm_covered', 'bm_hall', 'pb_single', 'pb_double', 'pb_club'] },
@@ -6743,7 +7006,7 @@
     let heightTier = 1;
     if (tallSet.has(type)) heightTier = 3;
     else if (midSet.has(type) || area >= 6) heightTier = 2;
-    if (type === 'skyscraper' || type === 'landmark_bitexco' || type === 'landmark_vietcombank') heightTier = 4;
+    if ((isLandmarkItem(type)&&BUILDINGS[type]?.renderHeight>=100) || type === 'skyscraper' || type === 'landmark_bitexco' || type === 'landmark_vietcombank') heightTier = 4;
     return { w: baseSz.w || 1, h: baseSz.h || 1, area, span, heightTier };
   }
 
@@ -25809,9 +26072,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const tb = document.createElement('button');
         tb.className = 'cat-tab' + (activeCategory === cat.id ? ' active' : '');
         tb.dataset.cat = cat.id;
-        tb.textContent = cat.label;
+        tb.textContent = cat.id==='places'?catName(cat.id):cat.label;
         tb.addEventListener('click', () => {
           ensureAudio(); playSfx('click');
+          if(cat.id==='places'){pack196=section196=null;openDrawer('places');return;}
           activeCategory = cat.id;
           buildToolbar();
         });
@@ -27226,12 +27490,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   let fireSubFolder = false;
   let wasteSubFolder = false;
   let waterSubFolder = false;
-  let landmarkSubFolder = null; // null | 'root' ('Công trình biểu tượng') | 'tphcm' ('TP-HCM')
+  let pack196=null,section196=null;
   let sportsSubFolder = null; // null | 'root' ('Thể thao') | 'football' | 'badminton' | 'pickleball'
   let parkSubFolder = false; // false | true ('Công viên': 5 món)
-  const TPHCM_LANDMARK_IDS = ['landmark_bitexco', 'landmark_vietcombank'];
-  const LANDMARK_IDS = [...TPHCM_LANDMARK_IDS];
-  const isLandmarkItem = (id) => LANDMARK_IDS.includes(id);
+
 
   let menuScrollLeft=0;
   function syncFixturePill(){
@@ -27391,6 +27653,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     roads:   { bg: '#EFE6D8', bd: '#CFC0AA', bgAct: '#E6D6BF', bdAct: '#A99274', pill: '#EDE2D2', svgKey: 'road' },
     res:     { bg: '#FCE6E8', bd: '#E4BDC1', bgAct: '#F7D0D5', bdAct: '#C78A92', pill: '#FCE4E6', svgKey: 'house' },
     com:     { bg: '#FDF1D6', bd: '#E3CAA0', bgAct: '#FAE1AE', bdAct: '#C59A5B', pill: '#FDF0D2', svgKey: 'commercial' },
+    places: {bg:'#E3EEF0',bd:'#A3B9C1',bgAct:'#C8E2E6',bdAct:'#7698A0',pill:'#DFEBEA',svgKey:'city_tphcm'},
     ind:     { bg: '#E4EEF5', bd: '#B8CDD9', bgAct: '#CFE2EE', bdAct: '#7E9FB2', pill: '#E1ECF4', svgKey: 'factory' },
     util:    { bg: '#DEF2EC', bd: '#AED4C8', bgAct: '#C5E9DD', bdAct: '#6EA896', pill: '#DDF1EB', svgKey: 'water_tower' },
     service: { bg: '#EEE5F8', bd: '#CBB8DE', bgAct: '#E1D2F2', bdAct: '#9A7FB8', pill: '#ECE2F7', svgKey: 'school' },
@@ -27414,7 +27677,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const grid = document.getElementById('drawer-grid');
     if (!grid || !catsRow) return;
     grid.style.overscrollBehaviorX='contain';
-    grid.style.touchAction=(drawerViewCat==='roads'||drawerViewCat==='com')?'pan-x':'';
+    grid.style.touchAction=(drawerViewCat==='roads'||drawerViewCat==='com'||drawerViewCat==='places')?'pan-x':'';
 
     catsRow.innerHTML = '';
     grid.innerHTML = '';
@@ -27464,7 +27727,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         if (c.id !== 'roads') roadSubFolder = false;
         if (c.id !== 'service') { schoolSubFolder = false; hospitalSubFolder = false; policeSubFolder = false; fireSubFolder = false; wasteSubFolder = false; }
         if (c.id !== 'util') waterSubFolder = false;
-        if (c.id !== 'com') landmarkSubFolder = null;
+        pack196=section196=null;
         if (c.id !== 'special') { sportsSubFolder = null; parkSubFolder = false; }
         renderDrawer();
       });
@@ -27486,25 +27749,29 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const PARK_SUB_IDS = ['forest', 'park', 'plaza', 'fountain_park', 'playground'];
     const isSportsItem = (id) => SPORTS_FOOTBALL_IDS.includes(id) || SPORTS_BADMINTON_IDS.includes(id) || SPORTS_PICKLEBALL_IDS.includes(id);
 
-    if ((catObj.id === 'roads' && roadSubFolder) || (catObj.id === 'util' && waterSubFolder) || (catObj.id === 'service' && (schoolSubFolder || hospitalSubFolder || policeSubFolder || fireSubFolder || wasteSubFolder)) || (catObj.id === 'com' && landmarkSubFolder) || (catObj.id === 'special' && (sportsSubFolder || parkSubFolder))) {
+    if ((catObj.id === 'roads' && roadSubFolder) || (catObj.id === 'util' && waterSubFolder) || (catObj.id === 'service' && (schoolSubFolder || hospitalSubFolder || policeSubFolder || fireSubFolder || wasteSubFolder)) || (catObj.id === 'places' && pack196) || (catObj.id === 'special' && (sportsSubFolder || parkSubFolder))) {
       const backCard = document.createElement('button');
       backCard.className = 'drawer-card road-decor-back';
-      const backLabel = (catObj.id === 'com' && landmarkSubFolder === 'tphcm')
-        ? (state.lang === 'vi' ? 'Công trình biểu tượng' : 'Landmarks')
-        : (catObj.id === 'com' && landmarkSubFolder === 'root')
-          ? (state.lang === 'vi' ? 'Thương mại' : 'Com')
-          : (catObj.id === 'special' && (sportsSubFolder === 'root' || parkSubFolder))
+      const backLabel = (catObj.id === 'special' && (sportsSubFolder === 'root' || parkSubFolder))
             ? (state.lang === 'vi' ? 'Công cộng' : 'Public')
             : (catObj.id === 'special' && sportsSubFolder)
               ? (state.lang === 'vi' ? 'Thể thao' : 'Sports')
               : (state.lang === 'vi' ? 'Quay lại' : 'Back');
       backCard.innerHTML = `<span class="d-name">← ${backLabel}</span>`;
+      if(catObj.id==='places'){
+        const crumb=[catName('places'),pack196.name,section196&&(state.lang==='vi'?section196.name:section196.en)].filter(Boolean);
+        backCard.title=crumb.join(' › ');
+        const trail=document.createElement('small');
+        trail.style.cssText='font-size:9px;line-height:1.15;white-space:normal';
+        trail.textContent=backCard.title;
+        backCard.appendChild(trail);
+      }
       backCard.addEventListener('click', () => {
         ensureAudio(); playSfx('click');
         if (catObj.id === 'roads') roadSubFolder = false;
         if (catObj.id === 'service') { schoolSubFolder = false; hospitalSubFolder = false; policeSubFolder = false; fireSubFolder = false; wasteSubFolder = false; }
         if (catObj.id === 'util') waterSubFolder = false;
-        if (catObj.id === 'com') landmarkSubFolder = (landmarkSubFolder === 'tphcm') ? 'root' : null;
+        if(catObj.id==='places'){if(section196)section196=null;else pack196=null;grid.scrollLeft=0;}
         if (catObj.id === 'special') { if (parkSubFolder) parkSubFolder = false; else sportsSubFolder = (sportsSubFolder && sportsSubFolder !== 'root') ? 'root' : null; }
         renderDrawer();
       });
@@ -27527,12 +27794,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
                             : catObj.items.filter(id => !isSchoolItem(id) && !isHospitalItem(id) && !isPoliceItem(id) && !isFireItem(id) && !isWasteItem(id)))))))
         : (catObj.id === 'util')
           ? ['power_plant','water_tower']
-        : (catObj.id === 'com')
-          ? (landmarkSubFolder === 'root'
-              ? []
-              : landmarkSubFolder === 'tphcm'
-                ? catObj.items.filter(id => TPHCM_LANDMARK_IDS.includes(id))
-                : catObj.items.filter(id => !isLandmarkItem(id)))
+        : catObj.id==='places' ? (section196?.ids||[])
           : (catObj.id === 'special')
             ? (sportsSubFolder === 'root'
                 ? []
@@ -27556,7 +27818,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const lockHtml = unlocked ? '' : `<span class="d-lock-badge" aria-hidden="true">${HAND_SVGS.lock}</span>`;
       const infoHtml = (def.desc && unlocked) ? `<span class="d-info-btn" role="button" aria-label="Thông tin" title="${def.desc}">i</span>` : '';
       const _sz = getBuildingSize(id);
-      const _szTag = id==='park'?' · 2×1–3×2':id==='tile_house'?' · 1×1–2×1':utility69(id)?' · 2×2–3×3':(_sz.w > 1 || _sz.h > 1) ? ` · ${_sz.w}×${_sz.h}` : '';
+      const _szTag = id==='park'?' · 2×1–3×2':id==='tile_house'?' · 1×1–2×1':utility69(id)?' · 2×2–3×3':(catObj.id==='places'||_sz.w > 1 || _sz.h > 1) ? ` · ${_sz.w}×${_sz.h}` : '';
       card.innerHTML = `${lockHtml}${infoHtml}<span class="d-icon-pill" style="--pill-bg:${extraCls ? '#DCE8D9' : stCat.pill}">${pastelItemSvg(id)}</span><span class="d-name">${id === 'shop_lv1' ? 'Nhóm nhà<br>cấp 1' : (id === 'shop_lv2' ? 'Nhóm công trình<br>cấp 2' : (def.card||bName(id)))}</span><span class="d-cost">${unlocked ? (id === 'shop_lv2' ? '$130–$520' : '$' + def.cost + _szTag) : def.unlockPop + ' ' + tr('pop')}</span>`;
       if(cache192.has(id)){
         const sp=cache192.get(id)[0],thumb=document.createElement('canvas');
@@ -27565,7 +27827,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const scale=78/Math.max(sp.w,sp.h),w=sp.w*scale,h=sp.h*scale;
         thumb.getContext('2d').drawImage(sp.canvas,(80-w)/2,(80-h)/2,w,h);
         card.querySelector('.d-icon-pill').appendChild(thumb);
-        card.setAttribute('aria-label',def.name+' · Cấp 3 · '+_sz.w+'×'+_sz.h+' · $'+def.cost);
+        card.setAttribute('aria-label',def.name+(isLandmarkItem(id)?' · ':' · Cấp 3 · ')+_sz.w+'×'+_sz.h+' · $'+def.cost);
       }
       const infoBtn = card.querySelector('.d-info-btn');
       if (infoBtn) {
@@ -27679,34 +27941,19 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       });
       grid.appendChild(schoolFolderCard);
     }
-    if (catObj.id === 'com' && !landmarkSubFolder) {
-      const lmCount = TPHCM_LANDMARK_IDS.length;
-      const lmFolderCard = document.createElement('button');
-      lmFolderCard.className = 'drawer-card road-decor-card';
-      lmFolderCard.innerHTML = `<span class="d-icon-pill" style="--pill-bg:#FBF0D9">${HAND_SVGS.landmark_folder}</span><span class="d-name">${state.lang === 'vi' ? 'Công trình biểu tượng' : 'Landmarks'}</span><span class="d-cost">${lmCount > 0 ? (state.lang === 'vi' ? `${lmCount} món` : `${lmCount} items`) : (state.lang === 'vi' ? '1 thư mục' : '1 folder')}</span>`;
-      lmFolderCard.addEventListener('click', () => {
-        ensureAudio(); playSfx('click');
-        landmarkSubFolder = 'root';
-        renderDrawer();
-      });
-      grid.appendChild(lmFolderCard);
-    } else if (catObj.id === 'com' && landmarkSubFolder === 'root') {
-      const hcmCount = TPHCM_LANDMARK_IDS.length;
-      const hcmFolderCard = document.createElement('button');
-      hcmFolderCard.className = 'drawer-card road-decor-card';
-      hcmFolderCard.innerHTML = `<span class="d-icon-pill" style="--pill-bg:#E4EFF7">${HAND_SVGS.city_tphcm}</span><span class="d-name">TP-HCM</span><span class="d-cost">${hcmCount > 0 ? (state.lang === 'vi' ? `${hcmCount} món` : `${hcmCount} items`) : (state.lang === 'vi' ? '0 món' : '0 items')}</span>`;
-      hcmFolderCard.addEventListener('click', () => {
-        ensureAudio(); playSfx('click');
-        landmarkSubFolder = 'tphcm';
-        renderDrawer();
-      });
-      grid.appendChild(hcmFolderCard);
-    } else if (catObj.id === 'com' && landmarkSubFolder === 'tphcm' && itemsToShow.length === 0) {
-      const emptyCard = document.createElement('button');
-      emptyCard.className = 'drawer-card locked';
-      emptyCard.disabled = true;
-      emptyCard.innerHTML = `<span class="d-icon-pill" style="--pill-bg:#E4EFF7">${HAND_SVGS.city_tphcm}</span><span class="d-name">${state.lang === 'vi' ? 'Sắp ra mắt' : 'Coming soon'}</span><span class="d-cost">${state.lang === 'vi' ? '0 món' : '0 items'}</span>`;
-      grid.appendChild(emptyCard);
+    if(catObj.id==='places'&&!section196){
+      for(const entry of pack196?pack196.groups:cityPacks196){
+        const folder=document.createElement('button'),vi=state.lang==='vi';
+        const count=entry.ids?.length??entry.groups.reduce((n,g)=>n+g.ids.length,0);
+        folder.className='drawer-card road-decor-card';
+        folder.innerHTML=`<span class="d-icon-pill" style="--pill-bg:#E4EFF7">${HAND_SVGS[entry.icon||'city_tphcm']}</span><span class="d-name">${vi?entry.name:entry.en||entry.name}</span><span class="d-cost">${count} ${vi?'món':'items'}</span>`;
+        folder.addEventListener('click',()=>{
+          ensureAudio();playSfx('click');
+          if(pack196)section196=entry;else pack196=entry;
+          grid.scrollLeft=0;renderDrawer();
+        });
+        grid.appendChild(folder);
+      }
     }
     if (catObj.id === 'special' && !sportsSubFolder && !parkSubFolder) {
       const pkFolder = document.createElement('button');
@@ -27951,6 +28198,13 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     buildToolbar();
     recalcCity();
     applyTranslations();
+    // Keep the seed-specific windows of legacy towers and the existing LRU budget.
+    for(const {x,y} of occupiedCells56()){
+      const b=state.grid[y][x];
+      if(b.partOf||!isLandmarkItem(b.type)||cache192.has(b.type))continue;
+      const size=getBuildingFootprint(b.type,b.variant,b.rot);
+      for(const night of [false,true])getOrCreateBuildingSprite(x,y,b,size,night);
+    }
 
     // Left vertical icon strip
     document.getElementById('strip-build').addEventListener('click', () => {
