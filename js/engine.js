@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v285-merge-mouth';
+    badge.textContent='v286-merge-recovery';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -5159,18 +5159,18 @@
     // Snap an approaching end to the lane nearest the branch, not to the
     // center of a two-lane carriageway or to its opposite-direction mate.
     let edgeMemo283=null;
-    function snapEdge283(s){
+    function snapEdge283(s,recovery286=false){
       if(!s||follow266||s.edgeTo283)return s;
-      const list=state.lanes237,key=laneKey250(s);
+      const list=state.lanes237,key=laneKey250(s)+':'+Number(recovery286);
       if(edgeMemo283?.list===list&&edgeMemo283.key===key)return edgeMemo283.s;
       const finish=x=>(edgeMemo283={list,key,s:x},x);
       const end=endDir244(s),start=startDir244(s),length=spanLength246(s);
-      const options=[];
+      const options=[],search286=recovery286?1.65:1.2;
       for(const e of localSources278(s)){
         if(e===s||e.edgeTo283||e.edgeFrom283)continue;
         const q0=closest247(e,s.to),near=dist(q0.p,s.to);
         // Measure distance to the road shoulder, not only its centerline.
-        if(near>1.2+width(e)/2||Math.abs(q0.h-s.h1)>.600001||tier277(q0.h)!==tier277(s.h1))continue;
+        if(near>search286+width(e)/2||Math.abs(q0.h-s.h1)>.600001||tier277(q0.h)!==tier277(s.h1))continue;
         if(dist(e.to,s.from)<.035&&Math.abs(e.h1-s.h0)<.025||dist(e.from,s.from)<.035&&Math.abs(e.h0-s.h0)<.025)continue;
         if(dot(end,q0.tangent)<.12)continue;
         const probe=sourcePoint247(s,Math.max(0,1-.65/Math.max(length,.65))).p;
@@ -5179,7 +5179,7 @@
         if(!side)continue;
         const span=spanLength246(e),anchorAt=t=>sourcePoint247(e,clamp247(t));
         const seen285=new Set();
-        for(const q of [q0,anchorAt(q0.t+.22/span),anchorAt(q0.t+.48/span),anchorAt(q0.t-.22/span),anchorAt(q0.t-.48/span),anchorAt(0),anchorAt(1)]){
+        for(const q of [q0,...[.22,.48,.78,1.12,-.22,-.48].map(d=>anchorAt(q0.t+d/span)),anchorAt(0),anchorAt(1)]){
           // Existing through-nodes are valid mouths too. Snap near-end
           // projections exactly onto the node; topology validation below
           // still requires both main-road arms.
@@ -5187,17 +5187,21 @@
           else if((1-q.t)*span<.035){q.t=1;Object.assign(q,anchorAt(1));}
           const key285=q.t.toFixed(6);if(seen285.has(key285))continue;seen285.add(key285);
           if(Math.abs(q.h-quant248(q.h))>1e-6)continue; // do not distort an existing grade
-          if(dist(s.to,q.p)>1.2+width(e)/2||Math.abs(q.h-s.h1)>.600001||tier277(q.h)!==tier277(s.h1)||dot(end,q.tangent)<.12)continue;
+          if(dist(s.to,q.p)>search286+width(e)/2||Math.abs(q.h-s.h1)>.600001||tier277(q.h)!==tier277(s.h1)||dot(end,q.tangent)<.12)continue;
+          // A mouth must actually lie on a through road; avoid wasting the candidate budget on a dead end.
+          if(q.t===0&&!list.some(o=>o!==e&&o.h1===q.h&&close245(o.to,q.p)&&dot(endDir244(o),q.tangent)>.90))continue;
+          if(q.t===1&&!list.some(o=>o!==e&&o.h0===q.h&&close245(o.from,q.p)&&dot(startDir244(o),q.tangent)>.90))continue;
           const lane=network().lanes.find(l=>l.source===e&&dist(closest247(l.s,q.p).p,q.p)<.035);
           if(lane?.inner===side)continue;
           const to=add(q.p,normal(q.tangent),side*width(e)*(count(e)-1)/(2*count(e)));
-          if(dist(s.to,to)>1.2)continue;
+          if(dist(s.to,to)>search286)continue;
           const chord=delta(s.from,to),d=norm(chord);
           if(d<.22||(!s.arc242&&dot(chord,start)<.08))continue;
           const angle=-side*15*radians244,c=Math.cos(angle),v=Math.sin(angle);
           const tangent=[q.tangent[0]*c-q.tangent[1]*v,q.tangent[0]*v+q.tangent[1]*c];
           for(const f of [.18,.26,.36,.48,.65,.85]){
-            const u=Math.max(.12,length*f),w=Math.max(.12,length*f*.8);
+            for(const ratio286 of (recovery286||s.arc242?[.55,.8,1.15]:[.8])){
+            const u=Math.max(.12,length*f),w=Math.max(.12,length*f*ratio286);
             const cp=[[0,0],add([0,0],start,u/2),add([0,0],start,u),add(chord,tangent,-w),add(chord,tangent,-w/2),chord];
             const arc242={axis:start,origin:s.from,lo:0,hi:1,turn:1,degrees:90,radius:Math.max(.3,width(s)/2+.1),loop278:cp};
             const candidate={...s,to,h1:q.h,arc242,axis244:true,edgeTo283:{p:q.p,h:q.h,side}};
@@ -5207,19 +5211,66 @@
             for(const t of [.2,.4,.6,.8])deviation+=dist(sourcePoint247(s,t).p,sourcePoint247(candidate,t).p);
             if(deviation>Math.max(2.4,length*.75))continue;
             options.push({candidate,rank:dist(s.to,to)+deviation*.35+Math.abs(q.h-s.h1)*.5});
+            }
           }
         }
       }
       options.sort((a,b)=>a.rank-b.rank);
       // Full placement still checks every source and building. A magnet
       // must not convert a valid standalone stroke into an invalid one.
-      for(const {candidate} of options.slice(0,12)){
+      for(const {candidate} of options.slice(0,recovery286?24:16)){
         const parts=splitPoints247(localSources278(candidate),joinPoints283(candidate));
         const built=build([...parts,candidate]).lanes;
         if(!built.some(l=>l.source===candidate&&l.b.edgeJoin283?.ramp===l))continue;
         if(!invalid(candidate,parts,built))return finish(candidate);
       }
       return finish(s);
+    }
+    // Repair only dangling curve mouths already touching an eligible same-level shoulder.
+    // Existing paths remain unchanged unless the full network accepts a real connector.
+    function repairMouth286(){
+      const original=state.lanes237;let changed=false,attempts=0;
+      try{
+        for(const s of original){
+          const list=state.lanes237;if(attempts>=8)break;
+          if(!list.includes(s)||s.edgeTo283||(!s.arc242&&!list.some(p=>p.arc242&&p.h1===s.h0&&close245(p.to,s.from))))continue;
+          if(list.some(p=>p!==s&&((p.h0===s.h1&&close245(p.from,s.to))||(p.h1===s.h1&&close245(p.to,s.to)))))continue;
+          const run=endDir244(s);
+          const near=localSources278(s).some(e=>{
+            if(e===s||e.edgeFrom283||e.edgeTo283||e.h0!==e.h1||Math.abs(e.h0-s.h1)>1e-6)return false;
+            if(close245(e.to,s.from)||close245(e.from,s.from))return false;
+            const q=closest247(e,s.to),gap=dist(q.p,s.to);
+            return gap<=spacing(s,e)+.32&&dot(run,q.tangent)>.12;
+          });
+          if(!near)continue;attempts++;
+          let result=null;
+          // First try a new tangent tail, preserving the entire original loop.
+          for(const len of [.9,1.35,1.8]){
+            const seed={from:s.to,to:add(s.to,run,len),h0:s.h1,h1:s.h1,laneCount:count(s),oneWay:true,roadClass:'highway',axis244:true};
+            const candidate=snapEdge283(seed,true);
+            if(!candidate.edgeTo283||candidate.h1!==s.h1)continue;
+            const parts=splitPoints247(list,joinPoints283(candidate)),built=build([...parts,candidate]).lanes;
+            if(built.some(l=>l.source===candidate&&l.b.edgeJoin283?.ramp===l)&&!invalid(candidate,parts,built)){result=[...parts,candidate];break;}
+          }
+          // If the existing terminal curve can be retargeted safely, keep its start and grade.
+          if(!result&&s.arc242&&!s.edgeFrom283){
+            const base=list.filter(e=>e!==s);state.lanes237=base;
+            try{
+              const candidate=snapEdge283(s,true);
+              if(candidate!==s&&candidate.edgeTo283&&candidate.h1===s.h1){
+                const parts=splitPoints247(base,joinPoints283(candidate)),built=build([...parts,candidate]).lanes;
+                if(built.some(l=>l.source===candidate&&l.b.edgeJoin283?.ramp===l)&&!invalid(candidate,parts,built))result=[...parts,candidate];
+              }
+            }finally{state.lanes237=list;}
+          }
+          if(result){state.lanes237=result;changed=true;}
+        }
+        if(changed){
+          const key=SAVE_KEY+'_before_v286';
+          if(!localStorage.getItem(key)){const raw=localStorage.getItem(SAVE_KEY);if(raw)localStorage.setItem(key,raw);}
+        }
+        return changed;
+      }catch(error){state.lanes237=original;console.warn('V286 mouth recovery skipped',error);return false;}
     }
     function draft(){
       if(!pen||dir===null)return null;
@@ -6337,7 +6388,7 @@
               const r=width(l.s)/2;
               const trim=Math.min(l.length*.49,r+.10);
               const k=i===0?-r+.012:0;
-              if(i===0&&q.edgeOpen283?.[-1]){started=false;continue;}
+              if(i===0&&q.edgeOpen283?.[-1]||i>0&&((l.a.edgeJoin283?.ramp===l&&q.d<.28)||(l.b.edgeJoin283?.ramp===l&&l.length-q.d<.28))){started=false;continue;}
               const inside=l.merge&&(l.merge.side>0||i>0);
               const cutStart=l.a.sharp244||l.a.ins.length+l.a.outs.length>2&&!l.a.openSide||l.a.openSide===-1&&i===0||inside&&!l.merge.incoming;
               const cutEnd=l.b.sharp244||l.b.ins.length+l.b.outs.length>2&&!l.b.openSide||l.b.openSide===-1&&i===0||inside&&l.merge.incoming;
@@ -7441,7 +7492,7 @@
       if(hover)badge(ctx,hit,'Xóa: '+count(hit.s)+' làn · h = '+fmt(hit.h),-26,'#ff9b97');
     }
     const matches=(edge,end,s)=>Math.abs(dot(delta(edge.p,end.p),normal(edge.dir)))<width(s)*.72;
-    return {matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost,rise,normalize,separate257,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
+    return {matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost,rise,normalize,separate257,repairMouth286,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
   })();
 
   function curveDrawer215(grid){
@@ -35397,6 +35448,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       if(repairSkyline176())saveGame();
     }
     if(loaded&&migrateCurbTrees167())saveGame();
+    if(loaded&&lanes237.repairMouth286()){invalidateRoadMaskCache();markRoadYardDirty();saveGame();}
     // Explicit test URL may restore SFX without overwriting any city data.
     if(new URLSearchParams(location.search).get('sfx')==='on'){state.muted=false;syncAudioMute();if(loaded)saveGame();}
     if (!loaded && !skylineShowcase175 && vw < 560) {
