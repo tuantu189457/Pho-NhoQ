@@ -2684,7 +2684,8 @@
         if(angle>=Math.PI-.001||angle<.001)continue;
         const t=w/Math.tan(angle*.5);
         const limit=Math.min(a.n,b.n)*.5-.028;
-        const d=Math.min(.058,Math.max(0,(limit-t)*.7));
+        const shared=groupOf.has(key(node.x,node.y))&&angle<=Math.PI/2+.001&&(internalApproach(node,a)||internalApproach(node,b));
+        const d=Math.min(shared?.085:.058,Math.max(0,(limit+(shared?.035:0)-t)*.7));
         if(d<.012)continue;
         const v=section(a,t,w),p=section(a,t+d,w),q=section(b,t+d,-w);
         const points=[v,p];
@@ -2821,7 +2822,7 @@
                 if(approach!==1&&approach!==2)continue;
                 for(const side of [1,-1]){
                   let anchor=null;
-                  for(const t of [.37,.46,.55,.64,.75]){
+                  for(const t of [.75,.68,.60,.52,.46]){
                     for(const w of [.268,.285,.302]){
                       const nx=-uy*side,ny=ux*side,gx=x+ux*t+nx*w,gy=y+uy*t+ny*w;
                       if(!junctionSidewalk212(gx,gy))continue;
@@ -2846,7 +2847,7 @@
               const {gx,gy,node,axis,approach,signal}=c,{x,y}=node,p=gridToIso(gx,gy);
               const sx=Math.sign(gx-x)||1,sy=Math.sign(gy-y)||1;
               props.get(key(x,y)).push({kind:'rc_prop',sy:p.y,x:p.x,y:p.y-SIDEWALK_ELEV,tx:x,ty:y,axis,signal,type:signal?'B':'sign',dir:axis===0?sy:-sx,face:true,sx,sy,approach});
-              used.push(c);axes.add(axis);if(used.length>=2)break;
+              used.push(c);axes.add(axis);if(used.length>=(hasSignal?2:1))break;
             }
           }
           scope.props214=props;
@@ -2936,21 +2937,25 @@
         if(curve.every(p=>!junctionContains212(core,p.u,p.v)))paths.push(curve);
       }
       ctx.beginPath();appendDashes39(ctx,paths);ctx.strokeStyle=tyMode110?roadPaintColor116('center'):color?(night?'#C4AA6C':roadCenterPaint):'#D1C9B8';ctx.lineWidth=1.25;ctx.stroke();
-      // Restore lane and center paint on owned wide approaches, never in
-      // the actual junction core. Match the legacy pair's lane offsets.
+      // Restore approach paint and dashed lane guidance across short paired cores.
+      // Match legacy lane offsets; never restore inner curb outlines.
       if(live&&pairs.size){
         const sec=dualLaneSection38(),lanes=[],centers=[],edges=[];
         for(const pair of pairs.values()){
-          if(diagPairCore211(pair.h,pair.f,pair.k))continue;
+          const isCore=diagPairCore211(pair.h,pair.f,pair.k);
+          // Only bridge short core runs bounded by actual median approaches.
+          const reachesMedian=dir=>{for(let n=1;n<=3;n++){const k=pair.k+dir*n;if(!diagPairRaw211(pair.h,pair.f,k))return false;if(!diagPairCore211(pair.h,pair.f,k))return true;}return false;};
+          if(isCore&&(!pair.before||!pair.after||!reachesMedian(-1)||!reachesMedian(1)))continue;
           const point=(t,w)=>pair.h?{u:pair.x+t,v:pair.y+w}:{u:pair.x+w,v:pair.y+t};
           const clear=t=>[-.5-sec.middle*.2,-sec.middle,0,sec.middle,.5+sec.middle*.2].every(w=>{
-            const p=point(t,w);return junctionContains212(surfaces.asphalt,p.u,p.v)&&!junctionContains212(core,p.u,p.v);
+            const p=point(t,w);return junctionContains212(surfaces.asphalt,p.u,p.v)&&(isCore||!junctionContains212(core,p.u,p.v));
           });
           const lo=pair.before?-.5:-.13,hi=pair.after?.5:.13;
           let start=null;
           const add=(a,b)=>{
             if(b-a<.055)return;
             for(const w of [-sec.middle,sec.middle])lanes.push([point(a,w),point(b,w)]);
+            if(isCore)return; // No solid center or edge paint inside the junction.
             for(const w of [-.039,.039])centers.push([point(a,w),point(b,w)]);
             for(const w of [-.5-W.edge,.5+W.edge]){
               const p=point(a,w),q=point(b,w),m=point((a+b)*.5,w);
