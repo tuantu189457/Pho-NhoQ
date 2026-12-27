@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v267-grade-join';
+    badge.textContent='v268-easy-follow';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -4405,7 +4405,7 @@
       return normalize([s]).length?s:null;
     }
     function edgeStart266(world){
-      const finger=[world.x,world.y];let best=null,score=24/state.cam.zoom;
+      const finger=[world.x,world.y];let best=null,score=48/state.cam.zoom;
       for(const e of state.lanes237){
         if(dist(project(e.from,e.h0),finger)>spanLength246(e)*ISO_HW*2+score+ISO_HW*3)continue;
         const n=e.h0===e.h1?Math.max(2,Math.ceil(spanLength246(e)/.12)):Math.max(1,Math.round(Math.abs(e.h1-e.h0)*4));
@@ -4414,43 +4414,69 @@
           // Accept touches on either the shoulder itself or the new centerline.
           const seam=add(q.p,normal(q.tangent),side*width(e)/2);
           const d=Math.min(dist(project(p,h),finger),dist(project(seam,h),finger));
-          if(d<score){score=d;best={p,h,tangent:q.tangent};}
+          if(d<score){score=d;best={p,h,tangent:q.tangent,edge268:true};}
         }
       }
       if(!best){toast('Chạm gần sườn đường muốn bám');return;}
       pen=best;pendingSlope='flat';dir=null;ghostTurn=0;aim=null;stack=[];auto245=autoResult245=null;
       failed249=ahead249=lastRun249=null;sync();
     }
-    function followDraft266(run){
+    // V268: project onto the actual offset edge, not the road centre.
+    // Centreline projection rounds near arc endpoints and loses valid starts.
+    function edgeParam268(e,p,side){
+      if(!e.arc242)return clamp247(dot(delta(edgePoint266(e,0,side),p),heading(e))/Math.max(1e-9,dist(e.from,e.to)));
+      const n=Math.max(12,Math.ceil(spanLength246(e)/.2));
+      const error=t=>dist(edgePoint266(e,t,side),p);
+      let best=0,score=Infinity;
+      for(let i=0;i<=n;i++){const d=error(i/n);if(d<score){best=i;score=d;}}
+      let a=Math.max(0,(best-1)/n),b=Math.min(1,(best+1)/n);
+      for(let k=0;k<48;k++){
+        const u=(2*a+b)/3,v=(a+2*b)/3;
+        if(error(u)<error(v))b=v;else a=u;
+      }
+      const t=(a+b)/2;
+      return [0,1,t].reduce((x,y)=>error(y)<error(x)?y:x);
+    }
+    function followDraft266(run,continuing=false){
+      if(!pen)return null;
       let best=null,rank=-Infinity;
       for(const e of state.lanes237){
         const len=spanLength246(e);
-        if(dist(e.from,pen.p)>len+spacing(e,{laneCount})+.1)continue;
+        if(dist(e.from,pen.p)>len+spacing(e,{laneCount})+.12)continue;
         if(Math.min(e.h0,e.h1)>pen.h+1e-6||Math.max(e.h0,e.h1)<pen.h-1e-6)continue;
-        const t=e.h0!==e.h1?(pen.h-e.h0)/(e.h1-e.h0):closest247(e,pen.p).t;
-        for(const t0 of new Set([0,1,t]))for(const side of [-1,1]){
-          const q=sourcePoint247(e,t0),p=edgePoint266(e,t0,side);
-          if(Math.abs(q.h-pen.h)>.00001||dist(p,pen.p)>.000008)continue;
-          for(const sign of [-1,1]){
-            const left=sign>0?1-t0:t0;
-            if(left*len<.03)continue;
-            const tangent=q.tangent.map(v=>v*sign),alignment=dot(run,tangent);
-            if(alignment<.15)continue;
-            if(pen.tangent&&pen.source251&&dot(pen.tangent,tangent)<.5)continue;
-            let dt=Math.min(left,(shortStep?SHORT_STEP_LEN:1)/len);
-            if(e.h0!==e.h1){
-              const quarter=1/Math.max(1,Math.round(Math.abs(e.h1-e.h0)*4));
-              dt=Math.min(left,Math.max(quarter,Math.round(dt/quarter)*quarter));
+        for(const side of [-1,1]){
+          const t=e.h0!==e.h1?(pen.h-e.h0)/(e.h1-e.h0):edgeParam268(e,pen.p,side);
+          for(const t0 of new Set([0,1,t])){
+            const q=sourcePoint247(e,t0),p=edgePoint266(e,t0,side),miss=dist(p,pen.p);
+            if(Math.abs(q.h-pen.h)>.00001||miss>.000008)continue;
+            for(const sign of [-1,1]){
+              const left=sign>0?1-t0:t0;
+              if(left*len<.026)continue;
+              const tangent=q.tangent.map(v=>v*sign),alignment=dot(run,tangent);
+              if(alignment<(continuing?.05:.10))continue;
+              if(pen.tangent&&pen.source251&&dot(pen.tangent,tangent)<.25)continue;
+              let dt=Math.min(left,(shortStep?SHORT_STEP_LEN:1)/len);
+              if(e.h0!==e.h1){
+                const quarter=1/Math.max(1,Math.round(Math.abs(e.h1-e.h0)*4));
+                dt=Math.min(left,Math.max(quarter,Math.round(dt/quarter)*quarter));
+              }
+              if((left-dt)*len<.06)dt=left;
+              const t1=clamp247(t0+sign*dt),s=edgePiece266(e,t0,t1,side);
+              if(!s||dist(s.from,pen.p)>.000008)continue;
+              const chord=unit(delta(s.from,s.to)),r=.75*alignment+.25*dot(run,chord)-miss;
+              if(r>rank){best={...s,from:pen.p};rank=r;}
             }
-            if((left-dt)*len<.035)dt=left;
-            const t1=clamp247(t0+sign*dt),s=edgePiece266(e,t0,t1,side);
-            if(!s||dist(s.from,pen.p)>.000008)continue;
-            const chord=unit(delta(s.from,s.to)),r=.7*alignment+.3*dot(run,chord)-dist(s.from,pen.p);
-            if(r>rank){best={...s,from:pen.p};rank=r;}
           }
         }
       }
       return best;
+    }
+    function continueEdge268(){
+      if(!follow266||!pen)return;
+      dir=null;ghostTurn=0;failed249=null;
+      const forward=pen.tangent;
+      const s=forward&&(followDraft266(forward,true)||(!pen.source251&&followDraft266(forward.map(x=>-x),true)));
+      if(s)accept(s);else{toast('Chạm mép đường khác để bám tiếp');sync();}
     }
     // V267: flat D-pad strokes stop at the first actual same-grade junction.
     // Work in source space so splitting an Euler arc keeps exact graph nodes.
@@ -4501,7 +4527,7 @@
     }
     function draft(){
       if(!pen||dir===null)return null;
-      if(follow266)return followDraft266(unit(step(dir)));
+      if(follow266)return followDraft266(unit(step(dir)))||(pen.source251&&pen.tangent?followDraft266(pen.tangent,true):null);
       const {p:from,h:h0}=pen,raw=add(from,step(dir),shortStep?SHORT_STEP_LEN:1);
       const h1=nextHeight246(h0,dist(from,raw));
       const run=unit(delta(from,raw)),list=state.lanes237;
@@ -5003,7 +5029,7 @@
     function place(i){
       dir=i;lastRun249=step(i);const s=draft();dir=null;
       if(s){if(follow266)accept(s);else acceptAuto245(s);}
-      else{if(follow266)toast('Hết mép đường hoặc sai hướng · Đổi hướng hay tắt Bám mép');sync();}
+      else{if(follow266)toast('Không có mép tiếp theo · Chạm lại mép đường');sync();}
     }
     function accept(s){
       if(!s){sync();return;}
@@ -5910,7 +5936,8 @@
       hud.querySelector('[data-autoraise253]').textContent='Tự động nâng cầu trên: '+(autoRaise253?'Bật':'Tắt');
       const nextLabel=Math.abs(dh)<1e-9?'ngang':(dh>0?'↑ +':'↓ −')+Math.abs(dh).toFixed(2);
       output.textContent=pen?'Cao độ: '+pen.h.toFixed(2)+' (tiếp: '+nextLabel+')'+(advanced245?' · θ '+theta244(d):'')+(autoResult245?.missing?' · Thêm đốt để bo':'')+(steep?' · ⚠ Dốc':''):'Chạm điểm đầu';
-      if(follow266)output.textContent=pen?'Bám mép · h = '+fmt(pen.h)+' · Chọn hướng':'Bám mép · Chạm sườn đường';
+      if(follow266)output.textContent=pen?'Bám mép · h = '+fmt(pen.h)+' · Bấm hướng hoặc Bám tiếp':'Bám mép · Chạm gần sườn đường';
+      const nextEdge=hud.querySelector('[data-nextedge268]');nextEdge.hidden=!follow266;nextEdge.disabled=!pen;
       if(connectMode247)output.textContent=connectA247?'Nối: chạm đường B':'Nối: chạm đường A';
       const follow=hud.querySelector('[data-follow266]');follow.setAttribute('aria-pressed',String(follow266));follow.textContent=follow266?'Bám ✓':'Bám mép';
       const join=hud.querySelector('[data-connect247]');join.setAttribute('aria-pressed',String(connectMode247));join.textContent=connectMode247?'Hủy nối':'Nối';
@@ -5952,12 +5979,13 @@
         '<button data-count="2">2 làn</button><button data-count="1">1 làn</button></div>'+
         '<div><button data-grade="up">Đẩy lên</button><button data-grade="flat">Giữ ngang</button><button data-grade="down">Hạ thấp</button></div><button data-raise249 hidden>Nâng vượt</button>'+
         '<div><button data-undo>Lùi 1 đốt</button><button data-axis244 aria-pressed="true">Khóa trục ✓</button><button data-connect247>Nối</button><button data-follow266 aria-pressed="false">Bám mép</button><button data-done>Xong</button></div>'+
-        '<label class="round245">Độ bo <span>Gọn</span><input type="range" min="0" max="100" value="50" aria-label="Độ bo góc"><span>Rộng</span></label>'+
+        '<button data-nextedge268 hidden>Bám tiếp ➜</button><label class="round245">Độ bo <span>Gọn</span><input type="range" min="0" max="100" value="50" aria-label="Độ bo góc"><span>Rộng</span></label>'+
         '<button data-advanced245 aria-expanded="false">Nâng cao ▸</button></div>'+
         '<div class="arcs242"><button data-autoraise253>Tự động nâng cầu trên: Tắt</button><div><button data-arc="-1" aria-label="Rẽ trái tròn 90 độ">↺ 90°</button><button data-arc="1" aria-label="Rẽ phải tròn 90 độ">↻ 90°</button></div>'+
         '<div>'+BENDS243.map(v=>'<button data-angle="'+v+'">'+v+'°</button>').join('')+'</div>'+
         '<div><b>R</b>'+CLOVER_RADII.map(v=>'<button data-radius="'+v+'">'+v.toFixed(1)+'</button>').join('')+'</div></div>';
       hud.querySelector('[data-raise249]').onclick=raise249;
+      hud.querySelector('[data-nextedge268]').onclick=continueEdge268;
       hud.querySelector('[data-autoraise253]').onclick=()=>{autoRaise253=!autoRaise253;sync();};
       hud.querySelector('[data-advanced245]').onclick=()=>{advanced245=!advanced245;ghostTurn=0;sync();};
       hud.querySelector('.round245 input').oninput=e=>{
@@ -5967,7 +5995,8 @@
       handleLayer245=document.createElement('div');handleLayer245.id='cornerLayer245';handleLayer245.hidden=true;
       document.body.append(handleLayer245);
       const css245=document.createElement('style');
-      css245.textContent='#lane237 [data-raise249][hidden]{display:none!important}#lane237 [data-raise249]{background:#f5ca84;color:#392c1b;border:1px solid #fff0c2;font-weight:800}'+
+      css245.textContent='#lane237 [data-nextedge268][hidden]{display:none!important}#lane237 [data-nextedge268]{min-height:42px;background:#9ce6c7;color:#173f35;font-weight:800;touch-action:manipulation;width:100%}'+
+        '#lane237 [data-raise249][hidden]{display:none!important}#lane237 [data-raise249]{background:#f5ca84;color:#392c1b;border:1px solid #fff0c2;font-weight:800}'+
         '#lane237:not(.advanced245) .arcs242,#lane237:not(.advanced245) [data-step],#lane237:not(.advanced245) [data-axis244],#lane237:not(.advanced245) .aux-axis{display:none!important}'+
         '#lane237:not(.advanced245) .compass{grid-template:40px 12px 40px/42px 12px 42px;gap:1px}'+
         '#lane237:not(.advanced245) .lane-width{display:flex;flex-wrap:wrap}#lane237:not(.advanced245) .lane-width output{flex:1 0 100%;text-align:center}'+
@@ -6009,7 +6038,7 @@
       hud.querySelector('[data-follow266]').onclick=()=>{
         follow266=!follow266;connectMode247=false;connectA247=connectPreview247=null;
         dir=null;ghostTurn=0;pendingSlope='flat';failed249=ahead249=null;auto245=autoResult245=null;clearHandles245();
-        if(follow266)toast('Chạm sát cạnh đường, rồi bấm hướng để tự bám');
+        if(follow266)toast('Chạm gần mép đường, chọn hướng một lần rồi bấm Bám tiếp');
         sync();
       };
       hud.querySelector('[data-connect247]').onclick=()=>{follow266=false;connectMode247=!connectMode247;connectA247=connectPreview247=null;failed249=null;dir=null;ghostTurn=0;sync();};
