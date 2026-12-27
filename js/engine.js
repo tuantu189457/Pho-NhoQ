@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v255-deck-clearance-fix';
+    badge.textContent='v256-auto-side-spacing';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -4159,6 +4159,7 @@
         if(dist(end,finger)*state.cam.zoom<=12)hit={...chosen,...sourcePoint247(chosen.s,1)};
       }
       pen=hit?{...hit,h:quant248(hit.h)}:{p:q===p?p.map(v=>Math.round(v*4)/4):q,h:0,anchor:p};
+      pen.finger256=finger;
       pendingSlope='flat';dir=null;ghostTurn=0;aim=null;stack=[];auto245=autoResult245=null;sync();
     }
     function exitDirection(){
@@ -4211,19 +4212,69 @@
       }
       return best;
     }
+    // v256: shift a fresh parallel pen to the actual outside shoulder.
+    // Never translate an already committed route or turn a legal overpass into a side-by-side road.
+    function parallelBlocked256(s,list){
+      return list.some(e=>{
+        const q=parallelSpan255(s,e);
+        return q&&q.gap<MIN_OVERPASS_CLEARANCE-1e-7&&q.side<spacing(s,e)-.002;
+      });
+    }
+    function parallelOffset256(s,list,finger){
+      if(!parallelBlocked256(s,list))return null;
+      const n=normal(heading(s)),options=[];
+      const f=finger?dot(delta(project(s.from,s.h0),finger),delta(project(s.from,s.h0),project(add(s.from,n,1),s.h0))):0;
+      const prefer=f<-.001?-1:1;
+      for(const e of list){
+        const q=parallelSpan255(s,e);
+        if(!q||q.gap>=MIN_OVERPASS_CLEARANCE-1e-7)continue;
+        const a=dot(delta(s.from,e.from),n),b=dot(delta(s.from,e.to),n),w=spacing(s,e);
+        options.push(Math.min(a,b)-w,Math.max(a,b)+w);
+      }
+      const rank=d=>Math.abs(d)+(Math.sign(d)===prefer?0:.015);
+      const seen=new Set();
+      for(const d of options.sort((a,b)=>rank(a)-rank(b))){
+        const k=Math.round(d*1e5);
+        if(seen.has(k)||Math.abs(d)<.001||Math.abs(d)>6)continue;
+        seen.add(k);
+        const candidate={...s,from:add(s.from,n,d),to:add(s.to,n,d)};
+        if(parallelBlocked256(candidate,list)||!normalize([candidate]).length)continue;
+        if(!invalid(candidate,splitAtEnds(candidate)))return candidate;
+      }
+      return null;
+    }
     function draft(){
       if(!pen||dir===null)return null;
       const {p:from,h:h0}=pen,raw=add(from,step(dir),shortStep?SHORT_STEP_LEN:1);
       const h1=nextHeight246(h0,dist(from,raw));
-      const run=unit(delta(from,raw));
-      const parallel=parallelTarget254(state.lanes237,from,raw,h0,h1,laneCount);
-      if(parallel)return {from,to:parallel.q,h0,h1:parallel.h,laneCount,oneWay:true,roadClass:'highway',axis244:axisLock244};
+      const run=unit(delta(from,raw)),list=state.lanes237;
+      const base={from,to:raw,h0,h1,laneCount,oneWay:true,roadClass:'highway',axis244:axisLock244};
+      // Resolve raw parallel overlap BEFORE endpoint/centerline magnets.
+      if(parallelBlocked256(base,list)){
+        if(!stack.length&&!auto245){
+          const shifted=parallelOffset256(base,list,pen.finger256);
+          if(shifted)return shifted;
+        }
+        // Moving one already connected step would tear the route apart.
+        // Keep its real geometry for validation instead of stacking or snapping away.
+        return base;
+      }
+      const parallel=parallelTarget254(list,from,raw,h0,h1,laneCount);
+      if(parallel){
+        const q={...base,to:parallel.q,h1:parallel.h};
+        if(!parallelBlocked256(q,list))return q;
+      }
       const target=snap247(from,raw,h1,run);
-      if(target)return {from,to:target.p,h0,h1:target.h,laneCount,oneWay:true,roadClass:'highway',axis244:axisLock244};
+      if(target){
+        const q={...base,to:target.p,h1:target.h};
+        if(!parallelBlocked256(q,list))return q;
+        return base;
+      }
       const candidate=snap(raw,h1,.9+twoLaneAsphaltWidth()/2,true);
       // A snap must not silently change the target level or exceed the fixed grade.
       const to=Math.abs(dist(from,candidate)-dist(from,raw))<.08?candidate:raw;
-      return {from,to,h0,h1,laneCount,oneWay:true,roadClass:'highway',axis244:axisLock244};
+      const q={...base,to};
+      return parallelBlocked256(q,list)?base:q;
     }
     // V249: true XY intersection with independently interpolated Z.
     function intersection249(a,b,c,d){
