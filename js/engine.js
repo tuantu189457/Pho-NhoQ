@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v254-parallel-overlap-fix';
+    badge.textContent='v255-deck-clearance-fix';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -4203,9 +4203,13 @@
         // Respect the axis lock and the existing start of a connected route.
         if(dist(q,raw)>.04||Math.abs(dot(normal(run),delta(from,q)))>.035)continue;
         const score=Math.abs(Math.abs(side)-w)+dist(q,raw);
-        if(!best||score<best.score)best={q,score};
+        // Follow an existing slope only when its start is already flush;
+        // never lift an existing pen or override an explicit slope command.
+        const matchHeight=Math.abs(a.h-h0)<.025&&Math.abs(b.h-quant248(b.h))<.025&&
+          Math.abs(b.h-h0)<=Math.max(.25,quant248(len*MAX_TIER_RISE_PER_TILE))+1e-8;
+        if(!best||score<best.score)best={q,score,h:matchHeight&&pendingSlope==='flat'?quant248(b.h):h1};
       }
-      return best?.q||null;
+      return best;
     }
     function draft(){
       if(!pen||dir===null)return null;
@@ -4213,7 +4217,7 @@
       const h1=nextHeight246(h0,dist(from,raw));
       const run=unit(delta(from,raw));
       const parallel=parallelTarget254(state.lanes237,from,raw,h0,h1,laneCount);
-      if(parallel)return {from,to:parallel,h0,h1,laneCount,oneWay:true,roadClass:'highway',axis244:axisLock244};
+      if(parallel)return {from,to:parallel.q,h0,h1:parallel.h,laneCount,oneWay:true,roadClass:'highway',axis244:axisLock244};
       const target=snap247(from,raw,h1,run);
       if(target)return {from,to:target.p,h0,h1:target.h,laneCount,oneWay:true,roadClass:'highway',axis244:axisLock244};
       const candidate=snap(raw,h1,.9+twoLaneAsphaltWidth()/2,true);
@@ -4230,9 +4234,24 @@
     }
     const CLEARANCE_EPS249=1e-7;
     const tier252=h=>Math.round(h*4)/4;
-    const clearanceGap252=(a,b)=>Math.abs(tier252(a)-tier252(b));
+    const clearanceGap252=(a,b)=>Math.abs(a-b);
     const required249=h=>tier252(h)+MIN_OVERPASS_CLEARANCE;
     const clearanceMessage249=()=>connectMode247?'Vướng đường khác tầng · Chọn điểm nối khác':'Thiếu lọt lòng '+MIN_OVERPASS_CLEARANCE.toFixed(2)+' · Nâng lên ≥ đường dưới +'+MIN_OVERPASS_CLEARANCE.toFixed(2);
+    // Validate the original XY footprints before derived pairing, ramp recovery
+    // or shared-node exemptions can hide an overlapping deck.
+    function parallelSpan255(a,b){
+      if(a.arc242||b.arc242)return null;
+      const len=dist(a.from,a.to),d=heading(a),n=normal(d),v=heading(b);
+      if(Math.abs(dot(d,v))<.9998)return null;
+      const p=delta(a.from,b.from),q=delta(a.from,b.to);
+      const u=dot(p,d),w=dot(q,d),lo=Math.max(0,Math.min(u,w)),hi=Math.min(len,Math.max(u,w));
+      if(hi-lo<=.025||Math.abs(w-u)<1e-8)return null;
+      const side=t=>dot(p,n)+(dot(q,n)-dot(p,n))*(t-u)/(w-u);
+      const dh=t=>a.h0+(a.h1-a.h0)*t/len-b.h0-(b.h1-b.h0)*(t-u)/(w-u);
+      const x=dh(lo),y=dh(hi),m=side(lo),k=side(hi);
+      return {gap:x*y<=0?0:Math.min(Math.abs(x),Math.abs(y)),maxGap:Math.max(Math.abs(x),Math.abs(y)),
+        side:m*k<=0?0:Math.min(Math.abs(m),Math.abs(k)),maxSide:Math.max(Math.abs(m),Math.abs(k))};
+    }
     // Only a genuine collinear overlap, not a shared tip or crossing.
     function duplicate249(a,b){
       if(a.arc242||b.arc242)return false;
@@ -4268,6 +4287,9 @@
       }
       for(const e of parts){
         if(duplicate249(s,e))return 'Trùng đốt đường';
+        const overlap255=parallelSpan255(s,e);
+        if(overlap255&&overlap255.side<spacing(s,e)-.025&&overlap255.gap<MIN_OVERPASS_CLEARANCE-1e-7)
+          return overlap255.side<.025?clearanceMessage249():'Hai mặt đường chồng nhau · Đặt khít mép đường';
         if(!s.arc242&&!e.arc242&&e.h1===s.h0&&dist(e.to,s.from)<.001&&dot(heading(e),heading(s))<-.98)return 'Không thể quay đầu';
       }
       const all=built248||build([...parts,s]).lanes,segments=all.filter(l=>l.source===s);
@@ -5229,7 +5251,8 @@
     }
     function adjust(h){
       if(h<0||h>MAX_ELEVATION)return toast('Cao độ từ 0 đến 6');
-      h=quant248(h);const shift=h-edit.h;
+      const pickedHeight=edit.h;
+      h=quant248(h);const shift=edit.s&&!edit.end?Math.round((h-pickedHeight)*4)/4:h-pickedHeight;
       if(edit.s){
         if(!state.lanes237.includes(edit.s))return reset();
         const s=edit.s,changes=new Map();
@@ -5254,9 +5277,26 @@
           const h0=changes.get(node(l.from,l.h0))??l.h0,h1=changes.get(node(l.to,l.h1))??l.h1;
           return h0===l.h0&&h1===l.h1?l:{...l,h0,h1};
         });
-        for(let i=0;i<list.length;i++)if(list[i]!==state.lanes237[i]){const bad=invalid(list[i],list.filter((_,j)=>i!==j));if(bad)return toast(bad);}
-        selected=edit.s=list[state.lanes237.indexOf(s)];
+        // A paired deck must not silently separate vertically at a cut span.
+        // If a partial edit cannot retain its common grade, leave both unchanged.
+        const oldList=state.lanes237;
+        const checked255=new Set();
+        for(const lane of network().lanes){
+          if(!lane.mate)continue;
+          const i=oldList.indexOf(lane.source),j=oldList.indexOf(lane.mate.source);
+          if(i<0||j<0||(list[i]===oldList[i]&&list[j]===oldList[j]))continue;
+          const key=[i,j].sort((a,b)=>a-b).join(':');
+          if(checked255.has(key))continue;checked255.add(key);
+          const pair=parallelSpan255(list[i],list[j]);
+          if(pair&&pair.maxGap>.025)return toast('Cầu đôi cần cùng cao độ · Chọn nút chung để chỉnh');
+        }
+        const built255=build(list).lanes;
+        for(let i=0;i<list.length;i++)if(list[i]!==oldList[i]){const bad=invalid(list[i],list.filter((_,j)=>i!==j),built255);if(bad)return toast(bad);}
+        selected=edit.s=list[oldList.indexOf(s)];
         commit(list);
+        const actual=closest247(selected,edit.p);
+        edit.p=actual.p;edit.h=actual.h;edit.t=actual.t;
+        clearPicker252();info();return;
       }else{
         pushUndoSnapshot();
         if(edit.cell)edit.cell.base243=h;
