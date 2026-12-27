@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v257-separate-existing-decks';
+    badge.textContent='v258-shoulder-join';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3277,21 +3277,23 @@
             const a=delta(s.from,other.from),b=delta(s.from,other.to);
             const side=dot(a,n),gap=Math.abs(side)-width(s);
             if(gap<-.02||gap>.35001)continue;
-            if(Math.abs(gap)>AXIS_EPS244&&[s,other].some(a=>arcNodes244.has(key(a,false))||arcNodes244.has(key(a,true))))continue;
+            // Keep curve-connected centerlines fixed; close positive gaps with a shared derived seam.
+            const anchored=[s,other].some(a=>arcNodes244.has(key(a,false))||arcNodes244.has(key(a,true)));
+            if(anchored&&gap< -AXIS_EPS244)continue;
             const p=dot(a,d),q=dot(b,d),lo=Math.max(0,Math.min(p,q)),hi=Math.min(len,Math.max(p,q));
             if(hi-lo<.045)continue;
             const level=t=>Math.abs(s.h0+(s.h1-s.h0)*t/len-other.h0-(other.h1-other.h0)*(t-p)/(q-p));
             if(level(lo)>.025||level(hi)>.025)continue;
-            matches.push({other,side,gap,p,q,lo,hi});
+            matches.push({other,side,gap,p,q,lo,hi,anchored});
           }
         }
         matches.sort((a,b)=>a.gap-b.gap);
-        for(const {other,side,gap,p,q,lo,hi} of matches){
+        for(const {other,side,gap,p,q,lo,hi,anchored} of matches){
           const sign=Math.sign(side),back=-sign*Math.sign(q-p);
           if((paired.has(s)&&paired.get(s)!==sign)||(paired.has(other)&&paired.get(other)!==back))continue;
           paired.set(s,sign);paired.set(other,back);
           const move=add([0,0],n,sign*gap);
-          for(const end of [false,true])shift.set(key(s,end),move);
+          if(!anchored&&gap<0)for(const end of [false,true])shift.set(key(s,end),move);
           cut(s,lo/len);cut(s,hi/len);cut(other,(lo-p)/(q-p));cut(other,(hi-p)/(q-p));
           pairs.push({s,other,lo:lo/len,hi:hi/len});
         }
@@ -3323,7 +3325,12 @@
           const mid=mix(b.s.from,b.s.to,.5);
           const a=bySource.get(other).find(z=>!z.mate&&Math.abs(dot(delta(mid,mix(z.s.from,z.s.to,.5)),heading(s)))<.03);
           if(!a)continue;
+          // Keep actual source endpoints; meet halfway across a small positive gap.
+          const lateral=Math.abs(dot(delta(b.s.from,a.s.from),normal(heading(b.s))));
+          const gap=lateral-spacing(a.s,b.s);
+          if(gap<-.02001||gap>.35001)continue;
           a.mate=b;b.mate=a;a.primary=true;
+          a.seam258=b.seam258=Math.max(0,gap)/2;
           const same=dot(heading(a.s),heading(b.s))>0;
           const together=other.flow240==='same'||s.flow240==='same';
           if(same!==together)b.s={...b.s,from:b.s.to,to:b.s.from,h0:b.s.h1,h1:b.s.h0};
@@ -4199,15 +4206,18 @@
         const side=dot(delta(e.from,from),n),sideEnd=dot(delta(e.from,raw),n);
         if(Math.abs(Math.abs(side)-w)>.035||Math.sign(side)!==Math.sign(sideEnd))continue;
         const a=closest247(e,from),b=closest247(e,raw);
-        if(Math.abs(a.h-h0)>.25+1e-7||Math.abs(b.h-h1)>.25+1e-7)continue;
+        if(Math.abs(a.h-h0)>.25+1e-7||Math.abs(b.h-h1)>.50+1e-7)continue;
         const q=add(raw,n,Math.sign(side)*w-sideEnd);
         // Respect the axis lock and the existing start of a connected route.
         if(dist(q,raw)>.04||Math.abs(dot(normal(run),delta(from,q)))>.035)continue;
         const score=Math.abs(Math.abs(side)-w)+dist(q,raw);
         // Follow an existing slope only when its start is already flush;
         // never lift an existing pen or override an explicit slope command.
-        const matchHeight=Math.abs(a.h-h0)<.025&&Math.abs(b.h-quant248(b.h))<.025&&
+        const covers=dot(delta(e.from,from),d)>=-.025&&dot(delta(e.from,from),d)<=span+.025&&
+          dot(delta(e.from,raw),d)>=-.025&&dot(delta(e.from,raw),d)<=span+.025;
+        const matchHeight=covers&&Math.abs(a.h-h0)<.025&&Math.abs(b.h-quant248(b.h))<.025&&
           Math.abs(b.h-h0)<=Math.max(.25,quant248(len*MAX_TIER_RISE_PER_TILE))+1e-8;
+        if(Math.abs(b.h-h1)>.25+1e-7&&!(matchHeight&&pendingSlope==='flat'))continue;
         if(!best||score<best.score)best={q,score,h:matchHeight&&pendingSlope==='flat'?quant248(b.h):h1};
       }
       return best;
@@ -4243,6 +4253,22 @@
       }
       return null;
     }
+    // Fresh strokes may snap their full span inward, not just the tip.
+    function nearParallel258(s,list){
+      const n=normal(heading(s)),options=[];
+      for(const e of list){
+        const q=parallelSpan255(s,e),w=spacing(s,e);
+        if(!q||q.maxGap>.025||q.side<w-.002||q.side>w+.35)continue;
+        const side=dot(delta(s.from,e.from),n);
+        const offset=side-Math.sign(side)*w;
+        if(Math.abs(offset)>.001)options.push(offset);
+      }
+      for(const offset of options.sort((a,b)=>Math.abs(a)-Math.abs(b))){
+        const candidate=translate257(s,n,offset);
+        if(!parallelBlocked256(candidate,list)&&normalize([candidate]).length&&!invalid(candidate,splitAtEnds(candidate)))return candidate;
+      }
+      return null;
+    }
     function draft(){
       if(!pen||dir===null)return null;
       const {p:from,h:h0}=pen,raw=add(from,step(dir),shortStep?SHORT_STEP_LEN:1);
@@ -4258,6 +4284,9 @@
         // Moving one already connected step would tear the route apart.
         // Keep its real geometry for validation instead of stacking or snapping away.
         return base;
+      }
+      if(!stack.length&&!auto245&&!pen.s&&!pen.source251){
+        const near=nearParallel258(base,list);if(near)return near;
       }
       const parallel=parallelTarget254(list,from,raw,h0,h1,laneCount);
       if(parallel){
@@ -4363,8 +4392,12 @@
           const sign=side<-.002?-1:1;
           const signs=Math.abs(side)<.02?[sign,-sign]:[sign];
           let found=false;
-          for(let step=1;step<=60&&!found;step++)for(const dir of signs){
-            const amount=dir*step*.05;
+          // Prefer the exact shoulder for equal-height profiles; keep v257 clearance otherwise.
+          const pair=parallelSpan255(s,e),target=spacing(s,e);
+          const exact=pair&&pair.maxGap<.025?Math.max(0,target-Math.abs(side)):0;
+          const offsets=[...(exact>.00001?[exact]:[]),...Array.from({length:60},(_,i)=>(i+1)*.05)];
+          for(const offset of offsets){if(found)break;for(const dir of signs){
+            const amount=dir*offset;
             const candidate=list.map((z,t)=>moving.has(t)?translate257(z,n,amount):z);
             if(group.some(t=>!normalize([candidate[t]]).length))continue;
             if(group.some(t=>candidate.some((z,u)=>!moving.has(u)&&deckConflict257(candidate[t],z))))continue;
@@ -4372,7 +4405,7 @@
             const built=build(candidate).lanes;
             if(group.some(t=>invalid(candidate[t],candidate.filter((_,u)=>u!==t),built)))continue;
             list=candidate;changed=found=true;break;
-          }
+          }}
           if(found)break;
         }
       }
@@ -4696,7 +4729,8 @@
         return (spacing(n.ins[0].s,n.outs[0].s)/2-r)*Math.max(0,1-2*f);
       }
       const shift=shoulder(l.a,t)+shoulder(l.b,1-t);
-      const offset=k+Math.sign(k)*shift,cap=q.offsetCap244??Infinity;
+      const seam=l.inner===Math.sign(k)&&Math.abs(k)>r*.5?(l.seam258||0):0;
+      const offset=k+Math.sign(k)*(shift+seam),cap=q.offsetCap244??Infinity;
       return add(q.p,normal(unit(q.dir)),Math.max(-cap,Math.min(cap,offset)));
     }
     function pierBlocked244(p){
