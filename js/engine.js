@@ -3640,7 +3640,7 @@
           const [x,y]=project(q.p,q.h),i=Math.floor(x/16),j=Math.floor(y/16);
           for(let a=i-1;a<=i+1;a++)for(let b=j-1;b<=j+1;b++){
             for(const o of projected.get(a+','+b)||[]){
-              if(o.l===l||Math.abs(o.h-q.h)<MIN_OVERPASS_CLEARANCE-1e-7||
+              if(o.l===l||clearanceGap252(o.h,q.h)<MIN_OVERPASS_CLEARANCE-1e-7||
                  Math.abs(x-o.x)>10||Math.abs(y-o.y)>6)continue;
               if(l.a===o.l.b||l.b===o.l.a||l.a===o.l.a||l.b===o.l.b)continue;
               const [upper,lower]=o.h>q.h?[o.l,l]:[l,o.l];
@@ -4203,7 +4203,9 @@
       return Math.min(t,k)>=-1e-7&&Math.max(t,k)<=1.0000001?{t:clamp247(t),k:clamp247(k)}:null;
     }
     const CLEARANCE_EPS249=1e-7;
-    const required249=h=>Math.ceil((h+MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)*4)/4;
+    const tier252=h=>Math.round(h*4)/4;
+    const clearanceGap252=(a,b)=>Math.abs(tier252(a)-tier252(b));
+    const required249=h=>tier252(h)+MIN_OVERPASS_CLEARANCE;
     const clearanceMessage249=()=>connectMode247?'Vướng đường khác tầng · Chọn điểm nối khác':'Thiếu lọt lòng '+MIN_OVERPASS_CLEARANCE.toFixed(2)+' · Nâng lên ≥ đường dưới +'+MIN_OVERPASS_CLEARANCE.toFixed(2);
     // Only a genuine collinear overlap, not a shared tip or crossing.
     function duplicate249(a,b){
@@ -4257,7 +4259,7 @@
             const {t,k}=hit,ends=(i===1&&t<1e-5||i===l.pts.length-1&&t>.99999)&&(j===1&&k<1e-5||j===o.pts.length-1&&k>.99999);
             const h=a.h+t*(b.h-a.h),z=c.h+k*(d.h-c.h),gap=Math.abs(h-z);
             if(ends&&joined&&gap<.025)continue;
-            if(gap<MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)return clearanceMessage249();
+            if(clearanceGap252(h,z)<MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)return clearanceMessage249();
             crossings.push(mix(a.p,b.p,t));
           }
           const localApproach=(a,b)=>{
@@ -4276,7 +4278,7 @@
                (l.hidden.has(Math.sign(side))||o.hidden.has(Math.sign(dot(delta(b.p,a.p),normal(b.dir))))||
                 l.mate?.source===o.source||o.mate?.source===l.source))continue;
             if(!aligned&&crossings.some(p=>dist(a.p,p)<limit+.12&&dist(b.p,p)<limit+.12))continue;
-            if(d<limit-.035&&gap<MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)return clearanceMessage249();
+            if(d<limit-.035&&clearanceGap252(a.h,b.h)<MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)return clearanceMessage249();
             if(flank&&gap<.025&&Math.abs(side)<limit+SIDE_GAP248)return 'Hai sườn quá sát · Cách ≥ 0.15 ô hoặc nối đường';
           }
         }
@@ -4287,7 +4289,7 @@
         const radius248=width(s)/2+diagWidths209().asphalt;
         legacy(p,radius248,(c,d,g,t,h)=>{
           const gap=Math.abs(q.h-h);
-          if(dist(c,p)>=radius248-.035||gap>=MIN_OVERPASS_CLEARANCE-1e-7)return;
+          if(dist(c,p)>=radius248-.035||clearanceGap252(q.h,h)>=MIN_OVERPASS_CLEARANCE-1e-7)return;
           // A same-height endpoint may merge onto a legacy road; keep its immediate approach open.
           if([[s.from,s.h0],[s.to,s.h1]].some(([end,z])=>Math.abs(z-h)<.025&&dist(p,end)<radius248+.12&&dist(c,end)<radius248+.12))return;
           blocked248=true;
@@ -4833,9 +4835,9 @@
       function offer(p,h,z,t,d,exact){
         if(!Number.isFinite(h)||!Number.isFinite(z))return;
         if(t<.045&&Math.abs(h-s.h0)<.025)return;
-        if(!lookahead&&Math.abs(z-h)>=MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)return;
+        if(!lookahead&&clearanceGap252(z,h)>=MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)return;
         if(lookahead&&!exact&&d>.25)return;
-        const labelH=Math.round(h*4)/4,target=Math.max(required249(h),labelH+MIN_OVERPASS_CLEARANCE),score=(exact?0:10)+t+d*.12,q={p,h,target,t,score,labelH};
+        const labelH=tier252(h),target=required249(h),score=(exact?0:10)+t+d*.12,q={p,h,target,t,score,labelH};
         if(!best||score<best.score)best=q;
         if(!max||target>max.target||target===max.target&&score<max.score)max=q;
       }
@@ -5216,7 +5218,8 @@
       if(state.undergroundView){clearPicker252();return false;}
       if(state.tool==='lane237'){
         const list=pick(world,false,true).filter(q=>!connectMode247||q.s);
-        if(choose252(world,connectMode247?'connect':'build',list))return true;
+        if((connectMode247||list.some(q=>q.s||q.curve||q.h>0))&&choose252(world,connectMode247?'connect':'build',list))return true;
+        clearPicker252();
         if(connectMode247)connectTap247(world,list[0]);else start(world);
         return true;
       }
