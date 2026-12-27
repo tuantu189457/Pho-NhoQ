@@ -616,6 +616,22 @@
     pb_club: { w: 2, h: 2 },
   };
 
+  // Projected lower edges, baked once with each sprite. Only the exposed lip is visible.
+  function foot194(g,points){
+    if(tyMode110)return;
+    g.save();g.beginPath();
+    for(const p of points){const [x,y]=xy193(p);g.lineTo(x+.42,y+1.05);}
+    g.closePath();g.lineJoin='round';g.lineWidth=1.55;
+    g.strokeStyle='rgba(10,14,22,.18)';g.stroke();g.restore();
+  }
+  function base194(g,a,b,c){
+    if(tyMode110)return;
+    const [x,y]=xy193(a),[u,v]=xy193(b),[r,t]=xy193(c);
+    foot194(g,[a,b,c,[x+r-u,y+t-v]]);
+  }
+  function face194(col,right,night){
+    return tyMode110||night||!state.colorMode?col:hexShade(col,right?-11:5);
+  }
   // Roof finishing is local to the sprite bake. No screen overlays or clock-dependent cache keys.
   function roofTone193(hex,night=false){
     if(tyMode110||night||!state.colorMode||!/^#[0-9a-f]{6}$/i.test(hex))return hex;
@@ -741,6 +757,7 @@
     function block(x,y,w,d,z,h,roof,wall,paint,cut=0){
       const pts=cut?[[0,cut],[cut,0],[w-cut,0],[w,cut],[w,d-cut],[w-cut,d],[cut,d],[0,d-cut]]:[[0,0],[w,0],[w,d],[0,d]];
       const top=pts.map(([a,b])=>P(x+a,y+b,z+h));
+      if(finish&&z===0&&w>5&&d>5)foot194(c,pts.map(([a,b])=>P(x+a,y+b,0)));
       for(let i=0;i<pts.length;i++){
         const [a,b]=pts[i],[e,f]=pts[(i+1)%pts.length],p=P(x+a,y+b,z),q=P(x+e,y+f,z);
         if(q[0]>=p[0])continue;
@@ -750,6 +767,7 @@
         c.fillStyle=wall;c.fillRect(0,0,L,h);
         if(shade){c.fillStyle='rgba(36,43,59,.19)';c.fillRect(0,0,L,h);}
         if(paint)paint(L,h,side,shade);
+        if(finish&&h>=6){c.fillStyle=shade?'rgba(20,35,53,.085)':'rgba(255,248,218,.052)';c.fillRect(0,0,L,h);}
         c.strokeStyle=ink;c.lineWidth=.78;c.strokeRect(0,0,L,h);c.restore();
       }
       poly(top,roof,ink,.82);
@@ -4361,6 +4379,28 @@
     }
     g.restore();
   }
+  function metroShade194(g,m){
+    if(!m.built.size)return;
+    if(!m.shade194){
+      const path=new Path2D();
+      for(const a of m.built.values()){
+        const sign=a.h?1:-1;
+        const band=(l,r,b,f)=>{
+          // Same winding on both axes, so adjacent sections cannot cancel or double darken.
+          const p=(u,v,first=false)=>{
+            const x=a.x+sign*(u-v)*ISO_HW+.6,y=a.y+(u+v)*ISO_HH+.4;
+            if(first)path.moveTo(x,y);else path.lineTo(x,y);
+          };
+          if(!a.h)[l,r]=[r,l];
+          p(l,b,true);p(r,b);p(r,f);p(l,f);path.closePath();
+        };
+        band(-.5,.5,-.165,.165);
+        if(a.station){band(-.45,.45,-.38,.38);band(-.15,.15,-.9,.9);}
+      }
+      m.shade194=path;
+    }
+    g.save();g.fillStyle='rgba(9,16,27,.16)';g.fill(m.shade194);g.restore();
+  }
   const art187=new Map();
   function paintMetro187(g,a,part,night,station=a.station){
     const pier=part==='pier';
@@ -7181,12 +7221,13 @@
     function unit(u0,u1,v0,v1,floors,kind,facade,style){
       const h=floors===2?26.5:14,peak=kind==='hip'?7.1:8;
       const base=[[u0,v0],[u1,v0],[u1,v1],[u0,v1]];
+      if(!isNight)foot194(ctx,base.map(a=>P(...a)));
       const facePt=(a,b,t,z)=>P(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,z);
       for(let j=0;j<4;j++){
         const a=base[j],b=base[(j+1)%4],p=P(...a),q=P(...b);if(q[0]>=p[0])continue;
         const f=j===2,front=f?facade:dark(facade);
         const quad=(l,rr,z0,z1,c,stroke=ink,lw=.42)=>poly([facePt(a,b,l,z0),facePt(a,b,rr,z0),facePt(a,b,rr,z1),facePt(a,b,l,z1)],c,stroke,lw);
-        quad(0,1,0,h,front,ink,.72);quad(0,1,0,2.2,dark(front),null);quad(0,1,h-1.2,h,light(front),null);
+        quad(0,1,0,h,face194(front,q[1]>p[1],isNight),ink,.72);quad(0,1,0,2.2,dark(front),null);quad(0,1,h-1.2,h,light(front),null);
         if(floors===2)quad(0,1,13.1,14.2,light(front),null);
         const long=Math.hypot(b[0]-a[0],b[1]-a[1]),cols=Math.max(1,Math.round(long/.26));
         const window=(t,z,ww)=>{quad(t-ww,t+ww,z,z+5.8,light(front),ink,.4);quad(t-ww*.78,t+ww*.78,z+.45,z+5.25,glass,ink,.29);line(facePt(a,b,t,z+.5),facePt(a,b,t,z+5.2),ink,.34);line(facePt(a,b,t-ww*.78,z+3),facePt(a,b,t+ww*.78,z+3),ink,.32);quad(t-ww*1.10,t+ww*1.10,z-.6,z,light(front),ink,.28);
@@ -7306,8 +7347,9 @@
     const drawBox = (u0, v0, u1, v1, z0, z1, cL, cR, cT, lw = 0.74) => {
       const wL = flip ? cR : cL;
       const wR = flip ? cL : cR;
-      dQuad(pt(u0, v1, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u0, v1, z1), wL, lw);
-      dQuad(pt(u1, v0, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u1, v0, z1), wR, lw);
+      if(!isNight&&z0<=1&&z1>=5)base194(ctx,pt(u0,v1,z0),pt(u1,v1,z0),pt(u1,v0,z0));
+      dQuad(pt(u0, v1, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u0, v1, z1), face194(wL,flip,isNight), lw);
+      dQuad(pt(u1, v0, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u1, v0, z1), face194(wR,!flip,isNight), lw);
       dQuad(pt(u0, v0, z1), pt(u1, v0, z1), pt(u1, v1, z1), pt(u0, v1, z1), cT, lw);
     };
 
@@ -7589,14 +7631,15 @@
       const plinthCol = state.colorMode ? '#D8D1C4' : '#cfcec5';
 
       // Concrete plinth base
+      if(!isNight)base194(ctx,pt(bu0,bv1,0),pt(bu1,bv1,0),pt(bu1,bv0,0));
       dQuad(pt(bu0, bv1, 0), pt(bu1, bv1, 0), pt(bu1, bv1, zPlinth), pt(bu0, bv1, zPlinth), plinthCol, 0.78);
       dQuad(pt(bu1, bv0, 0), pt(bu1, bv1, 0), pt(bu1, bv1, zPlinth), pt(bu1, bv0, zPlinth), plinthCol, 0.78);
 
       // Flat rear walls
       const leftWallCol = alongX ? rearMain : rearSide;
       const rightWallCol = alongX ? rearSide : rearMain;
-      dQuad(pt(bu0, bv1, zPlinth), pt(bu1, bv1, zPlinth), pt(bu1, bv1, hTop), pt(bu0, bv1, hTop), leftWallCol, 0.86);
-      dQuad(pt(bu1, bv0, zPlinth), pt(bu1, bv1, zPlinth), pt(bu1, bv1, hTop), pt(bu1, bv0, hTop), rightWallCol, 0.86);
+      dQuad(pt(bu0, bv1, zPlinth), pt(bu1, bv1, zPlinth), pt(bu1, bv1, hTop), pt(bu0, bv1, hTop), face194(leftWallCol,false,isNight), 0.86);
+      dQuad(pt(bu1, bv0, zPlinth), pt(bu1, bv1, zPlinth), pt(bu1, bv1, hTop), pt(bu1, bv0, hTop), face194(rightWallCol,true,isNight), 0.86);
 
       // Subtle floor line if 2-story
       if (isMezzanine) {
@@ -7715,6 +7758,7 @@
     const v1 = alongX ? 0.74 : 0.98;
     const porchOut = 0.95; // outer porch edge
 
+    if(!isNight)base194(ctx,pt(u0,alongX?porchOut:v1,0),pt(alongX?u1:porchOut,alongX?porchOut:v1,0),pt(alongX?u1:porchOut,v0,0));
     // 1. Narrow concrete front porch slab
     if (alongX) {
       dQuad(pt(u0, v1, 0), pt(u1, v1, 0), pt(u1, porchOut, 0), pt(u0, porchOut, 0), stepCol, 0.72);
@@ -7731,8 +7775,8 @@
     // Left-facing wall (v = v1) and Right-facing wall (u = u1)
     const wallLeftCol = alongX ? fCol : sCol;
     const wallRightCol = alongX ? sCol : fCol;
-    dQuad(pt(u0, v1, zBase), pt(u1, v1, zBase), pt(u1, v1, hTop), pt(u0, v1, hTop), wallLeftCol, 0.85);
-    dQuad(pt(u1, v0, zBase), pt(u1, v1, zBase), pt(u1, v1, hTop), pt(u1, v0, hTop), wallRightCol, 0.85);
+    dQuad(pt(u0, v1, zBase), pt(u1, v1, zBase), pt(u1, v1, hTop), pt(u0, v1, hTop), face194(wallLeftCol,false,isNight), 0.85);
+    dQuad(pt(u1, v0, zBase), pt(u1, v1, zBase), pt(u1, v1, hTop), pt(u1, v0, hTop), face194(wallRightCol,true,isNight), 0.85);
 
     // Subtle horizontal ledge for mezzanine variant
     if (isMezzanine) {
@@ -8147,8 +8191,9 @@
 
     const drawBoxRange = (u0, u1, v0, v1, hz) => {
       const p00 = pt(u0, v0, 0), p10 = pt(u1, v0, 0), p11 = pt(u1, v1, 0), p01 = pt(u0, v1, 0);
-      dQuad(p01, p11, pt(u1, v1, hz), pt(u0, v1, hz), longIsLeft ? fCol : sCol, 0.90);
-      dQuad(p11, p10, pt(u1, v0, hz), pt(u1, v1, hz), longIsLeft ? sCol : fCol, 0.90);
+      if(!isNight)base194(ctx,p01,p11,p10);
+      dQuad(p01, p11, pt(u1, v1, hz), pt(u0, v1, hz), face194(longIsLeft ? fCol : sCol,false,isNight), 0.90);
+      dQuad(p11, p10, pt(u1, v0, hz), pt(u1, v1, hz), face194(longIsLeft ? sCol : fCol,true,isNight), 0.90);
       dQuad(pt(u0, v0, hz), pt(u1, v0, hz), pt(u1, v1, hz), pt(u0, v1, hz), rfCol, 0.90);
     };
 
@@ -8751,8 +8796,9 @@
     };
     const drawBox = (u0, v0, u1, v1, z0, z1, cL = wCol, cR = sCol, cT = rCol, lw = 0.65) => {
       const lC = flip ? cR : cL, rC = flip ? cL : cR;
-      dQuad(pt(u0, v1, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u0, v1, z1), lC, lw);
-      dQuad(pt(u1, v0, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u1, v0, z1), rC, lw);
+      if(!isNight&&z0<=1&&z1>=5)base194(ctx,pt(u0,v1,z0),pt(u1,v1,z0),pt(u1,v0,z0));
+      dQuad(pt(u0, v1, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u0, v1, z1), face194(lC,flip,isNight), lw);
+      dQuad(pt(u1, v0, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u1, v0, z1), face194(rC,!flip,isNight), lw);
       dQuad(pt(u0, v0, z1), pt(u1, v0, z1), pt(u1, v1, z1), pt(u0, v1, z1), cT, lw);
     };
     const drawGable = (u0, v0, u1, v1, z0, zPeak, cF = rCol, cB = rSCol) => {
@@ -9262,8 +9308,9 @@
     };
     const drawBox = (u0, v0, u1, v1, z0, z1, cL = wCol, cR = sCol, cT = rCol, lw = 0.60) => {
       const lC = flip ? cR : cL, rC = flip ? cL : cR;
-      dQuad(pt(u0, v1, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u0, v1, z1), lC, lw);
-      dQuad(pt(u1, v0, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u1, v0, z1), rC, lw);
+      if(!isNight&&z0<=1&&z1>=5)base194(ctx,pt(u0,v1,z0),pt(u1,v1,z0),pt(u1,v0,z0));
+      dQuad(pt(u0, v1, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u0, v1, z1), face194(lC,flip,isNight), lw);
+      dQuad(pt(u1, v0, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u1, v0, z1), face194(rC,!flip,isNight), lw);
       dQuad(pt(u0, v0, z1), pt(u1, v0, z1), pt(u1, v1, z1), pt(u0, v1, z1), cT, lw);
     };
     const drawGlassWallF = (u0, u1, vf, z0, z1, cols, rows, fillCol = glassDeepF, mullCol = tCol) => {
@@ -10989,8 +11036,9 @@
     };
     const drawBox = (u0, v0, u1, v1, z0, z1, cL = wF, cR = wS, cT = trim, lw = 0.72) => {
       const fC = flip ? cR : cL, sC = flip ? cL : cR;
-      dPoly([pt(u0, v1, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u0, v1, z1)], fC, lw);
-      dPoly([pt(u1, v0, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u1, v0, z1)], sC, lw);
+      if(!isNight&&z0<=1&&z1>=5)base194(ctx,pt(u0,v1,z0),pt(u1,v1,z0),pt(u1,v0,z0));
+      dPoly([pt(u0, v1, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u0, v1, z1)], face194(fC,flip,isNight), lw);
+      dPoly([pt(u1, v0, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u1, v0, z1)], face194(sC,!flip,isNight), lw);
       dPoly([pt(u0, v0, z1), pt(u1, v0, z1), pt(u1, v1, z1), pt(u0, v1, z1)], cT, lw * 0.9);
     };
     const drawGable = (u0, v0, u1, v1, z0, zPeak, cF = rF, cB = rS) => {
@@ -11553,8 +11601,9 @@
     const drawBox = (u0, v0, u1, v1, z0, z1, cL = wCol, cR = sCol, cT = rCol, lw = 0.70) => {
       const lBase = flip ? cR : cL, rBase = flip ? cL : cR;
       const lC = tyMode110&&(lBase===gF||lBase===gS)?'#686868':lBase, rC=tyMode110&&(rBase===gF||rBase===gS)?'#505050':rBase;
-      dQuad(pt(u0, v1, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u0, v1, z1), lC, lw);
-      dQuad(pt(u1, v0, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u1, v0, z1), rC, lw);
+      if(!isNight&&z0<=1&&z1>=5)base194(ctx,pt(u0,v1,z0),pt(u1,v1,z0),pt(u1,v0,z0));
+      dQuad(pt(u0, v1, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u0, v1, z1), face194(lC,flip,isNight), lw);
+      dQuad(pt(u1, v0, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u1, v0, z1), face194(rC,!flip,isNight), lw);
       dQuad(pt(u0, v0, z1), pt(u1, v0, z1), pt(u1, v1, z1), pt(u0, v1, z1), cT, lw);
     };
     const drawGlassShine = (u0, u1, vFace, z0, z1) => {
@@ -12157,8 +12206,9 @@
     const drawBox = (ru0, rv0, ru1, rv1, z0, z1, topC, fL = wallL, fR = wallR, lw = 0.72, drawTop = true) => {
       const p00t = ptRaw(ru0, rv0, z1), p10t = ptRaw(ru1, rv0, z1), p11t = ptRaw(ru1, rv1, z1), p01t = ptRaw(ru0, rv1, z1);
       const p10b = ptRaw(ru1, rv0, z0), p11b = ptRaw(ru1, rv1, z0), p01b = ptRaw(ru0, rv1, z0);
-      poly([p10t, p11t, p11b, p10b], fR, linePen, lw);
-      poly([p01t, p11t, p11b, p01b], fL, linePen, lw);
+      if(!isNight&&z0<=1&&z1>=5)base194(ctx,p01b,p11b,p10b);
+      poly([p10t, p11t, p11b, p10b], face194(fR,true,isNight), linePen, lw);
+      poly([p01t, p11t, p11b, p01b], face194(fL,false,isNight), linePen, lw);
       if (drawTop) poly([p00t, p10t, p11t, p01t], topC, linePen, lw);
     };
 
@@ -14162,8 +14212,9 @@
       const x0 = ru0 * w, x1 = ru1 * w, y0 = rv0 * h, y1 = rv1 * h;
       const p00 = ptRaw(x0, y0, z0), p10 = ptRaw(x1, y0, z0), p11 = ptRaw(x1, y1, z0), p01 = ptRaw(x0, y1, z0);
       const q00 = ptRaw(x0, y0, z1), q10 = ptRaw(x1, y0, z1), q11 = ptRaw(x1, y1, z1), q01 = ptRaw(x0, y1, z1);
-      poly([p01, p11, q11, q01], leftC, outerPen, lw);
-      poly([p10, p11, q11, q10], rightC, outerPen, lw);
+      if(!isNight&&z0<=1&&z1>=5)base194(ctx,p01,p11,p10);
+      poly([p01, p11, q11, q01], face194(leftC,false,isNight), outerPen, lw);
+      poly([p10, p11, q11, q10], face194(rightC,true,isNight), outerPen, lw);
       if (plinth && z1 - z0 >= 6) {
         const pz = z0 + Math.min(2.6, (z1 - z0) * 0.16);
         const m11 = ptRaw(x1, y1, pz), m01 = ptRaw(x0, y1, pz), m10 = ptRaw(x1, y0, pz);
@@ -15023,8 +15074,9 @@
       const x0 = ru0 * w, x1 = ru1 * w, y0 = rv0 * h, y1 = rv1 * h;
       const p00 = ptRaw(x0, y0, z0), p10 = ptRaw(x1, y0, z0), p11 = ptRaw(x1, y1, z0), p01 = ptRaw(x0, y1, z0);
       const q00 = ptRaw(x0, y0, z1), q10 = ptRaw(x1, y0, z1), q11 = ptRaw(x1, y1, z1), q01 = ptRaw(x0, y1, z1);
-      poly([p01, p11, q11, q01], leftC, outerPen, lw);
-      poly([p10, p11, q11, q10], rightC, outerPen, lw);
+      if(!isNight&&z0<=1&&z1>=5)base194(ctx,p01,p11,p10);
+      poly([p01, p11, q11, q01], face194(leftC,false,isNight), outerPen, lw);
+      poly([p10, p11, q11, q10], face194(rightC,true,isNight), outerPen, lw);
       poly([q00, q10, q11, q01], topC, outerPen, lw);
     };
     const drawBox = (u0, v0, u1, v1, z0, z1, topC, leftC, rightC, lw = 0.72) => {
@@ -15835,8 +15887,9 @@
       const x0 = ru0 * w, x1 = ru1 * w, y0 = rv0 * h, y1 = rv1 * h;
       const p00 = ptRaw(x0, y0, z0), p10 = ptRaw(x1, y0, z0), p11 = ptRaw(x1, y1, z0), p01 = ptRaw(x0, y1, z0);
       const q00 = ptRaw(x0, y0, z1), q10 = ptRaw(x1, y0, z1), q11 = ptRaw(x1, y1, z1), q01 = ptRaw(x0, y1, z1);
-      poly([p01, p11, q11, q01], leftC, linePen, lw);
-      poly([p10, p11, q11, q10], rightC, linePen, lw);
+      if(!isNight&&z0<=1&&z1>=5)base194(ctx,p01,p11,p10);
+      poly([p01, p11, q11, q01], face194(leftC,false,isNight), linePen, lw);
+      poly([p10, p11, q11, q10], face194(rightC,true,isNight), linePen, lw);
       poly([q00, q10, q11, q01], topC, strokeTop ? linePen : null, strokeTop ? lw : 0);
     };
     const drawBox = (u0, v0, u1, v1, z0, z1, topC, leftC, rightC, lw = 0.55, strokeTop = true) => {
@@ -16464,8 +16517,9 @@
       const pr = (u, vv, z) => ({ x: cx + (u - vv) * ISO_HW, y: cy + (u + vv - 1) * ISO_HH - z });
       const p01 = pr(ru0, rv1, z0), p11 = pr(ru1, rv1, z0), p10 = pr(ru1, rv0, z0);
       const q00 = pr(ru0, rv0, z1), q10 = pr(ru1, rv0, z1), q11 = pr(ru1, rv1, z1), q01 = pr(ru0, rv1, z1);
-      poly([p01, p11, q11, q01], isNight ? buildingShade(leftC, -0.18) : leftC, pen, lw);
-      poly([p10, p11, q11, q10], isNight ? buildingShade(rightC, -0.22) : rightC, pen, lw);
+      if(!isNight&&z0<=1&&z1>=5)base194(ctx,p01,p11,p10);
+      poly([p01, p11, q11, q01], isNight ? buildingShade(leftC, -0.18) : face194(leftC,false,false), pen, lw);
+      poly([p10, p11, q11, q10], isNight ? buildingShade(rightC, -0.22) : face194(rightC,true,false), pen, lw);
       poly([q00, q10, q11, q01], isNight ? buildingShade(topC, -0.15) : topC, pen, lw);
     };
     // Subtle dark trim at base of building wall
@@ -16962,9 +17016,10 @@
       const p01 = PGrid(gx0, gy1, z0), p11 = PGrid(gx1, gy1, z0), p10 = PGrid(gx1, gy0, z0);
       const q00 = PGrid(gx0, gy0, z1), q10 = PGrid(gx1, gy0, z1), q11 = PGrid(gx1, gy1, z1), q01 = PGrid(gx0, gy1, z1);
       // 1. Front-left face (gy = gy1, medium shade)
-      poly([p01, p11, q11, q01], isNight ? buildingShade(leftC, -0.16) : leftC, pen, lw);
+      if(!isNight&&z0<=1&&z1>=5)base194(ctx,p01,p11,p10);
+      poly([p01, p11, q11, q01], isNight ? buildingShade(leftC, -0.16) : face194(leftC,false,false), pen, lw);
       // 2. Front-right face (gx = gx1, ~16% darker)
-      poly([p10, p11, q11, q10], isNight ? buildingShade(rightC, -0.22) : buildingShade(rightC, -0.16), pen, lw);
+      poly([p10, p11, q11, q10], isNight ? buildingShade(rightC, -0.22) : buildingShade(rightC, tyMode110?-0.16:-0.24), pen, lw);
       // 3. Top face (z = z1, brightest)
       poly([q00, q10, q11, q01], isNight ? buildingShade(topC, -0.12) : topC, pen, lw);
     };
@@ -19293,14 +19348,14 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   let shadowBuilds68=0;
   function drawCozyShadowLayer(ctx,isVis){
     if(state.undergroundView)return;
-    const light=cozyLight(state.timeOfDay);
-    const alpha=light.day*(state.weather==='rain'?.04:state.weather==='cloudy'?.095:.19+.09*(1-light.sun));
+    const light=cozyLight(state.timeOfDay),rain=state.weather==='rain',cloud=state.weather==='cloudy';
+    const alpha=light.day*(rain?.065:cloud?.125:.20+.035*(1-light.sun));
     if(alpha<=.001)return;
-    // Quarter-hour geometry buckets: all casters rebuilt together only on a bucket/map change.
-    const bucket=Math.floor(((state.timeOfDay%24+24)%24)*4),hour=(bucket+.5)/4;
-    const pad=320,ox=-MAP_SIZE*ISO_HW-pad,oy=-pad;
+    // Equal sun elevations share geometry, including the long plateau around noon.
+    const bucket=rain?0:cloud?1:2+Math.round(10*(1-light.sun));
+    const pad=96,ox=-MAP_SIZE*ISO_HW-pad,oy=-pad;
     const ww=MAP_SIZE*ISO_HW*2+2*pad,wh=MAP_SIZE*ISO_HH*2+2*pad;
-    const sc=Math.min(1,1536/Math.max(ww,wh)),cw=Math.ceil(ww*sc),ch=Math.ceil(wh*sc);
+    const sc=Math.min(1,(effectiveLevel45()===1?1024:1536)/Math.max(ww,wh)),cw=Math.ceil(ww*sc),ch=Math.ceil(wh*sc);
     if(!_shadowCanvas){_shadowCanvas=document.createElement('canvas');_shadowCtx=_shadowCanvas.getContext('2d');}
     if(!_shadowCtx)return;
     if(_shadowCanvas.width!==cw||_shadowCanvas.height!==ch){_shadowCanvas.width=cw;_shadowCanvas.height=ch;rainShadowKey39='';}
@@ -19312,7 +19367,9 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       // Every contour has identical winding: one opaque fill prevents overlapping shadows becoming darker.
       const append=(u,v,move=false)=>{const p=gridToIso(u,v);if(move)g.moveTo(p.x,p.y);else g.lineTo(p.x,p.y);};
       // All contours are appended to the same opaque mask, so overlaps cannot darken twice.
-      const projected=(height)=>{const d=shadowVector68(hour,height);return {x:(d.u-d.v)*ISO_HW,y:(d.u+d.v)*ISO_HH};};
+      const reach=bucket===0?.085:bucket===1?.11:.14+.021*(bucket-2);
+      const du=reach/ISO_HW,dv=-.38*du;
+      const projected=h=>({x:(du-dv)*h*ISO_HW,y:(du+dv)*h*ISO_HH});
       const oval=(x,y,rx,ry)=>{g.moveTo(x+rx,y);g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.closePath();};
       const bar=(x,y,dx,dy,w)=>{
         const len=Math.hypot(dx,dy)||1,px=-dy/len*w*.5,py=dx/len*w*.5;
@@ -19337,10 +19394,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const sz=cell.w&&cell.h?{w:cell.w,h:cell.h}:getBuildingFootprint(cell.type,cell.variant,cell.rot||0);
         const height=buildingHeight68(cell,x,y)*(cell.construction?Math.max(.25,Math.min(1,cell.construction.progress)):1);
         if(!Number.isFinite(height)||height<=0||!sz||!Number.isFinite(sz.w)||!Number.isFinite(sz.h)||sz.w<1||sz.h<1)continue;
-        const d=shadowVector68(hour,height),t=cell.type;
+        const len=Math.min(height,52)+.43*Math.max(0,height-52),u=du*len,v=dv*len,t=cell.type;
         const inset=t==='forest'||t==='tree'?.26:t==='water_tower'?.29:t==='landmark_bitexco'||t==='landmark_vietcombank'?.19:t==='tile_house'?.20:.14;
         const u0=x-.5+inset,u1=x+sz.w-.5-inset,v0=y-.5+inset,v1=y+sz.h-.5-inset;
-        append(u0,v0,true);append(u0+d.u,v0+d.v);append(u1+d.u,v0+d.v);append(u1+d.u,v1+d.v);append(u1,v1);append(u0,v1);g.closePath();
+        append(u0,v0,true);append(u0+u,v0+v);append(u1+u,v0+v);append(u1+u,v1+v);append(u1,v1);append(u0,v1);g.closePath();
       }
       for(const f of state.streetFixtures||[]){
         if(f.kind==='forest'){
@@ -20472,8 +20529,9 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const b1h = [p1h[0] + dxD, p1h[1] + dyD];
 
         ctx.save();
-        drawQuad(p00, b00, b0h, p0h, sCol, 0.9, pen);
-        drawQuad(p00, p10, p1h, p0h, fCol, 0.96, pen);
+        if(!isNight)base194(ctx,b00,p00,p10);
+        drawQuad(p00, b00, b0h, p0h, face194(sCol,sgn<0,isNight), 0.9, pen);
+        drawQuad(p00, p10, p1h, p0h, face194(fCol,sgn>0,isNight), 0.96, pen);
         drawQuad(p0h, p1h, b1h, b0h, tCol, 0.85, pen);
 
         // Vách hông lộ: chỉ phân tầng ngang mảnh, ống nước, mảng sơn viền cổ điển, 1-2 ô thoáng / cửa sổ chớp lệch tầng
@@ -21859,11 +21917,11 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       if(pan66.padX!==px||pan66.padY!==py){h.key='';pan66.padX=px;pan66.padY=py;}
       const dx=(pan66.x-cam.x)*z,dy=(pan66.y-cam.y)*z,key=layerKey65(padded);
       const outside=padded&&(Math.abs(dx)>px-2||Math.abs(dy)>py-2);
-      const dirty=roadYardDirty||h.ref!==state.terrain||h.grid!==state.grid||h.key!==key||outside||(!tyMode110&&Math.abs(t-h.lastT)>=.05)||!Number.isFinite(h.lastT);
+      const dirty=roadYardDirty||h.metro194!==state.metro187||h.topo194!==cache187||h.ref!==state.terrain||h.grid!==state.grid||h.key!==key||outside||(!tyMode110&&Math.abs(t-h.lastT)>=.05)||!Number.isFinite(h.lastT);
       if(dirty){diagAdd148('groundBake');const main=ctx,oldDpr=dpr,oldDetail=terrain53.detailZoom,started=performance.now(),bake149=mark56();
         try{vw=ww;vh=hh;dpr=groundDpr;ctx=h.g;h.capturing=true;terrain53.capture=true;terrain53.detailZoom=z;render(t);}
         finally{vw=baseW;vh=baseH;dpr=oldDpr;ctx=main;h.capturing=false;terrain53.capture=false;terrain53.detailZoom=oldDetail;add56('layerBake149',bake149);}
-        if(roadYardFailed)throw Error('road ground cache failed');h.key=layerKey65(padded);h.ref=state.terrain;h.grid=state.grid;h.lastT=t;h.draws++;pan66.panDraws++;pan66.x=cam.x;pan66.y=cam.y;h.peak=Math.max(h.peak,performance.now()-started);
+        if(roadYardFailed)throw Error('road ground cache failed');h.key=layerKey65(padded);h.ref=state.terrain;h.metro194=state.metro187;h.topo194=cache187;h.grid=state.grid;h.lastT=t;h.draws++;pan66.panDraws++;pan66.x=cam.x;pan66.y=cam.y;h.peak=Math.max(h.peak,performance.now()-started);
       }else{h.hits++;if(padded&&(dx!==0||dy!==0))pan66.panHits++;}
       const cv=h.cv,sw=ww+'px',sh=hh+'px',sl=(-px)+'px',st=(-py)+'px';
       if(cv.style.width!==sw)cv.style.width=sw;if(cv.style.height!==sh)cv.style.height=sh;if(cv.style.left!==sl)cv.style.left=sl;if(cv.style.top!==st)cv.style.top=st;
@@ -22042,6 +22100,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const _vBot = state.cam.y + (vh / 2) / state.cam.zoom + _vPadBot;
     const isVis = (wx, wy) => wx >= _vLeft && wx <= _vRight && wy >= _vTop && wy <= _vBot;
 
+    const rails194=!state.undergroundView&&(cache187?.ref===state.metro187||Object.keys(state.metro187).length)?metro187():null;
     if(!terrain53.use){
     // v106: Single drawImage call for 3-layer cached watercolor valley & mountains
     const _curGfx = (typeof gfxPreset === 'string') ? gfxPreset : 'med';
@@ -22795,6 +22854,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     ctx.restore();
 
 
+    if(rails194&&!tyMode110)metroShade194(ctx,rails194);
     } // end ground painter
     add56('ground',ground56);
     if(terrain53.capture){ctx.restore();return;}
@@ -23016,8 +23076,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(!state.undergroundView){for(const it of getManualSidewalkDecor43())if(isVis(it.x,it.y)||isVis(it.x,it.y-10))drawList.push(it);}
     if(!state.undergroundView)for(const it of curbData185().items)if(isVis(it.x,it.y))drawList.push(it);
     if(!state.undergroundView)for(const it of curbTreeItems163())if(isVis(it.x,it.y)||isVis(it.x,it.y-treeKinds162[it.variant][2]))drawList.push(it);
-    if(!state.undergroundView&&Object.keys(state.metro187).length){
-      for(const it of metro187().items)if(isVis(it.x,it.y)||isVis(it.x,it.y-60))drawList.push(it);
+    if(rails194){
+      for(const it of rails194.items)if(isVis(it.x,it.y)||isVis(it.x,it.y-60))drawList.push(it);
     }
     const pg=getPoleGraph();
     for(const n of pg.nodes)if(isVis(n.x,n.y)||isVis(n.x,n.y-22))drawList.push(n);
