@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v270-continuous-edge';
+    badge.textContent='v271-edge-buttons';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -5108,9 +5108,17 @@
       commit(result.list,stack.at(-1));
     }
     function place(i){
+      if(follow266){
+        // Direction buttons and the large edge button share the recovery path.
+        // Never strand the pen merely because a curved offset is not exact.
+        const run=unit(step(i));
+        dir=null;ghostTurn=0;lastRun249=step(i);
+        const next=pen&&followDraft266(run);
+        if(next&&!invalid(next,splitAtEnds(next))){accept(next);return;}
+        pressEdge269();return;
+      }
       dir=i;lastRun249=step(i);const s=draft();dir=null;
-      if(s){if(follow266)accept(s);else acceptAuto245(s);}
-      else{if(follow266)toast('Không có mép tiếp theo · Chạm lại mép đường');sync();}
+      if(s)acceptAuto245(s);else sync();
     }
     function accept(s){
       if(!s){sync();return;}
