@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v274-offset-fillet-fix';
+    badge.textContent='v275-seam-corner-fix';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3559,15 +3559,16 @@
         if(Math.abs(dot(unit(q.dir),d))<.96)continue;
         const h=o.a.h+(o.b.h-o.a.h)*u;
         const parallel=l.s.isOffsetCurve||o.l.s.isOffsetCurve;
+        const seam=l.s.seam275??o.l.s.seam275??.012;
         if(Math.abs(h-q.h)>(parallel ? .250001:.025))continue;
         const offset=delta(q.p,mix(o.a.p,o.b.p,u)),side=dot(offset,n),gap=Math.abs(side)-spacing(l.s,o.l.s);
         if(Math.abs(dot(offset,unit(q.dir)))>.12||gap<-.065||gap>SHOULDER_SNAP260+.00001)continue;
-        if(parallel&&(Math.abs(gap-SEAM_CLEARANCE)>.028||Math.abs(dot(offset,q.dir))>.035))continue;
+        if(parallel&&(Math.abs(gap-seam)>.028||Math.abs(dot(offset,q.dir))>.035))continue;
         const k=Math.sign(side);
         const otherSide=Math.sign(dot(delta(mix(o.a.p,o.b.p,u),q.p),normal(d)));
-        const error=parallel?Math.abs(gap-SEAM_CLEARANCE)+Math.abs(dot(offset,q.dir)):gap;
+        const error=parallel?Math.abs(gap-seam)+Math.abs(dot(offset,q.dir)):gap;
         if(k&&medianSide263(l,k)&&medianSide263(o.l,otherSide)&&(!best[k]||error<best[k].error)){
-          const extension=parallel?SEAM_CLEARANCE/2:Math.max(0,gap)*.5+.004;
+          const extension=parallel?seam/2:Math.max(0,gap)*.5+.004;
           best[k]={gap,error,extension,other:o.l,p:add(q.p,n,k*(width(l.s)/2+Math.max(0,gap)/2)),h:(q.h+h)*.5};
         }
       }
@@ -4396,7 +4397,7 @@
     }
     // Facing shoulders share one barrier. The half-gap belongs to the
     // divider on each side, never to a second row of outside rails.
-    const SEAM_CLEARANCE=.012,MITER_LIMIT274=1.1,MIN_ALIGN274=Math.cos(35*radians244);
+    const SEAM_CLEARANCE=.10,MITER_LIMIT274=1.1,MIN_ALIGN274=Math.cos(35*radians244);
     const offset274=(e,n=laneCount)=>spacing(e,{laneCount:n})+SEAM_CLEARANCE;
     // Check both lips, not only the centerline. The same samples drive
     // construction validation, the translucent preview and the saved deck.
@@ -4427,7 +4428,7 @@
       const q0=sourcePoint247(e,t0),q1=sourcePoint247(e,t1),w=side*offset274(e,newLanes);
 
       const s={from:edgePoint266(e,t0,side,newLanes),to:edgePoint266(e,t1,side,newLanes),
-        h0:quant248(q0.h),h1:quant248(q1.h),laneCount:newLanes,oneWay:true,roadClass:'highway',axis244:true,follow266:true,isOffsetCurve:true};
+        h0:quant248(q0.h),h1:quant248(q1.h),laneCount:newLanes,oneWay:true,roadClass:'highway',axis244:true,follow266:true,isOffsetCurve:true,seam275:SEAM_CLEARANCE};
       const a=e.arc242;
       if(a?.axis){
         s.arc242={...a,lo:a.lo+(a.hi-a.lo)*t0,hi:a.lo+(a.hi-a.lo)*t1,
@@ -4535,7 +4536,7 @@
       }
       const first=anchorChain[0];
       const s=first.at(seed.dir>0?seed.t:1-seed.t);
-      const lock={anchorChain,side,dir:seed.dir,s,total,laneCount};
+      const lock={anchorChain,side,dir:seed.dir,s,prevEndS:s,total,laneCount};
       for(let i=0;i<anchorChain.length;i++)clampBend273(lock,i);
       return lock;
     }
@@ -4568,14 +4569,14 @@
       const p=entry||edgePoint266(e,dir>0?0:1,side*dir);
       const q=exit||edgePoint266(e,dir>0?1:0,side*dir);
       const point=t=>safe?spiral(safe,t).p:mix(p,q,t);
-      const s={from:point(u),to:point(v),h0:quant248(a.h),h1:quant248(b.h),laneCount,oneWay:true,roadClass:'highway',axis244:true,follow266:true,isOffsetCurve:true};
+      const s={from:point(u),to:point(v),h0:quant248(a.h),h1:quant248(b.h),laneCount,oneWay:true,roadClass:'highway',axis244:true,follow266:true,isOffsetCurve:true,seam275:SEAM_CLEARANCE};
       if(safe)s.arc242={...safe,lo:u,hi:v};
       return s;
     }
 
     function plan273(lock){
-      const pieces=[],edge=[];
-      let s=lock.s,target=Math.min(lock.total,s+(shortStep?SHORT_STEP_LEN:1));
+      const pieces=[],edge=[],links=new Map();
+      let s=lock.prevEndS,target=Math.min(lock.total,s+(shortStep?SHORT_STEP_LEN:1));
       for(const span of lock.anchorChain){
         if(span.end<=s+1e-8)continue;
         if(s>=target-1e-8)break;
@@ -4591,14 +4592,22 @@
         const piece=piece273(span,u,v,lock.side);
         if(!piece)return {error:'Không đủ chỗ bo mép trong'};
         if(pieces.length&&!close245(pieces.at(-1).to,piece.from))return {error:'Mép cầu không liên tục'};
+        const prev=pieces.at(-1)||lock.previous;
+        if(prev){
+          if(!close245(prev.to,piece.from)||prev.h1!==piece.h0)return {error:'Mép cầu không liên tục'};
+          piece.from=prev.to;
+        }
+        const endS=Math.min(target,span.end);
+        if(endS<=s+1e-8)return {error:'Đã tới cuối mép đường'};
+        links.set(piece,{anchor:span.e,prev,start:s,end:endS});
         pieces.push(piece);
         const mark=q=>edge.push(project(add(q.p,normal(q.d),lock.side*width(span.e)/2),q.h));
         mark(span.sample(u));
         for(const q of span.samples)if(q.u>u&&q.u<v)mark(q);
         mark(span.sample(v));
-        s=Math.min(target,span.end);
+        s=endS;
       }
-      return {pieces,edge,s};
+      return {pieces,edge,s,links};
     }
 
     function acquire273(run){
@@ -4644,7 +4653,7 @@
       let base=before;
       if(fixed?.length&&(!close245(old.p,first.from)||old.h!==first.h0)){
         const tail=fixed[0];
-        if(fixed.length===1&&!tail.isOffsetCurve&&!tail.arc242&&close245(tail.to,old.p)&&
+        if(fixed.length===1&&(!tail.isOffsetCurve||tail.seam275<SEAM_CLEARANCE)&&!tail.arc242&&close245(tail.to,old.p)&&
           dot(heading(tail),unit(delta(tail.from,first.from)))>.99&&dist(old.p,first.from)<.25){
           base=before.filter(e=>e!==tail);
           pieces.unshift({...tail,to:first.from,h1:first.h0,axis244:true});
@@ -4675,13 +4684,13 @@
             }
           }
         }
-        const error=invalid(piece,list.filter(e=>e!==piece),built);
+        const error=invalid(piece,list.filter(e=>e!==piece),built,plan.links.get(piece));
         if(error)return error;
       }
       const step={s:last,before,pen:old,autoBefore:auto245,resultBefore:autoResult245,after:list};
       stack.push(step);aim=null;
       pen={p:last.to,h:last.h1,tangent:endDir244(last)};
-      lock.s=s;lock.pen=pen;lock.list=list;lock273=lock;
+      lock.s=lock.prevEndS=s;lock.previous=last;lock.pen=pen;lock.list=list;lock273=lock;
       commit(list,step);
       return '';
     }
@@ -4766,6 +4775,8 @@
       const h1=nextHeight246(h0,dist(from,raw));
       const run=unit(delta(from,raw)),list=state.lanes237;
       const base={from,to:raw,h0,h1,laneCount,oneWay:true,roadClass:'highway',axis244:axisLock244};
+      const exit=offsetTail275();
+      if(exit&&dot(endDir244(exit),run)<ALIGN274)return base;
       // Resolve raw parallel overlap BEFORE endpoint/centerline magnets.
       if(parallelBlocked256(base,list)){
         if(!stack.length&&!auto245){
@@ -4968,7 +4979,21 @@
       }
       return distances;
     }
-    function invalid(s,parts=splitAtEnds(s),built248=null){
+    function invalid(s,parts=splitAtEnds(s),built248=null,link=null){
+      // Only the exact traversed span can be a mate here. Other arms,
+      // crossings and older pieces of the stroke still undergo all checks.
+      const exempt=new Set();
+      if(link&&link.end>link.start){
+        const {prev,anchor}=link;
+        if(prev&&prev.h1===s.h0&&close245(prev.to,s.from)&&dot(endDir244(prev),startDir244(s))>=MIN_ALIGN274)
+          exempt.add(prev);
+        if([0,.5,1].every(t=>{
+          const q=sourcePoint247(s,t),p=closest247(anchor,q.p);
+          const d=Math.abs(dot(delta(p.p,q.p),normal(p.tangent)));
+          return Math.abs(q.h-p.h)<=.250001&&Math.abs(dot(q.tangent,p.tangent))>=.999&&
+            Math.abs(d-spacing(s,anchor)-SEAM_CLEARANCE)<.003;
+        }))exempt.add(anchor);
+      }
       if(!normalize([s]).length)return 'Ngoài bản đồ';
       if(s.arc242?.axis&&spiral(s.arc242,0).radius<width(s)/2+.10)return 'R quá nhỏ cho bề rộng đường';
       for(const e of parts){
@@ -4976,7 +5001,12 @@
         if(s.h1===e.h0&&dist(s.to,e.from)<AXIS_EPS244&&dot(endDir244(s),startDir244(e))<TURN_LIMIT244)return 'Góc khép vòng quá gắt';
       }
       for(const e of parts){
-        if(duplicate249(s,e))return 'Trùng đốt đường';
+        if(exempt.has(e))continue;
+        if(duplicate249(s,e)){
+          const id=state.lanes237.indexOf(e),label=id>=0?'#'+(id+1):'mới #'+(parts.indexOf(e)+1);
+          const n=normal(heading(s)),d=Math.max(...[e.from,e.to].map(p=>Math.abs(dot(delta(s.from,p),n))));
+          return 'Trùng đốt đường · '+label+' · d='+d.toFixed(3)+' ≤ 0.020 ô';
+        }
         const overlap255=parallelSpan255(s,e);
         if(overlap255&&overlap255.side<spacing(s,e)-.025&&overlap255.gap<MIN_OVERPASS_CLEARANCE-1e-7)
           return 'Hai mặt đường chồng nhau · Đặt khít mép đường';
@@ -4988,7 +5018,7 @@
       for(const l of segments){
         const local=localNodes249(l,width(l.s)+.75);
         for(const o of all){
-          if(o.source===s||l.mate===o||o.mate===l||dist(l.mid,o.mid)>(l.length+o.length)/2+spacing(l.s,o.s)+.30)continue;
+          if(exempt.has(o.source)||o.source===s||l.mate===o||o.mate===l||dist(l.mid,o.mid)>(l.length+o.length)/2+spacing(l.s,o.s)+.30)continue;
           const joined=l.a===o.a||l.a===o.b||l.b===o.a||l.b===o.b;
           const limit=spacing(l.s,o.s),crossings=[];
           for(let i=1;i<l.pts.length;i++)for(let j=1;j<o.pts.length;j++){
@@ -5285,26 +5315,87 @@
       const last=stack.at(-1);if(last?.auto){last.after=result.list;last.route=next;}
       commit(result.list,null,true);
     }
+    // Only an unbranched terminal is free to move. Follow the selected
+    // endpoint, not the insertion order (including after undo/reload).
+    function offsetTail275(){
+      if(!pen)return null;
+      const ends=state.lanes237.filter(e=>
+        (e.h1===pen.h&&close245(e.to,pen.p))||(e.h0===pen.h&&close245(e.from,pen.p)));
+      const e=ends[0];
+      return ends.length===1&&(e.isOffsetCurve||e.exit275)&&close245(e.to,pen.p)&&e.h1===pen.h?e:null;
+    }
+    function offsetExit275(tail,s){
+      const run=heading(s),incoming=endDir244(tail),turn=Math.sign(dot(normal(incoming),run));
+      if(!turn||dot(incoming,run)<TURN_LIMIT244-1e-8){toast('Góc nối quá gắt');return;}
+      const R=MIN_FILLET_RADIUS,roads=state.lanes237,removed=new Set();
+      // The centre is R along the normal of the cut tangent. Solve for
+      // tangency to the outgoing line, even if the cut falls inside a spiral.
+      function cut(e,t){
+        const q=sourcePoint247(e,t),center=add(q.p,normal(q.tangent),turn*R);
+        const end=add(center,normal(run),-turn*R);
+        return {e,t,q,center,end,error:turn*dot(delta(s.from,end),normal(run))};
+      }
+      let e=tail,chosen=null,travel=0;
+      while(e&&travel<4&&!removed.has(e)){
+        removed.add(e);
+        const len=spanLength246(e),n=Math.max(1,Math.ceil(len/.1));
+        let hi=cut(e,1);
+        for(let j=n-1;j>=0;j--){
+          let lo=cut(e,j/n);
+          if(lo.error>=0&&hi.error<=0){
+            for(let i=0;i<32;i++){
+              const mid=cut(e,(lo.t+hi.t)/2);
+              if(mid.error>=0)lo=mid;else hi=mid;
+            }
+            chosen=dist(e.from,lo.q.p)<.03?cut(e,0):lo;
+            break;
+          }
+          hi=lo;
+        }
+        if(chosen)break;
+        travel+=len;
+        const prev=roads.filter(o=>o!==e&&((o.h1===e.h0&&close245(o.to,e.from))||(o.h0===e.h0&&close245(o.from,e.from))));
+        const a=prev[0];
+        e=prev.length===1&&a.isOffsetCurve&&close245(a.to,e.from)&&dot(endDir244(a),startDir244(e))>.999?a:null;
+      }
+      // A short stroke cannot fit both tangencies on the original rays.
+      // Keep its body and extend the exit to the first valid tangent point.
+      if(!chosen){
+        removed.clear();removed.add(tail);
+        chosen=cut(tail,Math.max(.6,1-.25/spanLength246(tail)));
+        if(dist(chosen.q.p,tail.from)<.03)chosen=cut(tail,1);
+      }
+      const {e:entry,t,q,center,end}=chosen;
+      const angle=Math.atan2(turn*dot(normal(q.tangent),run),dot(q.tangent,run));
+      if(angle<=.02||angle>Math.PI*.75+1e-5){toast('Không đủ chỗ bo lối ra');return;}
+      const base=roads.filter(o=>!removed.has(o)),pieces=[];
+      if(t>0){
+        const prefix={...entry,to:q.p,h1:quant248(q.h)},a=entry.arc242;
+        if(a?.axis)prefix.arc242={...a,hi:a.lo+t*(a.hi-a.lo)};
+        else if(a)prefix.arc242={...a,span:(a.span||1)*t};
+        pieces.push(prefix);
+      }
+      const arc={...s,from:q.p,to:end,h0:quant248(q.h),h1:s.h1,axis244:true,exit275:true,
+        arc242:{center,turn,span:angle/(Math.PI/2)}};
+      pieces.push(arc);
+      const left=dot(delta(end,s.to),run);
+      if(left>.03)pieces.push({...s,from:end,to:add(end,run,left),h0:s.h1,axis244:true,exit275:true});
+      const list=base.concat(pieces),error=validateRoute248({list,corners:[]},base);
+      if(error){fail249(s,error,base);return;}
+      const last=pieces.at(-1),action={s:last,before:roads,pen,autoBefore:auto245,resultBefore:autoResult245,after:list};
+      stack.push(action);aim=null;ghostTurn=0;auto245=autoResult245=null;
+      pen={p:last.to,h:last.h1,tangent:run};
+      if(nextHeight246(pen.h,1)===pen.h)pendingSlope='flat';
+      commit(list,action);
+    }
     function acceptAuto245(s){
+      const tail=offsetTail275();
+      if(tail&&dot(endDir244(tail),heading(s))<ALIGN274)return offsetExit275(tail,s);
       const parts=splitAtEnds(s);
       // Do not move a branch or older saved road.
       const canContinue=auto245&&parts.length===state.lanes237.length&&parts.every((e,j)=>e===state.lanes237[j]);
       const prior=canContinue?auto245:null;
       const route={base:prior?prior.base:parts,raw:[...(prior?.raw||[]),s],radius:autoRadius245,overrides:prior?.overrides||{}};
-      if(!prior&&stack.at(-1)?.s?.isOffsetCurve&&pen?.source251){
-        const tail=parts.at(-1),incoming=[];
-        if(tail?.isOffsetCurve&&!tail.arc242&&laneKey250(tail)===pen.source251&&dot(heading(tail),heading(s))<ALIGN274){
-          let point=s.from,h=s.h0;
-          for(let i=parts.length-1;i>=0;i--){
-            const e=parts[i];
-            if(!e.isOffsetCurve||e.arc242||count(e)!==count(s)||!close245(e.to,point)||e.h1!==h||dot(heading(e),heading(tail))<.999999)break;
-            if(parts.some(o=>o!==e&&o!==parts[i+1]&&((o.h0===h&&close245(o.from,point))||(o.h1===h&&close245(o.to,point)))))break;
-            incoming.unshift({from:e.from,to:e.to,h0:e.h0,h1:e.h1,laneCount:count(e),axis244:true,oneWay:true,roadClass:'highway'});
-            point=e.from;h=e.h0;
-          }
-          if(incoming.length){route.base=parts.slice(0,-incoming.length);route.raw=incoming.concat(s);}
-        }
-      }
       // A raw corner can overlap a shoulder that its final fillet clears.
       // Validate the actual saved geometry before rejecting the stroke.
       const result=solve245(route),finalError=validateRoute248(result,route.base);
