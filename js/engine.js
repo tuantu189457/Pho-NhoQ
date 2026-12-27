@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v261-solid-median';
+    badge.textContent='v262-closed-median';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3544,13 +3544,13 @@
       for(let i=x-1;i<=x+1;i++)for(let j=y-1;j<=y+1;j++)for(const o of bins.get(key(i,j))||[]){
         if(o.l===l||o.l.source===l.source)continue;
         const t=dot(delta(o.a.p,q.p),o.v)/o.vv;
-        if(t<-.001||t>1.001)continue;
+        if(t<-.001||t>1.001){if(Math.min(dist(q.p,o.a.p),dist(q.p,o.b.p))>spacing(l.s,o.l.s)+SHOULDER_SNAP260+.12)continue;}
         const u=Math.max(0,Math.min(1,t)),d=unit(mix(o.a.dir,o.b.dir,u));
-        if(Math.abs(dot(unit(q.dir),d))<.985)continue;
+        if(Math.abs(dot(unit(q.dir),d))<.96)continue;
         const h=o.a.h+(o.b.h-o.a.h)*u;
         if(Math.abs(h-q.h)>.025)continue;
         const offset=delta(q.p,mix(o.a.p,o.b.p,u)),side=dot(offset,n),gap=Math.abs(side)-spacing(l.s,o.l.s);
-        if(Math.abs(dot(offset,unit(q.dir)))>.12||gap<-.025||gap>SHOULDER_SNAP260+.00001)continue;
+        if(Math.abs(dot(offset,unit(q.dir)))>.12||gap<-.065||gap>SHOULDER_SNAP260+.00001)continue;
         const k=Math.sign(side);
         if(k&&(!best[k]||gap<best[k].gap))best[k]={gap,extension:Math.max(0,gap)*.5+.001,other:o.l,p:mix(q.p,mix(o.a.p,o.b.p,u),.5),h:(q.h+h)*.5};
       }
@@ -3573,7 +3573,7 @@
           let prev=-1;
           for(let i=0;i<pts.length;i++){
             if(!pts[i].contact259?.[k])continue;
-            if(prev>=0&&i>prev+1&&pts[i].d-pts[prev].d<=.19){
+            if(prev>=0&&i>prev+1&&pts[i].d-pts[prev].d<=.36){
               const a=pts[prev].contact259[k],b=pts[i].contact259[k];
               for(let j=prev+1;j<i;j++){
                 const q=pts[j],t=(q.d-pts[prev].d)/(pts[i].d-pts[prev].d);
@@ -3581,6 +3581,17 @@
               }
             }
             prev=i;
+          }
+          // Close short contact gaps at span boundaries using the local shared edge.
+          for(const reverse of [false,true]){
+            const seq=reverse?pts.slice().reverse():pts;
+            const first=seq.findIndex(q=>q.contact259?.[k]);
+            if(first<1||Math.abs(seq[first].d-seq[0].d)>.28)continue;
+            const ref=seq[first].contact259[k];
+            for(let j=0;j<first;j++){
+              const q=seq[j];
+              (q.contact259??={})[k]={...ref,p:add(q.p,normal(unit(q.dir)),k*(width(l.s)/2+ref.gap/2)),h:q.h};
+            }
           }
         }
       }
@@ -4878,13 +4889,13 @@
     function medianSegments261(l,emit){
       if(l.merge||l.flare)return;
       for(const k of [-1,1]){
-        const open=n=>n.sharp244||(n.ins.length+n.outs.length>2&&(!n.openSide||n.openSide===k));
+        const open=n=>n.ins.length+n.outs.length>2&&(!n.openSide||n.openSide===k);
         const trim=Math.min(l.length*.45,width(l.s)/2+.035);
         for(let i=1;i<l.pts.length;i++){
           const a=l.pts[i-1],b=l.pts[i],u=a.contact259?.[k],v=b.contact259?.[k];
           if(!u||!v)continue;
           const n=normal(unit(mix(a.dir,b.dir,.5))).map(x=>x*k);
-          if(Math.abs(n[0])>=.1?n[0]<0:n[1]<0)continue;
+          // Both facing shoulders contribute to the same material pass; do not drop a span when its normal changes sign.
           const lo=open(l.a)?trim:0,hi=open(l.b)?l.length-trim:l.length;
           if(b.d<=lo||a.d>=hi||b.d-a.d<1e-8)continue;
           const t0=Math.max(0,(lo-a.d)/(b.d-a.d)),t1=Math.min(1,(hi-a.d)/(b.d-a.d));
@@ -4903,8 +4914,8 @@
         for(const [a,b] of segments){ctx.moveTo(a[0],a[1]-offset);ctx.lineTo(b[0],b[1]-offset);}
         ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
       };
-      stroke(.15,night?'#343945':'#777d83',2.7);
-      stroke(1.25,night?'#7b8491':'#b7b9b6',2.5);
+      stroke(.15,night?'#343945':'#777d83',3.5);
+      stroke(1.25,night?'#7b8491':'#b7b9b6',3.2);
       stroke(2.25,night?'#b4bdc7':'#e2e0d6',1.35);
       ctx.restore();
     }
