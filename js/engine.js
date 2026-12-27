@@ -2453,16 +2453,21 @@
       for(const [dx,dy] of diagDirs204)
         if(diagMixed206(x+dx,y+dy,get)&&diagNeighbor204(x,y,x+dx,y+dy,get))add(x+dx,y+dy);
     }
+    // V208: widths are fractions of a world tile, never screen-axis compensated.
     const worldScale=Math.hypot(ISO_HW,ISO_HH),half=CONFIG.map.roadInset*.5;
     const bevel=CONFIG.map.curbBevelWidth*.45/worldScale;
     const gutter=CONFIG.map.gutterWidth*.45/worldScale;
-    const edge=half-bevel-BOULEVARD.lanePaintInsetPx/TILE_SIZE;
+    const widths=a=>{
+      const diagonal=!!(a.dx&&a.dy);
+      return {outer:diagonal?half+.10:.5,curb:half,
+        gutter:half-(diagonal?.024:bevel),
+        asphalt:Math.max(.07,half-(diagonal?.024+.016:bevel+gutter)),
+        edge:half-(diagonal?.024:bevel)-BOULEVARD.lanePaintInsetPx/TILE_SIZE};
+    };
     const nodes=[...byKey.values()].map(({x,y})=>{
       const arms=diagDirs204.filter(([dx,dy])=>diagNeighbor204(x,y,x+dx,y+dy,get)).map(([dx,dy])=>{
         const n=Math.hypot(dx,dy),ux=dx/n,uy=dy/n;
-        // Equal perpendicular SCREEN width under 2:1 projection, not a fat vertical strip.
-        const scale=Math.hypot((ux-uy)*ISO_HW,(ux+uy)*ISO_HH)/worldScale*(dx&&dy?1.15:1);
-        return {dx,dy,ux,uy,nx:-uy,ny:ux,scale,n};
+        return {dx,dy,ux,uy,nx:-uy,ny:ux,n};
       });
       return {x,y,arms};
     });
@@ -2473,7 +2478,7 @@
       for(let i=a.length-1;i>=0;i--){const q=a[i];while(hi.length>1&&cross(hi[hi.length-2],hi[hi.length-1],q)<=1e-9)hi.pop();hi.push(q);}
       return lo.slice(0,-1).concat(hi.slice(0,-1));
     };
-    const section=(a,t,w,sign)=>[a.ux*t+a.nx*w*a.scale*sign,a.uy*t+a.ny*w*a.scale*sign];
+    const section=(a,t,w,sign)=>[a.ux*t+a.nx*w*sign,a.uy*t+a.ny*w*sign];
     const poly=(node,points,z)=>{
       if(points.length<3)return;
       // All subpaths have the same winding so overlapping asphalt has no holes.
@@ -2482,37 +2487,50 @@
       for(let i=0;i<points.length;i++){const p=points[i],v=gridToIso(node.x+p[0],node.y+p[1]);if(i)ctx.lineTo(v.x,v.y-z);else ctx.moveTo(v.x,v.y-z);}
       ctx.closePath();
     };
-    const layer=(w,col,z,terminal=.17)=>{
+    // All arms of each layer are filled together; the asphalt union covers interior curbs.
+    // Rounded end caps are ellipses in world space, then projected through gridToIso.
+    const layer=(kind,col,z,terminal)=>{
       ctx.fillStyle=col;ctx.beginPath();
       for(const node of nodes){
         const arms=node.arms,hub=[];
         for(const a of arms){
-          const end=a.n*.5+.004,back=arms.length===1?-terminal:0;
-          const p=section(a,back,w,-1),q=section(a,back,w,1);
+          const w=widths(a)[kind],end=a.n*.5+.008;
+          const p=section(a,0,w,-1),q=section(a,0,w,1);
           poly(node,[p,section(a,end,w,-1),section(a,end,w,1),q],z);
-          hub.push(p,q);
+          const joint=Math.min(.19,a.n*.5);
+          hub.push(p,q,section(a,joint,w,-1),section(a,joint,w,1));
+          if(arms.length===1){
+            const cap=[];
+            for(let i=0;i<=16;i++){const t=Math.PI*i/16;cap.push(section(a,-terminal*Math.sin(t),w*Math.cos(t),1));}
+            poly(node,cap,z);
+          }
         }
         if(arms.length>1)poly(node,hull(hub),z);
-        if(!arms.length){const d=diagAxis204(get(node.x,node.y))||1,a={ux:Math.SQRT1_2,uy:d*Math.SQRT1_2,nx:-d*Math.SQRT1_2,ny:Math.SQRT1_2,scale:Math.hypot((1-d)*ISO_HW,(1+d)*ISO_HH)*Math.SQRT1_2/worldScale};poly(node,[section(a,-.19,w,-1),section(a,.19,w,-1),section(a,.19,w,1),section(a,-.19,w,1)],z);}
+        if(!arms.length){
+          const d=diagAxis204(get(node.x,node.y))||1,a={dx:1,dy:d,ux:Math.SQRT1_2,uy:d*Math.SQRT1_2,nx:-d*Math.SQRT1_2,ny:Math.SQRT1_2};
+          const w=widths(a)[kind],cap=[];
+          for(let i=0;i<32;i++){const t=i*Math.PI/16;cap.push(section(a,terminal*Math.sin(t),w*Math.cos(t),1));}
+          poly(node,cap,z);
+        }
       }
       ctx.fill();
     };
     const color=state.colorMode,sw=color?CONFIG.colors.sidewalkTop:'#ecebe3';
     ctx.save();try{
       ctx.setLineDash([]);
-      layer(.5,color?'#B8B2A6':'#b8b5ae',0,.31);
-      layer(.5,sw,SIDEWALK_ELEV,.31);
-      layer(half,color?CONFIG.map.curbStoneLight:'#c7c5bd',SIDEWALK_ELEV);
-      layer(half-bevel,color?CONFIG.map.curbGutterColor:'#b8b5ae',ROAD_Z);
-      layer(Math.max(.07,half-bevel-gutter),tyMode110?noirRoadFill116('road'):(color?asphalt184(night):'#e0e0d8'),ROAD_Z);
+      layer('outer',color?'#B8B2A6':'#b8b5ae',0,.34);
+      layer('outer',sw,SIDEWALK_ELEV,.34);
+      layer('curb',color?CONFIG.map.curbStoneLight:'#c7c5bd',SIDEWALK_ELEV,.24);
+      layer('gutter',color?CONFIG.map.curbGutterColor:'#b8b5ae',ROAD_Z,.215);
+      layer('asphalt',tyMode110?noirRoadFill116('road'):(color?asphalt184(night):'#e0e0d8'),ROAD_Z,.195);
       const at=(node,a,t,w=0,sign=1)=>{const p=section(a,t,w,sign);return gridToIso(node.x+p[0],node.y+p[1]);};
-      ctx.beginPath();ctx.strokeStyle=tyMode110?roadPaintColor116():color?roadPaint:'#F0EEE7';ctx.lineWidth=1.4;ctx.lineCap='butt';ctx.lineJoin='round';
+      ctx.beginPath();ctx.strokeStyle=tyMode110?roadPaintColor116():color?roadPaint:'#F0EEE7';ctx.lineWidth=.8;ctx.lineCap='butt';ctx.lineJoin='round';
       for(const node of nodes){
         const arms=node.arms,straight=arms.length===2&&arms[0].dx+arms[1].dx===0&&arms[0].dy+arms[1].dy===0;
         for(const a of arms)for(const sign of [-1,1]){
-          const trim=straight?0:arms.length===1?.015:Math.min(a.n*.5,.25);
+          const trim=straight?0:arms.length===1?.09:Math.min(a.n*.5,arms.length>2?.39:.28);
           if(a.n*.5<=trim)continue;
-          const p=at(node,a,trim,edge,sign),q=at(node,a,a.n*.5,edge,sign);
+          const edge=widths(a).edge,p=at(node,a,trim,edge,sign),q=at(node,a,a.n*.5,edge,sign);
           ctx.moveTo(p.x,p.y-ROAD_Z);ctx.lineTo(q.x,q.y-ROAD_Z);
         }
       }
@@ -2522,13 +2540,13 @@
         const [a,b]=node.arms;
         if(!a||node.arms.length>2)continue; // no yellow line across a junction
         const p={u:node.x+a.dx*.5,v:node.y+a.dy*.5};
-        if(!b){paths.push([p,{u:node.x,v:node.y}]);continue;}
+        if(!b){paths.push([p,{u:node.x+a.ux*.11,v:node.y+a.uy*.11}]);continue;}
         const q={u:node.x+b.dx*.5,v:node.y+b.dy*.5};
         if(a.dx+b.dx===0&&a.dy+b.dy===0){paths.push([p,q]);continue;}
         const curve=[];for(let i=0;i<=8;i++){const t=i/8,k=1-t;curve.push({u:k*k*p.u+2*k*t*node.x+t*t*q.u,v:k*k*p.v+2*k*t*node.y+t*t*q.v});}
         paths.push(curve);
       }
-      ctx.beginPath();appendDashes39(ctx,paths);ctx.strokeStyle=tyMode110?roadPaintColor116('center'):color?roadCenterPaint:'#D1C9B8';ctx.lineWidth=2.3;ctx.stroke();
+      ctx.beginPath();appendDashes39(ctx,paths);ctx.strokeStyle=tyMode110?roadPaintColor116('center'):color?(night?'#C4AA6C':'#E9CD83'):'#D1C9B8';ctx.lineWidth=1.25;ctx.stroke();
     }finally{ctx.restore();}
   }
   function diagPreview204(ctx){
@@ -4128,7 +4146,10 @@
     const cantilever=signal && n===4 && ROAD_CONTROL.enableCantilever &&
       !isAlleyLike(state.grid[y]?.[x]?.type) && free(1,-1) && free(-1,1);
     const add=(sx,sy,approach,type)=>{
-      const gx=x+sx*.41,gy=y+sy*.41,px=(gx-gy)*ISO_HW,foot=(gx+gy)*ISO_HH;
+      // Skip a corner if a diagonal arm passes through its post anchor.
+      if(diagLink204(x,y,x+sx,y+sy))return;
+      const inset=diagMixed206(x,y)?.46:.43;
+      const gx=x+sx*inset,gy=y+sy*inset,px=(gx-gy)*ISO_HW,foot=(gx+gy)*ISO_HH;
       // Axis 0 = X traffic, axis 1 = Y traffic; positive approach faces viewer.
       const axis=approach%2===1?0:1;
       const dir=axis===0?sy:-sx;
@@ -4141,7 +4162,7 @@
     }
     for(let k=0;k<4;k++){
       const [sx,sy,approach]=corners[k];
-      if(!free(sx,sy))continue;
+      if(!free(sx,sy)||diagLink204(x,y,x+sx,y+sy))continue;
       if(signal && !(m&(1<<approach)))continue;
       if(n===1 && ((sx===1&&(m&2))||(sx===-1&&(m&8))||(sy===1&&(m&4))||(sy===-1&&(m&1))))continue;
       add(sx,sy,approach,signal?'B':warn?'D':n===1?'dead':'sign');
@@ -19831,7 +19852,7 @@ function trafficEdge(x,y,dx,dy,walk,side){
   else if(!walk&&bd&&bd.width===2){const sec=dualLaneSection38(),amount=.5-sec.outerLane,cross=bd.cross===bd.lo?-amount:amount;off=bd.h?dx*cross:-dy*cross;}
 
   const norm=Math.hypot(dx,dy)||1;
-  if(Math.abs(dx)+Math.abs(dy)===2&&walk)off=.35*side;
+  if(Math.abs(dx)+Math.abs(dy)===2)off=walk?.29*side:.10;
   return {x:x+dx*.5-dy*off/norm,y:y+dy*.5+dx*off/norm};
 }
 function trafficGetPath(e,walk){
