@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v227-curb-setback';
+    badge.textContent='v228-no-slab';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -19674,6 +19674,8 @@
       for(const [lw,alpha] of [[5,.045],[3,.06],[1.25,.10]]){
         ctx.lineWidth=lw;ctx.strokeStyle='rgba(29,36,42,'+alpha+')';ctx.stroke();
       }
+      // Vietcombank: retain contact shadow, omit the concrete curb pad.
+      if(cell.type==='landmark_vietcombank')continue;
       for(const [i,j] of [[1,2],[2,3]]){
         ctx.beginPath();ctx.moveTo(p[i].x,p[i].y-SIDEWALK_ELEV);ctx.lineTo(p[j].x,p[j].y-SIDEWALK_ELEV);
         ctx.lineTo(p[j].x,p[j].y-ROAD_Z);ctx.lineTo(p[i].x,p[i].y-ROAD_Z);ctx.closePath();
