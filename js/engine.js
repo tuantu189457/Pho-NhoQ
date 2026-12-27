@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v288-one-tap-merge';
+    badge.textContent='v289-smart-merge-pick';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -5328,6 +5328,31 @@
       targets.sort((a,b)=>Number(!!a.error)-Number(!!b.error)||a.rank-b.rank);
       return finish(targets.length?{terminal,targets,error:targets[0].error}:null);
     }
+    // V289: selecting the receiving road near a ramp mouth is also a valid merge gesture.
+    let receivingMemo289=null;
+    function resolveMerge289(){
+      const head=mergeHead288(),list=state.lanes237;
+      if(state.tool!=='select'||!head)return detectMerge288(head);
+      const point=edit?.p||head.to;
+      if(receivingMemo289?.list===list&&receivingMemo289.head===head&&receivingMemo289.point===point)return receivingMemo289.value;
+      const finish=value=>(receivingMemo289={list,head,point,value},value);
+      const direct=detectMerge288(head);
+      if(direct&&!direct.error&&dist(point,head.to)<.45)return finish(direct);
+      const candidates=[];
+      for(const branch of localSources278(head)){
+        if(branch===head||branch.edgeTo283)continue;
+        const q=closest247(head,branch.to);
+        const clickGap=dist(q.p,point);
+        if(clickGap>2.2||dist(q.p,branch.to)>LIMITS288.radius+width(head)/2)continue;
+        if(list.some(e=>e!==branch&&close245(e.from,branch.to)&&Math.abs(e.h0-branch.h1)<1e-6))continue;
+        const detected=detectMerge288(branch);
+        const targets=detected?.targets.filter(t=>t.target===head);
+        if(!targets?.length)continue;
+        candidates.push({...detected,targets,error:targets[0].error,reverse289:true,rank289:clickGap+targets[0].rank*.5});
+      }
+      candidates.sort((a,b)=>Number(!!a.error)-Number(!!b.error)||a.rank289-b.rank289);
+      return finish(candidates.find(c=>!c.error)|| (direct&&!direct.error?direct:null) || candidates[0] || direct);
+    }
     function solveMerge288(detection){
       const {terminal,targets}=detection,list=state.lanes237;
       let error=detection.error||'Không đủ chỗ bo / mở khe nhập làn';
@@ -5382,17 +5407,17 @@
     function refreshMerge288(panel){
       if(!panel)return;
       const row=panel.querySelector('[data-mergerow288]');if(!row)return;
-      const detection=detectMerge288(mergeHead288());
+      const detection=resolveMerge289();
       row.hidden=!detection;
       if(!detection)return;
       const button=row.querySelector('button'),note=row.querySelector('span');
       button.disabled=!!detection.error;
       const target=detection.targets[0];
-      note.textContent=detection.error||fmt(detection.terminal.h1)+' → '+fmt(target.q.h);
+      note.textContent=detection.error||(detection.reverse289?'Tự chọn nhánh · ':'')+fmt(detection.terminal.h1)+' → '+fmt(target.q.h);
       note.style.color=detection.error?'#ffb879':'#a7f3d0';
     }
     function clickMerge288(panel){
-      const detection=detectMerge288(mergeHead288());if(!detection)return;
+      const detection=resolveMerge289();if(!detection)return;
       const plan=solveMerge288(detection);
       if(!plan.candidate){
         const note=panel.querySelector('[data-mergerow288] span');
