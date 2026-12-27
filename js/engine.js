@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v215-free-curve';
+    badge.textContent='v216-curve-connect';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -2320,9 +2320,14 @@
     const f=curveCells215(g);if(!f.bounds)return 'Đường vượt mép bản đồ.';
     for(const k of f.cells){
       const x=k%MAP_SIZE,y=Math.floor(k/MAP_SIZE);
-      if(state.grid[y]?.[x]||isWaterTile(x,y)||diagReserve204(x,y))return 'Vướng đường cũ, nhà hoặc nước. Bản thử chỉ đặt trên đất trống.';
-      if(state.streetFixtures?.some(v=>v.tx===x&&v.ty===y))return 'Vướng vật trang trí.';
-      if(curveTopology215().items.some((it,i)=>i!==ignore&&it.footprint.cells.has(k)))return 'Không được cắt hoặc nối giữa thân cung.';
+      const cell=state.grid[y]?.[x];
+      if(isWaterTile(x,y))return 'Vướng mặt nước.';
+      if(cell&&!isRoadType(cell.type))return 'Vướng công trình hoặc nhà.';
+      // Special roads have independent surfaces; preserve those instead of
+      // repainting their decks as an ordinary two-lane road.
+      if(cell&&!diagRoad207(cell))return 'Chưa hỗ trợ nối loại đường đặc biệt này.';
+      if(!cell&&!diagReserve204(x,y)&&state.streetFixtures?.some(v=>v.tx===x&&v.ty===y))return 'Vướng vật trang trí trên đất trống.';
+      // Ordinary, paired, diagonal and saved curve roads share the union.
     }return '';
   }
   function curvePoly215(ctx,p,z,fill,stroke=null){
@@ -2343,12 +2348,12 @@
     const phi=g.phi+sign*(s-g.l0)/laneR;
     return {p:[g.O[0]+laneR*Math.cos(phi),g.O[1]+laneR*Math.sin(phi)],dir:[-sign*Math.sin(phi),sign*Math.cos(phi)],total};
   }
-  function curveMark215(ctx,g,offset,color,dash=true){
+  function curveMark215(ctx,g,offset,color,dash=true,blocked=null){
     const total=curveAt215(g,0,offset).total,step=dash?.48:total;
     ctx.strokeStyle=color;ctx.lineWidth=.9;ctx.lineCap='butt';ctx.beginPath();
     for(let s=0;s<total-1e-7;s+=step){
       const end=Math.min(total,s+(dash?.25:step)),n=Math.max(1,Math.ceil((end-s)/.12));
-      for(let j=0;j<=n;j++){const a=curveAt215(g,s+(end-s)*j/n,offset).p,q=gridToIso(a[0],a[1]);if(j===0)ctx.moveTo(q.x,q.y-ROAD_Z-.1);else ctx.lineTo(q.x,q.y-ROAD_Z-.1);}
+      let pen=false;for(let j=0;j<=n;j++){const a=curveAt215(g,s+(end-s)*j/n,offset).p;if(blocked&&blocked(a)){pen=false;continue;}const q=gridToIso(a[0],a[1]);if(!pen)ctx.moveTo(q.x,q.y-ROAD_Z-.1);else ctx.lineTo(q.x,q.y-ROAD_Z-.1);pen=true;}
       if(!dash)break;
     }ctx.stroke();
   }
@@ -2365,9 +2370,58 @@
     }else curveMark215(ctx,g,0,roadPaintColor116('center'));
     ctx.restore();
   }
-  function curveBake215(ctx,night){
-    if(!state.curveRoads?.length)return;
-    for(const it of curveTopology215().items)curvePaint215(ctx,it.g,night);
+  // V216: curve geometry participates in the same world-space layer union.
+  // Store per-curve footprints once per bake, so lane paint and medians never
+  // cross the asphalt of another road. No per-animation-frame work is added.
+  function curveIndex216(g,w){
+    const index=junctionIndex212();
+    for(let i=1;i<g.nodes.length;i++){
+      const a=g.nodes[i-1],b=g.nodes[i];
+      junctionInsert212(index,[curveOffset215(a,-w),curveOffset215(b,-w),curveOffset215(b,w),curveOffset215(a,w)]);
+    }
+    return index;
+  }
+  function curveMedian216(ctx,g,blocked){
+    const N=Math.max(1,Math.ceil(g.total/.10));let run=[];
+    const flush=()=>{
+      if(run.length>1){
+        const points=run.map(n=>curveOffset215(n,-.11)).concat(run.slice().reverse().map(n=>curveOffset215(n,.11)));
+        curvePoly215(ctx,points,SIDEWALK_ELEV,state.colorMode?'#a7bd86':'#cccfc5','rgba(80,84,67,.45)');
+      }run=[];
+    };
+    for(let i=0;i<=N;i++){
+      const s=g.total*i/N,a=curveAt215(g,s),n={p:a.p,n:[-a.dir[1],a.dir[0]]};
+      const safe=[-.17,0,.17].every(w=>!blocked(curveOffset215(n,w)));
+      if(safe)run.push(n);else flush();
+    }flush();
+  }
+  function curveSnap216(p,kind){
+    let best=p.map(v=>Math.round(v*4)/4),dist=.58;
+    const test=(a,b)=>{
+      const dx=b[0]-a[0],dy=b[1]-a[1],n=dx*dx+dy*dy;
+      const t=n?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/n)):0;
+      const q=[a[0]+t*dx,a[1]+t*dy],d=Math.hypot(q[0]-p[0],q[1]-p[1]);
+      if(d<dist){best=q;dist=d;}
+    };
+    const cx=Math.round(p[0]),cy=Math.round(p[1]);
+    // Double roads snap to the corridor axis, not to one carriageway.
+    if(kind==='double'){
+      for(let y=cy-2;y<=cy+2;y++)for(let x=cx-2;x<=cx+2;x++)for(const h of [true,false]){
+        const f=h?y:x,k=h?x:y;
+        if(!diagRoad207(diagCell204(x,y))||!diagPairSupported211(h,f,k))continue;
+        const a=h?[k-.5,f+.5]:[f+.5,k-.5],b=h?[k+.5,f+.5]:[f+.5,k+.5];test(a,b);
+      }
+      if(dist<.58)return best;
+    }
+    for(let y=cy-1;y<=cy+1;y++)for(let x=cx-1;x<=cx+1;x++){
+      if(!diagRoad207(diagCell204(x,y)))continue;
+      test([x,y],[x,y]);
+      for(const [dx,dy] of diagDirs204)if(diagRoad207(diagCell204(x+dx,y+dy))&&diagNeighbor204(x,y,x+dx,y+dy))test([x,y],[x+dx,y+dy]);
+    }
+    if(state.curveRoads?.length)for(const {g} of curveTopology215().items){
+      test(g.p0,g.p0);test(g.p2,g.p2);
+    }
+    return best;
   }
   function curvePreview215(ctx,night){
     if(state.tool!=='curve215'||!curvePoints215.length)return;
@@ -2436,7 +2490,7 @@
       if(i>=0){const c=state.curveRoads[i];curvePoints215=[c.p0.slice(),c.pi.slice(),c.p2.slice()];curveUi215.kind.value=c.roadType;curveUpdate215(c.radius,i);return;}
     }
     if(curvePoints215.length>=3)return;
-    const a=p.map(v=>Math.round(v*4)/4);if(a.some(v=>v<-.5||v>MAP_SIZE-.5))return;
+    const a=curvePoints215.length===1?p.map(v=>Math.round(v*4)/4):curveSnap216(p,curveUi215?.kind.value);if(a.some(v=>v<-.5||v>MAP_SIZE-.5))return;
     curvePoints215.push(a);if(curvePoints215.length===3)curveUpdate215(3,-1);else curveSync215();
   }
   function curveInput215(e){
@@ -2460,7 +2514,7 @@
   function curveInit215(){
     if(curveUi215)return;
     const root=document.createElement('section');root.hidden=true;root.style.cssText='position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 82px);transform:translateX(-50%);z-index:75;width:min(330px,88vw);padding:9px;background:#faf5e9;color:#514c43;border:1px solid #c9c1b0;border-radius:12px;font:12px system-ui;';
-    root.innerHTML='<strong>Đường cong tự do · thử nghiệm</strong><div data-info style="margin:4px 0"></div><select aria-label="Loại đường"><option value="road">2 làn</option><option value="double">Đường đôi</option></select> <input aria-label="Bán kính" type="range" step="0.01" style="width:51%;vertical-align:middle"><div data-quick style="display:flex;gap:4px;margin-top:4px"></div><div style="display:flex;gap:6px;margin-top:5px"><button data-confirm>✓ Xây / lưu</button><button data-new>Vẽ lại</button><button data-remove> Xóa cung</button><button data-close>Thoát</button></div>';
+    root.innerHTML='<strong>Đường cong tự do · nối đường</strong><div data-info style="margin:4px 0"></div><select aria-label="Loại đường"><option value="road">2 làn</option><option value="double">Đường đôi</option></select> <input aria-label="Bán kính" type="range" step="0.01" style="width:51%;vertical-align:middle"><div data-quick style="display:flex;gap:4px;margin-top:4px"></div><div style="display:flex;gap:6px;margin-top:5px"><button data-confirm>✓ Xây / lưu</button><button data-new>Vẽ lại</button><button data-remove> Xóa cung</button><button data-close>Thoát</button></div>';
     document.body.appendChild(root);
     const info=root.querySelector('[data-info]'),kind=root.querySelector('select'),range=root.querySelector('input'),confirm=root.querySelector('[data-confirm]'),remove=root.querySelector('[data-remove]'),quick=[];
     curveUi215={root,info,kind,range,confirm,remove,quick};
@@ -2473,7 +2527,7 @@
     for(const t of ['pointerdown','pointermove','pointerup','pointercancel'])canvas.addEventListener(t,curveInput215,{capture:true,passive:false});
   }
   function curveDrawer215(grid){
-    const b=document.createElement('button');b.className='drawer-card';b.innerHTML='<span class="d-icon-pill" style="--pill-bg:#e0ebd8"><svg viewBox="0 0 44 44" width="34" height="34"><path d="M6 37V22Q6 7 24 7H38" fill="none" stroke="#c9c3b7" stroke-width="12"/><path d="M6 37V22Q6 7 24 7H38" fill="none" stroke="#858c95" stroke-width="8"/><path d="M6 37V22Q6 7 24 7H38" fill="none" stroke="#ffcf4d" stroke-width="1" stroke-dasharray="3 3"/></svg></span><span class="d-name">Đường cong tự do</span><span class="d-cost">Beta · chỉnh R</span>';
+    const b=document.createElement('button');b.className='drawer-card';b.innerHTML='<span class="d-icon-pill" style="--pill-bg:#e0ebd8"><svg viewBox="0 0 44 44" width="34" height="34"><path d="M6 37V22Q6 7 24 7H38" fill="none" stroke="#c9c3b7" stroke-width="12"/><path d="M6 37V22Q6 7 24 7H38" fill="none" stroke="#858c95" stroke-width="8"/><path d="M6 37V22Q6 7 24 7H38" fill="none" stroke="#ffcf4d" stroke-width="1" stroke-dasharray="3 3"/></svg></span><span class="d-name">Đường cong tự do</span><span class="d-cost">Nối đường · chỉnh R</span>';
     b.onclick=()=>{setTool('curve215');closeDrawer();curveSync215();};grid.appendChild(b);
   }
 
@@ -2718,13 +2772,23 @@
   let junctionScope212=null;
   const junctionKey212=(x,y)=>y*MAP_SIZE+x;
   function diagScope212(){
-    if(junctionScope212?.rev===trafficRoadRevision38&&junctionScope212.grid===state.grid)return junctionScope212;
+    if(junctionScope212?.rev===trafficRoadRevision38&&junctionScope212.grid===state.grid&&junctionScope212.curveRef===state.curveRoads)return junctionScope212;
     const cells=new Map(),pairs=new Map(),pairCells=new Set();
     const add=(x,y)=>{if(isInBounds(x,y)&&diagRoad207(diagCell204(x,y)))cells.set(junctionKey212(x,y),{x,y});};
     const seeds=[];
     for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
       if(!diagAffected209(x,y))continue;
       add(x,y);seeds.push({x,y});
+    }
+    // V216: acquire only ordinary/diagonal tiles touched by a saved curve.
+    // One connected approach tile provides the original legacy-width seam.
+    if(state.curveRoads?.length){
+      const touched=curveTopology215().occupied;
+      for(const k of touched){
+        const x=k%MAP_SIZE,y=Math.floor(k/MAP_SIZE);
+        if(!diagRoad207(diagCell204(x,y)))continue;
+        add(x,y);seeds.push({x,y});
+      }
     }
     // Own the first ordinary approach tile too, including a nearby bend or
     // the other half of a wide road. Do not take over unrelated grid roads.
@@ -2745,7 +2809,7 @@
         for(const f of [c-1,c])if(diagPairSupported211(h,f,k))put(h,f,k);
       }
     }
-    return junctionScope212={rev:trafficRoadRevision38,grid:state.grid,cells,pairs,pairCells,surface:null};
+    return junctionScope212={rev:trafficRoadRevision38,grid:state.grid,curveRef:state.curveRoads,cells,pairs,pairCells,surface:null};
   }
   function junctionOwned212(x,y){return isInBounds(x,y)&&diagScope212().cells.has(junctionKey212(x,y));}
   function junctionPair212(h,f,k){return diagScope212().pairs.has(h+':'+f+':'+k);}
@@ -2886,8 +2950,9 @@
     return result;
   }
   function diagPaint204(ctx,cells,get=diagCell204,night=false){
-    if(!cells.length)return;
     const live=get===diagCell204,scope=live?diagScope212():null;
+    const curves=live&&state.curveRoads?.length?curveTopology215().items:[];
+    if(!cells.length&&!curves.length)return;
     const key=junctionKey212,byKey=live?scope.cells:new Map(cells.map(n=>[key(n.x,n.y),n]));
     if(!live)for(const {x,y} of cells)for(const [dx,dy] of diagDirs204)
       if(diagMixed206(x+dx,y+dy,get)&&diagNeighbor204(x,y,x+dx,y+dy,get))byKey.set(key(x+dx,y+dy),{x:x+dx,y:y+dy});
@@ -3031,7 +3096,8 @@
       }return false;
     };
     for(const n of nodes)n.blockCap=capBlocked(n);
-    let holes=[];
+    let holes=[],oldAsphalt=null;
+    const curveSurface=curves.length?junctionIndex212():null;
     const cornerCenters=nodes.filter(n=>groupOf.has(key(n.x,n.y))||pairHubs.has(key(n.x,n.y)));
     const cornerCache=live?(scope.cornerFill215||(scope.cornerFill215=new Map())):new Map();
     const layer=(kind,col,z,terminal,inflate=0,record=false)=>{
@@ -3083,6 +3149,20 @@
       if(roundOuter){
         if(outerIndex)cornerCache.set(inflate,junctionCornerFill215(outerIndex,cornerCenters));
         for(const p of cornerCache.get(inflate)||[])draw({x:0,y:0},p);
+      }
+      // Add curves to each shared layer, not after the completed junction.
+      // Keep the old asphalt index for curve markings and the median cutouts.
+      if(curves.length){
+        if(kind==='asphalt'&&record)oldAsphalt=new Map([...surfaces.asphalt].map(([k,v])=>[k,v.slice()]));
+        for(const {g} of curves){
+          const w=(kind==='outer'?g.outer:g.asphalt+(legacy[kind]-legacy.asphalt))+inflate;
+          const p=curveRibbon215(g,-w,w);
+          draw({x:0,y:0},p,kind==='asphalt');
+          if(kind==='asphalt'&&record)for(let i=1;i<g.nodes.length;i++){
+            const a=g.nodes[i-1],b=g.nodes[i];
+            junctionInsert212(curveSurface,[curveOffset215(a,-w),curveOffset215(b,-w),curveOffset215(b,w),curveOffset215(a,w)]);
+          }
+        }
       }
       ctx.fill();
     };
@@ -3246,7 +3326,7 @@
           if(isCore&&(!pair.before||!pair.after||!reachesMedian(-1)||!reachesMedian(1)))continue;
           const point=(t,w)=>pair.h?{u:pair.x+t,v:pair.y+w}:{u:pair.x+w,v:pair.y+t};
           const clear=t=>[-.5-sec.middle*.2,-sec.middle,0,sec.middle,.5+sec.middle*.2].every(w=>{
-            const p=point(t,w);return junctionContains212(surfaces.asphalt,p.u,p.v)&&(isCore||!junctionContains212(core,p.u,p.v));
+            const p=point(t,w);return junctionContains212(surfaces.asphalt,p.u,p.v)&&!junctionContains212(curveSurface,p.u,p.v)&&(isCore||!junctionContains212(core,p.u,p.v));
           });
           const lo=pair.before?-.5:-.13,hi=pair.after?.5:.13;
           let start=null;
@@ -3284,6 +3364,18 @@
         rect(node,a,stop,stop+.031,-half,-.012);
       }
       ctx.fillStyle=tyMode110?roadPaintColor116('edge'):(color?'#FFFDF2':'#F7F5EF');ctx.fill();
+      // Curved lane dashes and islands are clipped against the pre-curve
+      // asphalt and every other curved ribbon. Never put a median in a join.
+      if(curves.length){
+        const indices=curves.map(({g})=>curveIndex216(g,g.asphalt+.025));
+        for(let i=0;i<curves.length;i++){
+          const g=curves[i].g,blocked=p=>junctionContains212(oldAsphalt,p[0],p[1])||indices.some((idx,j)=>j!==i&&junctionContains212(idx,p[0],p[1]));
+          if(g.roadType==='double'){
+            curveMedian216(ctx,g,blocked);
+            for(const o of [-.42,.42])curveMark215(ctx,g,o,roadPaintColor116('edge'),true,blocked);
+          }else curveMark215(ctx,g,0,roadPaintColor116('center'),true,blocked);
+        }
+      }
     }finally{ctx.restore();}
   }
   function diagPreview204(ctx){
@@ -24227,7 +24319,6 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       // Finish mixed junctions after legacy median and marking passes so no
       // stale curb or zebra fragment can be painted over the union.
       diagPaint204(targetCtx,[...diagScope212().cells.values()],diagCell204,isNight);
-       curveBake215(targetCtx,isNight);
       bakeStreetLifeBays(targetCtx,visFn);
       const _apTop = state.colorMode ? '#EAE1D4' : '#ecebe3';
       const _apSW = state.colorMode ? '#B4A79A' : '#bfbdb5';
