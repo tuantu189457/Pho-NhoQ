@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v218-curve-crossing';
+    badge.textContent='v219-curve-partial-erase';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -2277,8 +2277,40 @@
   return {p0,pi,p2,roadType,R,rMin,rMax,O,A,B,bis,sin,phi,sweep,outer,asphalt,nodes,l0,arc,l2,total};
 }
   let curveCache215={ref:null,items:[],occupied:new Set()},curveDraft215=null,curvePoints215=[],curveUi215=null,curvePointer215=null;
+  // V219: centerline arclength slices preserve the exact original fillet.
+  function curveBase219(c){return c&&Number.isFinite(c.radius)?curveGeometry215(c.p0,c.pi,c.p2,c.radius,c.roadType):null;}
+  function curveClip219(base,lo,hi,caps=true){
+    lo=Math.max(0,Math.min(base.total,lo));hi=Math.max(lo,Math.min(base.total,hi));
+    if(hi-lo<.001)return null;
+    if(lo<1e-7&&hi>base.total-1e-7)return base;
+    const node=s=>{const q=curveAt215(base,s);return {p:q.p,n:[-q.dir[1],q.dir[0]],s:s-lo};};
+    const nodes=[node(lo),...base.nodes.filter(n=>n.s>lo+1e-7&&n.s<hi-1e-7).map(n=>({...n,s:n.s-lo})),node(hi)];
+    return {...base,base,clip:[lo,hi],nodes,total:hi-lo,p0:nodes[0].p,p2:nodes[nodes.length-1].p,capStart:caps&&lo>1e-7,capEnd:caps&&hi<base.total-1e-7};
+  }
+  function curveSaved219(c){
+    const base=curveBase219(c);if(!base)return null;
+    if(!Object.hasOwn(c,'clip'))return base;
+    if(!Array.isArray(c.clip)||c.clip.length!==2||!c.clip.every(Number.isFinite))return null;
+    return curveClip219(base,c.clip[0],c.clip[1]);
+  }
   function curveNormalize215(value){
-    return Array.isArray(value)?value.slice(0,128).filter(c=>c&&Number.isFinite(c.radius)&&curveGeometry215(c.p0,c.pi,c.p2,c.radius,c.roadType)).map(c=>({p0:c.p0.slice(),pi:c.pi.slice(),p2:c.p2.slice(),radius:c.radius,roadType:c.roadType==='double'?'double':'road'})):[];
+    if(!Array.isArray(value))return [];
+    const out=[];
+    for(const c of value.slice(0,128)){
+      const g=curveSaved219(c);if(!g)continue;
+      out.push({p0:c.p0.slice(),pi:c.pi.slice(),p2:c.p2.slice(),radius:c.radius,roadType:c.roadType==='double'?'double':'road',...(g.clip?{clip:g.clip.slice()}: {})});
+    }return out;
+  }
+  function curveCaps219(g,w){
+    const polys=[];
+    for(const end of [false,true]){
+      if(end?!g.capEnd:!g.capStart)continue;
+      const n=end?g.nodes[g.nodes.length-1]:g.nodes[0],sign=end?1:-1,len=Math.min(.245,w),p=[];
+      for(let j=0;j<=16;j++){
+        const a=Math.PI*j/16,side=-sign*w*Math.cos(a),t=sign*len*Math.sin(a);
+        p.push([n.p[0]+n.n[0]*side+n.n[1]*t,n.p[1]+n.n[1]*side-n.n[0]*t]);
+      }polys.push(p);
+    }return polys;
   }
   function curveOffset215(node,offset){return [node.p[0]+node.n[0]*offset,node.p[1]+node.n[1]*offset];}
   function curveRibbon215(g,lo,hi){
@@ -2297,9 +2329,12 @@
   }
   function curveCells215(g){
     const cells=new Set();let bounds=true;
+    const w=g.outer+.025,polys=curveCaps219(g,w);
     for(let i=1;i<g.nodes.length;i++){
-      const a=g.nodes[i-1],b=g.nodes[i],w=g.outer+.025;
-      const q=[curveOffset215(a,-w),curveOffset215(b,-w),curveOffset215(b,w),curveOffset215(a,w)];
+      const a=g.nodes[i-1],b=g.nodes[i];
+      polys.push([curveOffset215(a,-w),curveOffset215(b,-w),curveOffset215(b,w),curveOffset215(a,w)]);
+    }
+    for(const q of polys){
       const xs=q.map(p=>p[0]),ys=q.map(p=>p[1]),l=Math.min(...xs),r=Math.max(...xs),t=Math.min(...ys),d=Math.max(...ys);
       if(l<-.5||t<-.5||r>MAP_SIZE-.5||d>MAP_SIZE-.5)bounds=false;
       for(let y=Math.max(0,Math.ceil(t-.5));y<=Math.min(MAP_SIZE-1,Math.floor(d+.5));y++)
@@ -2311,7 +2346,7 @@
     const list=state.curveRoads||[];
     if(curveCache215.ref===list)return curveCache215;
     const items=[],occupied=new Set();
-    for(const c of list){const g=curveGeometry215(c.p0,c.pi,c.p2,c.radius,c.roadType);if(!g)continue;const footprint=curveCells215(g);items.push({c,g,footprint});for(const k of footprint.cells)occupied.add(k);}
+    for(const c of list){const g=curveSaved219(c);if(!g)continue;const footprint=curveCells215(g);items.push({c,g,footprint});for(const k of footprint.cells)occupied.add(k);}
     return curveCache215={ref:list,items,occupied};
   }
   function curveReserve215(x,y){return !!state.curveRoads?.length&&curveTopology215().occupied.has(y*MAP_SIZE+x);}
@@ -2338,6 +2373,13 @@
   }
   // Analytic arclength sampler; can also supply a lane-specific radius and tangent.
   function curveAt215(g,s,offset=0){
+    if(g.base){
+      const b=g.base,scale=1-Math.sign(b.sweep)*offset/b.R;
+      const lane=t=>t+(scale-1)*Math.max(0,Math.min(b.arc,t-b.l0));
+      const start=lane(g.clip[0]),total=lane(g.clip[1])-start;
+      const q=curveAt215(b,start+Math.max(0,Math.min(total,s)),offset);
+      return {...q,total};
+    }
     const sign=Math.sign(g.sweep),laneR=g.R-sign*offset,arc=laneR*Math.abs(g.sweep),total=g.l0+arc+g.l2;
     s=Math.max(0,Math.min(total,s));
     if(s<=g.l0||s>=g.l0+arc){
@@ -2375,6 +2417,7 @@
   // cross the asphalt of another road. No per-animation-frame work is added.
   function curveIndex216(g,w){
     const index=junctionIndex212();
+    for(const p of curveCaps219(g,w))junctionInsert212(index,p);
     for(let i=1;i<g.nodes.length;i++){
       const a=g.nodes[i-1],b=g.nodes[i];
       junctionInsert212(index,[curveOffset215(a,-w),curveOffset215(b,-w),curveOffset215(b,w),curveOffset215(a,w)]);
@@ -2506,7 +2549,7 @@
   function curveTap215(p){
     if(!curvePoints215.length){
       const i=curveHit215(p);
-      if(i>=0){const c=state.curveRoads[i];curvePoints215=[c.p0.slice(),c.pi.slice(),c.p2.slice()];curveUi215.kind.value=c.roadType;curveUpdate215(c.radius,i);return;}
+      if(i>=0){const c=curveTopology215().items[i].c;if(c.clip){toast('Đoạn đã cắt: dùng công cụ phá hiện vật để cắt tiếp, hoặc xây đường cong mới để đổi R.');return;}curvePoints215=[c.p0.slice(),c.pi.slice(),c.p2.slice()];curveUi215.kind.value=c.roadType;curveUpdate215(c.radius,i);return;}
     }
     if(curvePoints215.length>=3)return;
     const a=curvePoints215.length===1?p.map(v=>Math.round(v*4)/4):curveSnap216(p,curveUi215?.kind.value);if(a.some(v=>v<-.5||v>MAP_SIZE-.5))return;
@@ -3223,6 +3266,10 @@
           const w=(kind==='outer'?g.outer:g.asphalt+(legacy[kind]-legacy.asphalt))+inflate;
           const p=curveRibbon215(g,-w,w);
           draw({x:0,y:0},p,kind==='asphalt');
+          for(const cap of curveCaps219(g,w)){
+            draw({x:0,y:0},cap,kind==='asphalt');
+            if(kind==='asphalt'&&record)junctionInsert212(curveSurface,cap);
+          }
           if(kind==='asphalt'&&record)for(let i=1;i<g.nodes.length;i++){
             const a=g.nodes[i-1],b=g.nodes[i];
             junctionInsert212(curveSurface,[curveOffset215(a,-w),curveOffset215(b,-w),curveOffset215(b,w),curveOffset215(a,w)]);
@@ -5329,6 +5376,7 @@
   function markRoadYardDirty() { roadYardDirty = true; }
   let eraseMode = 'all'; // 'all' = Phá hiện vật | 'decor' = Xóa vật trang trí
   let pendingEraseTiles = []; // Pending erase selection awaiting ✓ confirm
+  let curveEraseDrag219=null;
   const DECOR_TILE_TYPES = new Set([
     'forest', 'park', 'fountain_park', 'playground', 'plaza', 'flower_bed',
     'bench', 'hedge', 'tree', 'bush', 'pond', 'gazebo', 'utility_pole', 'street_lamp', 'sidewalk_parking'
@@ -24205,6 +24253,11 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       for (let i = 0; i < pendingEraseTiles.length; i++) {
         const pe = pendingEraseTiles[i];
         if(pe.metroKey)continue;
+        if(pe.curveCut){
+          const g=pe.curveCut.preview;
+          if(g)curvePoly215(ctx,curveRibbon215(g,-g.outer,g.outer),SIDEWALK_ELEV,`rgba(235, 95, 95, ${pulseE.toFixed(2)})`,'#B84848');
+          continue;
+        }
         isoFootprintPath(ctx, pe.tx, pe.ty, 1, 1, 0);
         ctx.fill();
         ctx.stroke();
@@ -26065,10 +26118,62 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     return true;
   }
 
+  // Pick actual world-space curved ribbons, not the underlying grid.
+  function curveErasePick219(worldPt){
+    if(!worldPt||state.undergroundView||eraseMode==='decor'||!state.curveRoads?.length)return null;
+    const p=[(worldPt.x/ISO_HW+(worldPt.y+ROAD_Z)/ISO_HH)/2,((worldPt.y+ROAD_Z)/ISO_HH-worldPt.x/ISO_HW)/2];
+    let best=null;
+    for(const {c,g} of curveTopology215().items){
+      for(let j=1;j<g.nodes.length;j++){
+        const a=g.nodes[j-1],b=g.nodes[j],dx=b.p[0]-a.p[0],dy=b.p[1]-a.p[1];
+        const t=Math.max(0,Math.min(1,((p[0]-a.p[0])*dx+(p[1]-a.p[1])*dy)/Math.max(1e-9,dx*dx+dy*dy)));
+        const dist=Math.hypot(p[0]-a.p[0]-t*dx,p[1]-a.p[1]-t*dy);
+        if(dist>g.outer+.08||best&&dist>=best.dist)continue;
+        const base=g.base||g,start=g.clip?.[0]||0,end=g.clip?.[1]??base.total;
+        const n=Math.max(1,Math.ceil((end-start)/(g.roadType==='double'?1.5:1)));
+        const k=Math.min(n-1,Math.max(0,Math.floor((a.s+(b.s-a.s)*t)/g.total*n)));
+        best={c,base,start,end,n,k,dist};
+      }
+    }return best;
+  }
+  function curveEraseQueue219(hit,toggle=true,from=null){
+    if(!hit)return false;
+    const lo=from?.c===hit.c?Math.min(from.k,hit.k):hit.k,hi=from?.c===hit.c?Math.max(from.k,hit.k):hit.k;
+    for(let k=lo;k<=hi;k++){
+      const index=pendingEraseTiles.findIndex(p=>p.curveCut?.c===hit.c&&p.curveCut.k===k);
+      if(index>=0){if(toggle)pendingEraseTiles.splice(index,1);continue;}
+      const a=hit.start+(hit.end-hit.start)*k/hit.n,b=hit.start+(hit.end-hit.start)*(k+1)/hit.n;
+      pendingEraseTiles.push({curveCut:{c:hit.c,k,a,b,preview:curveClip219(hit.base,a,b,false)}});
+    }refreshEraseBanner();return true;
+  }
+  function curveErasePlan219(list,selected){
+    const out=[],cuts=new Map();
+    for(const p of selected)if(p.curveCut){
+      const v=p.curveCut;if(!cuts.has(v.c))cuts.set(v.c,[]);
+      cuts.get(v.c).push([v.a,v.b]);
+    }
+    if(!cuts.size)return {out:list,count:0};
+    let count=0;
+    for(const c of list){
+      const intervals=cuts.get(c);if(!intervals?.length){out.push(c);continue;}
+      const g=curveSaved219(c);if(!g){out.push(c);continue;}
+      const base=g.base||g,lo=g.clip?.[0]||0,hi=g.clip?.[1]??base.total;
+      let cursor=lo;
+      const keep=(a,b)=>{if(b-a>.001)out.push({...c,clip:[a,b]});};
+      for(const [a,b] of intervals.sort((x,y)=>x[0]-y[0])){
+        const start=Math.max(lo,Math.min(hi,a)),end=Math.max(start,Math.min(hi,b));
+        if(end<=cursor+1e-7)continue;
+        if(start>cursor+1e-7)keep(cursor,start);
+        cursor=end;
+      }
+      keep(cursor,hi);count+=intervals.length;
+    }return {out,count};
+  }
   function getEraseBannerText() {
     const base = (eraseMode === 'decor') ? 'Xóa vật trang trí' : 'Phá hiện vật';
     if (!pendingEraseTiles.length) return base;
-    return `${base} (${pendingEraseTiles.length} ô)`;
+    const curves=pendingEraseTiles.filter(p=>p.curveCut).length,other=pendingEraseTiles.length-curves;
+    return curves?`${base} (${curves} đoạn cong${other?' + '+other+' ô':''})`:`${base} (${other} ô)`;
   }
   function refreshEraseBanner() {
     if (state.tool !== 'erase') return;
@@ -26079,7 +26184,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
   }
   function clearPendingErase() {
-    pendingEraseTiles = [];
+    pendingEraseTiles = [];curveEraseDrag219=null;
     if (state.tool === 'erase') refreshEraseBanner();
   }
   function queuePendingErase(tx, ty, worldPt = null) {
@@ -26092,11 +26197,13 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         playSfx('click');refreshEraseBanner();return;
       }
     }
+    const curve=curveErasePick219(worldPt||gridToIso(tx,ty));
+    if(curve){curveEraseQueue219(curve);playSfx('click');return;}
     if (!canEraseTile(tx, ty, eraseMode)) {
       if (eraseMode === 'decor') toast('Chỉ xóa được vật trang trí!');
       return;
     }
-    const idx = pendingEraseTiles.findIndex(t => t.tx === tx && t.ty === ty);
+    const idx = pendingEraseTiles.findIndex(t => !t.curveCut&&!t.metroKey&&t.tx === tx && t.ty === ty);
     if (idx !== -1) {
       pendingEraseTiles.splice(idx, 1);
     } else {
@@ -26108,12 +26215,16 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function confirmPendingErase() {
     if (!pendingEraseTiles.length) return;
     const list = pendingEraseTiles.slice();
-    pendingEraseTiles = [];
+    const cut=curveErasePlan219(state.curveRoads||[],list);
+    if(cut.out.length>128){toast('Quá giới hạn 128 đoạn cong. Hãy xóa bớt đoạn trước.');return;}
+    pendingEraseTiles = [];curveEraseDrag219=null;
     pushUndoSnapshot();
-    let count = 0;
+    let count = cut.count;
+    if(cut.count){state.curveRoads=cut.out;markRoadYardDirty();layer65.key='';}
     let totalRef = 0;
     const savedPush = pushUndoSnapshot;
     for (const item of list) {
+      if(item.curveCut)continue;
       const { tx, ty, worldPt } = item;
       if(item.metroKey){
         if(state.metro187[item.metroKey]){
@@ -26547,6 +26658,11 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       roadDragging = false;
       dragStart = { x: e.clientX, y: e.clientY };
       camStart = { x: state.cam.x, y: state.cam.y };
+      curveEraseDrag219=null;
+      if(state.tool==='erase'&&!cityView173){
+        const hit=curveErasePick219(screenToWorld(e.clientX,e.clientY));
+        if(hit)curveEraseDrag219={id:e.pointerId,first:hit,last:hit,x:e.clientX,y:e.clientY,dragged:false};
+      }
       if(tool201(state.tool)){stroke201={cells:new Map()};dragWater201(e);return;}
       if (zoneState.active) {
         const zt = screenToTile(e.clientX, e.clientY);
@@ -26579,6 +26695,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         placeUnderground(tx, ty, state.tool);
       }
     } else if (activePointers.size === 2) {
+      curveEraseDrag219=null;
       if(drag187&&roadDragging){plan187=null;updateModeBanner(bName(state.tool),false);}
       stroke201=null;
       drag187=null;
@@ -26653,6 +26770,19 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const dx = e.clientX - dragStart.x;
     const dy = e.clientY - dragStart.y;
 
+    if(curveEraseDrag219&&state.tool==='erase'&&activePointers.size===1&&curveEraseDrag219.id===e.pointerId){
+      const d=curveEraseDrag219;
+      if(d.dragged||Math.hypot(dx,dy)>8){
+        if(!d.dragged){d.dragged=true;curveEraseQueue219(d.first,false);}
+        isDragging=true;isPanning=false;
+        const steps=Math.min(80,Math.max(1,Math.ceil(Math.hypot(e.clientX-d.x,e.clientY-d.y)/5)));
+        for(let j=1;j<=steps;j++){
+          const hit=curveErasePick219(screenToWorld(d.x+(e.clientX-d.x)*j/steps,d.y+(e.clientY-d.y)*j/steps));
+          if(hit){if(hit.c!==d.last?.c||hit.k!==d.last?.k)curveEraseQueue219(hit,false,d.last);d.last=hit;}
+          else d.last=null;
+        }d.x=e.clientX;d.y=e.clientY;
+      }return;
+    }
     if(movingTree165()&&activePointers.size===1&&Math.hypot(dx,dy)>8){isDragging=true;isPanning=false;const pt=screenToWorld(e.clientX,e.clientY),t=screenToTile(e.clientX,e.clientY);queueTreeMove165(t.tx,t.ty,pt,true);return;}
     // 1-finger direct drag for pending/moving building (locks camera pan completely)
     if (isDraggingBuilding && activePointers.size === 1 && state.pendingTile) {
@@ -26732,6 +26862,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const wasSingle = activePointers.size === 1, wasPinch61=activePointers.size===2&&activePointers.has(e.pointerId);
     activePointers.delete(e.pointerId);
     canvas.classList.remove('dragging');
+    const cutDrag=curveEraseDrag219;curveEraseDrag219=null;
+    if(cutDrag?.dragged&&wasSingle){isDragging=false;isPanning=false;return;}
     if(wasPinch61&&resumePan61())return;
     if(tool201(state.tool)&&wasSingle){if(stroke201){dragWater201(e);commitWater201();}return;}
     if (zoneState.active && zoneState.dragging) {
@@ -26777,6 +26909,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
   });
   canvas.addEventListener('pointercancel', (e) => {
+    curveEraseDrag219=null;
     stroke201=null;
     if(drag187&&roadDragging){plan187=null;updateModeBanner(bName(state.tool),false);}
     drag187=null;roadDragging=false;
