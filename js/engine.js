@@ -19,6 +19,11 @@
   const CURB_MAX_SHIFT_TILE = .25;
   const CORNER_AUTO_SHIFT_MAX = .60;
   const HILTON_TO_BITEXCO_RATIO = .54;
+  const HILTON_PALETTE = Object.freeze({
+    glassLeft:'#132a46',glassFront:'#1d4e6e',glassRight:'#2b7a8b',
+    glassHighlight:'#56cfe1',bandSilver:'#cbd5e1',crownLattice:'#e2e8f0',
+    crownCore:'#ffb703',crownCoreShade:'#fb8500',signText:'#ffffff'
+  });
   const BITEXCO_PODIUM_HEIGHT = 6, BITEXCO_DRUM_HEIGHT = 155;
   const bitexcoHeight = BITEXCO_PODIUM_HEIGHT + BITEXCO_DRUM_HEIGHT;
   const hiltonHeight232 = bitexcoHeight * HILTON_TO_BITEXCO_RATIO;
@@ -814,7 +819,7 @@
   }
   // id, full name, card, lot width/depth, vertical clearance, price, description, section
   const district196=[
-    [HILTON232,'Hilton Saigon Hotel','Hilton Saigon<br>Hotel',1,1,hiltonHeight232,1800,'Khách sạn kính xanh thép, khối đế bo cong và crown nan than.','com'],
+    [HILTON232,'Hilton Saigon Hotel','Hilton Saigon<br>Hotel',1,1,hiltonHeight232,1800,'Khách sạn tháp kính chàm–ngọc vát cạnh, đế giật cấp, chỉ sàn bạc và crown khung thép hở ôm lõi hổ phách.','com'],
     ['lm_sg_centre','Saigon Centre / Takashimaya','Saigon<br>Centre',3,2,151,2800,'Tháp kính xanh xám trên khối đế mua sắm Takashimaya.','com'],
     ['lm_sg_times','Times Square Saigon','Times Square<br>Saigon',2,2,122,2600,'Hai tháp kính xanh ngọc nối bằng khe đèn dọc.','com'],
     ['lm_sg_ifc','IFC One Saigon','IFC One<br>Saigon',2,2,111,2500,'Tháp kính xám khói mặt cong với tum tròn và sảnh hàng cột.','com'],
@@ -912,79 +917,133 @@
     return {canvas,w:sw,h:sh,ax,ay,buildTop:ay-roof-4,buildBottom:ay+(fw+fh-2)*ISO_HH/2};
   }
   function drawHilton232(c,P,n,finish){
-    const H=hiltonHeight232,z1=H*.25,z2=H*.88,{podium,canopy,tower,radius,canopyRadius}=hiltonPlan232();
-    const ink=n?'#34424e':'#465663',frame=n?'#222b34':'#3e4d58';
-    const roof=n?'#71828e':'#b4c2ca',rail=n?'#4d5c65':'#414b53';
-    const poly=(pts,fill,edge=ink,lw=.5)=>{
+    const H=hiltonHeight232,{podium,canopy,tower,radius}=hiltonPlan232();
+    const pal=HILTON_PALETTE,ink=n?'#101c2a':'#162638';
+    const mix=(a,b,t)=>{
+      const v=x=>parseInt(x.slice(1),16),A=v(a),B=v(b);
+      return '#'+[16,8,0].map(k=>Math.round(((A>>k)&255)*(1-t)+((B>>k)&255)*t).toString(16).padStart(2,'0')).join('');
+    };
+    const shade=(col,t=.23)=>n?mix(col,'#111b30',t):col;
+    const poly=(pts,fill,edge=ink,lw=.48)=>{
       c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));
       if(fill){c.closePath();c.fillStyle=fill;c.fill();}
       if(edge){c.strokeStyle=edge;c.lineWidth=lw;c.stroke();}
     };
-    const line=(a,b,col=ink,w=.5)=>poly([a,b],null,col,w);
-    const rect=([a,b,d,e])=>[[a,b],[d,b],[d,e],[a,e]];
-    const round=([a,b,d,e],R)=>{
-      const pts=[],corners=[[a+R,b+R,Math.PI],[d-R,b+R,-Math.PI/2],[d-R,e-R,0],[a+R,e-R,Math.PI/2]];
-      for(const [x,y,t] of corners)for(let i=0;i<=5;i++){
-        const k=t+i*Math.PI/10;pts.push([x+R*Math.cos(k),y+R*Math.sin(k)]);
-      }
-      return pts;
-    };
+    const line=(a,b,col=ink,w=.48)=>poly([a,b],null,col,w);
     const at=(p,z)=>P(p[0],p[1],z);
-    const eachEdge=(pts,fn)=>{
+    const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+    const inset=([a,b,d,e],x,y=x)=>[a+x,b+y,d-x,e-y];
+    // Asymmetric bevels expose distinct folded faces in all four rotations.
+    const chamfer=([a,b,d,e],r)=>{
+      const k=Math.min(r,(d-a)*.23,(e-b)*.23);
+      return [[a+k,b],[d-k,b],[d,b+k*.68],[d,e-k],
+        [d-k,e],[a+k*.72,e],[a,e-k],[a,b+k]];
+    };
+    const edges=(pts,fn)=>{
       for(let i=0;i<pts.length;i++){
         const a=pts[i],b=pts[(i+1)%pts.length],p=at(a,0),q=at(b,0);
-        fn(a,b,p,q,q[0]<p[0],i);
+        const dx=q[0]-p[0],dy=q[1]-p[1];
+        if(Math.abs(dx)<.001)continue;
+        fn(a,b,dx<0,dy/Math.abs(dx),i);
       }
     };
-    const glass=(pts,z,h)=>{
-      eachEdge(pts,(a,b,p,q,front)=>{
+    const faceColor=slope=>slope>.27?pal.glassRight:slope<-.27?pal.glassLeft:pal.glassFront;
+    const quad=(a,b,z0,z1,col,edge=null,lw=.4)=>poly([at(a,z0),at(b,z0),at(b,z1),at(a,z1)],col,edge,lw);
+    const roof=(pts,z,col)=>poly(pts.map(p=>at(p,z)),col,ink,.5);
+    const ribbon=(pts,z0,z1,count)=>{
+      const step=(z1-z0)/count,band=Math.min(.48,step*.17);
+      edges(pts,(a,b,front,slope,i)=>{
         if(!front)return;
-        const L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<1e-6)return;
-        const shade=q[1]>p[1],cols=Math.max(1,Math.round(L/2.65)),rows=Math.max(1,Math.round(h/3.25));
-        const dx=L/cols,dy=h/rows,origin=at(b,z);
-        c.save();c.transform((p[0]-q[0])/L,(p[1]-q[1])/L,0,-1,...origin);
-        c.fillStyle=frame;c.fillRect(0,0,L,h);
-        for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
-          const k=(i*7+j*11+i*j+Number(shade)*3)%7;
-          c.fillStyle=n?(k===0?'#c9d9dc':k===1?'#dfcba5':'#4d6378'):
-            (shade?['#647d91','#7890a2','#8ba3b2']:['#819bae','#a0b5c3','#718b9f'])[k%3];
-          const gap=Math.min(.34,dx*.18);
-          c.fillRect(i*dx+gap/2,j*dy+.23,dx-gap,Math.max(.05,dy-.46));
+        const base=shade(faceColor(slope));
+        quad(a,b,z0,z1,base,ink,.52);
+        for(let j=0;j<count;j++){
+          const z=z0+j*step;
+          // Long horizontal reflection patches, no uniform vertical mullions.
+          if((j*7+i*3)%5===1){
+            const f=slope>.18?.27:.11;
+            quad(lerp(a,b,.18),lerp(a,b,.77),z+band+.14,z+step-.16,
+              mix(base,pal.glassHighlight,n?f*.5:f));
+          }
+          if(n&&(j+i*2)%7===3)
+            quad(lerp(a,b,.57),lerp(a,b,.76),z+band+.25,z+step-.22,'#9b845f');
+          quad(a,b,z,z+band,shade(pal.bandSilver,.3));
+          line(at(a,z+band),at(b,z+band),mix(base,ink,.45),.22);
         }
-        c.restore();
-        line(at(a,z+h),at(b,z+h),ink,.62);
+        line(at(a,z0),at(a,z1),ink,.48);
+        line(at(a,z1),at(b,z1),shade(pal.bandSilver,.25),.58);
       });
+      roof(pts,z1,shade(mix(pal.glassFront,pal.bandSilver,.48)));
     };
-    const base=round(podium,radius),outer=round(canopy,canopyRadius),cz=H*.05,th=H*.009;
-    const canopyPass=front=>eachEdge(outer,(a,b,p,q,visible,i)=>{
-      if(visible!==front)return;
-      const j=(i+1)%outer.length;
-      poly([at(a,cz),at(b,cz),at(base[j],cz),at(base[i],cz)],roof,ink,.38);
-      if(front)poly([at(a,cz-th),at(b,cz-th),at(b,cz),at(a,cz)],rail,ink,.34);
-    });
+    c.save();c.lineJoin='miter';c.lineCap='butt';c.miterLimit=3;
+    // All geometry stays within the existing placement/canopy envelope.
+    const base=chamfer(podium,radius),tier2=chamfer(inset(podium,1.05,.9),radius*1.12);
+    const tier3=chamfer(inset(podium,2.1,1.8),radius*.9);
+    const shaft=chamfer(tower,radius*.88);
+    const z1=H*.125,z2=H*.205,z3=H*.29,z4=H*.86;
     if(finish)foot194(c,base.map(p=>at(p,0)));
-    canopyPass(false);
-    glass(base,0,z1);
-    poly(base.map(p=>at(p,z1)),roof,ink,.65);
-    eachEdge(base,(a,b,p,q,front)=>{if(front)line(at(a,z1-.65),at(b,z1-.65),rail,.45);});
-    canopyPass(true);
-    const slab=rect(tower);
-    glass(slab,z1,z2-z1);
-    poly(slab.map(p=>at(p,z2)),'#343e49',ink,.55);
-    for(const front of [false,true])eachEdge(slab,(a,b,p,q,visible)=>{
+    ribbon(base,0,z1,3);
+    // Compact entrance rim, entirely above ground; never draw a ground slab.
+    const rim=chamfer(canopy,radius*1.15),rimZ=H*.045,rimT=H*.008;
+    edges(rim,(a,b,front,slope,i)=>{
+      if(!front)return;
+      const j=(i+1)%rim.length;
+      poly([at(a,rimZ),at(b,rimZ),at(base[j],rimZ),at(base[i],rimZ)],
+        shade(pal.bandSilver,.25),ink,.34);
+      quad(a,b,rimZ-rimT,rimZ,shade(pal.glassFront),ink,.32);
+    });
+    ribbon(tier2,z1,z2,2);
+    ribbon(tier3,z2,z3,2);
+    ribbon(shaft,z3,z4,Math.max(12,Math.round((z4-z3)/2.9)));
+    // Crown cage above tower, with stepped amber solid core and a lower dark wing.
+    const cageRect=inset(tower,.55,.55),cage=chamfer(cageRect,radius*.65);
+    const lattice=shade(pal.crownLattice,.12);
+    const latticePass=front=>edges(cage,(a,b,visible,slope)=>{
       if(visible!==front)return;
-      const L=Math.hypot(b[0]-a[0],b[1]-a[1]),cols=Math.max(2,Math.round(L/2.8));
-      const col=front?'#414c56':'#303942';
-      const along=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
-      for(let i=0;i<=cols;i++){const v=along(i/cols);line(at(v,z2),at(v,H),col,front?.72:.55);}
-      for(let i=0;i<=3;i++){const z=z2+(H-z2)*i/3;line(at(a,z),at(b,z),col,front?.75:.5);}
-      if(front&&q[1]>p[1]){
-        const o=at(b,H-1.3);
-        c.save();c.transform((p[0]-q[0])/L,(p[1]-q[1])/L,0,1,...o);
-        c.font='bold 3px sans-serif';c.fillStyle='#f4f5f3';
-        c.textAlign='left';c.textBaseline='top';c.fillText('Hilton',.4,0,L-.8);c.restore();
+      const L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      const cols=Math.max(1,Math.round(L/3.8));
+      for(let i=0;i<=cols;i++){
+        const p=lerp(a,b,i/cols);
+        line(at(p,z4),at(p,H),front?lattice:mix(lattice,pal.glassLeft,.35),front?.72:.48);
+      }
+      for(const t of [0,.48,1]){
+        const z=z4+(H-z4)*t;
+        line(at(a,z),at(b,z),front?lattice:mix(lattice,pal.glassLeft,.35),front?.72:.48);
       }
     });
+    const coreTier=(rect,z0,z1)=>{
+      const pts=chamfer(rect,radius*.45);
+      edges(pts,(a,b,front,slope)=>{
+        if(front)quad(a,b,z0,z1,slope<-.22?pal.crownCoreShade:pal.crownCore,ink,.32);
+      });
+      roof(pts,z1,mix(pal.crownCore,'#fff2c4',.28));
+    };
+    latticePass(false);
+    const coreRect=inset(cageRect,1.3,1.25),cz1=H*.905,cz2=H*.952;
+    coreTier(coreRect,z4,cz1);
+    coreTier(inset(coreRect,1.15,.8),cz1,cz2);
+    // Side service wall follows the model rotation and stops below the lattice.
+    const [a,b,d,e]=tower;
+    const wing=chamfer([a,b+.5,a+(d-a)*.18,e-.5],.55);
+    edges(wing,(u,v,front)=>{if(front)quad(u,v,z4,H*.94,shade(pal.glassLeft),ink,.48);});
+    roof(wing,H*.94,shade(pal.glassLeft));
+    latticePass(true);
+    // Attach the logo to the brightest broad visible crown face.
+    let sign=null;
+    edges(cage,(a,b,front,slope)=>{
+      if(!front)return;
+      const L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      const score=L*(slope>.18?1.4:1);
+      if(!sign||score>sign.score)sign={a,b,L,score};
+    });
+    if(sign){
+      const {a,b,L}=sign,p=at(a,0),q=at(b,0),o=at(b,H-.9);
+      c.save();c.transform((p[0]-q[0])/L,(p[1]-q[1])/L,0,1,...o);
+      c.font='bold 3.1px sans-serif';c.textAlign='right';c.textBaseline='top';
+      c.strokeStyle=pal.glassLeft;c.lineWidth=.8;c.lineJoin='round';
+      c.strokeText('Hilton',L-.35,0,Math.max(1,L-.7));
+      c.fillStyle=pal.signText;c.fillText('Hilton',L-.35,0,Math.max(1,L-.7));c.restore();
+    }
+    c.restore();
   }
   function drawShop192(c,id,W,D,r,n,finish=!n,skin){
     const contact=(x,y,z,size)=>{if(finish&&z>0)roofShade193(c,P(x,y,z),size);};
