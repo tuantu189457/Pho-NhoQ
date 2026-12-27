@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v221-curve-network';
+    badge.textContent='v222-curve-terminal';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -2889,6 +2889,20 @@
   // It is invalidated with the road topology, never on animation frames.
   let junctionScope212=null;
   const junctionKey212=(x,y)=>y*MAP_SIZE+x;
+  // V222: extend a terminal only along its existing axis to a nearby curve.
+  function curveTerminal222(x,y,ux,uy,items){
+    let best=null;
+    for(const {g} of items)for(let i=1;i<g.nodes.length;i++){
+      const a=g.nodes[i-1].p,b=g.nodes[i].p;
+      const dx=b[0]-a[0],dy=b[1]-a[1],den=ux*dy-uy*dx;
+      if(Math.abs(den)<1e-8)continue;
+      const ax=a[0]-x,ay=a[1]-y;
+      const t=(ax*dy-ay*dx)/den,u=(ax*uy-ay*ux)/den;
+      if(t<0||t>g.outer+.48||u< -1e-7||u>1+1e-7)continue;
+      if(best===null||t<best)best=t;
+    }
+    return best;
+  }
   function diagScope212(){
     if(junctionScope212?.rev===trafficRoadRevision38&&junctionScope212.grid===state.grid&&junctionScope212.curveRef===state.curveRoads)return junctionScope212;
     const cells=new Map(),pairs=new Map(),pairCells=new Set();
@@ -2901,7 +2915,23 @@
     // V216: acquire only ordinary/diagonal tiles touched by a saved curve.
     // One connected approach tile provides the original legacy-width seam.
     if(state.curveRoads?.length){
-      const touched=curveTopology215().occupied;
+      const topology=curveTopology215(),touched=topology.occupied;
+      // A cap can end in the neighboring tile without its center being
+      // included in the curve footprint. Acquire these terminals as well.
+      const near=new Set();
+      for(const k of touched){
+        const x=k%MAP_SIZE,y=Math.floor(k/MAP_SIZE);
+        for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)
+          if(isInBounds(x+dx,y+dy))near.add(junctionKey212(x+dx,y+dy));
+      }
+      for(const k of near){
+        const x=k%MAP_SIZE,y=Math.floor(k/MAP_SIZE);
+        if(!diagRoad207(diagCell204(x,y)))continue;
+        const arms=diagDirs204.filter(([dx,dy])=>diagNeighbor204(x,y,x+dx,y+dy));
+        if(arms.length!==1)continue;
+        const [dx,dy]=arms[0],n=Math.hypot(dx,dy);
+        if(curveTerminal222(x,y,-dx/n,-dy/n,topology.items)!==null){add(x,y);seeds.push({x,y});}
+      }
       for(const k of touched){
         const x=k%MAP_SIZE,y=Math.floor(k/MAP_SIZE);
         if(!diagRoad207(diagCell204(x,y)))continue;
@@ -3213,7 +3243,14 @@
         }
       }return false;
     };
-    for(const n of nodes)n.blockCap=capBlocked(n);
+    for(const n of nodes){
+      n.curveJoin=null;
+      if(curves.length&&n.arms.length===1&&!pairCells.has(key(n.x,n.y))){
+        const a=n.arms[0];
+        n.curveJoin=curveTerminal222(n.x,n.y,-a.ux,-a.uy,curves);
+      }
+      n.blockCap=n.curveJoin!==null||capBlocked(n);
+    }
     let holes=[],oldAsphalt=null;
     const curveSurface=curves.length?junctionIndex212():null;
     const cornerCenters=nodes.filter(n=>groupOf.has(key(n.x,n.y))||pairHubs.has(key(n.x,n.y)));
@@ -3237,6 +3274,10 @@
           const joint=Math.min(.18,a.n*.5);
           const p=section(a,0,w,-1),q=section(a,0,w,1);
           draw(node,[p,section(a,joint,w,-1),section(a,end,ew,-1),section(a,end,ew,1),section(a,joint,w,1),q]);
+          if(arms.length===1&&node.curveJoin!==null){
+            const t=-node.curveJoin;
+            draw(node,[p,section(a,t,w,-1),section(a,t,w,1),q],kind==='asphalt');
+          }
           if(arms.length===1&&!node.blockCap){
             const cap=[];
             for(let i=0;i<=16;i++){const t=Math.PI*i/16;cap.push(section(a,-Math.min(terminal+inflate,w)*Math.sin(t),w*Math.cos(t)));}
