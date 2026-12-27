@@ -15,6 +15,14 @@ body.city-view173 #game-wrap > :not(canvas):not(#city-view-exit173):not(script):
 #city-view-exit173[hidden]{display:none!important}
 body.city-view173 #city-view-exit173:not([hidden]){display:grid!important;place-items:center;position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:42px;height:42px;z-index:9999;border:1px solid rgba(100,88,72,.45);border-radius:9px;background:rgba(250,242,226,.84);color:#54483c;font:700 25px/1 system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
 </style>
+<style>
+@media (pointer:coarse), (max-width:900px) {
+  html body #game-wrap#game-wrap *,html body *:not(svg),html body *::before,html body *::after {
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+  }
+  #lane237,#laneActions237,#smartPicker252 {background:rgba(31,49,57,.96)!important}
+}
+</style>
 </head>
 <body class="is-loading">
 <div id="boot-error151" hidden role="alert" style="position:fixed;inset:0;z-index:100000;background:#f7f1e4;color:#493e34;display:none;place-items:center;padding:20px;text-align:center;font:600 15px/1.5 system-ui,sans-serif;">
@@ -617,7 +625,7 @@ body.city-view173 #city-view-exit173:not([hidden]){display:grid!important;place-
 </div>
 
 <link rel="stylesheet" href="css/themes-and-stock.css">
-<script defer src="js/engine.js?v=v276-seam-coords-fix"></script>
+<script defer src="js/engine.js?v=v277-glass-tiers-perf"></script>
 
   <!-- Cozy NPC Story & Commercial Quests Modal -->
   <div id="quest-backdrop" style="display:none;position:fixed;inset:0;background:rgba(90,74,63,0.36);backdrop-filter:none;-webkit-backdrop-filter:none;z-index:80;align-items:center;justify-content:center;padding:12px;">
