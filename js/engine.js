@@ -1808,7 +1808,7 @@
       const vert=axis===5,dx=vert?0:1,dy=vert?1:0;
       let safe=true;for(let d=-2;d<=2;d++){
         const xx=x+d*dx,yy=y+d*dy;
-        if(state.grid[yy]?.[xx]?.type!=='road'||swStraightAxis(xx,yy,roadMask(xx,yy))!==axis||rcGetProps(xx,yy).some(p=>p.signal)){safe=false;break;}
+        if(state.grid[yy]?.[xx]?.type!=='road'||diagAffected209(xx,yy)||swStraightAxis(xx,yy,roadMask(xx,yy))!==axis||rcGetProps(xx,yy).some(p=>p.signal)){safe=false;break;}
       }
       if(!safe||busy.has(y*MAP_SIZE+x)||rcGetProps(x,y).length||swTreeCandidate(x,y,roadMask(x,y)))continue;
       const dual=getDualRoadInfo(x,y),seed=((x*73856093)^(y*19349663))>>>0;
@@ -2445,6 +2445,15 @@
     if(get(x,y)?.type!=='road')return false;
     return diagDirs204.some(([dx,dy])=>Math.abs(dx)+Math.abs(dy)===2?diagLink204(x,y,x+dx,y+dy,get):diagAxis204(get(x+dx,y+dy))&&diagNeighbor204(x,y,x+dx,y+dy,get));
   }
+  // V209: shared world-space widths; old road IDs and topology are untouched.
+  function diagWidths209(){
+    const unit=Math.hypot(ISO_HW,ISO_HH),curb=CONFIG.map.roadInset/2;
+    const bevel=CONFIG.map.curbBevelWidth*BOULEVARD.outerRibbonWidthFactor/unit;
+    const gutter=CONFIG.map.gutterWidth*BOULEVARD.outerRibbonWidthFactor/unit;
+    const asphalt=Math.max(.07,curb-bevel-gutter);
+    return {outer:.5,curb,gutter:curb-bevel,asphalt,edge:asphalt-BOULEVARD.lanePaintInsetPx/TILE_SIZE};
+  }
+  function diagAffected209(x,y,get=diagCell204){return !!diagAxis204(get(x,y))||diagMixed206(x,y,get);}
   function diagPaint204(ctx,cells,get=diagCell204,night=false){
     if(!cells.length)return;
     const byKey=new Map(),add=(x,y)=>byKey.set(y*MAP_SIZE+x,{x,y});
@@ -2453,17 +2462,8 @@
       for(const [dx,dy] of diagDirs204)
         if(diagMixed206(x+dx,y+dy,get)&&diagNeighbor204(x,y,x+dx,y+dy,get))add(x+dx,y+dy);
     }
-    // V208: widths are fractions of a world tile, never screen-axis compensated.
-    const worldScale=Math.hypot(ISO_HW,ISO_HH),half=CONFIG.map.roadInset*.5;
-    const bevel=CONFIG.map.curbBevelWidth*.45/worldScale;
-    const gutter=CONFIG.map.gutterWidth*.45/worldScale;
-    const widths=a=>{
-      const diagonal=!!(a.dx&&a.dy);
-      return {outer:diagonal?half+.10:.5,curb:half,
-        gutter:half-(diagonal?.024:bevel),
-        asphalt:Math.max(.07,half-(diagonal?.024+.016:bevel+gutter)),
-        edge:half-(diagonal?.024:bevel)-BOULEVARD.lanePaintInsetPx/TILE_SIZE};
-    };
+    // V209: use the same cross-section as the existing two-lane ribbon.
+    const W=diagWidths209(),widths=()=>W;
     const nodes=[...byKey.values()].map(({x,y})=>{
       const arms=diagDirs204.filter(([dx,dy])=>diagNeighbor204(x,y,x+dx,y+dy,get)).map(([dx,dy])=>{
         const n=Math.hypot(dx,dy),ux=dx/n,uy=dy/n;
@@ -2471,6 +2471,27 @@
       });
       return {x,y,arms};
     });
+    // Close only small triangular faces bounded by three real graph links.
+    const nodeMap=new Map(nodes.map(n=>[n.y*MAP_SIZE+n.x,n]));
+    const key=(x,y)=>y*MAP_SIZE+x,edgeKey=(n,a)=>key(n.x,n.y)+':'+a.dx+','+a.dy;
+    const tiny=[],seen=new Set(),innerSides=new Set(),internalEdges=new Set();
+    const mark=(p,q,r)=>{
+      const a={dx:q.x-p.x,dy:q.y-p.y},sign=Math.sign(a.dx*(r.y-p.y)-a.dy*(r.x-p.x));
+      innerSides.add(edgeKey(p,a)+':'+sign);internalEdges.add(edgeKey(p,a));
+    };
+    for(const n of nodes)for(let i=0;i<n.arms.length;i++)for(let j=i+1;j<n.arms.length;j++){
+      const a=n.arms[i],b=n.arms[j],p=nodeMap.get(key(n.x+a.dx,n.y+a.dy)),q=nodeMap.get(key(n.x+b.dx,n.y+b.dy));
+      if(!p||!q||!diagNeighbor204(p.x,p.y,q.x,q.y,get))continue;
+      const area=Math.abs(a.dx*b.dy-a.dy*b.dx)/2;if(area<1e-8)continue;
+      const id=[key(n.x,n.y),key(p.x,p.y),key(q.x,q.y)].sort((a,b)=>a-b).join(':');
+      if(seen.has(id))continue;seen.add(id);
+      const radius=2*area/(a.n+b.n+Math.hypot(p.x-q.x,p.y-q.y));
+      const gap=area*Math.pow(Math.max(0,1-W.asphalt/radius),2);
+      if(gap>.20)continue;
+      tiny.push({n,points:[[0,0],[a.dx,a.dy],[b.dx,b.dy]]});
+      mark(n,p,q);mark(p,n,q);mark(n,q,p);mark(q,n,p);mark(p,q,n);mark(q,p,n);
+    }
+    const disk=w=>Array.from({length:20},(_,i)=>[Math.cos(i*Math.PI/10)*w,Math.sin(i*Math.PI/10)*w]);
     const hull=p=>{
       const a=p.slice().sort((u,v)=>u[0]-v[0]||u[1]-v[1]),cross=(o,u,v)=>(u[0]-o[0])*(v[1]-o[1])-(u[1]-o[1])*(v[0]-o[0]);
       const lo=[],hi=[];
@@ -2497,7 +2518,7 @@
           const w=widths(a)[kind],end=a.n*.5+.008;
           const p=section(a,0,w,-1),q=section(a,0,w,1);
           poly(node,[p,section(a,end,w,-1),section(a,end,w,1),q],z);
-          const joint=Math.min(.19,a.n*.5);
+          const joint=Math.min(.22,a.n*.5);
           hub.push(p,q,section(a,joint,w,-1),section(a,joint,w,1));
           if(arms.length===1){
             const cap=[];
@@ -2505,7 +2526,7 @@
             poly(node,cap,z);
           }
         }
-        if(arms.length>1)poly(node,hull(hub),z);
+        if(arms.length>1)poly(node,hull(hub.concat(disk(W[kind]))),z);
         if(!arms.length){
           const d=diagAxis204(get(node.x,node.y))||1,a={dx:1,dy:d,ux:Math.SQRT1_2,uy:d*Math.SQRT1_2,nx:-d*Math.SQRT1_2,ny:Math.SQRT1_2};
           const w=widths(a)[kind],cap=[];
@@ -2513,40 +2534,72 @@
           poly(node,cap,z);
         }
       }
+      if(kind==='asphalt')for(const {n,points} of tiny)poly(n,points,z);
       ctx.fill();
     };
     const color=state.colorMode,sw=color?CONFIG.colors.sidewalkTop:'#ecebe3';
+    const capRoad=.16,capCurb=capRoad+W.curb-W.asphalt,capOuter=capCurb+.045;
+    const trim=(node,a)=>{
+      let t=.23;
+      for(const b of node.arms){
+        if(a===b)continue;
+        const dot=a.ux*b.ux+a.uy*b.uy,cross=Math.abs(a.ux*b.uy-a.uy*b.ux);
+        if(cross>1e-6)t=Math.max(t,W.asphalt*(1+dot)/cross+.055);
+      }
+      return t;
+    };
     ctx.save();try{
       ctx.setLineDash([]);
-      layer('outer',color?'#B8B2A6':'#b8b5ae',0,.34);
-      layer('outer',sw,SIDEWALK_ELEV,.34);
-      layer('curb',color?CONFIG.map.curbStoneLight:'#c7c5bd',SIDEWALK_ELEV,.24);
-      layer('gutter',color?CONFIG.map.curbGutterColor:'#b8b5ae',ROAD_Z,.215);
-      layer('asphalt',tyMode110?noirRoadFill116('road'):(color?asphalt184(night):'#e0e0d8'),ROAD_Z,.195);
+      // Pass 1: sidewalk and curb union; pass 2: asphalt union over it.
+      layer('outer',color?'#B8B2A6':'#b8b5ae',0,capOuter);
+      layer('outer',sw,SIDEWALK_ELEV,capOuter);
+      layer('curb',color?CONFIG.map.curbStoneLight:'#c7c5bd',SIDEWALK_ELEV,capCurb);
+      layer('gutter',color?CONFIG.map.curbGutterColor:'#b8b5ae',ROAD_Z,capRoad+W.gutter-W.asphalt);
+      layer('asphalt',tyMode110?noirRoadFill116('road'):(color?asphalt184(night):'#e0e0d8'),ROAD_Z,capRoad);
       const at=(node,a,t,w=0,sign=1)=>{const p=section(a,t,w,sign);return gridToIso(node.x+p[0],node.y+p[1]);};
       ctx.beginPath();ctx.strokeStyle=tyMode110?roadPaintColor116():color?roadPaint:'#F0EEE7';ctx.lineWidth=.8;ctx.lineCap='butt';ctx.lineJoin='round';
       for(const node of nodes){
         const arms=node.arms,straight=arms.length===2&&arms[0].dx+arms[1].dx===0&&arms[0].dy+arms[1].dy===0;
         for(const a of arms)for(const sign of [-1,1]){
-          const trim=straight?0:arms.length===1?.09:Math.min(a.n*.5,arms.length>2?.39:.28);
-          if(a.n*.5<=trim)continue;
-          const edge=widths(a).edge,p=at(node,a,trim,edge,sign),q=at(node,a,a.n*.5,edge,sign);
+          if(innerSides.has(edgeKey(node,a)+':'+sign))continue;
+          const t=straight?0:arms.length===1?.075:Math.min(a.n*.5,trim(node,a));
+          if(a.n*.5<=t)continue;
+          const edge=W.edge,p=at(node,a,t,edge,sign),q=at(node,a,a.n*.5,edge,sign);
           ctx.moveTo(p.x,p.y-ROAD_Z);ctx.lineTo(q.x,q.y-ROAD_Z);
         }
       }
       ctx.stroke();
+      // Zebra stripes are parallel to each branch axis, distributed across it
+      // perpendicular to travel. No stripe is allowed in a crowded junction.
+      ctx.beginPath();
+      const half=Math.max(.045,W.edge-.013);
+      for(const node of nodes)if(node.arms.length>=3)for(const a of node.arms){
+        if(internalEdges.has(edgeKey(node,a)))continue;
+        const next=nodeMap.get(key(node.x+a.dx,node.y+a.dy));
+        if(next&&next.arms.length>=3)continue;
+        const start=trim(node,a),end=Math.min(a.n*.5-.018,start+.155);
+        if(end-start<.09)continue;
+        const step=2*half/5;
+        for(let k=0;k<5;k++){
+          const lo=-half+(k+.16)*step,hi=-half+(k+.84)*step;
+          poly(node,[section(a,start,lo,1),section(a,end,lo,1),section(a,end,hi,1),section(a,start,hi,1)],ROAD_Z);
+        }
+      }
+      ctx.fillStyle=tyMode110?roadPaintColor116('edge'):(color?'#FFFDF2':'#F7F5EF');ctx.fill();
       const paths=[];
       for(const node of nodes){
         const [a,b]=node.arms;
         if(!a||node.arms.length>2)continue; // no yellow line across a junction
-        const p={u:node.x+a.dx*.5,v:node.y+a.dy*.5};
-        if(!b){paths.push([p,{u:node.x+a.ux*.11,v:node.y+a.uy*.11}]);continue;}
-        const q={u:node.x+b.dx*.5,v:node.y+b.dy*.5};
+        const point=(a,t)=>({u:node.x+a.ux*t,v:node.y+a.uy*t});
+        const end=a=>{const next=nodeMap.get(key(node.x+a.dx,node.y+a.dy));return a.n*.5-(next&&next.arms.length>2?.035:0);};
+        const p=point(a,end(a));
+        if(!b){paths.push([p,point(a,.10)]);continue;}
+        const q=point(b,end(b));
         if(a.dx+b.dx===0&&a.dy+b.dy===0){paths.push([p,q]);continue;}
         const curve=[];for(let i=0;i<=8;i++){const t=i/8,k=1-t;curve.push({u:k*k*p.u+2*k*t*node.x+t*t*q.u,v:k*k*p.v+2*k*t*node.y+t*t*q.v});}
         paths.push(curve);
       }
-      ctx.beginPath();appendDashes39(ctx,paths);ctx.strokeStyle=tyMode110?roadPaintColor116('center'):color?(night?'#C4AA6C':'#E9CD83'):'#D1C9B8';ctx.lineWidth=1.25;ctx.stroke();
+      ctx.beginPath();appendDashes39(ctx,paths);ctx.strokeStyle=tyMode110?roadPaintColor116('center'):color?(night?'#C4AA6C':roadCenterPaint):'#D1C9B8';ctx.lineWidth=1.25;ctx.stroke();
     }finally{ctx.restore();}
   }
   function diagPreview204(ctx){
@@ -4088,7 +4141,7 @@
     for(let i=0;i<4;i++){
       if(!(m&(1<<i)))continue;
       const dx=rcDX[i],dy=rcDY[i],jx=x+dx,jy=y+dy;
-      if(!roadJunction34(jx,jy)||bridgeDeckInfo174(jx,jy))continue;
+      if(!roadJunction34(jx,jy)||bridgeDeckInfo174(jx,jy)||diagAffected209(jx,jy))continue;
       if(dual&&((dual.axis==='u')!==!!dx))continue;
       // Avoid painting across a tight 90-degree bend.
       const straight=!!(m&(1<<((i+2)%4)));
@@ -4132,6 +4185,7 @@
     const key=y*MAP_SIZE+x;
     if(rcProps.has(key))return rcProps.get(key);
     const list=[];rcProps.set(key,list);
+    if(diagAffected209(x,y))return list;
     const dual=getDualRoadInfo(x,y);
     if(dual&&!dual.isCross)return list;
     const m=rcSignalMask(x,y),n=rcCount(m),signal=rcHasSignal(x,y);
@@ -19852,7 +19906,7 @@ function trafficEdge(x,y,dx,dy,walk,side){
   else if(!walk&&bd&&bd.width===2){const sec=dualLaneSection38(),amount=.5-sec.outerLane,cross=bd.cross===bd.lo?-amount:amount;off=bd.h?dx*cross:-dy*cross;}
 
   const norm=Math.hypot(dx,dy)||1;
-  if(Math.abs(dx)+Math.abs(dy)===2)off=walk?.29*side:.10;
+  if(Math.abs(dx)+Math.abs(dy)===2||diagAffected209(x,y)||diagAffected209(x+dx,y+dy))off=walk?.37*side:Math.min(.085,diagWidths209().asphalt*.68);
   return {x:x+dx*.5-dy*off/norm,y:y+dy*.5+dx*off/norm};
 }
 function trafficGetPath(e,walk){
@@ -19870,11 +19924,12 @@ function trafficGetPath(e,walk){
   // Cubic handles follow the incoming/outgoing lane; remain in current tile.
   let r=.29;
   if(ix===-ox&&iy===-oy)r=.36;
+  if(!walk&&diagAffected209(x,y)&&!(ix===-ox&&iy===-oy))r=.39;
   q={x,y,nx,ny,px,py,side,roadRevision:trafficRoadRevision38, ax:a.x,ay:a.y,bx:b.x,by:b.y,
     cx:a.x+ix*r,cy:a.y+iy*r,dx:b.x-ox*r,dy:b.y-oy*r,
     gx:x,gy:y,hx:ox,hy:oy};
   if(nx===x&&ny===y){q.ax=q.bx=q.cx=q.dx=x;q.ay=q.by=q.cy=q.dy=y;}
-  if(walk&&rcJunction(x,y)&&!getDualRoadInfo(x,y)&&!(nx===x&&ny===y)){
+  if(walk&&rcJunction(x,y)&&!diagAffected209(x,y)&&!getDualRoadInfo(x,y)&&!(nx===x&&ny===y)){
     const r=.40,corners=[[x-r,y-r],[x+r,y-r],[x+r,y+r],[x-r,y+r]];
     const closest=(px,py)=>{let best=0,d=Infinity;for(let i=0;i<4;i++){const z=Math.hypot(px-corners[i][0],py-corners[i][1]);if(z<d){d=z;best=i;}}return best;};
     const i=closest(q.ax,q.ay),j=closest(q.bx,q.by),cw=(j-i+4)%4,step=cw<=2?1:-1;
