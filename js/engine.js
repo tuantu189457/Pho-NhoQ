@@ -805,7 +805,7 @@
   ]}];
   const LANDMARK_IDS=cityPacks196.flatMap(p=>p.groups.flatMap(g=>g.ids));
   const isLandmarkItem=id=>LANDMARK_IDS.includes(id);
-  const legacy198=[['landmark_bitexco',null,null,1,1,145],['landmark_vietcombank',null,null,1,1,142]];
+  const legacy198=[['landmark_bitexco',null,null,1,1,166],['landmark_vietcombank',null,null,1,1,142]];
   for(const [id,,,,,height] of legacy198){BUILDINGS[id].renderHeight=height;cache192.set(id,[]);}
   const compact198=new Set(['landmark_bitexco','landmark_vietcombank','lm_sg_times','lm_sg_ifc']);
   const landmarkScale197=id=>id==='lm_sg_palace'?.76:id==='lm_sg_cathedral'?.80:compact198.has(id)?1:id==='lm_sg_centre'?.82:.86;
@@ -816,8 +816,41 @@
     cache192.set(id,[]);
   }
 
+  const bitexcoGlass202=[
+    ['Xanh trời gốc','Sky blue','#a1c2cd','#536d80','#b9d5e1'],
+    ['Xanh ngọc cyan','Cyan','#8ec7c3','#40767c','#c0e8e4'],
+    ['Xám xanh khói','Smoke blue','#91a7b2','#526479','#c5d7e5'],
+    ['Xanh mint / rêu dịu','Soft mint','#a4c7aa','#4d7166','#c5e8d3'],
+    ['Vàng kem / hổ phách','Cream amber','#dbc49e','#74654f','#ffdfa5'],
+    ['Hồng đất / coral nhạt','Soft coral','#d5afb0','#765768','#f6ccd0']
+  ];
+  const bitexcoRoof202=[
+    ['Tiêu chuẩn','Standard','#bec5c2','#84949b','#ffe2aa'],
+    ['Kem vàng / viền đồng','Cream copper','#e4d1a9','#ad8c68','#ffdb9b'],
+    ['Đỏ gạch / cam đất','Terracotta','#d8a18c','#a77870','#ffc8a5'],
+    ['Vườn mái xanh','Roof garden','#bfd0a3','#a78d71','#e8f0b6'],
+    ['Trắng ngọc','Pearl white','#eeeae1','#a9bac5','#e2efff']
+  ];
+  function themeIndex202(value,palette){
+    return Number.isInteger(value)&&value>=0&&value<palette.length?value:0;
+  }
+  const bitexcoSkins202=new Map();
+  function bitexcoSprite202(cell,rot,night){
+    const glass=themeIndex202(cell.glassTheme,bitexcoGlass202);
+    const roof=themeIndex202(cell.roofTheme,bitexcoRoof202);
+    if(!glass&&!roof)return cache192.get(cell.type)[rot+(night?4:0)];
+    const key=(((glass*bitexcoRoof202.length+roof)*4+rot)*2)+Number(!!night);
+    let sprite=bitexcoSkins202.get(key);
+    if(!sprite)sprite=bakeShop202(cell.type,1,1,166,rot,night,{glass,roof});
+    bitexcoSkins202.delete(key);
+    bitexcoSkins202.set(key,sprite);
+    if(bitexcoSkins202.size>16)bitexcoSkins202.delete(bitexcoSkins202.keys().next().value);
+    return sprite;
+  }
   function sprite192(cell,night){
-    const rot=normalizeRot(cell.rot),sp=cache192.get(cell.type)[rot+(night?4:0)];
+    const rot=normalizeRot(cell.rot);
+    if(cell.type==='landmark_bitexco')return bitexcoSprite202(cell,rot,night);
+    const sp=cache192.get(cell.type)[rot+(night?4:0)];
     if(!tyMode110||night||isLandmarkItem(cell.type))return sp;
     if(!sp.noirSource){
       const {w,h}=BUILDING_SIZES[cell.type],canvas=document.createElement('canvas');
@@ -834,21 +867,24 @@
       const list=cache192.get(id);
       if(list.length)continue;
       for(let i=0;i<8;i++){
-        const rot=i%4,night=i>=4,fw=rot%2?h:w,fh=rot%2?w:h;
-        const height=isLandmarkItem(id)?BUILDINGS[id].renderHeight:roof;
-        const ax=fh*ISO_HW+3,ay=height+ISO_HH+7;
-        const sw=(fw+fh)*ISO_HW+6,sh=ay+(fw+fh-1)*ISO_HH+4;
-        const canvas=document.createElement('canvas');
-        const density=compact198.has(id)?1.65:isLandmarkItem(id)?1.25:1.6;
-        canvas.width=Math.ceil(sw*density);canvas.height=Math.ceil(sh*density);
-        const c=canvas.getContext('2d');
-        c.scale(canvas.width/sw,canvas.height/sh);c.translate(ax,ay-ISO_HH);
-        drawShop192(c,id,w*34,h*34,rot,night,isLandmarkItem(id)||!night);
-        list.push({canvas,w:sw,h:sh,ax,ay,buildTop:ay-roof-4,buildBottom:ay+(fw+fh-2)*ISO_HH/2});
+        list.push(bakeShop202(id,w,h,roof,i%4,i>=4));
       }
     }
   }
-  function drawShop192(c,id,W,D,r,n,finish=!n){
+  function bakeShop202(id,w,h,roof,rot,night,skin){
+    const fw=rot%2?h:w,fh=rot%2?w:h;
+    const height=isLandmarkItem(id)?BUILDINGS[id].renderHeight:roof;
+    const ax=fh*ISO_HW+3,ay=height+ISO_HH+7;
+    const sw=(fw+fh)*ISO_HW+6,sh=ay+(fw+fh-1)*ISO_HH+4;
+    const canvas=document.createElement('canvas');
+    const density=compact198.has(id)?1.65:isLandmarkItem(id)?1.25:1.6;
+    canvas.width=Math.ceil(sw*density);canvas.height=Math.ceil(sh*density);
+    const c=canvas.getContext('2d');
+    c.scale(canvas.width/sw,canvas.height/sh);c.translate(ax,ay-ISO_HH);
+    drawShop192(c,id,w*34,h*34,rot,night,isLandmarkItem(id)||!night,skin);
+    return {canvas,w:sw,h:sh,ax,ay,buildTop:ay-roof-4,buildBottom:ay+(fw+fh-2)*ISO_HH/2};
+  }
+  function drawShop192(c,id,W,D,r,n,finish=!n,skin){
     const contact=(x,y,z,size)=>{if(finish&&z>0)roofShade193(c,P(x,y,z),size);};
     // Local plan units are 1/34 tile. Front (+v) follows autoFaceRoadRot.
     const P=(u,v,z=0)=>{
@@ -1001,7 +1037,11 @@
     }
     // Transparent lots. Draw these towers before the paved plaza pass.
     if(softTower){
-      const teal=id==='lm_sg_times',bank=id==='landmark_vietcombank';
+      const isBitexco=id==='landmark_bitexco';
+      const [,,glassBase,glassNight,glassLight]=bitexcoGlass202[skin?.glass||0];
+      const [,,roofTop,roofTrim,roofLight]=bitexcoRoof202[skin?.roof||0];
+      const garden=skin?.roof===3;
+      const teal=id==='lm_sg_times' ,bank=id==='landmark_vietcombank';
       const rim=n?'#c5e4eb':'#e3eeee',glow=n?'#f2dcae':'#94b2bb';
       const facade=(L,h,s,shade)=>{
         const cols=Math.max(1,Math.round(L/3.35)),rows=Math.max(1,Math.round(h/4.45));
@@ -1042,7 +1082,7 @@
           const t=j/rows,b=(j+1)/rows;
           for(let i=0;i<N;i++){
             const k=(i*3+j*7+i*j)%17;
-            const col=n&&k<3?(k<2?'#eed1a0':'#b9d5e1'):n?['#485f73','#556f82','#607889','#536d80','#465e73','#3f566c'][i>>1]:colors[i>>1];
+            const col=isBitexco?(n&&k<3?(k<2?roofLight:glassLight):hexShade(n?glassNight:glassBase,[1,15,30,0,-17,-32][i>>1])):n&&k<3?(k<2?'#eed1a0':'#b9d5e1'):n?['#485f73','#556f82','#607889','#536d80','#465e73','#3f566c'][i>>1]:colors[i>>1];
             poly([point(i,t),point(i+1,t),point(i+1,b),point(i,b)],col,col,.42);
             if(i%2===0)line(point(i,t),point(i,b),i===8&&n&&ifc?rim:ifc?'#45627480':'#4f71865c',.55);
           }
@@ -1061,7 +1101,12 @@
           poly(Array.from({length:17},(_,j)=>point(2+6*j/16,.49+.3*j/16)),null,'#5c7c8c96',.85);
         }
         for(const i of [0,N])poly(Array.from({length:rows+1},(_,j)=>point(i,j/rows)),null,ink,.6);
-        poly([...path(1),...path(1).slice(1,-1).reverse().map(([a,b])=>[a,2*(v-h)-b-(ifc?0:10*(a-u-2)/(width*(.51+.135*Math.sin(Math.PI*1.2))))])],ifc?'#b6c4cb':'#c4e1f0',n?rim:ink,.6);
+        poly([...path(1),...path(1).slice(1,-1).reverse().map(([a,b])=>[a,2*(v-h)-b-(ifc?0:10*(a-u-2)/(width*(.51+.135*Math.sin(Math.PI*1.2))))])],ifc?'#b6c4cb':roofTop,n?(isBitexco?roofLight:rim):ink,.6);
+        if(isBitexco&&garden){
+          const [x,y]=point(6,1);
+          oval([x,y-3.2],3,1.05,'#759966',roofTrim);
+          oval([x+3,y-3.7],1.35,.78,'#9cba82',null);
+        }
       }
       if(bank){
         const annex=()=>{
@@ -1105,25 +1150,31 @@
           for(let i=0;i<9;i++)oval(P(18+i*2.5,50,11),1.9,1.22,i%2?'#8ca774':'#aec48f','#657960');
         }
       }else if(id==='landmark_bitexco'){
-        block(3,5,27,24,0,6,steel,glow,portico,5);
+        block(2,4,29,26,0,6,roofTop,glow,portico,5);
         const wing=()=>{
-          block(14,4,17,22,6,10,'#ece7d6','#e8e1d0',(L,h)=>{
-            if(L>4)rect(.5,1,L-1,7,n?'#f3d6a0':'#a1c4cb');
-            for(let x=2;x<L;x+=3)rect(x,1,.5,7,steel);
+          block(13,3,19,24,6,12,'#ece7d6','#e8e1d0',(L,h)=>{
+            if(L>4)rect(.5,1,L-1,8,n?glassLight:glassBase);
+            for(let x=2;x<L;x+=3)rect(x,1,.5,8,steel);
           },6);
-          block(18,8,9,13,16,1.5,ivory,'#babbb4',null,3);
+          block(17,7,12,15,18,1.8,roofTop,roofTrim,null,3);
+          if(garden){
+            for(const [x,y] of [[20,11],[24,11],[23,16],[26,18]])oval(P(x,y,20),1.65,1.03,'#779761',roofTrim);
+          }
         };
         if(r===1||r===2)wing();
-        drum(13,19,6,134,14,false);
+        drum(15,18,6,155,18.2,false);
         if(r===0||r===3)wing();
-        const [x,y]=P(13,19,106),d=r<2?-1:1,u=x+15*d;
-        poly([[x+4*d,y+5],[x+18*d,y],[x+5*d,y-1]],steel);
-        oval([u,y],10,4.3,'#84949b');
-        oval([u,y-1],10,4,'#bec5c2');
-        oval([u,y-1],6.4,2.6,'#a9b4b6',n?gold:ivory);
-        for(const dx of [-1.9,1.9])line([u+dx,y-2.4],[u+dx,y+.4],ivory,.8);
-        line([u-2,y-1],[u+2,y-1],ivory,.75);
-        if(n)for(let j=0;j<8;j++)oval([u+9*Math.cos(j*Math.PI/4),y-1+3.6*Math.sin(j*Math.PI/4)],.62,.56,gold,null);
+        const [x,y]=P(15,18,122),d=r<2?-1:1,u=x+18*d;
+        poly([[x+5*d,y+5],[x+21*d,y],[x+7*d,y-2]],roofTrim);
+        oval([u,y],13,5.3,roofTrim);
+        oval([u,y-1],13,5,roofTop);
+        oval([u,y-1],8.1,3.15,roofTop,n?roofLight:'#f6efdd');
+        for(const dx of [-2.3,2.3])line([u+dx,y-2.8],[u+dx,y+.7],ivory,.85);
+        line([u-2.3,y-1],[u+2.3,y-1],ivory,.8);
+        if(n)for(let j=0;j<10;j++){
+          const angle=j*Math.PI/5;
+          oval([u+11.4*Math.cos(angle),y-1+4.15*Math.sin(angle)],.64,.54,roofLight,null);
+        }
       }else{
         block(17,20,34,29,0,10,steel,glow,(L,h)=>{
           for(let i=.5;i<L;i+=4.8)rect(i,0,1.4,h,'#ddd5c4');
@@ -19761,7 +19812,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     townhouse:39,duplex:43,villa:41,low_apt:38,apartment:54,res_tower:72,chung_cu:57.6,luxury_condo:108,
     commercial:15,cafe:22,bookstore:23,minimart:22,supermarket:22,restaurant:25,gas_station:26.5,
     boutique_hotel:42,bank:39,mall:38,office_tower:68,skyscraper:124,tycoon_hq:178,grand_hotel:68,
-    landmark_bitexco:145,landmark_vietcombank:142,shop_lv1:18,shop_lv2:32,factory:36,
+    landmark_bitexco:166,landmark_vietcombank:142,shop_lv1:18,shop_lv2:32,factory:36,
     wind_turbine:43,solar_panel:8,power_plant:43,substation:8,water_tower:25,water_pump:18,
     kindergarten:26,primary_school:32,secondary_school:43,school_thcs:42,school:28,university:44,
     health_station:20,health_center:29,hospital:39,specialty_hospital:48,central_hospital:66,
@@ -26883,10 +26934,43 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     panel.style.top=(y-r.top-1)+'px';panel.style.bottom='auto';
   }
   window.addEventListener('resize',positionUtilityTabs99,{passive:true});
+  function bitexcoActions202(cell){
+    const panel=document.getElementById('bitexco-colors202');
+    if(!cell||cell.type!=='landmark_bitexco'){
+      panel.hidden=true;
+      panel.open=false;
+      return;
+    }
+    panel.hidden=false;
+    const origin=selected81();
+    const english=state.lang==='en';
+    panel.querySelector('summary').textContent=english?'Color scheme':'Phối màu / Phá cách';
+    for(const [key,palette,label] of [
+      ['glassTheme',bitexcoGlass202,english?'Glass':'Màu kính'],
+      ['roofTheme',bitexcoRoof202,english?'Roof & helipad':'Sân thượng & sân đáp']
+    ]){
+      const select=panel.querySelector('[name="'+key+'"]');
+      select.previousElementSibling.textContent=label;
+      select.replaceChildren(...palette.map((theme,index)=>new Option(theme[Number(english)],String(index))));
+      select.value=String(themeIndex202(cell[key],palette));
+      select.onchange=()=>{
+        const current=selected81();
+        if(!current||current.x!==origin?.x||current.y!==origin?.y||current.cell.type!=='landmark_bitexco')return;
+        const target=current.cell;
+        const next=themeIndex202(Number(select.value),palette);
+        if(next===themeIndex202(target[key],palette))return;
+        pushUndoSnapshot();
+        if(next)target[key]=next;
+        else delete target[key];
+        shadowCityRevision39++;
+        saveGame();
+      };
+    }
+  }
   function setInspectorTools87(on) {
     document.getElementById('insp-actions87').hidden = !on;
     document.getElementById('insp-tools87').setAttribute('aria-expanded', String(on));
-    if(on){setInspectorDeep80(false);positionUtilityTabs99();}
+    if(on){bitexcoActions202(selected81()?.cell);setInspectorDeep80(false);positionUtilityTabs99();}
   }
   document.getElementById('insp-tools87').addEventListener('click',()=>{
     setInspectorTools87(document.getElementById('insp-actions87').hidden);
@@ -27033,6 +27117,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function openInspector(tx, ty) {
     const orig = getOrigin(tx, ty);
     if (!orig) return;
+    if(orig.cell.type!=='landmark_bitexco')bitexcoActions202(null);
     const deepOrigin80 = `${orig.x},${orig.y}`;
     const newOrigin87 = inspectorDeepOrigin80 !== deepOrigin80;
     if(newOrigin87){

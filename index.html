@@ -221,7 +221,7 @@ body.city-view173 #city-view-exit173:not([hidden]){display:grid!important;place-
   <div id="settings-backdrop" style="position:fixed;inset:0;background:rgba(12,20,30,0.48);z-index:55;display:none;align-items:center;justify-content:center;padding:14px;">
     <div class="ink-box" style="width:min(360px,100%);padding:12px 14px;max-height:100%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;box-sizing:border-box;">
       <div class="modal-head" style="padding:0 0 8px 0;margin-bottom:8px;">
-        <h2 id="set-title" style="font-size:17px;">Settings</h2><span style="font-size:10px;opacity:.65;margin-left:auto;margin-right:8px;">V201</span>
+        <h2 id="set-title" style="font-size:17px;">Settings</h2><span style="font-size:10px;opacity:.65;margin-left:auto;margin-right:8px;">V202</span>
         <button class="insp-close" id="set-close">×</button>
       </div>
       <div class="menu-row">
@@ -562,7 +562,12 @@ body.city-view173 #city-view-exit173:not([hidden]){display:grid!important;place-
       </section>
       <button class="hud-btn" id="ty-close113" type="button" hidden>× Đóng</button>
     </div>
-    <div class="insp-actions ink-box" id="insp-actions87" hidden>
+    <div class="insp-actions ink-box" id="insp-actions87" style="flex-wrap:wrap" hidden>
+      <details class="ink-box" id="bitexco-colors202" style="flex:0 0 100%;min-width:0;padding:5px;box-sizing:border-box" hidden>
+        <summary class="hud-btn" style="cursor:pointer;padding:5px;font-size:11px">Phối màu / Phá cách</summary>
+        <label style="display:block;padding-top:4px;font-size:10px"><span>Màu kính</span><select name="glassTheme" style="display:block;width:100%;font:inherit"></select></label>
+        <label style="display:block;padding-top:4px;font-size:10px"><span>Sân thượng & sân đáp</span><select name="roofTheme" style="display:block;width:100%;font:inherit"></select></label>
+      </details>
       <button class="hud-btn" id="insp-grid-btn" title="Xem lưới điện nước ngầm">Ngầm</button>
       <button class="hud-btn" id="insp-rotate" title="Xoay công trình (R)">Xoay</button>
       <button class="hud-btn" id="insp-move">Move</button>
@@ -611,7 +616,7 @@ body.city-view173 #city-view-exit173:not([hidden]){display:grid!important;place-
 </div>
 
 <link rel="stylesheet" href="css/themes-and-stock.css">
-<script defer src="js/engine.js?v=201-shore"></script>
+<script defer src="js/engine.js?v=202-bitexco"></script>
 
   <!-- Cozy NPC Story & Commercial Quests Modal -->
   <div id="quest-backdrop" style="display:none;position:fixed;inset:0;background:rgba(90,74,63,0.36);backdrop-filter:none;-webkit-backdrop-filter:none;z-index:80;align-items:center;justify-content:center;padding:12px;">
