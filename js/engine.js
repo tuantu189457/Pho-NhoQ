@@ -2463,7 +2463,28 @@
         if(diagMixed206(x+dx,y+dy,get)&&diagNeighbor204(x,y,x+dx,y+dy,get))add(x+dx,y+dy);
     }
     // V209: use the same cross-section as the existing two-lane ribbon.
-    const W=diagWidths209(),widths=()=>W;
+    const W=diagWidths209();
+    // V210: diagonal ribbons use the same usable carriageway, with a compact
+    // world-space sidewalk. Cardinal approaches retain their existing section.
+    const D={outer:.32,curb:.255,gutter:.225,asphalt:.195,edge:.178};
+    const widths=a=>a.dx&&a.dy?D:W;
+    // Open the complete paired carriageway at a mixed node, including the
+    // opposite half even if it is not itself linked diagonally.
+    const pairs=new Map(),pairCells=new Set();
+    if(get===diagCell204)for(const {x,y} of byKey.values()){
+      if(get(x,y)?.type!=='road')continue;
+      const d=getDualRoadInfo(x,y);
+      if(!d)continue;
+      const h=d.axis==='u',sign=d.side==='S'||d.side==='E'?1:-1;
+      const px=x+(h?0:sign),py=y+(h?sign:0);
+      const mx=(x+px)*.5,my=(y+py)*.5;
+      const fixed=h?Math.min(y,py):Math.min(x,px);
+      const along=h?x:y;
+      const before=h?isExactHPair(along-1,fixed):isExactVPair(fixed,along-1);
+      const after=h?isExactHPair(along+1,fixed):isExactVPair(fixed,along+1);
+      pairs.set(h+':'+fixed+':'+along,{x:mx,y:my,h,before,after});
+      pairCells.add(y*MAP_SIZE+x);pairCells.add(py*MAP_SIZE+px);
+    }
     const nodes=[...byKey.values()].map(({x,y})=>{
       const arms=diagDirs204.filter(([dx,dy])=>diagNeighbor204(x,y,x+dx,y+dy,get)).map(([dx,dy])=>{
         const n=Math.hypot(dx,dy),ux=dx/n,uy=dy/n;
@@ -2487,7 +2508,7 @@
       if(seen.has(id))continue;seen.add(id);
       const radius=2*area/(a.n+b.n+Math.hypot(p.x-q.x,p.y-q.y));
       const gap=area*Math.pow(Math.max(0,1-W.asphalt/radius),2);
-      if(gap>.20)continue;
+      if(gap>.20&&radius-W.asphalt>=.35*(D.outer-D.asphalt))continue;
       tiny.push({n,points:[[0,0],[a.dx,a.dy],[b.dx,b.dy]]});
       mark(n,p,q);mark(p,n,q);mark(n,q,p);mark(q,n,p);mark(p,q,n);mark(q,p,n);
     }
@@ -2522,17 +2543,24 @@
           hub.push(p,q,section(a,joint,w,-1),section(a,joint,w,1));
           if(arms.length===1){
             const cap=[];
-            for(let i=0;i<=16;i++){const t=Math.PI*i/16;cap.push(section(a,-terminal*Math.sin(t),w*Math.cos(t),1));}
+            for(let i=0;i<=16;i++){const t=Math.PI*i/16;cap.push(section(a,-(a.dx&&a.dy?Math.min(terminal,w):terminal)*Math.sin(t),w*Math.cos(t),1));}
             poly(node,cap,z);
           }
         }
-        if(arms.length>1)poly(node,hull(hub.concat(disk(W[kind]))),z);
+        if(arms.length>1)poly(node,hull(hub.concat(disk(arms.some(a=>a.dx&&a.dy)?D[kind]:W[kind]))),z);
         if(!arms.length){
           const d=diagAxis204(get(node.x,node.y))||1,a={dx:1,dy:d,ux:Math.SQRT1_2,uy:d*Math.SQRT1_2,nx:-d*Math.SQRT1_2,ny:Math.SQRT1_2};
           const w=widths(a)[kind],cap=[];
           for(let i=0;i<32;i++){const t=i*Math.PI/16;cap.push(section(a,terminal*Math.sin(t),w*Math.cos(t),1));}
           poly(node,cap,z);
         }
+      }
+      // Draw a single full-width paired cross-section after the individual
+      // arms. It closes the central sidewalk strip and acute boundary slivers.
+      for(const pair of pairs.values()){
+        const w=.5+W[kind],lo=pair.before?-.51:-W[kind],hi=pair.after?.51:W[kind];
+        const p=pair.h?[[lo,-w],[hi,-w],[hi,w],[lo,w]]:[[-w,lo],[w,lo],[w,hi],[-w,hi]];
+        poly(pair,p,z);
       }
       if(kind==='asphalt')for(const {n,points} of tiny)poly(n,points,z);
       ctx.fill();
@@ -2544,7 +2572,7 @@
       for(const b of node.arms){
         if(a===b)continue;
         const dot=a.ux*b.ux+a.uy*b.uy,cross=Math.abs(a.ux*b.uy-a.uy*b.ux);
-        if(cross>1e-6)t=Math.max(t,W.asphalt*(1+dot)/cross+.055);
+        if(cross>1e-6)t=Math.max(t,Math.min(.48,Math.max(widths(a).asphalt,widths(b).asphalt)*(1+dot)/cross+.055));
       }
       return t;
     };
@@ -2560,11 +2588,12 @@
       ctx.beginPath();ctx.strokeStyle=tyMode110?roadPaintColor116():color?roadPaint:'#F0EEE7';ctx.lineWidth=.8;ctx.lineCap='butt';ctx.lineJoin='round';
       for(const node of nodes){
         const arms=node.arms,straight=arms.length===2&&arms[0].dx+arms[1].dx===0&&arms[0].dy+arms[1].dy===0;
+        if(pairCells.has(key(node.x,node.y)))continue;
         for(const a of arms)for(const sign of [-1,1]){
           if(innerSides.has(edgeKey(node,a)+':'+sign))continue;
           const t=straight?0:arms.length===1?.075:Math.min(a.n*.5,trim(node,a));
           if(a.n*.5<=t)continue;
-          const edge=W.edge,p=at(node,a,t,edge,sign),q=at(node,a,a.n*.5,edge,sign);
+          const edge=widths(a).edge,p=at(node,a,t,edge,sign),q=at(node,a,a.n*.5,edge,sign);
           ctx.moveTo(p.x,p.y-ROAD_Z);ctx.lineTo(q.x,q.y-ROAD_Z);
         }
       }
@@ -2572,8 +2601,9 @@
       // Zebra stripes are parallel to each branch axis, distributed across it
       // perpendicular to travel. No stripe is allowed in a crowded junction.
       ctx.beginPath();
-      const half=Math.max(.045,W.edge-.013);
       for(const node of nodes)if(node.arms.length>=3)for(const a of node.arms){
+        const half=Math.max(.045,widths(a).edge-.013);
+        if(pairCells.has(key(node.x,node.y))&&!(a.dx&&a.dy))continue;
         if(internalEdges.has(edgeKey(node,a)))continue;
         const next=nodeMap.get(key(node.x+a.dx,node.y+a.dy));
         if(next&&next.arms.length>=3)continue;
@@ -2589,7 +2619,7 @@
       const paths=[];
       for(const node of nodes){
         const [a,b]=node.arms;
-        if(!a||node.arms.length>2)continue; // no yellow line across a junction
+        if(!a||node.arms.length>2||pairCells.has(key(node.x,node.y)))continue; // no yellow line across a junction
         const point=(a,t)=>({u:node.x+a.ux*t,v:node.y+a.uy*t});
         const end=a=>{const next=nodeMap.get(key(node.x+a.dx,node.y+a.dy));return a.n*.5-(next&&next.arms.length>2?.035:0);};
         const p=point(a,end(a));
@@ -5207,8 +5237,8 @@
       const h=d.axis==='u', fixed=h?(d.side==='S'?ty:ty-1):(d.side==='E'?tx:tx-1);
       const c=h?tx:ty;
       // Any outward branch, including alleys, opens the median for both halves.
-      const crossAt=k=>h ? isRoadType(state.grid[fixed-1]?.[k]?.type)||isRoadType(state.grid[fixed+2]?.[k]?.type)
-                        : isRoadType(state.grid[k]?.[fixed-1]?.type)||isRoadType(state.grid[k]?.[fixed+2]?.type);
+      const crossAt=k=>h ? isRoadType(state.grid[fixed-1]?.[k]?.type)||isRoadType(state.grid[fixed+2]?.[k]?.type)||diagMixed206(k,fixed)||diagMixed206(k,fixed+1)
+                        : isRoadType(state.grid[k]?.[fixed-1]?.type)||isRoadType(state.grid[k]?.[fixed+2]?.type)||diagMixed206(fixed,k)||diagMixed206(fixed+1,k);
       d.isCross=!!crossAt(c);
       const explicit=k=>BOULEVARD.uturnOpenings.includes(`${d.axis}:${fixed}:${k}`);
       d.isGap=d.isCross||explicit(c);
@@ -23502,7 +23532,6 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         }
       }
       } finally { flushRibbonBake(targetCtx); }
-      diagPaint204(targetCtx,getRoadTiles().filter(({x,y})=>diagAxis204(diagCell204(x,y))||diagMixed206(x,y)),diagCell204,isNight);
       drawBridgeDecks72(targetCtx,visFn,isNight);
       drawDualRoadMedians(targetCtx, visFn);
       drawDualRoadFallbackCenterLines(targetCtx, visFn);
@@ -23511,6 +23540,9 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         if(!rcWide(xx,yy)||diagMixed206(xx,yy)||bridgeDeckInfo174(xx,yy))continue;const p=gridToIso(xx,yy);if(visFn(p.x,p.y))roadCrosswalk34(targetCtx,xx,yy);
       }
       flushCrossings39(targetCtx);
+      // Finish mixed junctions after legacy median and marking passes so no
+      // stale curb or zebra fragment can be painted over the union.
+      diagPaint204(targetCtx,getRoadTiles().filter(({x,y})=>diagAxis204(diagCell204(x,y))||diagMixed206(x,y)),diagCell204,isNight);
       bakeStreetLifeBays(targetCtx,visFn);
       const _apTop = state.colorMode ? '#EAE1D4' : '#ecebe3';
       const _apSW = state.colorMode ? '#B4A79A' : '#bfbdb5';
