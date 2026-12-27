@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v290-live-flow-merge';
+    badge.textContent='v291-preserve-arc';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -5175,6 +5175,25 @@
       }
       return best||q;
     }
+    // V291: preserve the existing centerline exactly before the final local tail.
+    // Arc parameters are sliced in arc-length space; no fitting of the upstream curve.
+    function localMergeSeeds291(terminal,list){
+      if(terminal.edgeFrom283)return [];
+      const length=spanLength246(terminal),base=list.filter(e=>e!==terminal);
+      if(!terminal.arc242)return length<=2.000001?[{seed:terminal,base}]:[];
+      const a=terminal.arc242,result=[];
+      for(const len of [1.0,1.5,2.0]){
+        if(len>=length-.15||len>length*.8)continue;
+        const t=1-len/length,q=sourcePoint247(terminal,t);
+        const prefix={...terminal,to:q.p,h1:q.h,exactHeight287:true};
+        const seed={...terminal,from:q.p,h0:q.h,exactHeight287:true};
+        delete prefix.edgeTo283;delete seed.edgeFrom283;
+        if(a.axis){const cut=a.lo+(a.hi-a.lo)*t;prefix.arc242={...a,hi:cut};seed.arc242={...a,lo:cut};}
+        else{prefix.arc242={...a,span:(a.span||1)*t};seed.arc242={...a,span:(a.span||1)*(1-t)};}
+        if(normalize([prefix,seed]).length===2)result.push({seed,base:[...base,prefix]});
+      }
+      return result;
+    }
     function snapEdge283(s,recovery286=false,target287=null,limits288=null){
       edgeReason287='';
       if(!s||follow266&&!recovery286||s.edgeTo283)return s;
@@ -5182,6 +5201,7 @@
       if(edgeMemo283?.list===list&&edgeMemo283.key===key&&edgeMemo283.target287===target287){edgeReason287=edgeMemo283.reason;return edgeMemo283.s;}
       const finish=x=>(edgeMemo283={list,key,target287,s:x,reason:edgeReason287},x);
       const end=endDir244(s),start=startDir244(s),length=spanLength246(s);
+      if(length>2.000001){edgeReason287='Giữ nguyên vòng cung · Chọn nhập làn ở đuôi';return finish(s);}
       const options=[],search286=limits288?.radius??EDGE_RADIUS287,dhLimit288=limits288?.dh??EDGE_DH287;
       const net290=network(),flow290=(e,q)=>mergeFlow290(e,q,net290,end);
       const note287=msg=>{edgeReason287=msg;};
@@ -5229,6 +5249,7 @@
             const arc242={axis:start,origin:s.from,lo:0,hi:1,turn:1,degrees:90,radius:Math.max(.3,width(s)/2+.1),loop278:cp};
             const candidate={...s,to,h1:q.h,arc242,axis244:true,exactHeight287:true,edgeTo283:{p:q.p,h:q.h,side}};
             const profile=loopProfile278(arc242);
+            if(profile.length>2.8){note287('Không đủ chỗ nhập trong 2 ô cuối');continue;}
             if(!profile.valid||profile.minRadius<width(s)/2+.10){note287('Góc quá gắt · Cần thêm chỗ bo');continue;}
             if(grade246(candidate)>GRADE_WARN246+1e-9){note287('Dốc quá lớn · Cần kéo dài đoạn nhập');continue;}
             if(!normalize([candidate]).length){note287('Hình học đoạn nhập không hợp lệ');continue;}
@@ -5294,8 +5315,8 @@
           if(bad){reason=bad;return null;}
           return {...target,q:{...q,p:candidate.edgeTo283.p,h:candidate.h1},mouth:candidate.to,candidate,list:[...parts,candidate]};
         };
-        // Retarget the end of the existing stroke first; keep its start and tangent.
-        if(!terminal.edgeFrom283){const plan=try287(terminal,list.filter(e=>e!==terminal));if(plan)return finish(plan);}
+        // Retarget only an exact local slice, never the whole existing curve.
+        for(const {seed,base} of localMergeSeeds291(terminal,list)){const plan=try287(seed,base);if(plan)return finish(plan);}
         for(const len of [.55,.9,1.35,1.8]){
           const seed={from:pen.p,to:add(pen.p,run,len),h0:pen.h,h1:pen.h,laneCount:count(terminal),oneWay:true,roadClass:'highway',axis244:true};
           const plan=try287(seed,list);if(plan)return finish(plan);
@@ -5393,38 +5414,18 @@
           if(bad){error=bad;return null;}
           return {...target,candidate,list:[...parts,candidate]};
         };
-        if(!terminal.edgeFrom283){
-          const removed=new Set([terminal]);
-          let seed=terminal,first=terminal;
-          let plan=trySeed(seed,list.filter(e=>!removed.has(e)));
-          if(plan)return plan;
-          // Regrade a longer straight, unbranched tail without moving any
-          // upstream junction or deleting a curved/paired carriageway.
-          for(let i=0;i<7;i++){
-            const at=e=>e!==first&&Math.abs(e.h1-first.h0)<1e-6&&close245(e.to,first.from);
-            const prevs=list.filter(at);
-            if(prevs.length!==1||list.filter(e=>Math.abs(e.h0-first.h0)<1e-6&&close245(e.from,first.from)).length!==1)break;
-            const prev=prevs[0];
-            if(removed.has(prev)||prev===target.target||prev.arc242||prev.edgeFrom283||prev.edgeTo283||
-              first.arc242||count(prev)!==count(terminal)||dot(endDir244(prev),run)<.9999||
-              dot(startDir244(first),run)<.9999||network().lanes.some(l=>l.source===prev&&l.group)||
-              network().lanes.some(l=>l.source===first&&l.group))break;
-            removed.add(prev);first=prev;
-            if(dist(first.from,terminal.to)>9)break;
-            seed={...terminal,from:first.from,h0:first.h0,axis244:true};
-            plan=trySeed(seed,list.filter(e=>!removed.has(e)));
-            if(plan)return plan;
-          }
+        for(const {seed,base} of localMergeSeeds291(terminal,list)){
+          const plan=trySeed(seed,base);if(plan)return plan;
         }
         // A short tangent extension is a fallback if a replacement would
         // touch an existing junction. All ramps still pass the grade guard.
-        for(const len of [.55,.9,1.35,1.8,2.4,3.2,4.2,5.2]){
+        for(const len of [.55,.9,1.35,1.8,2]){
           const seed={from:terminal.to,to:add(terminal.to,run,len),h0:terminal.h1,h1:terminal.h1,laneCount:count(terminal),oneWay:true,roadClass:'highway',axis244:true};
           if(!isInBounds(...seed.to.map(Math.round))){error='Ngoài bản đồ';continue;}
           const plan=trySeed(seed,list);if(plan)return plan;
         }
       }
-      return {error};
+      return {error:'Giữ nguyên vòng cung · '+error};
     }
     function refreshMerge288(panel){
       if(!panel)return;
@@ -5435,7 +5436,7 @@
       const button=row.querySelector('button'),note=row.querySelector('span');
       button.disabled=!!detection.error;
       const target=detection.targets[0];
-      note.textContent=detection.error||(detection.reverse289?'Tự chọn nhánh · ':'')+fmt(detection.terminal.h1)+' → '+fmt(target.q.h)+(target.angle>83?' · Thử bo lại':'');
+      note.textContent=detection.error||(detection.reverse289?'Tự chọn nhánh · ':'')+fmt(detection.terminal.h1)+' → '+fmt(target.q.h)+(target.angle>83?' · Chỉ bo đuôi':'');
       note.style.color=detection.error?'#ffb879':'#a7f3d0';
     }
     function clickMerge288(panel){
@@ -5480,17 +5481,7 @@
             const parts=splitPoints247(list,joinPoints283(candidate)),built=build([...parts,candidate]).lanes;
             if(built.some(l=>l.source===candidate&&l.b.edgeJoin283?.ramp===l)&&!invalid(candidate,parts,built)){result=[...parts,candidate];break;}
           }
-          // If the existing terminal curve can be retargeted safely, keep its start and grade.
-          if(!result&&s.arc242&&!s.edgeFrom283){
-            const base=list.filter(e=>e!==s);state.lanes237=base;
-            try{
-              const candidate=snapEdge283(s,true);
-              if(candidate!==s&&candidate.edgeTo283&&candidate.h1===s.h1){
-                const parts=splitPoints247(base,joinPoints283(candidate)),built=build([...parts,candidate]).lanes;
-                if(built.some(l=>l.source===candidate&&l.b.edgeJoin283?.ramp===l)&&!invalid(candidate,parts,built))result=[...parts,candidate];
-              }
-            }finally{state.lanes237=list;}
-          }
+          // Never rewrite saved curves during load recovery.
           if(result){state.lanes237=result;changed=true;}
         }
         if(changed){
