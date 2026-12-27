@@ -3458,3 +3458,23 @@ body.corrupted-mode #stock119 .s-fomo{align-items:center;font-size:11px;flex-wra
   #lane237 .arcs242 [data-arc]{min-width:58px;min-height:34px}
   #lane237 .arcs242 small{display:none}
 }
+
+#lane237 .arcs242{width:207px;gap:4px}
+#lane237 .arcs242 div{align-items:center;gap:3px}
+#lane237 .arcs242 button{min-width:0;font-size:12px;padding:2px;min-height:33px}
+#lane237 .arcs242 [data-arc]{min-height:38px}
+#laneActions237{flex-wrap:wrap;justify-content:center;width:max-content;max-width:min(96vw,630px);gap:5px}
+#laneActions237 aside{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
+#laneActions237 aside button{padding:5px 8px;min-height:32px}
+#laneActions237 [data-lock]{background:#9de5cd}
+#laneActions237 [data-match]{background:#ffd37b}
+@media(max-width:780px){
+ #lane237{gap:4px;padding:4px;font-size:10px}
+ #lane237 .controls .lane-width button{padding:3px}
+ #lane237 .arcs242{width:180px}
+}
+@media(max-width:680px){
+ #lane237{flex-wrap:wrap;justify-content:center}
+ #lane237 .arcs242{width:100%;display:flex;flex-wrap:wrap;justify-content:center}
+ #lane237 .arcs242 button{min-width:33px}
+}

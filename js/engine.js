@@ -1,14 +1,14 @@
 
 (() => {
   'use strict';
-  const CLOVER_RADII=[1.5,2,2.5], PILLAR_SPACING=2.5, ARC_SAMPLES=48;
+  const CLOVER_RADII=[1.5,2,2.5,3,4], BENDS243=[30,45,90,270], EULER_ZONE=.17, PILLAR_SPACING=2.5, ARC_SAMPLES=48;
   const HIGHWAY_ARROW_SPACING=3.2;
   const HIGHWAY_MEDIAN_WIDTH=.048, MERGE_STRAIGHT_LEN=1.4, MERGE_TAPER_LEN=1.1;
   const HIGHWAY_LANE_LINE_COLOR='#fff', HIGHWAY_SPEED=1.8;
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v242-smooth-clover';
+    badge.textContent='v243-god-curve';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -2774,7 +2774,7 @@
     const out=[];
     for(const c of value.slice(0,128)){
       const g=curveSaved219(c);if(!g)continue;
-      out.push({p0:c.p0.slice(),pi:c.pi.slice(),p2:c.p2.slice(),radius:c.radius,roadType:c.roadType==='double'?'double':'road',...(g.clip?{clip:g.clip.slice()}: {})});
+      out.push({...(Number.isFinite(c.base243)&&c.base243>0&&c.base243<=3?{base243:c.base243}:{}),p0:c.p0.slice(),pi:c.pi.slice(),p2:c.p2.slice(),radius:c.radius,roadType:c.roadType==='double'?'double':'road',...(g.clip?{clip:g.clip.slice()}: {})});
     }return out;
   }
   function curveCaps219(g,w){
@@ -3174,9 +3174,34 @@
         .reduce((best,d)=>score(d)>score(best)?d:best);
     }
     let radius=CLOVER_RADII[1];
+    let degrees=90,ghostTurn=0,aim=null,edit=null,aimMode=false;
+    const profiles=new WeakMap();
+    // Integrate the exact piecewise-linear curvature in arc length. Keep
+    // the integral in local coordinates so cuts and reversals reuse the same spiral.
+    function spiral(a,t){
+      const angle=a.degrees*Math.PI/180,z=EULER_ZONE,L=a.radius*angle/(1-z);
+      const theta=u=>a.turn*angle/(1-z)*(u<z?u*u/(2*z):u>1-z?1-z-(1-u)**2/(2*z):u-z/2);
+      const n=Math.max(96,Math.ceil(L/.025));
+      const vec=u=>[Math.cos(theta(u)),Math.sin(theta(u))];
+      let table=profiles.get(a);
+      if(!table){
+        table=[[0,0]];
+        for(let i=0;i<n;i++)table.push(add(table[i],vec((i+.5)/n),L/n));
+        profiles.set(a,table);
+      }
+      const u=a.lo+(a.hi-a.lo)*t,i=Math.min(n,Math.max(0,Math.floor(n*u)));
+      const xy=add(table[i],vec((u+i/n)/2),L*(u-i/n)),d=vec(u),v=normal(a.axis);
+      const p=add(add(a.origin,a.axis,xy[0]),v,xy[1]);
+      const dir=add(add([0,0],a.axis,d[0]),v,d[1]).map(x=>x*Math.sign(a.hi-a.lo));
+      return {p,dir,length:L*Math.abs(a.hi-a.lo)};
+    }
     function circular(s,t){
+      if(s.arc242.axis){
+        const {p,dir}=spiral(s.arc242,t),h=s.h0+(s.h1-s.h0)*(1-Math.cos(Math.PI*t))*.5;
+        return {p,dir,h,gx:p[0],gy:p[1],hx:dir[0],hy:dir[1]};
+      }
       const {center,turn}=s.arc242;
-      const angle=turn*t*Math.PI/2,c=Math.cos(angle),v=Math.sin(angle);
+      const angle=turn*t*(s.arc242.span||1)*Math.PI/2,c=Math.cos(angle),v=Math.sin(angle);
       const [x,y]=delta(center,s.from),radial=[x*c-y*v,x*v+y*c];
       const dir=unit([-turn*radial[1],turn*radial[0]]);
       const p=add(center,radial,1),h=s.h0+(s.h1-s.h0)*(1-Math.cos(Math.PI*t))*.5;
@@ -3184,14 +3209,21 @@
     }
     function validArc(s){
       const {center,turn}=s.arc242;
+      const a=s.arc242;
+      if(a.axis){
+        const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
+        return point(a.axis)&&point(a.origin)&&Math.abs(norm(a.axis)-1)<1e-5&&Math.abs(turn)===1&&
+          BENDS243.includes(a.degrees)&&CLOVER_RADII.includes(a.radius)&&[a.lo,a.hi].every(t=>Number.isFinite(t)&&t>=0&&t<=1)&&
+          dist(spiral(a,0).p,s.from)<1e-5&&dist(spiral(a,1).p,s.to)<1e-5;
+      }
       return Array.isArray(center)&&center.length===2&&center.every(Number.isFinite)&&
         Math.abs(turn)===1&&dist(center,s.from)>=1&&dist(center,s.from)<=4&&dist(circular(s,1).p,s.to)<1e-5;
     }
     function normalize(list){
       const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&isInBounds(...p.map(Math.round));
       return Array.isArray(list)?list.filter(s=>s&&point(s.from)&&point(s.to)&&
-        [s.h0,s.h1].every(h=>Number.isInteger(h)&&h>=0&&h<=MAX_ELEVATION)&&
-        Math.abs(s.h0-s.h1)<=1&&dist(s.from,s.to)>.025&&(s.arc242?validArc(s):dist(s.from,s.to)<2.46))
+        [s.h0,s.h1].every(h=>Number.isFinite(h)&&h>=0&&h<=MAX_ELEVATION)&&
+        dist(s.from,s.to)>.025&&(s.arc242?validArc(s):dist(s.from,s.to)<2.46))
         .map(s=>({...s,roadClass:'highway',laneCount:count(s),oneWay:true})):[];
     }
 
@@ -3483,9 +3515,10 @@
       for(const l of lanes){
         const {s,a,b,dir}=l;
         if(s.arc242){
-          l.length=dist(s.from,s.arc242.center)*Math.PI/2;
+          l.length=s.arc242.axis?spiral(s.arc242,0).length:dist(s.from,s.arc242.center)*(s.arc242.span||1)*Math.PI/2;
+          const steps=Math.max(ARC_SAMPLES,Math.ceil(l.length/.065),Math.ceil((s.arc242.degrees||90)*ARC_SAMPLES/90));
           l.sample=t=>circular(s,t);
-          l.pts=Array.from({length:ARC_SAMPLES+1},(_,i)=>({...l.sample(i/ARC_SAMPLES),d:i*l.length/ARC_SAMPLES}));
+          l.pts=Array.from({length:steps+1},(_,i)=>({...l.sample(i/steps),d:i*l.length/steps}));
           l.mid=l.sample(.5).p;l.depth=project(l.mid)[1];continue;
         }
         const d0=a.tangent||dir,d1=b.tangent||dir,chord=dist(s.from,s.to);
@@ -3534,8 +3567,8 @@
       }
       mergeGeometry(nodes);
       for(const l of lanes){
-        for(let i=0;i<=12;i++){
-          const q=l.sample(i/12),x=Math.round(q.gx),y=Math.round(q.gy);
+        for(let i=0,n=l.s.arc242?l.pts.length-1:12;i<=n;i++){
+          const q=l.sample(i/n),x=Math.round(q.gx),y=Math.round(q.gy);
           occupied.add(y*MAP_SIZE+x);
           if(q.h===0)for(let j=y-1;j<=y+1;j++)for(let k=x-1;k<=x+1;k++)
             if(isInBounds(k,j)&&Math.hypot(k-q.gx,j-q.gy)<=1.15)access.add(j*MAP_SIZE+k);
@@ -3564,11 +3597,42 @@
         if(!below.has(k))below.set(k,[]);
         below.get(k).push({l,q});
       }
+      // A spiral can descend below a deck with the very same maximum
+      // elevation. Resolve the order at the overlap, before painting rails.
+      const projected=new Map();
+      for(const l of lanes){
+        l.paintZ=Math.max(l.s.h0,l.s.h1);
+        if(!l.floor)continue;
+        for(const q of l.pts){
+          const [x,y]=project(q.p,q.h),i=Math.floor(x/16),j=Math.floor(y/16);
+          for(let a=i-1;a<=i+1;a++)for(let b=j-1;b<=j+1;b++){
+            for(const o of projected.get(a+','+b)||[]){
+              if(o.l===l||o.l.floor!==l.floor||Math.abs(o.h-q.h)<.04||
+                 Math.abs(x-o.x)>10||Math.abs(y-o.y)>6)continue;
+              if(l.a===o.l.b||l.b===o.l.a||l.a===o.l.a||l.b===o.l.b)continue;
+              const [upper,lower]=o.h>q.h?[o.l,l]:[l,o.l];
+              (upper.over??=new Set()).add(lower);
+            }
+          }
+          const id=i+','+j;
+          if(!projected.has(id))projected.set(id,[]);
+          projected.get(id).push({l,x,y,h:q.h});
+        }
+      }
+      const ordered=new Set();
+      function order(l){
+        if(ordered.has(l))return;
+        ordered.add(l);
+        for(const lower of l.over||[]){
+          order(lower);l.paintZ=Math.max(l.paintZ,lower.paintZ+.00001);
+        }
+      }
+      lanes.forEach(order);
       function clearBelow(l,p,h,margin){
         const [x,y]=p.map(Math.round);
         for(let i=x-1;i<=x+1;i++)for(let j=y-1;j<=y+1;j++)
           for(const m of below.get(j*MAP_SIZE+i)||[]){
-            if(m.l===l||m.q.h>=h-.38)continue;
+            if(m.l===l||m.q.h>=h-.04)continue;
             const w=width(m.l.s)/2+(m.l.flare?twoLaneAsphaltWidth():0);
             if(dist(m.q.p,p)<w+margin)return false;
           }
@@ -3605,7 +3669,7 @@
             if(span.mate&&!span.primary)continue;
             const d=nextSupport;
             const q=span.sample((d-start)/span.length);
-            if(q.h<.85||span.merge||(!span.s.arc242&&Math.min(span.s.h0,span.s.h1)===0))continue;
+            if(q.h<.19||span.merge||(!span.s.arc242&&Math.min(span.s.h0,span.s.h1)===0&&Math.max(span.s.h0,span.s.h1)<=1))continue;
             const p=add([q.gx,q.gy],normal([q.hx,q.hy]),span.mate?span.inner*width(span.s)/2:0);
             if(!clearBelow(span,p,q.h,.16)||supports.some(o=>dist(o,p)<1.35))continue;
             supports.push(p);(span.pillars??=[]).push({p,h:q.h});
@@ -3629,8 +3693,8 @@
       for(const l of lanes){
         mark(l);
         if(l.s.h0&&l.s.h1)continue;
-        for(let i=0;i<=12;i++){
-          const q=l.sample(i/12);
+        for(let i=0,n=l.s.arc242?l.pts.length-1:12;i<=n;i++){
+          const q=l.sample(i/n);
           if(q.h>.3)continue;
           const x=Math.round(q.gx),y=Math.round(q.gy);
           for(let j=y-1;j<=y+1;j++)for(let k=x-1;k<=x+1;k++){
@@ -3764,6 +3828,16 @@
       let parts=state.lanes237;
       for(const [p,h] of [[s.from,s.h0],[s.to,s.h1]]){
         parts=parts.flatMap(e=>{
+          if(pen?.s===e&&pen.p===p&&pen.t>1e-4&&pen.t<.9999&&Math.min(dist(e.from,p),dist(e.to,p))>.03){
+            const left={...e,to:p,h1:h},right={...e,from:p,h0:h},a=e.arc242;
+            if(a?.axis){
+              const cut=a.lo+(a.hi-a.lo)*pen.t;
+              left.arc242={...a,hi:cut};right.arc242={...a,lo:cut};
+            }else if(a){
+              left.arc242={...a,span:(a.span||1)*pen.t};right.arc242={...a,span:(a.span||1)*(1-pen.t)};
+            }
+            return [left,right];
+          }
           if(e.arc242||e.h0!==h||e.h1!==h||dist(p,e.from)<.03||dist(p,e.to)<.03||
              dist(closestOn(e,p),p)>.00001)return [e];
           return [{...e,to:p},{...e,from:p}];
@@ -3771,20 +3845,65 @@
       }
       return parts;
     }
+    const fmt=h=>h.toFixed(2);
+    const compare=(a,b)=>'Bút '+fmt(a.h)+' · Đích '+fmt(b.h)+' · Δh '+fmt(b.h-a.h);
+    function badge(ctx,q,label,dy=-26){
+      const [x,y]=project(q.p,q.h),z=state.cam.zoom;
+      ctx.save();ctx.translate(x,y);ctx.scale(1/z,1/z);
+      ctx.font='bold 11px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
+      const w=ctx.measureText(label).width+12;
+      const left=Math.max(4-vw/2-(x-state.cam.x)*z,Math.min(7,vw/2-(x-state.cam.x)*z-w-4));
+      ctx.fillStyle='rgba(22,42,49,.91)';ctx.fillRect(left,dy,w,19);
+      ctx.fillStyle='#ffea9e';ctx.fillText(label,left+6,dy+10);ctx.restore();
+    }
+    // Solve the longitudinal coordinate on the projected strip. The lateral
+    // axis comes from the world normal and includes no vertical component.
+    function pick(world,includeBuildings=true){
+      const f=[world.x,world.y],pad=Math.min(7,4/state.cam.zoom);
+      let best;
+      function offer(o){
+        if(!best||o.inside>best.inside||o.inside===best.inside&&
+           (o.h>best.h+.0001||Math.abs(o.h-best.h)<=.0001&&o.d<best.d))best=o;
+      }
+      for(const l of network().lanes){
+        let hit;
+        for(let i=1;i<l.pts.length;i++){
+          const a=l.pts[i-1],b=l.pts[i],p=project(a.p,a.h),v=delta(p,project(b.p,b.h)),w=delta(p,f);
+          const side=delta(p,project(section(l,a,width(l.s)/2),a.h)),det=dot(normal(side),v);
+          const t=Math.min(1,Math.max(0,Math.abs(det)>1e-7?dot(normal(side),w)/det:dot(v,w)/(dot(v,v)||1)));
+          const diff=delta(add(p,v,t),f),k=Math.min(1,Math.max(-1,dot(diff,side)/(dot(side,side)||1)));
+          const miss=dist(diff,side.map(x=>x*k)),d=norm(diff);
+          if(miss>pad||hit&&hit.score<=miss*4+d)continue;
+          hit={score:miss*4+d,d,inside:+(miss<.65),t:(a.d+(b.d-a.d)*t)/l.length};
+        }
+        if(!hit)continue;
+        const t=hit.t<.0001?0:hit.t>.9999?1:hit.t,q=l.sample(t);
+        offer({...hit,t,p:[q.gx,q.gy],h:q.h,tangent:[q.hx,q.hy],s:l.source});
+      }
+      if(includeBuildings&&!best?.inside){
+        const it=pickNoirBuilding131(world);
+        if(it&&!isRoadType(it.cell.type))offer({p:[it.x,it.y],h:it.cell.base243||0,d:0,inside:1,cell:it.cell});
+      }
+      const x=world.x/ISO_HW,y=(world.y+ROAD_Z)/ISO_HH;
+      for(let j=0;j<=12;j++){
+        const p=[Math.round((y+x+.23*j)/2),Math.round((y-x+.23*j)/2)];
+        const o=getOrigin(...p);if(!o||Math.round((o.cell.base243||0)*4)!==j||!isRoadType(o.cell.type)&&!o.cell.base243)continue;
+        const h=o.cell.base243||0,d=dist(project(p,h),f);
+        if(d<ISO_HH*.95)offer({p:[o.x,o.y],h,cell:o.cell,d,inside:1});
+      }
+      for(const {c,g} of curveTopology215().items){
+        const h=c.base243||0;
+        for(const q of g.nodes){
+          const d=dist(project(q.p,h),f);
+          if(d<ISO_HH*.7)offer({p:q.p,h,curve:c,d,inside:1});
+        }
+      }
+      return best;
+    }
     function start(world){
       const finger=[world.x,world.y];
-      let best=Math.min(14,9/state.cam.zoom),hit;
-      for(const s of state.lanes237)for(const [p,h] of [[s.from,s.h0],[s.to,s.h1]]){
-        const d=dist(project(p,h),finger);
-        if(d<best){hit={p,h};best=d;}
-      }
-      for(const s of state.lanes237){
-        if(s.arc242||s.h0!==s.h1)continue;
-        const h=s.h0,origin=project(s.from,h),axis=delta(origin,project(s.to,h));
-        const t=Math.max(0,Math.min(1,dot(delta(origin,finger),axis)/dot(axis,axis)));
-        const p=closestOn(s,mix(s.from,s.to,t)),d=dist(project(p,h),finger);
-        if(d<best&&d<5/state.cam.zoom){best=d;hit={p,h};}
-      }
+      let hit=pick(world),best=hit?.inside?0:Math.min(14,9/state.cam.zoom);
+      if(hit?.cell&&!hit.h)hit=null;
       const x=world.x/ISO_HW,y=(world.y+ROAD_Z)/ISO_HH;
       const p=[(y+x)/2,(y-x)/2];
       // Touch beside an existing endpoint to start a flush parallel strip.
@@ -3796,22 +3915,22 @@
       }
       const q=hit?p:snap(p,0,.25);
       pen=hit||{p:q===p?p.map(v=>Math.round(v*4)/4):q,h:0,anchor:p};
-      pendingSlope=0;dir=null;stack=[];sync();
+      pendingSlope=0;dir=null;ghostTurn=0;aim=null;stack=[];sync();
     }
     function exitDirection(){
       if(!pen)return null;
       const previous=stack.at(-1)?.s||state.lanes237.find(s=>s.h1===pen.h&&dist(s.to,pen.p)<1e-5);
+      if(pen.tangent)return pen.tangent;
       if(previous)return previous.arc242?circular(previous,1).dir:heading(previous);
       const lane=network().lanes.find(l=>!l.s.arc242&&l.s.h0===pen.h&&dist(closestOn(l.s,pen.p),pen.p)<.01);
       return lane?.dir||null;
     }
-    function quarter(turn){
-      const tangent=exitDirection();if(!tangent)return;
-      const center=add(pen.p,normal(tangent),radius*turn);
-      const s={from:pen.p,to:add(center,tangent,radius),arc242:{center,turn},
-        h0:pen.h,h1:pen.h+pendingSlope,laneCount,oneWay:true,roadClass:'highway'};
-      dir=null;accept(s);
+    function arcDraft(turn){
+      const axis=exitDirection();if(!axis)return;
+      const arc242={axis,origin:pen.p,turn,radius,degrees,lo:0,hi:1};
+      return {from:pen.p,to:spiral(arc242,1).p,arc242,h0:pen.h,h1:pen.h+pendingSlope,laneCount,oneWay:true,roadClass:'highway'};
     }
+    function quarter(turn){dir=null;ghostTurn=0;accept(arcDraft(turn));}
     function draft(){
       if(!pen||dir===null)return null;
       const {p:from,h:h0}=pen,h1=h0+pendingSlope,raw=add(from,step(dir),shortStep?SHORT_STEP_LEN:1);
@@ -3858,14 +3977,14 @@
           if(!ends&&Math.abs(a.h+t*(b.h-a.h)-c.h-k*(d.h-c.h))<.01)return 'Hai đường cắt nhau cùng cao độ';
         }
       }
-      for(const lane of segments)for(let i=0;i<=ARC_SAMPLES;i++){
-        const q=lane.sample(i/ARC_SAMPLES),n=normal(unit([q.hx,q.hy]));
+      for(const lane of segments)for(let i=0,N=Math.max(ARC_SAMPLES,lane.pts.length);i<=N;i++){
+        const q=lane.sample(i/N),n=normal(unit([q.hx,q.hy]));
         for(const offset of [-width(s)/2,0,width(s)/2]){
           const [x,y]=add([q.gx,q.gy],n,offset).map(Math.round);
           if(!isInBounds(x,y))return 'Ngoài bản đồ';
           const o=getOrigin(x,y);
           if(o&&!isRoadType(o.cell.type)){
-            const top=buildingHeight68(o.cell,o.x,o.y);
+            const top=buildingHeight68(o.cell,o.x,o.y)+(o.cell.base243||0)*rise;
             if(q.h===0||q.h*rise+ROAD_Z-2.4<=top)return 'Vướng công trình';
           }
           if(isWaterTile(x,y)&&!q.h)return 'Cần nâng cầu qua nước';
@@ -3886,7 +4005,7 @@
       const parts=splitAtEnds(s),error=invalid(s,parts);
       if(error){sync();toast(error);return;}
       // A snapped tap may split two spans. Undo restores both in the same operation.
-      stack.push({s,before:state.lanes237});pen={p:s.to,h:s.h1};
+      aim=null;ghostTurn=0;stack.push({s,before:state.lanes237,pen});pen={p:s.to,h:s.h1};
       if(pen.h+pendingSlope>MAX_ELEVATION||pen.h+pendingSlope<0)pendingSlope=0;
       commit([...parts,s]);
     }
@@ -3938,7 +4057,7 @@
       if(pass==='base'){
         if(deck){
           const underside=night?'#515665':'#899098';
-          const skirt=!l.s.arc242&&Math.min(l.s.h0,l.s.h1)===0&&Math.max(l.s.h0,l.s.h1)===1;
+          const skirt=!l.s.arc242&&Math.min(l.s.h0,l.s.h1)===0&&Math.max(l.s.h0,l.s.h1)<=1;
           const half=r+.034;
           const bottomAt=q=>Math.max(0,q.h-3.2/rise);
           const soffit=k=>l.pts.map(q=>project(edge(q,k*half),bottomAt(q)));
@@ -3988,8 +4107,8 @@
         }
         if(l.merge)return;
         for(const [n,p,h] of [[l.a,l.s.from,l.s.h0],[l.b,l.s.to,l.s.h1]]){
-          if(!junction(n))continue;
-          const radius=Math.max(...n.ins.concat(n.outs).map(o=>width(o.s)))/2;
+          if(!junction(n)&&n.ins.length+n.outs.length!==1)continue;
+          const radius=Math.max(...n.ins.concat(n.outs).map(o=>width(o.s)))/2;if(!junction(n)&&deck)continue;
           line(Array.from({length:24},(_,i)=>project(add(p,[Math.cos(i*Math.PI/12),Math.sin(i*Math.PI/12)],radius),h)),color);
         }
       }
@@ -4026,7 +4145,7 @@
         const rail=side(k*(r+.02),-2.4);
         // End guardrails short of a branch mouth instead of fencing off the turn.
         const opening=n=>junction(n)&&(!n.openSide||n.openSide===k);
-        if(!l.merge&&(opening(l.a)||opening(l.b))){
+        if(opening(l.a)||opening(l.b)){
           const trim=Math.min(.43,(twoLaneAsphaltWidth()/2+.035)/l.length);
           const a=opening(l.a)?trim:0,b=opening(l.b)?1-trim:1;
           const point=t=>{
@@ -4036,7 +4155,7 @@
           rail.splice(0,rail.length,point(a),...rail.filter((_,i)=>l.pts[i].d/l.length>a&&l.pts[i].d/l.length<b),point(b));
         }
         // No transverse white end caps at repeated segment boundaries.
-        if(!l.a.ins.length&&!l.merge){
+        if(!l.a.ins.length&&!l.merge&&!junction(l.a)){
           const [x,y]=rail[0];line([[x,y],[x,y+2.4]],'#858995',.75);
         }
         line(rail,ink,1.65);
@@ -4080,8 +4199,8 @@
               const trim=Math.min(l.length*.35,r+.06);
               const k=i===0?-r+.012:0;
               const inside=l.merge&&(l.merge.side>0||i>0);
-              const cutStart=l.a.openSide===-1&&i===0||inside&&!l.merge.incoming;
-              const cutEnd=l.b.openSide===-1&&i===0||inside&&l.merge.incoming;
+              const cutStart=l.a.ins.length+l.a.outs.length>2&&!l.a.openSide||l.a.openSide===-1&&i===0||inside&&!l.merge.incoming;
+              const cutEnd=l.b.ins.length+l.b.outs.length>2&&!l.b.openSide||l.b.openSide===-1&&i===0||inside&&l.merge.incoming;
               if((cutStart&&q.d<trim)||(cutEnd&&l.length-q.d<trim)){
                 started=false;continue;
               }
@@ -4107,16 +4226,24 @@
       const lanes=network().lanes.filter(l=>visible(...project(l.mid,l.floor))||l.s.arc242&&l.pts.some(q=>visible(...project(q.p,q.h))));
       ctx.save();ctx.lineJoin='round';ctx.setLineDash([]);
       function layer(h){
-        const group=lanes.filter(l=>l.floor===h);
+        const pool=lanes.filter(l=>l.floor===h);
+        const levels=new Map();
+        for(const l of pool){
+          if(!levels.has(l.paintZ))levels.set(l.paintZ,[]);
+          levels.get(l.paintZ).push(l);
+        }
+        for(const level of [...levels.keys()].sort((a,b)=>a-b))deckLayer(levels.get(level),level);
+      }
+      function deckLayer(group,h){
         if(!group.length)return;
         for(const l of group){
           // The underside of a higher span must not paint over the adjoining deck.
-          const joins=[l.a,l.b].filter(n=>n.ins.length===1&&n.outs.length===1);
-          const lower=joins.flatMap(n=>[...n.ins,...n.outs].filter(o=>o.floor<h));
+          const joins=[l.a,l.b];
+          const lower=joins.flatMap(n=>[...n.ins,...n.outs].filter(o=>o.paintZ<h));
           if(lower.length){
             ctx.save();
             for(const o of lower){
-              const end=o.b===l.a,pts=o.pts.filter(q=>(end?o.length-q.d:q.d)<.45);
+              const end=o.b===l.a||o.b===l.b,pts=o.pts.filter(q=>(end?o.length-q.d:q.d)<.45);
               const r=width(o.s)/2+.045;
               ctx.beginPath();ctx.rect(-4096,-4096,8192,8192);
               const loop=pts.map(q=>project(section(o,q,-r),q.h))
@@ -4164,6 +4291,10 @@
     let preview;
     function ghost(ctx,night){
       if(state.undergroundView)return;
+      if(state.tool==='select'&&edit&&!menu.hidden){
+        badge(ctx,edit,'h = '+fmt(edit.h));
+        if(aim)badge(ctx,aim,'Đích '+fmt(aim.h),12);
+      }
       if(state.tool==='select'&&selected&&state.lanes237.includes(selected)){
         const l=network().lanes.find(l=>l.source===selected);
         ctx.save();ctx.strokeStyle='#f5b54c';ctx.lineWidth=1.6;ctx.beginPath();
@@ -4178,45 +4309,153 @@
         ctx.strokeStyle='#ffe383';ctx.lineWidth=1.3*u;ctx.stroke();ctx.setLineDash([]);
         ctx.beginPath();ctx.arc(x,foot,3.4*u,0,Math.PI*2);ctx.fillStyle='#594e37';ctx.fill();ctx.stroke();ctx.restore();
       }
-      if(dir===null){
+      const label=aim?compare(pen,aim):'h = '+fmt(pen.h);
+      if(dir===null&&(!ghostTurn||!exitDirection())){
+        badge(ctx,pen,label);
         ctx.save();ctx.beginPath();ctx.arc(...project(pen.p,pen.h),3,0,Math.PI*2);
         ctx.fillStyle='#ffe694';ctx.fill();ctx.restore();return;
       }
       if(!preview||preview.list!==state.lanes237){
-        const s=draft(),net=build([...splitAtEnds(s),s]);
+        const s=dir===null?arcDraft(ghostTurn):draft(),net=build([...splitAtEnds(s),s]);
         const l=net.lanes.find(l=>l.source===s);
+        if(!l)return;
+        if(!l.arrows?.length&&l.length>.4)l.arrows=[[-.19,0,.19].map(x=>l.sample(.5+x/l.length))];
         preview={list:state.lanes237,l,error:invalid(s)};
       }
       const {l,error}=preview;
-      ctx.save();ctx.globalAlpha=.72;
+      ctx.save();ctx.globalAlpha=.54;
       draw(ctx,l,night,'base');draw(ctx,l,night,'surface');draw(ctx,l,night,'details');stripes(ctx,[l]);
       ctx.beginPath();ctx.arc(...project(pen.p,pen.h),3,0,Math.PI*2);
       ctx.fillStyle=error?'#de564c':'#ffe694';ctx.fill();ctx.restore();
+      badge(ctx,pen,label);
+      badge(ctx,{p:l.s.to,h:l.s.h1},(error?'⚠ ':'')+'Đích '+fmt(l.s.h1),16);
     }
 
+    function podium(ctx,x,y,cell,sz){
+      const h=cell.base243*rise;
+      const {dx,dy}=curbOffset227(cell,x,y);
+      const base=[[-.5,-.5],[sz.w-.5,-.5],[sz.w-.5,sz.h-.5],[-.5,sz.h-.5]].map(([i,j])=>gridToIso(x+i+dx,y+j+dy));
+      for(const i of [1,2,0]){
+        ctx.beginPath();
+        const path=i?[base[i],base[i+1]]:base;
+        for(const p of path)ctx.lineTo(p.x,p.y-h);
+        if(i)for(const p of path.reverse())ctx.lineTo(p.x,p.y);
+        ctx.closePath();ctx.fillStyle=['#d8d6c7','#acafa8','#939a99'][i];ctx.fill();
+        ctx.lineWidth=.7;ctx.strokeStyle='#485157';ctx.stroke();
+      }
+      ctx.translate(0,-h);
+    }
+    function gridHeight(x,y){
+      const i=Math.floor(x),j=Math.floor(y);
+      const value=(u,v)=>{
+        const c=state.grid[v]?.[u];return c?.base243&&isRoadType(c.type)?c.base243:0;
+      };
+      const smooth=t=>t*t*(3-2*t),u=smooth(x-i),v=smooth(y-j);
+      return (1-v)*((1-u)*value(i,j)+u*value(i+1,j))+v*((1-u)*value(i,j+1)+u*value(i+1,j+1));
+    }
+    function legacyDeck(ctx,night,visible){
+      if(state.undergroundView)return;
+      for(const {x,y} of getRoadTiles()){
+        const cell=state.grid[y][x];if(!cell?.base243||!visible(...project([x,y],cell.base243)))continue;
+        ctx.save();podium(ctx,x,y,cell,{w:1,h:1});
+        drawIsoTile(ctx,x,y,cell,0,night);ctx.restore();
+        for(const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1]]){
+          const neighbor=state.grid[y+dy]?.[x+dx];
+          if(!neighbor||!isRoadType(neighbor.type)||(neighbor.base243||0)>=cell.base243)continue;
+          const side=k=>Array.from({length:21},(_,i)=>{
+            const t=i/20,a=x+t*dx,b=y+t*dy;
+            return project([a-dy*k,b+dx*k],gridHeight(a,b));
+          });
+          const w=twoLaneAsphaltWidth()/2;
+          ctx.beginPath();
+          for(const p of side(w).concat(side(-w).reverse()))ctx.lineTo(...p);
+          ctx.closePath();ctx.fillStyle=tyMode110?noirRoadFill116('road'):state.colorMode?asphalt184(night):'#e0e0d8';ctx.fill();
+        }
+      }
+      for(const {g,c} of curveTopology215().items)if(c.base243){
+        ctx.save();ctx.translate(0,-rise*c.base243);curvePaint215(ctx,g,night);ctx.restore();
+      }
+    }
+    function info(){
+      const type=edit.s?('Cao tốc '+(network().lanes.some(l=>l.source===edit.s&&l.group)?4:count(edit.s))+' làn · '+(edit.end?'Nút':'Đoạn')):edit.curve||isRoadType(edit.cell?.type)?'Đường':'Bệ';
+      menu.querySelector('output').textContent=aimMode?'Chạm đích trên bản đồ':aim?compare(edit,aim):type+' · Tầng '+fmt(edit.h);
+      menu.querySelector('[data-match]').textContent=aimMode?'Hủy nhắm':aim?'Khớp đích':'Nhắm đích';
+    }
+    function adjust(h){
+      const shift=h-edit.h;
+      if(h<0||h>MAX_ELEVATION)return toast('Cao độ từ 0 đến 3');
+      if(edit.s){
+        if(!state.lanes237.includes(edit.s))return reset();
+        const s=edit.s,changes=new Map();
+        for(const k of ['from','to']){
+          if(edit.end&&edit.end!==k)continue;
+          const old=k==='from'?s.h0:s.h1,next=edit.end?h:Math.round((old+shift)*1e10)/1e10;
+          if(next<0||next>MAX_ELEVATION)return toast('Cao độ từ 0 đến 3');
+          changes.set(node(s[k],old),next);
+        }
+        // A paired carriageway may run in the opposite direction.
+        // Apply the same lift at the matching cross section, including cut spans.
+        for(const lane of network().lanes){
+          if(lane.source!==s||!lane.mate)continue;
+          const mate=lane.mate.source;
+          for(const [p,old] of [[mate.from,mate.h0],[mate.to,mate.h1]]){
+            const t=dot(delta(s.from,p),heading(s))/dist(s.from,s.to);
+            if(edit.end?Math.abs(t-(edit.end==='from'?0:1))>.001:t<-.001||t>1.001)continue;
+            changes.set(node(p,old),Math.max(0,Math.min(MAX_ELEVATION,old+shift)));
+          }
+        }
+        const list=state.lanes237.map(l=>{
+          const h0=changes.get(node(l.from,l.h0))??l.h0,h1=changes.get(node(l.to,l.h1))??l.h1;
+          return h0===l.h0&&h1===l.h1?l:{...l,h0,h1};
+        });
+        selected=edit.s=list[state.lanes237.indexOf(s)];
+        commit(list);
+      }else{
+        pushUndoSnapshot();
+        if(edit.cell)edit.cell.base243=h;
+        else{
+          const old=edit.curve;edit.curve={...old,base243:h};
+          state.curveRoads=state.curveRoads.map(c=>c===old?edit.curve:c);
+        }
+        shadowCityRevision39++;markRoadYardDirty();layer65.key='';saveGame();
+      }
+      edit.h=h;info();
+    }
+    function editor(hit){
+      edit=hit;aim=null;aimMode=false;selected=hit.s;
+      if(selected){
+        for(const k of ['from','to'])if(dist(hit.p,selected[k])<.14){
+          edit.end=k;edit.p=selected[k];edit.h=k==='from'?selected.h0:selected.h1;
+        }
+      }
+      menu.hidden=false;menu.querySelector('div').hidden=true;
+      menu.querySelector('button').hidden=!selected;
+      const pair=selected&&network().lanes.find(l=>l.source===selected&&l.group);
+      const flow=menu.querySelector('[data-flow]');
+      flow.hidden=!pair;menu.querySelector('div button').hidden=!!pair;
+      if(pair)flow.textContent=selected.flow240==='same'?'Đảo chiều 1 bên':'4 làn cùng chiều';
+      info();
+    }
     function tap(world){
       if(state.undergroundView)return false;
       if(state.tool==='lane237'){start(world);return true;}
       if(state.tool!=='select')return false;
-      selected=null;menu.hidden=true;
-      let best=Math.min(8,6/state.cam.zoom);
-      for(const l of network().lanes){
-        for(let i=0;i<=20;i++){
-          const q=l.sample(i/20),d=dist([world.x,world.y],project([q.gx,q.gy],q.h));
-          if(d<=best){selected=l.source;best=d;}
-        }
+      const hit=pick(world);
+      if(edit&&aimMode){
+        if(!hit){toast('Chạm vào đường hoặc công trình');return true;}
+        aim=hit;aimMode=false;info();return true;
       }
-      if(!selected)return false;
-      closeInspector();menu.hidden=false;menu.querySelector('div').hidden=true;
-      const pair=network().lanes.find(l=>l.source===selected&&l.group);
-      menu.querySelector('output').textContent='Đường cao tốc · '+(pair?4:count(selected))+' làn';
-      const flow=menu.querySelector('[data-flow]');
-      flow.hidden=!pair;menu.querySelector('div button').hidden=!!pair;
-      if(pair)flow.textContent=selected.flow240==='same'?'Đảo chiều 1 bên':'4 làn cùng chiều';
-      return true;
+      selected=edit=aim=null;menu.hidden=true;
+      if(!hit)return false;
+      if(hit.cell){
+        if(tyMode110&&!hit.h)return false;
+        const [tx,ty]=hit.p;state.selectedTile={tx,ty};openInspector(tx,ty);
+        return true;
+      }
+      closeInspector();editor(hit);return true;
     }
     function reset(){
-      pen=null;pendingSlope=0;dir=null;laneCount=2;shortStep=false;stack=[];selected=null;
+      edit=aim=null;aimMode=false;ghostTurn=0;pen=null;pendingSlope=0;dir=null;laneCount=2;shortStep=false;stack=[];selected=null;
       if(menu)menu.hidden=true;
       sync();
     }
@@ -4224,10 +4463,14 @@
       preview=null;
       if(!hud)return;
       hud.hidden=state.tool!=='lane237';
-      hud.querySelector('output').textContent=pen?'Cao độ: Tầng '+pen.h:'Chạm điểm đầu';
+      hud.querySelector('output').textContent=pen?'Cao độ: Tầng '+pen.h.toFixed(2):'Chạm điểm đầu';
       hud.querySelector('[data-undo]').disabled=!stack.length;
       const ready=!!exitDirection();
-      hud.querySelector('.arcs242 small').textContent=ready?'Bán kính (ô)':'Chọn hướng trước';
+      for(const b of hud.querySelectorAll('[data-angle]'))b.setAttribute('aria-pressed',String(+b.dataset.angle===degrees));
+      for(const b of hud.querySelectorAll('[data-arc]')){
+        b.textContent=(+b.dataset.arc<0?'↺ ':'↻ ')+degrees+'°';
+        b.setAttribute('aria-label',(+b.dataset.arc<0?'Rẽ trái ':'Rẽ phải ')+degrees+' độ');
+      }
       for(const b of hud.querySelectorAll('[data-arc]'))b.disabled=!ready;
       for(const b of hud.querySelectorAll('[data-radius]'))b.setAttribute('aria-pressed',String(+b.dataset.radius===radius));
       for(const b of hud.querySelectorAll('[data-step]'))
@@ -4251,9 +4494,14 @@
         '<div><button data-grade="1">Đẩy lên</button><button data-grade="0">Giữ ngang</button><button data-grade="-1">Hạ thấp</button></div>'+
         '<div><button data-undo>Lùi 1 đốt</button><button data-done>Xong</button></div></div>'+
         '<div class="arcs242"><div><button data-arc="-1" aria-label="Rẽ trái tròn 90 độ">↺ 90°</button><button data-arc="1" aria-label="Rẽ phải tròn 90 độ">↻ 90°</button></div>'+
-        '<div>'+CLOVER_RADII.map(v=>'<button data-radius="'+v+'">'+v.toFixed(1)+'</button>').join('')+'</div><small></small></div>';
-      for(const b of hud.querySelectorAll('[data-arc]'))b.onclick=()=>quarter(+b.dataset.arc);
-      for(const b of hud.querySelectorAll('[data-radius]'))b.onclick=()=>{radius=+b.dataset.radius;sync();};
+        '<div>'+BENDS243.map(v=>'<button data-angle="'+v+'">'+v+'°</button>').join('')+'</div>'+
+        '<div><b>R</b>'+CLOVER_RADII.map(v=>'<button data-radius="'+v+'">'+v.toFixed(1)+'</button>').join('')+'</div></div>';
+      for(const b of hud.querySelectorAll('[data-arc]')){
+        b.onpointerenter=b.onpointerdown=()=>{ghostTurn=+b.dataset.arc;sync();};
+        b.onclick=()=>quarter(+b.dataset.arc);
+      }
+      for(const b of hud.querySelectorAll('[data-angle]'))b.onclick=()=>{degrees=+b.dataset.angle;ghostTurn||=1;sync();};
+      for(const b of hud.querySelectorAll('[data-radius]'))b.onclick=()=>{radius=+b.dataset.radius;ghostTurn||=1;sync();};
       directions.forEach(([x,y],i)=>{
         const b=document.createElement('button');b.textContent='↑↗→↘↓↙←↖'[i];b.dataset.dir=i;
         b.style.gridArea=(y+2)+' / '+(x+2);
@@ -4278,11 +4526,34 @@
       hud.querySelector('[data-undo]').onclick=()=>{
         const last=stack.pop();if(!last||!state.lanes237.includes(last.s))return reset();
         const {s,before}=last;
-        pen={p:s.from,h:s.h0};laneCount=count(s);pendingSlope=0;dir=null;commit(before);
+        pen=last.pen;ghostTurn=0;aim=null;laneCount=count(s);pendingSlope=0;dir=null;commit(before);
       };
       menu=document.createElement('section');menu.id='laneActions237';
-      menu.innerHTML='<output></output><button>Thao tác ▸</button><div hidden><button>Đảo chiều</button><button>Xóa đốt</button><button data-flow hidden>4 làn cùng chiều</button></div><button aria-label="Đóng">×</button>';
+      menu.innerHTML='<output></output><button>Thao tác ▸</button><div hidden><button>Đảo chiều</button><button>Xóa đốt</button><button data-flow hidden>4 làn cùng chiều</button></div>'+
+        '<aside>'+[-.5,-.25,.25,.5].map(d=>'<button data-dh="'+d+'">'+(d>0?'+':'')+d+'</button>').join('')+
+        '<button data-match>Nhắm đích</button><button data-lock>Khóa theo tầng</button></aside><button aria-label="Đóng">×</button>';
       const [toggle,reverse,remove]=menu.querySelectorAll('button');
+      for(const b of menu.querySelectorAll('[data-dh]'))b.onclick=()=>adjust(edit.h+Number(b.dataset.dh));
+      menu.querySelector('[data-match]').onclick=()=>{
+        if(aim){adjust(aim.h);aim=null;}else aimMode=!aimMode;
+        info();
+      };
+      menu.querySelector('[data-lock]').onclick=()=>{
+        const q={...edit};setTool('lane237');closeInspector();pen=q;laneCount=q.s?count(q.s):2;pendingSlope=0;sync();
+      };
+      const open=document.getElementById('height243');
+      open.onclick=()=>{
+        const tile=state.selectedTile;if(!tile)return;
+        const o=getOrigin(tile.tx,tile.ty);if(!o)return;
+        closeInspector();editor({cell:o.cell,p:[o.x,o.y],h:o.cell.base243||0});
+      };
+      let lastAim=0;
+      canvas.addEventListener('pointermove',e=>{
+        if(e.timeStamp-lastAim<50)return;lastAim=e.timeStamp;
+        if(!pen||state.tool!=='lane237'||state.undergroundView)return;
+        const box=canvas.getBoundingClientRect(),w=screenToWorld(e.clientX-box.left,e.clientY-box.top);
+        aim=pick(w);if(aim&&exitDirection()&&!ghostTurn&&dir===null){ghostTurn=1;sync();}
+      });
       const close=menu.querySelector('[aria-label]'),flow=menu.querySelector('[data-flow]');
       flow.onclick=()=>{
         const pair=network().lanes.find(l=>l.source===selected&&l.group);
@@ -4294,13 +4565,16 @@
           if(s===selected)selected=updated;
           return updated;
         });
-        commit(list);flow.textContent=mode==='same'?'Đảo chiều 1 bên':'4 làn cùng chiều';
+        edit.s=selected;commit(list);flow.textContent=mode==='same'?'Đảo chiều 1 bên':'4 làn cùng chiều';
       };
       toggle.onclick=()=>{const panel=menu.querySelector('div');panel.hidden=!panel.hidden;};
       reverse.onclick=()=>{
         const s=selected;if(!state.lanes237.includes(s))return reset();
         selected={...s,from:s.to,to:s.from,h0:s.h1,h1:s.h0};
-        if(s.arc242)selected.arc242={...s.arc242,turn:-s.arc242.turn};
+        if(s.arc242)selected.arc242=s.arc242.axis?{...s.arc242,lo:s.arc242.hi,hi:s.arc242.lo}:{...s.arc242,turn:-s.arc242.turn};
+        edit.s=selected;edit.t=1-edit.t;
+        if(edit.end)edit.end=edit.end==='from'?'to':'from';
+        if(edit.tangent)edit.tangent=edit.tangent.map(x=>-x);
         commit(state.lanes237.map(e=>e===s?selected:e));
       };
       remove.onclick=()=>{if(state.lanes237.includes(selected))commit(state.lanes237.filter(e=>e!==selected));reset();};
@@ -4341,7 +4615,7 @@
         if(!leg)return;
         const h=a.s?.h1||0,base=leg.sample;
         if(a.s&&b.s)leg.highway=true;
-        leg.floor=h;leg.sample=t=>({...base(t),h});
+        leg.floor=Math.ceil(h);leg.sample=t=>({...base(t),h});
         a.links.push({leg,lane:b});
       }
       for(const [l,a] of map){
@@ -4395,7 +4669,7 @@
       return false;
     }
     const matches=(edge,end,s)=>Math.abs(dot(delta(edge.p,end.p),normal(edge.dir)))<width(s)*.72;
-    return {matches,init,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost,rise,normalize,reserved,nearRoad,cuts,extend,spawn,yieldTo};
+    return {matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost,rise,normalize,reserved,nearRoad,cuts,extend,spawn,yieldTo};
   })();
 
   function curveDrawer215(grid){
@@ -5165,7 +5439,7 @@
   }
   function diagPaint204(ctx,cells,get=diagCell204,night=false){
     const live=get===diagCell204,scope=live?diagScope212():null;
-    const curves=live&&state.curveRoads?.length?curveTopology215().items:[];
+    const curves=live&&state.curveRoads?.length?curveTopology215().items.filter(it=>!it.c.base243):[];
     if(!cells.length&&!curves.length)return;
     const key=junctionKey212,byKey=live?scope.cells:new Map(cells.map(n=>[key(n.x,n.y),n]));
     if(!live)for(const {x,y} of cells)for(const [dx,dy] of diagDirs204)
@@ -9387,7 +9661,8 @@
     // Virtual lane slices expose mid-curve T joins to traffic without
     // changing the saved curve, its ID, its shape or its render footprint.
     const laneCuts=single?.length?lanes237.cuts():null;
-    const pieces=curveTopology215().items.flatMap(({g})=>{
+    const pieces=curveTopology215().items.flatMap(({g,c})=>{
+      g.base243=c.base243||0;
       if(g.roadType==='double'&&!laneCuts?.has(g))return [g];
       const cuts=(g.roadType==='double'?[]:scope.curveJoins230||[]).filter(j=>j.g===g&&j.s>.14&&j.s<g.total-.14).map(j=>j.s);
       if(laneCuts?.has(g))cuts.push(...laneCuts.get(g));
@@ -9398,7 +9673,7 @@
       const base=g.base||g,offset=g.clip?.[0]||0,out=[];
       for(let i=1;i<ends.length;i++){
         const part=curveClip219(base,offset+ends[i-1],offset+ends[i],false);
-        if(part)out.push({...part,capStart:i===1&&!!g.capStart,capEnd:i===ends.length-1&&!!g.capEnd});
+        if(part)out.push({...part,base243:g.base243,capStart:i===1&&!!g.capStart,capEnd:i===ends.length-1&&!!g.capEnd});
       }
       return out.length?out:[g];
     });
@@ -27236,6 +27511,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
     const elevated237=[];
     lanes237.halfGrid(ctx,isNight);
+    lanes237.legacyDeck(ctx,isNight,isVis);
     lanes237.paint(ctx,isNight,isVis);
     const motoColors = ['#D99DA0', '#96BACD', '#9FB992', '#E5CF8B', '#BAA6C8', '#D9A587'];
     const taxiColors = ['#E9D28E', '#9FC4B8', '#E2AE93', '#A6BFD1', '#D9AFAF'];
@@ -27243,9 +27519,11 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     for(let vi=0;vi<vehicles.length;vi++){
       if(_lowGfxEnt&&vi%5>=Math.round(_keep45*5))continue;
       const v=vehicles[vi];const q=trafficPose(v,false);
-      const vx=(q.gx-q.gy)*ISO_HW,vy=(q.gx+q.gy)*ISO_HH-ROAD_Z;
+      const vx=(q.gx-q.gy)*ISO_HW;let vy=(q.gx+q.gy)*ISO_HH-ROAD_Z;
       const dxs=(q.hx-q.hy)*ISO_HW,dys=(q.hx+q.hy)*ISO_HH;
+      const base=v._curve220?.leg.g?.base243||lanes237.gridHeight(q.gx,q.gy);
       const floor=v._curve220?.leg.merge?Math.ceil(q.h):v._curve220?.leg.floor;
+      if(!floor&&base&&!v._curve220?.leg.s)vy-=base*lanes237.rise;
       if(floor){
         const y=vy-q.h*lanes237.rise;
         if(isVis(vx,y))elevated237.push({v,vi,vx,vy:y,dxs,dys,sy:vy,floor});
@@ -27478,7 +27756,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       if(item.kind==='rc_prop'&&(item.x+36<left57||item.x-36>right57||item.y+18<top57||item.y-58>bottom57)){if(item.signal)_visibleSignalProps.push(item);diagAdd148('cullOther152');continue;}
       // Clipped/dynamic vector items remain native; sprite-only spans can batch.
       const isBank148=item.kind==='tile'&&item.cell?.type===NOIR_BANK144.id;
-      if(fast57){
+      if(fast57&&!item.cell?.base243){
         const g=drawGroup57(item);if(group57!==null&&group57!==g)flush57();const prep57=mark56();
         let r=null;try{r=spriteDesc57(item,isNight,_pendingAlerts);}catch(e){reportRender46(e,item);}
         add56(g,prep57,isBank148?1:0,item.kind);
@@ -27500,6 +27778,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         else if(item.cell.rollingCut106)ctx.globalAlpha*=.84;
         if(treePlacementMode171()&&!isNaturalTreeCell(item.cell)&&!isDecorEntity(item.cell.type))ctx.globalAlpha*=.42;
         const sz = item.sz || getBuildingSize(item.cell.type);
+        if(item.cell.base243)lanes237.podium(ctx,item.x,item.y,item.cell,sz);
         ctx.translate(0, -SIDEWALK_ELEV);
         const _isStaticBldg = !item.cell.construction && (BUILDINGS[item.cell.type]?.cat !== 'special' || item.cell.type==='park' || SPORTS_TYPES.has(item.cell.type));
         if (item.cell.construction) {
@@ -28991,7 +29270,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const list=dynamic59.list, night=cozyLight(state.timeOfDay).night>.38;
     for(let i=list.length-1;i>=0;i--){
       const it=list[i];if(it.kind!=='tile'||!it.cell||it.cell.construction||state.grid[it.y]?.[it.x]!==it.cell)continue;
-      const pos=gridToIso(it.x,it.y),sz=it.sz||getBuildingSize(it.cell.type),dim=Math.max(sz.w,sz.h),pad=74+(dim-1)*44;
+      const raw=gridToIso(it.x,it.y);if(Math.abs(p.x-raw.x)>400||Math.abs(p.y-raw.y)>650)continue;
+      const pos=curbIso227(it.x,it.y,it.cell);pos.y-=(it.cell.base243||0)*lanes237.rise;const sz=it.sz||getBuildingSize(it.cell.type),dim=Math.max(sz.w,sz.h),pad=74+(dim-1)*44;
       if(Math.abs(p.x-pos.x)>pad||p.y>pos.y+52+(dim-1)*28||p.y<pos.y-500)continue;
       const sp=getOrCreateBuildingSprite(it.x,it.y,it.cell,sz,night&&!it.cell.rollingCut106,true,hasUtilityMotion70(it.cell));
       if(!sp?.canvas)continue;
@@ -31039,6 +31319,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function openInspector(tx, ty) {
     const orig = getOrigin(tx, ty);
     if (!orig) return;
+    document.getElementById('height243').textContent='Tầng '+(orig.cell.base243||0).toFixed(2)+' ↕';
     if(orig.cell.type!=='landmark_bitexco')bitexcoActions202(null);
     const deepOrigin80 = `${orig.x},${orig.y}`;
     const newOrigin87 = inspectorDeepOrigin80 !== deepOrigin80;
