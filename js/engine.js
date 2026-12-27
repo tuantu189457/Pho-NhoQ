@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v237-lanes';
+    badge.textContent='v238-lanes';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3143,7 +3143,10 @@
   const lanes237 = (() => {
     const MAX_ELEVATION = 3, rise = ISO_HH * .92;
     const twoLaneAsphaltWidth = () => 2 * diagWidths209().asphalt;
-    const width = () => twoLaneAsphaltWidth() / 2;
+    // Unmarked segments in v237 saves were all single-lane.
+    const count = s => s?.laneCount===2 ? 2 : 1;
+    const width = s => count(s)===2 ? twoLaneAsphaltWidth() : twoLaneAsphaltWidth()/2;
+    const spacing = (a,b) => (width(a)+width(b))/2;
     const delta = (a,b) => [b[0]-a[0],b[1]-a[1]];
     const add = (a,d,k) => [a[0]+d[0]*k,a[1]+d[1]*k];
     const mix = (a,b,t) => add(a,delta(a,b),t);
@@ -3159,14 +3162,12 @@
       return [q.x,q.y-ROAD_Z-h*rise];
     };
     const directions = [[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]];
-    // Sort the projected compass around screen north. The iso axes are not orthogonal.
+    // Corners follow tile edges. Pick by projected direction on each press.
     function step(i){
-      const origin=project([0,0]);
-      const angle=d=>{
-        const [x,y]=delta(origin,project(d));
-        return (Math.atan2(x,-y)+2*Math.PI+.001)%(2*Math.PI);
-      };
-      return directions.slice().sort((a,b)=>angle(a)-angle(b))[i];
+      const origin=project([0,0]),target=unit(directions[i]);
+      const score=d=>dot(target,unit(delta(origin,project(d))));
+      return directions.filter(([x,y])=>Math.abs(x)+Math.abs(y)===(i%2?1:2))
+        .reduce((best,d)=>score(d)>score(best)?d:best);
     }
     function normalize(list){
       const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&isInBounds(...p.map(Math.round));
@@ -3176,7 +3177,7 @@
         .map(s=>({...s,oneWay:true})):[];
     }
 
-    let cache,pen=null,grade=0,dir=2,stack=[],hud,menu,selected;
+    let cache,pen=null,grade=0,dir=3,laneCount=2,stack=[],hud,menu,selected;
     // Split the quadratic fillet at the shared node. Both halves use the same
     // tangent, even at a crest. Leave multi-arm branch nodes coincident.
     function build(list){
@@ -3232,7 +3233,7 @@
         for(let i=x-1;i<=x+1;i++)for(let j=y-1;j<=y+1;j++){
           for(const m of buckets.get(i+','+j)||[]){
             const d=delta(l.mid,m.mid),side=dot(d,normal(l.dir)),same=dot(l.dir,m.dir);
-            if(Math.abs(same)<.999||Math.abs(dot(d,l.dir))>.025||Math.abs(Math.abs(side)-width())>.008)continue;
+            if(Math.abs(same)<.999||Math.abs(dot(d,l.dir))>.025||Math.abs(Math.abs(side)-spacing(l.s,m.s))>.008)continue;
             if(l.s.h0!==(same>0?m.s.h0:m.s.h1)||l.s.h1!==(same>0?m.s.h1:m.s.h0))continue;
             l.hidden.add(Math.sign(side));m.hidden.add(-Math.sign(side*same));
           }
@@ -3246,7 +3247,7 @@
         const [x,y]=l.mid.map(Math.floor);
         l.overRoad=false;
         for(let i=x-1;i<=x+1;i++)for(let j=y-1;j<=y+1;j++)
-          if(buckets.get(i+','+j)?.some(o=>o.floor<l.floor&&pointDistance(l.mid,o)<width()/2+.09))l.overRoad=true;
+          if(buckets.get(i+','+j)?.some(o=>o.floor<l.floor&&pointDistance(l.mid,o)<width(o.s)/2+.09))l.overRoad=true;
       }
       return {list,lanes,occupied,access};
     }
@@ -3298,6 +3299,7 @@
       }
       if(best<.045)return result;
       if(!h)legacy(p,limit+width(),(c,d)=>{
+        if(laneCount===2)return tryPoint(c);
         for(const side of [-1,1])tryPoint(add(c,normal(d),side*twoLaneAsphaltWidth()/4));
       });
       return result;
@@ -3314,19 +3316,19 @@
       // Touch beside an existing endpoint to start a flush parallel strip.
       if(!hit||best>1)for(const s of state.lanes237)for(const side of [-1,1]){
         for(const [a,h] of [[s.from,s.h0],[s.to,s.h1]]){
-          const q=add(a,normal(heading(s)),side*width()),d=dist(project(q,h),finger);
-          if(d<best&&d<width()*ISO_HW*.8){hit={p:q,h};best=d;}
+          const q=add(a,normal(heading(s)),side*spacing(s,{laneCount})),d=dist(project(q,h),finger);
+          if(d<best&&d<spacing(s,{laneCount})*ISO_HW*.8){hit={p:q,h};best=d;}
         }
       }
       const q=hit?p:snap(p,0,.25);
-      pen=hit||{p:q===p?p.map(v=>Math.round(v*4)/4):q,h:0};
+      pen=hit||{p:q===p?p.map(v=>Math.round(v*4)/4):q,h:0,anchor:p};
       grade=0;stack=[];sync();
     }
     function draft(){
       if(!pen)return null;
       const {p:from,h:h0}=pen,h1=h0+grade,raw=add(from,step(dir),1);
       const to=snap(raw,h1,.155,true);
-      return {from,to,h0,h1,oneWay:true};
+      return {from,to,h0,h1,laneCount,oneWay:true};
     }
     function crossing(a,b){
       const u=delta(a.from,a.to),v=delta(b.from,b.to),d=delta(a.from,b.from);
@@ -3368,7 +3370,7 @@
     }
 
     function draw(ctx,l,night,pass,ghost=false){
-      const r=width()/2,deck=l.floor>0;
+      const r=width(l.s)/2,deck=l.floor>0;
       const line=(points,color,size=0)=>{
         ctx.beginPath();ctx.moveTo(...points[0]);
         for(let i=1;i<points.length;i++)ctx.lineTo(...points[i]);
@@ -3414,9 +3416,19 @@
           line(side(k*(r+.02),-2.4),'#edece4',1.15);
         }
       }
-      const q=l.sample(.51),d=[q.hx,q.hy],n=normal(d);
-      const arrow=(x,y)=>project(add(add(l.mid,d,x),n,y),q.h+x*(l.s.h1-l.s.h0)/l.length);
-      line([[.17,0],[.018,r*.74],[.018,r*.24],[-.15,r*.24],[-.15,-r*.24],[.018,-r*.24],[.018,-r*.74]].map(p=>arrow(...p)),'#fff');
+      const lanes=count(l.s),halfLane=r/lanes;
+      if(lanes===2){
+        ctx.save();ctx.setLineDash([3.5,3]);line(side(0),'#fff',.75);ctx.restore();
+      }
+      // Follow the same centerline and height interpolation on ramps and curves.
+      for(let i=0;i<lanes;i++){
+        const offset=(2*i+1-lanes)*halfLane;
+        const arrow=([x,y])=>{
+          const q=l.sample(.5+x/l.length),n=normal(unit([q.hx,q.hy]));
+          return project(add([q.gx,q.gy],n,offset+y*halfLane),q.h);
+        };
+        line([[.19,0],[.015,.84],[.015,.29],[-.16,.29],[-.16,-.29],[.015,-.29],[.015,-.84]].map(arrow),'#fff');
+      }
     }
     function pointDistance(p,l){
       let min=Infinity;
@@ -3485,7 +3497,7 @@
       return true;
     }
     function reset(){
-      pen=null;grade=0;dir=2;stack=[];selected=null;
+      pen=null;grade=0;dir=3;laneCount=2;stack=[];selected=null;
       if(menu)menu.hidden=true;
       sync();
     }
@@ -3493,8 +3505,10 @@
       preview=null;
       if(!hud)return;
       hud.hidden=state.tool!=='lane237';
-      hud.querySelector('output').textContent=pen?'Cao độ: Tầng '+pen.h:'Chạm đất hoặc đầu đường';
+      hud.querySelector('output').textContent=pen?'Cao độ: Tầng '+pen.h:'Chạm điểm đầu';
       hud.querySelector('[data-undo]').disabled=!stack.length;
+      for(const b of hud.querySelectorAll('[data-count]'))
+        b.setAttribute('aria-pressed',String(Number(b.dataset.count)===laneCount));
       for(const b of hud.querySelectorAll('[data-grade]')){
         const v=Number(b.dataset.grade);
         b.setAttribute('aria-pressed',String(v===grade));
@@ -3506,22 +3520,31 @@
     }
     function init(){
       hud=document.createElement('section');hud.id='lane237';
-      hud.innerHTML='<div class="compass"></div><div class="controls"><output></output>'+
+      hud.innerHTML='<div class="compass"></div><div class="controls"><div class="lane-width"><output></output>'+
+        '<button data-count="2">2 làn</button><button data-count="1">1 làn</button></div>'+
         '<div><button data-grade="1">Đẩy lên</button><button data-grade="0">Giữ ngang</button><button data-grade="-1">Hạ thấp</button></div>'+
         '<div><button data-undo>Lùi 1 đốt</button><button data-done>Xong</button></div></div>';
       directions.forEach(([x,y],i)=>{
         const b=document.createElement('button');b.textContent='↑↗→↘↓↙←↖'[i];b.dataset.dir=i;
         b.style.gridArea=(y+2)+' / '+(x+2);
-        if(i%2)b.className='diagonal';
+        b.className=i%2?'grid-axis':'aux-axis';
         b.onpointerdown=()=>{dir=i;sync();};
         b.onpointerenter=e=>{if(e.pointerType==='mouse'){dir=i;sync();}};
         b.onclick=()=>place(i);hud.firstChild.append(b);
       });
+      for(const b of hud.querySelectorAll('[data-count]'))b.onclick=()=>{
+        laneCount=Number(b.dataset.count);
+        if(pen?.anchor){
+          const p=pen.anchor,q=snap(p,0,.25);
+          pen.p=q===p?p.map(v=>Math.round(v*4)/4):q;
+        }
+        sync();
+      };
       for(const b of hud.querySelectorAll('[data-grade]'))b.onclick=()=>{grade=Number(b.dataset.grade);sync();};
       hud.querySelector('[data-done]').onclick=()=>setTool('select');
       hud.querySelector('[data-undo]').onclick=()=>{
         const s=stack.pop();if(!s||!state.lanes237.includes(s))return reset();
-        pen={p:s.from,h:s.h0};grade=0;commit(state.lanes237.filter(e=>e!==s));
+        pen={p:s.from,h:s.h0};laneCount=count(s);grade=0;commit(state.lanes237.filter(e=>e!==s));
       };
       menu=document.createElement('section');menu.id='laneActions237';
       menu.innerHTML='<button>Thao tác ▸</button><div hidden><button>Đảo chiều</button><button>Xóa đốt</button></div><button aria-label="Đóng">×</button>';
@@ -3529,7 +3552,7 @@
       toggle.onclick=()=>{const panel=menu.querySelector('div');panel.hidden=!panel.hidden;};
       reverse.onclick=()=>{
         const s=selected;if(!state.lanes237.includes(s))return reset();
-        selected={from:s.to,to:s.from,h0:s.h1,h1:s.h0,oneWay:true};
+        selected={...s,from:s.to,to:s.from,h0:s.h1,h1:s.h0};
         commit(state.lanes237.map(e=>e===s?selected:e));
       };
       remove.onclick=()=>{if(state.lanes237.includes(selected))commit(state.lanes237.filter(e=>e!==selected));reset();};
@@ -3538,7 +3561,7 @@
     }
     function drawer(grid){
       const b=document.createElement('button');b.className='drawer-card';
-      b.innerHTML='<span class="d-icon-pill" style="--pill-bg:#e0ebd8;font-size:26px">↗</span><span class="d-name">Đường 1 chiều 1 làn</span><span class="d-cost">Nút giao • Cầu vượt</span>';
+      b.innerHTML='<span class="d-icon-pill" style="--pill-bg:#e0ebd8;font-size:26px">↗</span><span class="d-name">Đường 1 chiều</span><span class="d-cost">Nút giao • Cầu vượt</span>';
       b.onclick=()=>{setTool('lane237');closeDrawer();};grid.appendChild(b);
     }
 
@@ -3613,7 +3636,7 @@
       }
       return false;
     }
-    const matches=(edge,end)=>Math.abs(dot(delta(edge.p,end.p),normal(edge.dir)))<width()*.72;
+    const matches=(edge,end,s)=>Math.abs(dot(delta(edge.p,end.p),normal(edge.dir)))<width(s)*.72;
     return {matches,init,parallel,drawer,reset,tap,paint,ghost,rise,normalize,reserved,nearRoad,cuts,extend,spawn,yieldTo};
   })();
 
@@ -8651,13 +8674,13 @@
       const fits=(a,b)=>walk||lane.g.roadType!=='double'||a.dir[0]*b.dir[0]+a.dir[1]*b.dir[1]>.25;
       if(!lane.s?.h0)edges(lane.centerStart,(px,py,x,y,a,side)=>{
         if(!fits(a,lane.start))return;
-        if(lane.s&&(!lanes237.matches(a,lane.start)||!onRoad(...lane.start.p)))return;
+        if(lane.s&&(!lanes237.matches(a,lane.start,lane.s)||!onRoad(...lane.start.p)))return;
         const leg=curveTrafficJoin220(a,lane.start,lane.s?laneContact:onRoad,lane.s ? .82 : walk?1.15:1.10,walk);
         if(leg)candidates.push({key:curveTrafficEdgeKey220(px,py,x,y),leg,lane,side,px,py,x,y});
       });
       if(!lane.s?.h1)edges(lane.centerEnd,(px,py,x,y,b,side)=>{
         if(!fits(lane.end,b))return;
-        if(lane.s&&(!lanes237.matches(b,lane.end)||!onRoad(...lane.end.p)))return;
+        if(lane.s&&(!lanes237.matches(b,lane.end,lane.s)||!onRoad(...lane.end.p)))return;
         const leg=curveTrafficJoin220(lane.end,b,lane.s?laneContact:onRoad,lane.s ? .82 : walk?1.15:1.10,walk);if(!leg)return;
         const nexts=getNeighbors(x,y).filter(next=>diagRoad207(diagCell204(next.x,next.y))&&legal(x,y,next.x,next.y));
         const onward=nexts.filter(next=>next.x!==px||next.y!==py);
