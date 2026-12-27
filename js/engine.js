@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v211-junction-core';
+    badge.textContent='v212-shared-junction';
     badge.style.cssText='position:fixed;top:3px;left:50%;transform:translateX(-50%);padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -374,7 +374,8 @@
       if(shop)return shifted186(base,f.tx,f.ty,f.kind,-shop.along);
     }
     if(!Number.isFinite(f.along)||Math.abs(f.along)>.5)return base;
-    return shifted186(base,f.tx,f.ty,f.kind,f.along);
+    const shifted=shifted186(base,f.tx,f.ty,f.kind,f.along);
+    return junctionOwned212(f.tx,f.ty)&&!junctionSidewalk212(shifted.gx,shifted.gy)?base:shifted;
   }
   function overlaps186(id,a,other,b){
     const p=utilityGroundPoint(a),q=utilityGroundPoint(b);
@@ -2041,7 +2042,8 @@
       const m = roadMask(tx, ty);
       const isAl = isAlleyLike(cell.type);
       // Kéo nhẹ chân cột nằm gọn trên mép vỉa hè (không lùi sát vào ranh giới tường nhà)
-      const swOff = isAl ? 0.305 : 0.355;
+      const mixed=junctionOwned212(tx,ty);
+      const swOff = mixed ? .286 : isAl ? 0.305 : 0.355;
       const ox = ISO_HW * swOff;
       const oy = ISO_HH * swOff;
       const raw = [];
@@ -2052,7 +2054,7 @@
       // TUYỆT ĐỐI KHÔNG fallback vào giữa lòng đường / ngã tư mở (raw rỗng -> trả [] không cho đặt)
       if (!raw.length) return [];
       // Giữ tối đa đúng 2 slot mép vỉa hè (trái ↔ phải)
-      const capped = raw.slice(0, 2);
+      const capped = (mixed?raw.filter(e=>{const u=e.x/ISO_HW,v=(e.y+SIDEWALK_ELEV)/ISO_HH;return junctionSidewalk212((u+v)*.5,(v-u)*.5);}):raw).slice(0, 2);
       for (const e of capped) {
         const dx = cIso.x - e.x, dy = (cIso.y - SIDEWALK_ELEV) - e.y;
         const len = Math.hypot(dx, dy) || 1;
@@ -2089,10 +2091,11 @@
       for(const off of candidates){
         const gx=g.gx+dx*off,gy=g.gy+dy*off;
         if(off===.5&&(!next||state.grid[ty+dy]?.[tx+dx]?.type==='bridge'))continue;
-        if(pedestrianSurfaceZ(gx,gy)<SIDEWALK_ELEV-.25)continue;
+        if(junctionOwned212(tx,ty)?!junctionSidewalk212(gx,gy):pedestrianSurfaceZ(gx,gy)<SIDEWALK_ELEV-.25)continue;
         const p=gridToIso(gx,gy);
         out.push({...e,x:p.x,y:p.y-SIDEWALK_ELEV,gx,gy,offset:off,slotType:'street_lamp'});break;
       }
+      if(junctionOwned212(tx,ty)&&!out.some(q=>q.side===e.side))out.push(e);
     }return out;
   }
   function computeFixtureAnchor(tx, ty, preferredSide = null, worldPt = null, kind='utility_pole') {
@@ -2485,60 +2488,87 @@
     }
     return continued&&strict;
   }
-  function diagPaint204(ctx,cells,get=diagCell204,night=false){
-    if(!cells.length)return;
-    const byKey=new Map(),add=(x,y)=>byKey.set(y*MAP_SIZE+x,{x,y});
-    for(const {x,y} of cells){
-      add(x,y);
-      for(const [dx,dy] of diagDirs204)
-        if(diagMixed206(x+dx,y+dy,get)&&diagNeighbor204(x,y,x+dx,y+dy,get))add(x+dx,y+dy);
+  // V212: the same ownership set is used by surface, median, markings and furniture.
+  // It is invalidated with the road topology, never on animation frames.
+  let junctionScope212=null;
+  const junctionKey212=(x,y)=>y*MAP_SIZE+x;
+  function diagScope212(){
+    if(junctionScope212?.rev===trafficRoadRevision38&&junctionScope212.grid===state.grid)return junctionScope212;
+    const cells=new Map(),pairs=new Map(),pairCells=new Set();
+    const add=(x,y)=>{if(isInBounds(x,y)&&diagRoad207(diagCell204(x,y)))cells.set(junctionKey212(x,y),{x,y});};
+    const seeds=[];
+    for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
+      if(!diagAffected209(x,y))continue;
+      add(x,y);seeds.push({x,y});
     }
-    // V209: use the same cross-section as the existing two-lane ribbon.
-    const W=diagWidths209();
-    // V210: diagonal ribbons use the same usable carriageway, with a compact
-    // world-space sidewalk. Cardinal approaches retain their existing section.
-    const D={outer:.32,curb:.255,gutter:.225,asphalt:.195,edge:.178};
-    const widths=a=>a.dx&&a.dy?D:W;
-    // V211: find the full core even where the legacy pair becomes non-exact.
-    // Preserve ordinary roads outside this local mixed-junction footprint.
-    const pairs=new Map(),pairCells=new Set();
-    if(get===diagCell204){
-      const seeds=[...byKey.values()];
-      const put=(h,f,k)=>{
-        if(!diagPairRaw211(h,f,k))return;
-        const x=h?k:f+.5,y=h?f+.5:k;
-        pairs.set(h+':'+f+':'+k,{x,y,h,f,k,before:diagPairRaw211(h,f,k-1),after:diagPairRaw211(h,f,k+1)});
-        const ax=h?k:f,ay=h?f:k,bx=ax+Number(!h),by=ay+Number(h);
-        pairCells.add(ay*MAP_SIZE+ax);pairCells.add(by*MAP_SIZE+bx);
-        add(ax,ay);add(bx,by);
-      };
-      for(const {x,y} of seeds){
-        if(!diagMixed206(x,y,get))continue;
-        const d=getDualRoadInfo(x,y);
-        if(d){
-          const h=d.axis==='u',f=h?y-Number(d.side==='N'):x-Number(d.side==='W');
-          put(h,f,h?x:y);
-        }
-        for(const h of [true,false]){
-          const k=h?x:y,c=h?y:x;
-          for(const f of [c-1,c]){
-            if(!diagPairSupported211(h,f,k))continue;
-            put(h,f,k);
-            for(const t of [k-1,k+1])if(diagPairCore211(h,f,t))put(h,f,t);
-          }
-        }
+    // Own the first ordinary approach tile too, including a nearby bend or
+    // the other half of a wide road. Do not take over unrelated grid roads.
+    for(const {x,y} of seeds)for(const [dx,dy] of diagDirs204.slice(0,4))
+      if(diagCell204(x+dx,y+dy)?.type==='road'&&(diagNeighbor204(x,y,x+dx,y+dy)||diagMixed206(x+dx,y+dy)))add(x+dx,y+dy);
+    const put=(h,f,k)=>{
+      if(!diagPairRaw211(h,f,k))return;
+      const ax=h?k:f,ay=h?f:k,bx=ax+Number(!h),by=ay+Number(h);
+      if(!diagRoad207(diagCell204(ax,ay))||!diagRoad207(diagCell204(bx,by)))return;
+      const id=h+':'+f+':'+k;
+      pairs.set(id,{x:h?k:f+.5,y:h?f+.5:k,h,f,k,before:diagPairRaw211(h,f,k-1),after:diagPairRaw211(h,f,k+1)});
+      add(ax,ay);add(bx,by);pairCells.add(junctionKey212(ax,ay));pairCells.add(junctionKey212(bx,by));
+    };
+    for(const {x,y} of [...cells.values()]){
+      if(diagCell204(x,y)?.type!=='road')continue;
+      for(const h of [true,false]){
+        const k=h?x:y,c=h?y:x;
+        for(const f of [c-1,c])if(diagPairSupported211(h,f,k))put(h,f,k);
       }
     }
+    return junctionScope212={rev:trafficRoadRevision38,grid:state.grid,cells,pairs,pairCells,surface:null};
+  }
+  function junctionOwned212(x,y){return isInBounds(x,y)&&diagScope212().cells.has(junctionKey212(x,y));}
+  function junctionPair212(h,f,k){return diagScope212().pairs.has(h+':'+f+':'+k);}
+  // Spatial buckets keep the geometry queries local even on a large city.
+  function junctionIndex212(){return new Map();}
+  function junctionInsert212(index,points){
+    const minX=Math.max(0,Math.floor(Math.min(...points.map(p=>p[0]))+.5)),maxX=Math.min(MAP_SIZE-1,Math.floor(Math.max(...points.map(p=>p[0]))+.5));
+    const minY=Math.max(0,Math.floor(Math.min(...points.map(p=>p[1]))+.5)),maxY=Math.min(MAP_SIZE-1,Math.floor(Math.max(...points.map(p=>p[1]))+.5));
+    for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){
+      const k=junctionKey212(x,y);if(!index.has(k))index.set(k,[]);index.get(k).push(points);
+    }
+  }
+  function junctionContains212(index,x,y){
+    if(!index||!isInBounds(Math.round(x),Math.round(y)))return false;
+    for(const p of index.get(junctionKey212(Math.round(x),Math.round(y)))||[]){
+      let inside=false;
+      for(let i=0,j=p.length-1;i<p.length;j=i++){
+        const a=p[i],b=p[j];
+        if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+      }
+      if(inside)return true;
+    }return false;
+  }
+  function junctionSidewalk212(x,y){
+    const scope=diagScope212(),surface=scope.surface;
+    if(!surface)return false;
+    // Keep a small margin on both sides of a prop foot.
+    for(const [dx,dy] of [[0,0],[.014,0],[-.014,0],[0,.014],[0,-.014]]){
+      if(!junctionContains212(surface.outer,x+dx,y+dy)||junctionContains212(surface.gutter,x+dx,y+dy)||junctionContains212(surface.asphalt,x+dx,y+dy))return false;
+    }return true;
+  }
+  function diagPaint204(ctx,cells,get=diagCell204,night=false){
+    if(!cells.length)return;
+    const live=get===diagCell204,scope=live?diagScope212():null;
+    const key=junctionKey212,byKey=live?scope.cells:new Map(cells.map(n=>[key(n.x,n.y),n]));
+    if(!live)for(const {x,y} of cells)for(const [dx,dy] of diagDirs204)
+      if(diagMixed206(x+dx,y+dy,get)&&diagNeighbor204(x,y,x+dx,y+dy,get))byKey.set(key(x+dx,y+dy),{x:x+dx,y:y+dy});
+    const pairs=live?scope.pairs:new Map(),pairCells=live?scope.pairCells:new Set();
+    const legacy=diagWidths209(),W={outer:.32,curb:.264,gutter:.232,asphalt:.195,edge:.178};
     const nodes=[...byKey.values()].map(({x,y})=>{
       const arms=diagDirs204.filter(([dx,dy])=>diagNeighbor204(x,y,x+dx,y+dy,get)).map(([dx,dy])=>{
         const n=Math.hypot(dx,dy),ux=dx/n,uy=dy/n;
-        return {dx,dy,ux,uy,nx:-uy,ny:ux,n};
+        return {dx,dy,n,ux,uy,nx:-uy,ny:ux,external:!byKey.has(key(x+dx,y+dy))};
       });
       return {x,y,arms};
     });
-    // Close only small triangular faces bounded by three real graph links.
-    const nodeMap=new Map(nodes.map(n=>[n.y*MAP_SIZE+n.x,n]));
-    const key=(x,y)=>y*MAP_SIZE+x,edgeKey=(n,a)=>key(n.x,n.y)+':'+a.dx+','+a.dy;
+    const nodeMap=new Map(nodes.map(n=>[key(n.x,n.y),n]));
+    const edgeKey=(n,a)=>key(n.x,n.y)+':'+a.dx+','+a.dy;
     const tiny=[],seen=new Set(),innerSides=new Set(),internalEdges=new Set();
     const mark=(p,q,r)=>{
       const a={dx:q.x-p.x,dy:q.y-p.y},sign=Math.sign(a.dx*(r.y-p.y)-a.dy*(r.x-p.x));
@@ -2548,22 +2578,19 @@
       const a=n.arms[i],b=n.arms[j],p=nodeMap.get(key(n.x+a.dx,n.y+a.dy)),q=nodeMap.get(key(n.x+b.dx,n.y+b.dy));
       if(!p||!q)continue;
       const linked=diagNeighbor204(p.x,p.y,q.x,q.y,get);
-      // The graph intentionally removes shortcut edges at diagonal joins.
-      // For surface cleanup only, close their small wedge beside a paired core.
-      const paired=pairCells.has(key(n.x,n.y))&&(pairCells.has(key(p.x,p.y))||pairCells.has(key(q.x,q.y)));
+      const paired=[n,p,q].some(v=>pairCells.has(key(v.x,v.y)));
       const near=Math.max(Math.abs(p.x-q.x),Math.abs(p.y-q.y))===1;
-      if(!linked&&!(paired&&near))continue;
+      const acute=a.ux*b.ux+a.uy*b.uy>.1;
+      if(!linked&&!(near&&(paired||acute)))continue;
       const area=Math.abs(a.dx*b.dy-a.dy*b.dx)/2;if(area<1e-8||(!linked&&area>.5))continue;
+      const radius=2*area/(a.n+b.n+Math.hypot(p.x-q.x,p.y-q.y));
+      if(radius-W.asphalt>(paired?.16:.115))continue;
       const id=[key(n.x,n.y),key(p.x,p.y),key(q.x,q.y)].sort((a,b)=>a-b).join(':');
       if(seen.has(id))continue;seen.add(id);
-      const radius=2*area/(a.n+b.n+Math.hypot(p.x-q.x,p.y-q.y));
-      const asphaltWidth=Math.min(widths(a).asphalt,widths(b).asphalt);
-      const gap=area*Math.pow(Math.max(0,1-asphaltWidth/radius),2);
-      if(gap>.20&&radius-asphaltWidth>=.35*(D.outer-D.asphalt))continue;
       tiny.push({n,points:[[0,0],[a.dx,a.dy],[b.dx,b.dy]]});
       mark(n,p,q);mark(p,n,q);mark(n,q,p);mark(q,n,p);mark(p,q,n);mark(q,p,n);
     }
-    const disk=w=>Array.from({length:20},(_,i)=>[Math.cos(i*Math.PI/10)*w,Math.sin(i*Math.PI/10)*w]);
+    const disk=w=>Array.from({length:24},(_,i)=>[Math.cos(i*Math.PI/12)*w,Math.sin(i*Math.PI/12)*w]);
     const hull=p=>{
       const a=p.slice().sort((u,v)=>u[0]-v[0]||u[1]-v[1]),cross=(o,u,v)=>(u[0]-o[0])*(v[1]-o[1])-(u[1]-o[1])*(v[0]-o[0]);
       const lo=[],hi=[];
@@ -2571,116 +2598,153 @@
       for(let i=a.length-1;i>=0;i--){const q=a[i];while(hi.length>1&&cross(hi[hi.length-2],hi[hi.length-1],q)<=1e-9)hi.pop();hi.push(q);}
       return lo.slice(0,-1).concat(hi.slice(0,-1));
     };
-    const section=(a,t,w,sign)=>[a.ux*t+a.nx*w*sign,a.uy*t+a.ny*w*sign];
+    const section=(a,t,w,sign=1)=>[a.ux*t+a.nx*w*sign,a.uy*t+a.ny*w*sign];
+    const core=junctionIndex212(),surfaces={outer:junctionIndex212(),gutter:junctionIndex212(),asphalt:junctionIndex212()};
+    const absolute=(node,points)=>points.map(p=>[node.x+p[0],node.y+p[1]]);
     const poly=(node,points,z)=>{
       if(points.length<3)return;
-      // All subpaths have the same winding so overlapping asphalt has no holes.
       let area=0;for(let i=0;i<points.length;i++){const p=points[i],q=points[(i+1)%points.length];area+=p[0]*q[1]-p[1]*q[0];}
       if(area<0)points=points.slice().reverse();
       for(let i=0;i<points.length;i++){const p=points[i],v=gridToIso(node.x+p[0],node.y+p[1]);if(i)ctx.lineTo(v.x,v.y-z);else ctx.moveTo(v.x,v.y-z);}
       ctx.closePath();
     };
-    // All arms of each layer are filled together; the asphalt union covers interior curbs.
-    // Rounded end caps are ellipses in world space, then projected through gridToIso.
-    const layer=(kind,col,z,terminal)=>{
+    const pairPoly=(pair,kind,inflate=0)=>{
+      const w=.5+W[kind]+inflate;
+      const lo=pair.before?-.515:-W[kind],hi=pair.after?.515:W[kind];
+      const left=pair.before&&!pairs.has(pair.h+':'+pair.f+':'+(pair.k-1))?.5+legacy[kind]+inflate:w;
+      const right=pair.after&&!pairs.has(pair.h+':'+pair.f+':'+(pair.k+1))?.5+legacy[kind]+inflate:w;
+      const p=[[lo,-left],[-.25,-w],[.25,-w],[hi,-right],[hi,right],[.25,w],[-.25,w],[lo,left]];
+      return pair.h?p:p.map(([u,v])=>[v,u]);
+    };
+    const pairFoot=junctionIndex212();
+    for(const pair of pairs.values())junctionInsert212(pairFoot,absolute(pair,pairPoly(pair,'asphalt')));
+    // A terminal on another branch's footprint is a join, not a free cap.
+    const capBlocked=node=>{
+      if(node.arms.length!==1)return false;
+      if(pairCells.has(key(node.x,node.y)))return true;
+      const a=node.arms[0];
+      for(const t of [.04,.10,.17]){
+        const x=node.x-a.ux*t,y=node.y-a.uy*t;
+        if(junctionContains212(pairFoot,x,y))return true;
+        for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+          const n=nodeMap.get(key(node.x+dx,node.y+dy));
+          if(!n||n===node||(n.x===node.x+a.dx&&n.y===node.y+a.dy))continue;
+          for(const b of n.arms){
+            if(n.x+b.dx===node.x&&n.y+b.dy===node.y)continue;
+            const u=x-n.x,v=y-n.y,k=Math.max(0,Math.min(b.n,u*b.ux+v*b.uy));
+            if(Math.hypot(u-b.ux*k,v-b.uy*k)<W.asphalt+.018)return true;
+          }
+        }
+      }return false;
+    };
+    for(const n of nodes)n.blockCap=capBlocked(n);
+    const layer=(kind,col,z,terminal,inflate=0,record=false)=>{
       ctx.fillStyle=col;ctx.beginPath();
+      const draw=(n,p,isCore=false)=>{
+        poly(n,p,z);
+        if(record&&surfaces[kind])junctionInsert212(surfaces[kind],absolute(n,p));
+        if(record&&kind==='asphalt'&&isCore)junctionInsert212(core,absolute(n,p));
+      };
       for(const node of nodes){
         const arms=node.arms,hub=[];
         for(const a of arms){
-          const w=widths(a)[kind],end=a.n*.5+.008;
+          const w=W[kind]+inflate,end=a.n*.5+.012;
+          // Match the old cross-section only at a boundary, not at the core.
+          const ew=a.external?legacy[kind]+inflate:w;
+          const joint=Math.min(.25,a.n*.5);
           const p=section(a,0,w,-1),q=section(a,0,w,1);
-          poly(node,[p,section(a,end,w,-1),section(a,end,w,1),q],z);
-          const joint=Math.min(.22,a.n*.5);
+          draw(node,[p,section(a,joint,w,-1),section(a,end,ew,-1),section(a,end,ew,1),section(a,joint,w,1),q]);
           hub.push(p,q,section(a,joint,w,-1),section(a,joint,w,1));
-          if(arms.length===1){
+          if(arms.length===1&&!node.blockCap){
             const cap=[];
-            for(let i=0;i<=16;i++){const t=Math.PI*i/16;cap.push(section(a,-(a.dx&&a.dy?Math.min(terminal,w):terminal)*Math.sin(t),w*Math.cos(t),1));}
-            poly(node,cap,z);
+            for(let i=0;i<=16;i++){const t=Math.PI*i/16;cap.push(section(a,-Math.min(terminal+inflate,w)*Math.sin(t),w*Math.cos(t)));}
+            draw(node,cap);
           }
         }
-        if(arms.length>1)poly(node,hull(hub.concat(disk(arms.some(a=>a.dx&&a.dy)?D[kind]:W[kind]))),z);
-        if(!arms.length){
-          const d=diagAxis204(get(node.x,node.y))||1,a={dx:1,dy:d,ux:Math.SQRT1_2,uy:d*Math.SQRT1_2,nx:-d*Math.SQRT1_2,ny:Math.SQRT1_2};
-          const w=widths(a)[kind],cap=[];
-          for(let i=0;i<32;i++){const t=i*Math.PI/16;cap.push(section(a,terminal*Math.sin(t),w*Math.cos(t),1));}
-          poly(node,cap,z);
-        }
+        if(arms.length>1)draw(node,hull(hub.concat(disk(W[kind]+inflate))),arms.length>=3||pairCells.has(key(node.x,node.y)));
+        if(!arms.length)draw(node,disk(W[kind]+inflate));
       }
-      // Draw a single full-width paired cross-section after the individual
-      // arms. It closes the central sidewalk strip and acute boundary slivers.
-      for(const pair of pairs.values()){
-        // The core spans the full two-row carriageway. A 0.015 tile overlap
-        // across connected sections avoids anti-aliased hairline seams.
-        const w=.5+W[kind],lo=pair.before?-.515:-W[kind],hi=pair.after?.515:W[kind];
-        const p=pair.h?[[lo,-w],[hi,-w],[hi,w],[lo,w]]:[[-w,lo],[w,lo],[w,hi],[-w,hi]];
-        poly(pair,p,z);
-      }
-      if(kind==='asphalt')for(const {n,points} of tiny)poly(n,points,z);
+      for(const pair of pairs.values())draw(pair,pairPoly(pair,kind,inflate),true);
+      // Fill only tiny geometric slivers in the asphalt union. No shortcut
+      // is added to the vehicle graph or to saved road edge bits.
+      if(kind==='asphalt')for(const {n,points} of tiny)draw(n,points,true);
       ctx.fill();
     };
     const color=state.colorMode,sw=color?CONFIG.colors.sidewalkTop:'#ecebe3';
-    const capRoad=.16,capCurb=capRoad+W.curb-W.asphalt,capOuter=capCurb+.045;
-    const trim=(node,a)=>{
-      let t=.23;
-      for(const b of node.arms){
-        if(a===b)continue;
-        const dot=a.ux*b.ux+a.uy*b.uy,cross=Math.abs(a.ux*b.uy-a.uy*b.ux);
-        if(cross>1e-6)t=Math.max(t,Math.min(.48,Math.max(widths(a).asphalt,widths(b).asphalt)*(1+dot)/cross+.055));
-      }
-      return t;
-    };
+    const capRoad=.15,capCurb=.20,capOuter=.245;
     ctx.save();try{
       ctx.setLineDash([]);
-      // Pass 1: sidewalk and curb union; pass 2: asphalt union over it.
+      // PASS 1: silhouette and outer sidewalk. An expanded filled silhouette
+      // gives only an outer outline, never outlines of overlapping subpaths.
       layer('outer',color?'#B8B2A6':'#b8b5ae',0,capOuter);
-      layer('outer',sw,SIDEWALK_ELEV,capOuter);
+      layer('outer',color?'#AFA89C':'#b0ada5',SIDEWALK_ELEV,capOuter,.012);
+      layer('outer',sw,SIDEWALK_ELEV,capOuter,0,true);
       layer('curb',color?CONFIG.map.curbStoneLight:'#c7c5bd',SIDEWALK_ELEV,capCurb);
-      layer('gutter',color?CONFIG.map.curbGutterColor:'#b8b5ae',ROAD_Z,capRoad+W.gutter-W.asphalt);
-      layer('asphalt',tyMode110?noirRoadFill116('road'):(color?asphalt184(night):'#e0e0d8'),ROAD_Z,capRoad);
-      const at=(node,a,t,w=0,sign=1)=>{const p=section(a,t,w,sign);return gridToIso(node.x+p[0],node.y+p[1]);};
+      layer('gutter',color?CONFIG.map.curbGutterColor:'#b8b5ae',ROAD_Z,.185,0,true);
+      // PASS 2: one compound nonzero asphalt union with the ordinary road colour.
+      layer('asphalt',tyMode110?noirRoadFill116('road'):(color?asphalt184(night):'#e0e0d8'),ROAD_Z,capRoad,0,true);
+      if(live)scope.surface=surfaces;
+      // PASS 3: trim all markings against the same core geometry.
+      const at=(node,a,t,w=0)=>{const p=section(a,t,w);return gridToIso(node.x+p[0],node.y+p[1]);};
+      const inCore=(node,a,t,w=0)=>{
+        const p=section(a,t,w);return junctionContains212(core,node.x+p[0],node.y+p[1]);
+      };
+      const clearBand=(node,a,t,w)=>![-w,-w*.5,0,w*.5,w].some(q=>inCore(node,a,t,q));
+      const trim=(node,a,w=W.edge,limit=a.n*.5)=>{
+        let last=-.035;
+        for(let t=0;t<=limit+.001;t+=.02)if(!clearBand(node,a,t,w))last=t;
+        return Math.max(0,last+.045);
+      };
       ctx.beginPath();ctx.strokeStyle=tyMode110?roadPaintColor116():color?roadPaint:'#F0EEE7';ctx.lineWidth=.8;ctx.lineCap='butt';ctx.lineJoin='round';
       for(const node of nodes){
         const arms=node.arms,straight=arms.length===2&&arms[0].dx+arms[1].dx===0&&arms[0].dy+arms[1].dy===0;
         if(pairCells.has(key(node.x,node.y)))continue;
         for(const a of arms)for(const sign of [-1,1]){
           if(innerSides.has(edgeKey(node,a)+':'+sign))continue;
-          const t=straight?0:arms.length===1?.075:Math.min(a.n*.5,trim(node,a));
-          if(a.n*.5<=t)continue;
-          const edge=widths(a).edge,p=at(node,a,t,edge,sign),q=at(node,a,a.n*.5,edge,sign);
+          const t=Math.max(trim(node,a),straight?0:arms.length===1?.08:.21),end=a.n*.5;
+          if(t>=end-.025)continue;
+          const p=at(node,a,t,W.edge*sign),q=at(node,a,end,(a.external?legacy.edge:W.edge)*sign);
           ctx.moveTo(p.x,p.y-ROAD_Z);ctx.lineTo(q.x,q.y-ROAD_Z);
         }
       }
       ctx.stroke();
-      // Zebra stripes are parallel to each branch axis, distributed across it
-      // perpendicular to travel. No stripe is allowed in a crowded junction.
       ctx.beginPath();
-      for(const node of nodes)if(node.arms.length>=3)for(const a of node.arms){
-        const half=Math.max(.045,widths(a).edge-.013);
-        if(pairCells.has(key(node.x,node.y))&&!(a.dx&&a.dy))continue;
+      const zebraSeen=new Set();
+      for(const node of nodes)if(node.arms.length>=3||pairCells.has(key(node.x,node.y)))for(const a of node.arms){
         if(internalEdges.has(edgeKey(node,a)))continue;
         const next=nodeMap.get(key(node.x+a.dx,node.y+a.dy));
-        if(next&&next.arms.length>=3)continue;
-        const start=trim(node,a),end=Math.min(a.n*.5-.018,start+.155);
-        if(end-start<.09)continue;
+        if(next&&(next.arms.length>=3||pairCells.has(key(next.x,next.y))))continue;
+        if(!diagRoad207(get(node.x+a.dx,node.y+a.dy)))continue;
+        // If the core reaches the shared edge, place the crossing on the
+        // actual approach, not inside the wide carriageway or at its tip.
+        const limit=a.external?a.n*.5+.31:a.n*.5;
+        const half=Math.max(.045,(a.external?Math.min(W.edge,legacy.edge):W.edge)-.012);
+        const t=Math.max(.245,trim(node,a,half,limit)),end=Math.min(limit-.025,t+.145);
+        if(end-t<.09||!clearBand(node,a,t,half)||!clearBand(node,a,end,half))continue;
+        const id=edgeKey(node,a);if(zebraSeen.has(id))continue;zebraSeen.add(id);
         const step=2*half/5;
         for(let k=0;k<5;k++){
           const lo=-half+(k+.16)*step,hi=-half+(k+.84)*step;
-          poly(node,[section(a,start,lo,1),section(a,end,lo,1),section(a,end,hi,1),section(a,start,hi,1)],ROAD_Z);
+          poly(node,[section(a,t,lo),section(a,end,lo),section(a,end,hi),section(a,t,hi)],ROAD_Z);
         }
       }
       ctx.fillStyle=tyMode110?roadPaintColor116('edge'):(color?'#FFFDF2':'#F7F5EF');ctx.fill();
       const paths=[];
       for(const node of nodes){
         const [a,b]=node.arms;
-        if(!a||node.arms.length>2||pairCells.has(key(node.x,node.y)))continue; // no yellow line across a junction
+        if(!a||node.arms.length>2||pairCells.has(key(node.x,node.y)))continue;
         const point=(a,t)=>({u:node.x+a.ux*t,v:node.y+a.uy*t});
-        const end=a=>{const next=nodeMap.get(key(node.x+a.dx,node.y+a.dy));return a.n*.5-(next&&next.arms.length>2?.035:0);};
-        const p=point(a,end(a));
-        if(!b){paths.push([p,point(a,.10)]);continue;}
-        const q=point(b,end(b));
+        const start=a=>Math.max(trim(node,a,0),node.arms.length===1?.12:0);
+        const end=a=>a.n*.5;
+        const ta=start(a),tb=b?start(b):0;
+        if(!b||ta>.035||tb>.035){
+          for(const v of node.arms){const t=start(v),e=end(v);if(e-t>.05)paths.push([point(v,t),point(v,e)]);}
+          continue;
+        }
+        const p=point(a,end(a)),q=point(b,end(b));
         if(a.dx+b.dx===0&&a.dy+b.dy===0){paths.push([p,q]);continue;}
         const curve=[];for(let i=0;i<=8;i++){const t=i/8,k=1-t;curve.push({u:k*k*p.u+2*k*t*node.x+t*t*q.u,v:k*k*p.v+2*k*t*node.y+t*t*q.v});}
-        paths.push(curve);
+        if(curve.every(p=>!junctionContains212(core,p.u,p.v)))paths.push(curve);
       }
       ctx.beginPath();appendDashes39(ctx,paths);ctx.strokeStyle=tyMode110?roadPaintColor116('center'):color?(night?'#C4AA6C':roadCenterPaint):'#D1C9B8';ctx.lineWidth=1.25;ctx.stroke();
     }finally{ctx.restore();}
@@ -4054,6 +4118,7 @@
     swTreeSprites[variant]=cv;return cv;
   }
   function swStraightAxis(x,y,m){
+    if(junctionOwned212(x,y))return 0;
     const d=getDualRoadInfo(x,y);
     if(d){if(d.isCross||d.isGap||d.gapBefore||d.gapAfter)return 0;return d.axis==='u'?10:5;}
     return m===5||m===10?m:0;
@@ -4224,7 +4289,7 @@
     for(let i=0;i<4;i++){
       if(!(m&(1<<i)))continue;
       const dx=rcDX[i],dy=rcDY[i],jx=x+dx,jy=y+dy;
-      if(!roadJunction34(jx,jy)||bridgeDeckInfo174(jx,jy)||diagAffected209(jx,jy))continue;
+      if(!roadJunction34(jx,jy)||bridgeDeckInfo174(jx,jy)||junctionOwned212(jx,jy))continue;
       if(dual&&((dual.axis==='u')!==!!dx))continue;
       // Avoid painting across a tight 90-degree bend.
       const straight=!!(m&(1<<((i+2)%4)));
@@ -4268,7 +4333,7 @@
     const key=y*MAP_SIZE+x;
     if(rcProps.has(key))return rcProps.get(key);
     const list=[];rcProps.set(key,list);
-    if(diagAffected209(x,y))return list;
+    if(junctionOwned212(x,y))return list;
     const dual=getDualRoadInfo(x,y);
     if(dual&&!dual.isCross)return list;
     const m=rcSignalMask(x,y),n=rcCount(m),signal=rcHasSignal(x,y);
@@ -5290,8 +5355,8 @@
       const h=d.axis==='u', fixed=h?(d.side==='S'?ty:ty-1):(d.side==='E'?tx:tx-1);
       const c=h?tx:ty;
       // Any outward branch, including alleys, opens the median for both halves.
-      const crossAt=k=>h ? isRoadType(state.grid[fixed-1]?.[k]?.type)||isRoadType(state.grid[fixed+2]?.[k]?.type)||diagPairCore211(true,fixed,k)
-                        : isRoadType(state.grid[k]?.[fixed-1]?.type)||isRoadType(state.grid[k]?.[fixed+2]?.type)||diagPairCore211(false,fixed,k);
+      const crossAt=k=>h ? isRoadType(state.grid[fixed-1]?.[k]?.type)||isRoadType(state.grid[fixed+2]?.[k]?.type)||diagPairCore211(true,fixed,k)||junctionPair212(true,fixed,k)
+                        : isRoadType(state.grid[k]?.[fixed-1]?.type)||isRoadType(state.grid[k]?.[fixed+2]?.type)||diagPairCore211(false,fixed,k)||junctionPair212(false,fixed,k);
       d.isCross=!!crossAt(c);
       const explicit=k=>BOULEVARD.uturnOpenings.includes(`${d.axis}:${fixed}:${k}`);
       d.isGap=d.isCross||explicit(c);
@@ -5732,7 +5797,7 @@
     ctx.save();
     ctx.strokeStyle=col;ctx.lineWidth=BOULEVARD.fallbackCenterWidth;ctx.lineCap='round';
     for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
-      if(!isDualRoadTile(x,y))continue;
+      if(!isDualRoadTile(x,y)||junctionOwned212(x,y))continue;
       const d=getDualRoadInfo(x,y);if(!d||d.medianAllowed||d.isGap||(d.side!=='S'&&d.side!=='E'))continue;
       const p=(u,v,z=ROAD_Y)=>{const q=gridToIso(x-.5+u,y-.5+v);return {x:q.x,y:q.y+z};};
       const off=.039;
@@ -5768,7 +5833,7 @@
     const C=BOULEVARD,mono=!state.colorMode,processed=new Set();
     ctx.save();ctx.globalAlpha=1;ctx.lineJoin='round';ctx.lineCap='round';
     for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
-      if(!isDualRoadTile(x,y))continue;
+      if(!isDualRoadTile(x,y)||junctionOwned212(x,y))continue;
       const d=getDualRoadInfo(x,y),run=getMedianRunSpan(x,y);if(!run)continue;
       const runKey=run.axis+':'+run.fixed+':'+run.start+':'+run.end+':'+run.side;if(processed.has(runKey))continue;processed.add(runKey);
       const mid=medianCenterPoint(run,(run.start+run.end)*.5,0,SIDEWALK_ELEV);if(!isVis(mid.x,mid.y))continue;
@@ -19513,7 +19578,7 @@
     for(let i=0;i<points.length-1;i++){
       const a=points[i],b=points[i+1],mx=(a.base.x+b.base.x)*.5,my=(a.base.y+b.base.y)*.5;
       const {tx,ty}=isoToGrid(mx,my),d=getDualRoadInfo(tx,ty),m=rcMask(tx,ty);
-      if(!rcWide(tx,ty)||!m){finish();continue;}
+      if(!rcWide(tx,ty)||!m||junctionOwned212(tx,ty)){finish();continue;}
       // No transverse white cap across a terminal mouth; actual turning fillets remain.
       const du=((b.base.x-a.base.x)/ISO_HW+(b.base.y-a.base.y)/ISO_HH)*.5;
       const dv=((b.base.y-a.base.y)/ISO_HH-(b.base.x-a.base.x)/ISO_HW)*.5;
@@ -19524,7 +19589,7 @@
     finish();
   }
   function approachTrim39(x,y,dx,dy){
-    if(roadJunction34(x+dx,y+dy))return approachReserve189;
+    if(junctionOwned212(x+dx,y+dy)||roadJunction34(x+dx,y+dy))return approachReserve189;
     if(bridgeConnects72(x,y,x+dx,y+dy))return 0;
     if(!rcWide(x+dx,y+dy))return (1-CONFIG.map.roadInset)/2+.04;
     return 0;
@@ -19546,7 +19611,7 @@
     if(lanePathCache39&&lanePathCache39.rev===trafficRoadRevision38)return lanePathCache39;
     const white=[],yellow=[],yellowSolid=[],sec=dualLaneSection38();
     for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
-      if(!rcWide(x,y)||diagMixed206(x,y)||roadJunction34(x,y)||bridgeDeckInfo174(x,y))continue;
+      if(!rcWide(x,y)||junctionOwned212(x,y)||roadJunction34(x,y)||bridgeDeckInfo174(x,y))continue;
       const d=getDualRoadInfo(x,y),m=rcMask(x,y),dirs=rcDX.map((dx,i)=>[dx,rcDY[i]]).filter((_,i)=>m&(1<<i));
       if(d){
         if(d.isGap)continue;
@@ -23572,7 +23637,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
           const y = sum - x;
           if (y < 0 || y >= MAP_SIZE) continue;
           const cell = state.grid[y][x];
-          if (cell && isRoadType(cell.type) && cell.type!=='bridge' && cell.type!==diagType204 && !diagMixed206(x,y)) {
+          if (cell && isRoadType(cell.type) && cell.type!=='bridge' && !junctionOwned212(x,y)) {
             const _rp = gridToIso(x, y);
             if (visFn(_rp.x, _rp.y)) {
               nearCurbBakeKey=y*MAP_SIZE+x;
@@ -23590,12 +23655,12 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       drawDualRoadFallbackCenterLines(targetCtx, visFn);
       flushMarkings39(targetCtx);beginCrossings39();
       for(let yy=0;yy<MAP_SIZE;yy++)for(let xx=0;xx<MAP_SIZE;xx++){
-        if(!rcWide(xx,yy)||diagMixed206(xx,yy)||bridgeDeckInfo174(xx,yy))continue;const p=gridToIso(xx,yy);if(visFn(p.x,p.y))roadCrosswalk34(targetCtx,xx,yy);
+        if(!rcWide(xx,yy)||junctionOwned212(xx,yy)||bridgeDeckInfo174(xx,yy))continue;const p=gridToIso(xx,yy);if(visFn(p.x,p.y))roadCrosswalk34(targetCtx,xx,yy);
       }
       flushCrossings39(targetCtx);
       // Finish mixed junctions after legacy median and marking passes so no
       // stale curb or zebra fragment can be painted over the union.
-      diagPaint204(targetCtx,getRoadTiles().filter(({x,y})=>diagAxis204(diagCell204(x,y))||diagMixed206(x,y)),diagCell204,isNight);
+      diagPaint204(targetCtx,[...diagScope212().cells.values()],diagCell204,isNight);
       bakeStreetLifeBays(targetCtx,visFn);
       const _apTop = state.colorMode ? '#EAE1D4' : '#ecebe3';
       const _apSW = state.colorMode ? '#B4A79A' : '#bfbdb5';
@@ -23771,7 +23836,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const start49=drawList.length;
         if(cell && isRoadType(cell.type) && cell.type!=='bridge' && !state.undergroundView && isVis((x-y)*ISO_HW,(x+y)*ISO_HH)){
           const rp=rcGetProps(x,y);for(let ri=0;ri<rp.length;ri++)drawList.push(rp[ri]);
-          const rail=isDualRoadTile(x,y)&&!metro187().cells.has(key49)?medianRailItem(x,y):null;if(rail)for(let i=0;i<rail.length;i++)drawList.push(rail[i]);
+          const rail=!junctionOwned212(x,y)&&isDualRoadTile(x,y)&&!metro187().cells.has(key49)?medianRailItem(x,y):null;if(rail)for(let i=0;i<rail.length;i++)drawList.push(rail[i]);
           const swKey=y*MAP_SIZE+x, tree=swTreeItems.get(swKey), cr=swRailItems.get(swKey);
           if(tree)drawList.push(tree);if(cr)for(let i=0;i<cr.length;i++)drawList.push(cr[i]);
         }
@@ -23855,7 +23920,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
               drawList.push({ sy: _py + SIDEWALK_ELEV, kind: 'sw_prop', kind2: _k, x: _px, y: _py, seed: _ps, flip: _flip });
             }
           }
-        } else if (state.colorMode && cell && isRoadType(cell.type) && cell.type !== 'highway' && cell.type !== 'bridge' && cell.type !== 'dirt_road' && !isAlleyLike(cell.type)) {
+        } else if (state.colorMode && cell && isRoadType(cell.type) && !junctionOwned212(x,y) && cell.type !== 'highway' && cell.type !== 'bridge' && cell.type !== 'dirt_road' && !isAlleyLike(cell.type)) {
           const _cIso = gridToIso(x, y);
           if (!isVis(_cIso.x, _cIso.y)) continue;
           const _m = roadMask(x, y);
