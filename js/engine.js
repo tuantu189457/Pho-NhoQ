@@ -5166,7 +5166,7 @@
           if(lane?.inner===side)continue;
           const to=add(q.p,normal(q.tangent),side*width(e)*(count(e)-1)/(2*count(e)));
           const chord=delta(s.from,to),d=norm(chord);
-          if(d<.22||dot(chord,start)<.08)continue;
+          if(d<.22||(!s.arc242&&dot(chord,start)<.08))continue;
           const angle=-side*15*radians244,c=Math.cos(angle),v=Math.sin(angle);
           const tangent=[q.tangent[0]*c-q.tangent[1]*v,q.tangent[0]*v+q.tangent[1]*c];
           for(const f of [.18,.26,.36,.48,.65,.85]){
@@ -6639,7 +6639,11 @@
     function route247(a,b,previewOnly=false){
       const start=performance.now();
       try{
-        const chord=delta(a.p,b.p),length=norm(chord);
+        const originalChord=delta(a.p,b.p);
+        const mouth=(q,side)=>side&&q.s&&Math.abs(q.h-sourcePoint247(q.s,q.t).h)<1e-6?add(q.p,normal(q.tangent),side*width(q.s)*(count(q.s)-1)/(2*count(q.s))):q.p;
+        const outSide=Math.sign(dot(originalChord,normal(a.tangent))),inSide=Math.sign(dot(originalChord,normal(b.tangent)))*-1;
+        const physicalA=mouth(a,outSide),physicalB=mouth(b,inSide);
+        const chord=delta(physicalA,physicalB),length=norm(chord);
         if(length<.08)return {error:'Hai điểm quá gần',a,b};
         // Hover keys use quarter-tile XY, exact tier and source identity.
         const key=[...a.p.map(v=>Math.round(v*4)),a.h,...b.p.map(v=>Math.round(v*4)),b.h,laneCount,autoRadius245].join(':');
@@ -6653,7 +6657,7 @@
         const forward=unit(chord);
         const rotate=(d,v)=>[d[0]*Math.cos(v)-d[1]*Math.sin(v),d[0]*Math.sin(v)+d[1]*Math.cos(v)];
         const angle=15*radians244;
-        const sideA=Math.sign(dot(chord,normal(a.tangent))),sideB=Math.sign(dot(chord,normal(b.tangent)));
+        const sideA=outSide,sideB=-inSide;
         const ta=sideA?rotate(a.tangent,sideA*angle):a.tangent;
         const tb=sideB?rotate(b.tangent,sideB*angle):b.tangent;
         const choices=[];
@@ -6662,8 +6666,10 @@
           for(const g of [f,f*.75,f*1.3]){
             const u=Math.max(minRadius*.32,length*f),v=Math.max(minRadius*.32,length*g);
             const cp=[[0,0],add([0,0],ta,u/2),add([0,0],ta,u),add(chord,tb,-v),add(chord,tb,-v/2),chord];
-            const arc242={axis:ta,origin:a.p,lo:0,hi:1,turn:1,degrees:90,radius:minRadius,loop278:cp};
-            const e={from:a.p,to:b.p,h0:a.h,h1:b.h,laneCount,oneWay:true,roadClass:'highway',axis244:true,arc242};
+            const arc242={axis:ta,origin:physicalA,lo:0,hi:1,turn:1,degrees:90,radius:minRadius,loop278:cp};
+            const e={from:physicalA,to:physicalB,h0:a.h,h1:b.h,laneCount,oneWay:true,roadClass:'highway',axis244:true,arc242};
+            if(outSide&&a.s)e.edgeFrom283={p:a.p,h:a.h,side:outSide};
+            if(inSide&&b.s)e.edgeTo283={p:b.p,h:b.h,side:inSide};
             const p=loopProfile278(arc242);
             if(!p.valid||p.minRadius<minRadius||grade246(e)>GRADE_WARN246+1e-9)continue;
             if(!normalize([e]).length)continue;
@@ -6680,6 +6686,8 @@
           const list=base.concat(e);
           const bad=invalid(e,base,build(list).lanes);
           if(bad){error=bad;continue;}
+          const linked=build(list).lanes.find(l=>l.source===e);
+          if(!linked||e.edgeFrom283&& !linked.a.edgeJoin283||e.edgeTo283&& !linked.b.edgeJoin283){error='Chọn sườn ngoài trên thân đường thông suốt';continue;}
           const path277=new Path2D(),pts=ribbon274(e,Math.max(8,Math.ceil(spanLength246(e)/.20)));
           path277.moveTo(...project(e.from,e.h0));
           for(const q of pts)path277.lineTo(...project(q.p,q.h));
@@ -6701,7 +6709,7 @@
       if(plan.error){sync();toast(plan.error);return;}
       const before=state.lanes237;
       stack.push({s:plan.pieces.at(-1),before,pen:connectA247,auto:true,after:plan.list,autoBefore:auto245,resultBefore:autoResult245});
-      pen={p:hit.p,h:hit.h,tangent:hit.tangent};
+      pen={p:plan.pieces.at(-1).to,h:hit.h,tangent:endDir244(plan.pieces.at(-1))};
       auto245=autoResult245=null;connectA247=connectPreview247=null;connectMode247=false;pendingSlope='flat';
       commit(plan.list,stack.at(-1));toast('Đã nối đường');
       }finally{perfPlace278=performance.now()-start278;}
