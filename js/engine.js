@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v250-undo-demolish-fix';
+    badge.textContent='v251-undo-context-fix';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -4196,20 +4196,43 @@
       return '';
     }
     function penHistory250(q=pen){
-      return q?{p:q.p.slice(),h:q.h,tangent:q.tangent?.slice(),anchor:q.anchor?.slice(),laneCount}:null;
+      return q?{p:q.p.slice(),h:q.h,tangent:q.tangent?.slice(),anchor:q.anchor?.slice(),laneCount,
+        step251:q.step251,source251:q.s?laneKey250(q.s):q.source251}:null;
     }
     function restorePen250(q){
       if(!q||state.tool!=='lane237')return;
-      pen={p:q.p.slice(),h:q.h,tangent:q.tangent?.slice(),anchor:q.anchor?.slice()};
+      pen={p:q.p.slice(),h:q.h,tangent:q.tangent?.slice(),anchor:q.anchor?.slice(),step251:q.step251,source251:q.source251};
       laneCount=q.laneCount||2;pendingSlope='flat';dir=null;ghostTurn=0;sync();
     }
-    function refreshStep250(){if(hud)hud.querySelector('[data-undo]').disabled=!latestRoadStep250();}
+    // For saved/older roads without draft history, only remove the selected
+    // directed terminal span. Never walk across an ambiguous branch.
+    function fallbackRoadStep251(q){
+      if(!q?.source251)return null;
+      const s=state.lanes237.find(e=>laneKey250(e)===q.source251);
+      if(!s)return null;
+      const same=(a,h,b,z)=>Math.abs(h-z)<1e-6&&dist(a,b)<1e-5;
+      if(state.lanes237.some(e=>e!==s&&same(s.to,s.h1,e.from,e.h0)))return null;
+      const list=state.lanes237.filter(e=>e!==s);
+      const prev=list.filter(e=>same(e.to,e.h1,s.from,s.h0));
+      const p=prev.length===1&&!list.some(e=>same(e.from,e.h0,s.from,s.h0))?prev[0]:null;
+      return {i:-1,list,r:{penBefore:{p:s.from.slice(),h:s.h0,
+        tangent:canonical244(p?endDir244(p):startDir244(s)),laneCount:count(s),
+        source251:p?laneKey250(p):undefined}}};
+    }
+    function refreshStep250(){if(hud)hud.querySelector('[data-undo]').disabled=connectMode247||!latestRoadStep250(penHistory250());}
     function commit(list,step=null,revise=false){
       failed249=null;
       const before=state.lanes237,prior=step?penHistory250(step.pen):penHistory250();
       pushUndoSnapshot(false,prior);
-      if(step)recordRoadStep250(before,list,prior,penHistory250());
-      else if(revise)reviseRoadStep250(before,list,penHistory250());
+      if(step){
+        // The appended final piece belongs to this stroke, not to a road that
+        // was split as a side effect of snapping or joining.
+        pen.step251=++roadStepSerial251;pen.source251=laneKey250(list.at(-1));
+        recordRoadStep250(before,list,prior,penHistory250());
+      }else if(revise&&pen){
+        pen.source251=laneKey250(list.at(-1));
+        reviseRoadStep250(before,list,penHistory250());
+      }
       state.lanes237=list;markRoadYardDirty();layer65.key='';
       updateUndoRedoUI();updateHUD();saveGame();sync();
     }
@@ -4840,7 +4863,7 @@
       connectPreview247=plan;
       if(plan.error){sync();toast(plan.error);return;}
       const before=state.lanes237;
-      stack.push({s:plan.pieces.at(-1),before,pen,auto:true,after:plan.list,autoBefore:auto245,resultBefore:autoResult245});
+      stack.push({s:plan.pieces.at(-1),before,pen:connectA247,auto:true,after:plan.list,autoBefore:auto245,resultBefore:autoResult245});
       pen={p:hit.p,h:hit.h,tangent:hit.tangent};
       auto245=autoResult245=null;connectA247=connectPreview247=null;connectMode247=false;pendingSlope='flat';
       commit(plan.list,stack.at(-1));toast('Đã nối đường');
@@ -5344,7 +5367,7 @@
       if(hover)badge(ctx,hit,'Xóa: '+count(hit.s)+' làn · h = '+fmt(hit.h),-26,'#ff9b97');
     }
     const matches=(edge,end,s)=>Math.abs(dot(delta(edge.p,end.p),normal(edge.dir)))<width(s)*.72;
-    return {matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost,rise,normalize,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,erasePick250,erasePaint250};
+    return {matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost,rise,normalize,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250};
   })();
 
   function curveDrawer215(grid){
@@ -29317,7 +29340,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   const MAX_UNDO_STEPS = 28;
   const undoStack = [];
   const redoStack = [];
-  let roadSteps250=[],roadStepCache250=null;
+  let roadSteps250=[],roadStepCache250=null,roadStepSerial251=0;
   const canonical250=v=>v&&typeof v==='object'?(Array.isArray(v)?v.map(canonical250):Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical250(v[k])]))):v;
   const laneKey250=v=>JSON.stringify(canonical250(v));
   function laneDelta250(before,after){
@@ -29332,33 +29355,45 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     for(const {e,i} of rec.removed)out.splice(Math.min(i,out.length),0,e);
     return out;
   }
-  function latestRoadStep250(){
-    if(roadStepCache250?.lanes===state.lanes237&&roadStepCache250.steps===roadSteps250)return roadStepCache250.hit;
-    let hit=null;
+  function latestRoadStep250(q){
+    if(!q||(!q.step251&&!q.source251))return null;
+    const context=q.step251?'step:'+q.step251:'source:'+q.source251;
+    if(roadStepCache250?.lanes===state.lanes237&&roadStepCache250.steps===roadSteps250&&roadStepCache250.context===context)return roadStepCache250.hit;
+    let hit=null,known=false;
     for(let i=roadSteps250.length-1;i>=0;i--){
-      const r=roadSteps250[i],list=inverseRoad250(state.lanes237,r);
+      const r=roadSteps250[i],end=r.penAfter;
+      if(!end)continue;
+      // An active step has an exact identity. A newly tapped road must match
+      // the exact selected source span, including its XY, Z and arc geometry.
+      if(q.step251?end.step251!==q.step251:end.source251!==q.source251)continue;
+      known=true;
+      const list=inverseRoad250(state.lanes237,r);
       if(list){hit={i,r,list};break;}
     }
-    roadStepCache250={lanes:state.lanes237,steps:roadSteps250,hit};return hit;
+    // Do not undo a different historical action if the selected one was
+    // independently edited. For untracked saved spans use a local tail removal.
+    if(!hit&&!known)hit=lanes237.fallbackRoadStep251(q);
+    roadStepCache250={lanes:state.lanes237,steps:roadSteps250,context,hit};return hit;
   }
   function recordRoadStep250(before,after,penBefore,penAfter){
     const d=laneDelta250(before,after);
     if(d.added.length||d.removed.length)roadSteps250=roadSteps250.concat({...d,penBefore,penAfter}).slice(-MAX_UNDO_STEPS);
   }
   function reviseRoadStep250(before,after,penAfter){
-    const r=roadSteps250.at(-1);if(!r)return;
-    const original=inverseRoad250(before,r);if(!original)return;
+    const i=roadSteps250.findIndex(r=>r.penAfter?.step251===penAfter?.step251);
+    if(i<0)return;
+    const r=roadSteps250[i],original=inverseRoad250(before,r);if(!original)return;
     const d=laneDelta250(original,after);
-    roadSteps250=roadSteps250.slice(0,-1).concat({...d,penBefore:r.penBefore,penAfter});
+    roadSteps250=roadSteps250.map((old,j)=>j===i?{...d,penBefore:r.penBefore,penAfter}:old);
   }
   function undoRoadStep250(){
-    const hit=latestRoadStep250();if(!hit)return;
+    if(state.tool!=='lane237')return;
+    const hit=latestRoadStep250(lanes237.penHistory250());if(!hit)return;
     const {i,r,list}=hit;
-    const top=undoStack.length?JSON.parse(undoStack.at(-1)):null;
-    if(top&&JSON.stringify(top.lanes237.map(laneKey250))===JSON.stringify(list.map(laneKey250))&&
-       (top.roadSteps250||[]).length===roadSteps250.length-1){doUndo();return;}
+    // Always create a new global undo action. Do not consume the global
+    // chronological history, even when this happens to be its latest build.
     pushUndoSnapshot(false,lanes237.penHistory250());
-    roadSteps250=roadSteps250.filter((_,j)=>j!==i);
+    if(i>=0)roadSteps250=roadSteps250.filter((_,j)=>j!==i);
     state.lanes237=list;lanes237.reset();lanes237.restorePen250(r.penBefore);
     invalidateRoadMaskCache();layer65.key='';trafficPrune(vehicles,curveTrafficGraph220());recalcCity();updateHUD();saveGame();updateUndoRedoUI();playSfx('click');
   }
