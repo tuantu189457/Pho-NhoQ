@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v249-overpass-fix';
+    badge.textContent='v250-undo-demolish-fix';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -4034,6 +4034,18 @@
           if(d<best&&d<spacing(s,{laneCount})*ISO_HW*.8){hit={p:q,h};best=d;}
         }
       }
+      if(!hit?.inside&&laneCount===2){
+        let near=Math.min(best,12/state.cam.zoom);
+        for(const s of state.lanes237)if(!s.arc242&&count(s)===2){
+          const d=heading(s),n=normal(d);
+          for(const side of [-1,1]){
+            const w=spacing(s,{laneCount:2}),a=project(add(s.from,n,side*w),s.h0),b=project(add(s.to,n,side*w),s.h1),v=delta(a,b);
+            const t=Math.max(0,Math.min(1,dot(delta(a,finger),v)/(dot(v,v)||1)));
+            const raw=add(mix(s.from,s.to,t),n,side*w),h=quant248(s.h0+(s.h1-s.h0)*t),miss=dist(project(raw,h),finger);
+            if(miss<near){near=miss;hit={p:raw,h,tangent:d};}
+          }
+        }
+      }
       const q=hit?p:snap(p,0,.25);
       pen=hit?{...hit,h:quant248(hit.h)}:{p:q===p?p.map(v=>Math.round(v*4)/4):q,h:0,anchor:p};
       pendingSlope='flat';dir=null;ghostTurn=0;aim=null;stack=[];auto245=autoResult245=null;sync();
@@ -4149,7 +4161,9 @@
             if(d>limit+SIDE_GAP248||localApproach(a,b))continue;
             const aligned=Math.abs(dot(a.dir,b.dir))>.98,offset=delta(a.p,b.p),side=dot(offset,normal(a.dir));
             const flank=aligned&&Math.abs(dot(offset,a.dir))<.15;
-            if(gap<.025&&aligned&&Math.abs(Math.abs(side)-limit)<.025&&l.hidden.has(Math.sign(side)))continue;
+            if(gap<.025&&aligned&&Math.abs(Math.abs(side)-limit)<.035&&
+               (l.hidden.has(Math.sign(side))||o.hidden.has(Math.sign(dot(delta(b.p,a.p),normal(b.dir))))||
+                l.mate?.source===o.source||o.mate?.source===l.source))continue;
             if(!aligned&&crossings.some(p=>dist(a.p,p)<limit+.12&&dist(b.p,p)<limit+.12))continue;
             if(d<limit-.035&&gap<MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)return clearanceMessage249();
             if(flank&&gap<.025&&Math.abs(side)<limit+SIDE_GAP248)return 'Hai sườn quá sát · Cách ≥ 0.15 ô hoặc nối đường';
@@ -4181,10 +4195,23 @@
       }
       return '';
     }
-    function commit(list){
+    function penHistory250(q=pen){
+      return q?{p:q.p.slice(),h:q.h,tangent:q.tangent?.slice(),anchor:q.anchor?.slice(),laneCount}:null;
+    }
+    function restorePen250(q){
+      if(!q||state.tool!=='lane237')return;
+      pen={p:q.p.slice(),h:q.h,tangent:q.tangent?.slice(),anchor:q.anchor?.slice()};
+      laneCount=q.laneCount||2;pendingSlope='flat';dir=null;ghostTurn=0;sync();
+    }
+    function refreshStep250(){if(hud)hud.querySelector('[data-undo]').disabled=!latestRoadStep250();}
+    function commit(list,step=null,revise=false){
       failed249=null;
-      pushUndoSnapshot();state.lanes237=list;markRoadYardDirty();layer65.key='';
-      updateHUD();saveGame();sync();
+      const before=state.lanes237,prior=step?penHistory250(step.pen):penHistory250();
+      pushUndoSnapshot(false,prior);
+      if(step)recordRoadStep250(before,list,prior,penHistory250());
+      else if(revise)reviseRoadStep250(before,list,penHistory250());
+      state.lanes237=list;markRoadYardDirty();layer65.key='';
+      updateUndoRedoUI();updateHUD();saveGame();sync();
     }
 
     // V245: raw polyline only lives during the stroke; actual trimmed spans
@@ -4316,7 +4343,7 @@
       const error=validateRoute248(result,next.base);if(error){toast(error);return;}
       auto245=next;autoResult245=result;
       const last=stack.at(-1);if(last?.auto){last.after=result.list;last.route=next;}
-      commit(result.list);
+      commit(result.list,null,true);
     }
     function acceptAuto245(s){
       const parts=splitAtEnds(s);
@@ -4332,7 +4359,7 @@
       auto245=route;autoResult245=result;aim=null;ghostTurn=0;
       pen={p:s.to,h:s.h1,tangent:canonical244(heading(s))};
       if(nextHeight246(pen.h,1)===pen.h)pendingSlope='flat';
-      commit(result.list);
+      commit(result.list,stack.at(-1));
     }
     function place(i){
       dir=i;lastRun249=step(i);const s=draft();dir=null;if(s)acceptAuto245(s);else sync();
@@ -4344,7 +4371,7 @@
       // A snapped tap may split two spans. Undo restores both in the same operation.
       aim=null;ghostTurn=0;stack.push({s,before:state.lanes237,pen,autoBefore:auto245,resultBefore:autoResult245});auto245=autoResult245=null;pen={p:s.to,h:s.h1,tangent:canonical244(endDir244(s))};
       if(nextHeight246(pen.h,1)===pen.h)pendingSlope='flat';
-      commit([...parts,s]);
+      commit([...parts,s],stack.at(-1));
     }
 
     // A single horizontal cross-section drives asphalt, guardrails and paint.
@@ -4758,7 +4785,7 @@
         stack.push({s:last,before:state.lanes237,pen,auto:true,autoBefore:auto245,resultBefore:autoResult245,after:result.list,route});
         auto245=route;autoResult245=result;aim=null;ghostTurn=0;dir=null;pendingSlope='flat';
         pen={p:last.to,h:last.h1,tangent:canonical244(endDir244(last))};
-        commit(result.list);toast('Đã nâng vượt '+fmt(target)+(steep?' · ⚠ Dốc gắt ở đoạn tiếp cận':''));return;
+        commit(result.list,stack.at(-1));toast('Đã nâng vượt '+fmt(target)+(steep?' · ⚠ Dốc gắt ở đoạn tiếp cận':''));return;
       }
       toast('Chưa thể nâng an toàn · '+lastError+' · Lùi thêm đốt để tạo dốc');
     }
@@ -4816,7 +4843,7 @@
       stack.push({s:plan.pieces.at(-1),before,pen,auto:true,after:plan.list,autoBefore:auto245,resultBefore:autoResult245});
       pen={p:hit.p,h:hit.h,tangent:hit.tangent};
       auto245=autoResult245=null;connectA247=connectPreview247=null;connectMode247=false;pendingSlope='flat';
-      commit(plan.list);toast('Đã nối đường');
+      commit(plan.list,stack.at(-1));toast('Đã nối đường');
     }
     function closure244(s){
       const p=s.to,d=endDir244(s);let best=null;
@@ -5062,7 +5089,7 @@
       }else hud.style.bottom='';
       const axisButton=hud.querySelector('[data-axis244]');
       if(axisButton){axisButton.setAttribute('aria-pressed',String(axisLock244));axisButton.textContent=axisLock244?'Khóa trục ✓':'Khóa trục';}
-      hud.querySelector('[data-undo]').disabled=!stack.length;
+      refreshStep250();
       const ready=!!exitDirection();
       for(const b of hud.querySelectorAll('[data-angle]'))b.setAttribute('aria-pressed',String(+b.dataset.angle===degrees));
       for(const b of hud.querySelectorAll('[data-arc]')){
@@ -5146,12 +5173,7 @@
       hud.querySelector('[data-axis244]').onclick=()=>{axisLock244=!axisLock244;sync();};
       hud.querySelector('[data-connect247]').onclick=()=>{connectMode247=!connectMode247;connectA247=connectPreview247=null;failed249=null;dir=null;ghostTurn=0;sync();};
       hud.querySelector('[data-done]').onclick=()=>setTool('select');
-      hud.querySelector('[data-undo]').onclick=()=>{
-        const last=stack.pop();if(!last||(last.auto?last.after!==state.lanes237:!state.lanes237.includes(last.s)))return reset();
-        const {s,before}=last;
-        auto245=last.autoBefore||null;autoResult245=last.resultBefore||null;
-        pen=last.pen;ghostTurn=0;aim=null;laneCount=count(s);pendingSlope='flat';dir=null;commit(before);
-      };
+      hud.querySelector('[data-undo]').onclick=undoRoadStep250;
       menu=document.createElement('section');menu.id='laneActions237';
       menu.innerHTML='<output></output><button>Thao tác ▸</button><div hidden><button>Đảo chiều</button><button>Xóa đốt</button><button data-flow hidden>4 làn cùng chiều</button></div>'+
         '<aside>'+[-.5,-.25,.25,.5].map(d=>'<button data-dh="'+d+'">'+(d>0?'+':'')+d+'</button>').join('')+
@@ -5294,8 +5316,35 @@
       }
       return false;
     }
+    function erasePick250(world){
+      if(!world||state.undergroundView||eraseMode==='decor')return null;
+      let best=null;const pad=Math.min(8,5/state.cam.zoom);
+      for(const l of network().lanes){
+        const r=width(l.s)/2+.045;
+        for(let i=1;i<l.pts.length;i++){
+          const a=l.pts[i-1],b=l.pts[i],p=project(a.p,a.h),q=project(b.p,b.h);
+          const poly=[project(section(l,a,-r),a.h),project(section(l,b,-r),b.h),project(section(l,b,r),b.h),project(section(l,a,r),a.h)];
+          const hit=stripHit250(world,poly,p,q,pad,Math.min(3.2,Math.max(a.h,b.h)*rise));
+          if(!hit)continue;
+          const t=hit.t,h=a.h+(b.h-a.h)*t,candidate={kind:'lane',s:l.source,h,d:hit.d,inside:hit.inside,p:mix(a.p,b.p,t)};
+          if(betterErase250(candidate,best))best=candidate;
+        }
+      }
+      return best;
+    }
+    function erasePaint250(ctx,hit,hover){
+      if(!state.lanes237.includes(hit.s))return;
+      ctx.save();ctx.fillStyle=hover?'rgba(255,65,65,.30)':'rgba(255,65,65,.44)';
+      ctx.strokeStyle='#ff3939';ctx.lineWidth=2/state.cam.zoom;ctx.lineJoin='round';
+      for(const l of network().lanes)if(l.source===hit.s){
+        const r=width(l.s)/2+.045,poly=l.pts.map(q=>project(section(l,q,-r),q.h)).concat(l.pts.slice().reverse().map(q=>project(section(l,q,r),q.h)));
+        ctx.beginPath();poly.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fill();ctx.stroke();
+      }
+      ctx.restore();
+      if(hover)badge(ctx,hit,'Xóa: '+count(hit.s)+' làn · h = '+fmt(hit.h),-26,'#ff9b97');
+    }
     const matches=(edge,end,s)=>Math.abs(dot(delta(edge.p,end.p),normal(edge.dir)))<width(s)*.72;
-    return {matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost,rise,normalize,reserved,nearRoad,cuts,extend,spawn,yieldTo};
+    return {matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost,rise,normalize,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,erasePick250,erasePaint250};
   })();
 
   function curveDrawer215(grid){
@@ -8431,7 +8480,7 @@
   function markRoadYardDirty() { roadYardDirty = true; }
   let eraseMode = 'all'; // 'all' = Phá hiện vật | 'decor' = Xóa vật trang trí
   let pendingEraseTiles = []; // Pending erase selection awaiting ✓ confirm
-  let curveEraseDrag219=null;
+  let curveEraseDrag219=null,eraseHover250=null;
   const DECOR_TILE_TYPES = new Set([
     'forest', 'park', 'fountain_park', 'playground', 'plaza', 'flower_bed',
     'bench', 'hedge', 'tree', 'bush', 'pond', 'gazebo', 'utility_pole', 'street_lamp', 'sidewalk_parking'
@@ -27598,12 +27647,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       ctx.lineWidth = 2.0;
       for (let i = 0; i < pendingEraseTiles.length; i++) {
         const pe = pendingEraseTiles[i];
-        if(pe.metroKey)continue;
-        if(pe.curveCut){
-          const g=pe.curveCut.preview;
-          if(g)curvePoly215(ctx,curveRibbon215(g,-g.outer,g.outer),SIDEWALK_ELEV,`rgba(235, 95, 95, ${pulseE.toFixed(2)})`,'#B84848');
-          continue;
-        }
+        if(pe.metroKey||pe.curveCut||pe.laneCut)continue;
         isoFootprintPath(ctx, pe.tx, pe.ty, 1, 1, 0);
         ctx.fill();
         ctx.stroke();
@@ -27611,7 +27655,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       ctx.restore();
     }
 
-    if (!mlActive235()&&!metroTool187(state.tool)&&previewTile && (state.tool === 'erase' || state.tool === 'move' || state.tool === 'power_line' || state.tool === 'water_pipe' || BUILDINGS[state.tool])) {
+    if (!(state.tool==='erase'&&eraseHover250)&&!mlActive235()&&!metroTool187(state.tool)&&previewTile && (state.tool === 'erase' || state.tool === 'move' || state.tool === 'power_line' || state.tool === 'water_pipe' || BUILDINGS[state.tool])) {
       const { tx, ty } = previewTile;
       if (tx >= 0 && ty >= 0 && tx < MAP_SIZE && ty < MAP_SIZE) {
         const isPending = !!state.pendingTile;
@@ -28578,7 +28622,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(stroke201)previewWater201(ctx);
     drawUtilitySlots(ctx,isVis);
     drawPreviewOverlay(ctx, isNight);
-    curvePreview215(ctx,isNight);lanes237.ghost(ctx,isNight);
+    curvePreview215(ctx,isNight);lanes237.ghost(ctx,isNight);paintErase250(ctx);
 
     ctx.restore(); // end world transform
 
@@ -29273,16 +29317,62 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   const MAX_UNDO_STEPS = 28;
   const undoStack = [];
   const redoStack = [];
+  let roadSteps250=[],roadStepCache250=null;
+  const canonical250=v=>v&&typeof v==='object'?(Array.isArray(v)?v.map(canonical250):Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical250(v[k])]))):v;
+  const laneKey250=v=>JSON.stringify(canonical250(v));
+  function laneDelta250(before,after){
+    const a=new Set(before.map(laneKey250)),b=new Set(after.map(laneKey250));
+    return {added:after.filter(e=>!a.has(laneKey250(e))),removed:before.flatMap((e,i)=>b.has(laneKey250(e))?[]:[{e,i}])};
+  }
+  function inverseRoad250(list,rec){
+    if(!rec.added.length&&!rec.removed.length)return null;
+    const keys=new Set(list.map(laneKey250)),drop=new Set(rec.added.map(laneKey250));
+    if(rec.added.some(e=>!keys.has(laneKey250(e)))||rec.removed.some(({e})=>keys.has(laneKey250(e))))return null;
+    const out=list.filter(e=>!drop.has(laneKey250(e)));
+    for(const {e,i} of rec.removed)out.splice(Math.min(i,out.length),0,e);
+    return out;
+  }
+  function latestRoadStep250(){
+    if(roadStepCache250?.lanes===state.lanes237&&roadStepCache250.steps===roadSteps250)return roadStepCache250.hit;
+    let hit=null;
+    for(let i=roadSteps250.length-1;i>=0;i--){
+      const r=roadSteps250[i],list=inverseRoad250(state.lanes237,r);
+      if(list){hit={i,r,list};break;}
+    }
+    roadStepCache250={lanes:state.lanes237,steps:roadSteps250,hit};return hit;
+  }
+  function recordRoadStep250(before,after,penBefore,penAfter){
+    const d=laneDelta250(before,after);
+    if(d.added.length||d.removed.length)roadSteps250=roadSteps250.concat({...d,penBefore,penAfter}).slice(-MAX_UNDO_STEPS);
+  }
+  function reviseRoadStep250(before,after,penAfter){
+    const r=roadSteps250.at(-1);if(!r)return;
+    const original=inverseRoad250(before,r);if(!original)return;
+    const d=laneDelta250(original,after);
+    roadSteps250=roadSteps250.slice(0,-1).concat({...d,penBefore:r.penBefore,penAfter});
+  }
+  function undoRoadStep250(){
+    const hit=latestRoadStep250();if(!hit)return;
+    const {i,r,list}=hit;
+    const top=undoStack.length?JSON.parse(undoStack.at(-1)):null;
+    if(top&&JSON.stringify(top.lanes237.map(laneKey250))===JSON.stringify(list.map(laneKey250))&&
+       (top.roadSteps250||[]).length===roadSteps250.length-1){doUndo();return;}
+    pushUndoSnapshot(false,lanes237.penHistory250());
+    roadSteps250=roadSteps250.filter((_,j)=>j!==i);
+    state.lanes237=list;lanes237.reset();lanes237.restorePen250(r.penBefore);
+    invalidateRoadMaskCache();layer65.key='';trafficPrune(vehicles,curveTrafficGraph220());recalcCity();updateHUD();saveGame();updateUndoRedoUI();playSfx('click');
+  }
   function updateUndoRedoUI() {
     const bu = document.getElementById('btn-undo');
     const br = document.getElementById('btn-redo');
     if (bu) bu.disabled = undoStack.length === 0;
     if (br) br.disabled = redoStack.length === 0;
+    lanes237.refreshStep250();
   }
-  function makeHistorySnapshot(withPopulation135=false) {
+  function makeHistorySnapshot(withPopulation135=false,roadPen250=lanes237.penHistory250()) {
     return JSON.stringify({
       grid: state.grid,
-      curveRoads: state.curveRoads || [], lanes237: state.lanes237,
+      curveRoads: state.curveRoads || [], lanes237: state.lanes237, roadSteps250, roadPen250,
       terrain:state.terrain,shore201:state.shore201||{},
       allocatedBudget: state.allocatedBudget || {},
         rollingBlackoutPct: blackoutPct106(state.rollingBlackoutPct),
@@ -29294,9 +29384,9 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       ...(withPopulation135?{stockPop135:state.pop}:{})
     });
   }
-  function pushUndoSnapshot(withPopulation135=false) {
+  function pushUndoSnapshot(withPopulation135=false,roadPen250=lanes237.penHistory250()) {
     try {
-      undoStack.push(makeHistorySnapshot(withPopulation135));
+      undoStack.push(makeHistorySnapshot(withPopulation135,roadPen250));
       if (undoStack.length > MAX_UNDO_STEPS) undoStack.shift();
       redoStack.length = 0;
       updateUndoRedoUI();
@@ -29308,12 +29398,12 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       if (!snap || !Array.isArray(snap.grid)) return;
       state.grid = snap.grid;
       state.curveRoads=curveNormalize215(snap.curveRoads);
-      state.lanes237=lanes237.normalize(snap.lanes237);lanes237.reset();
+      state.lanes237=lanes237.normalize(snap.lanes237);roadSteps250=Array.isArray(snap.roadSteps250)?snap.roadSteps250:[];lanes237.reset();lanes237.restorePen250(snap.roadPen250);clearPendingErase();
       if(snap.terrain){state.terrain=snap.terrain;state.shore201=snap.shore201||{};}
       state.allocatedBudget = cleanBudget89(snap.allocatedBudget);
       state.rollingBlackoutPct=blackoutPct106(snap.rollingBlackoutPct);
       state.tycoonState=normalizeTycoon109(snap);
-      invalidateRoadMaskCache();
+      invalidateRoadMaskCache();layer65.key='';
       migrateUtilities69(state.grid);migrateBank145(state.grid);
       state.metro187 = snap.metro187 || {};
       state.streetFixtures = normalizeFixtures46(snap.streetFixtures);
@@ -29512,22 +29602,78 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
 
   // Pick actual world-space curved ribbons, not the underlying grid.
+  function stripHit250(world,poly,a,b,pad,depth=0){
+    const x=world.x,y=world.y;
+    const t=Math.max(0,Math.min(1,((x-a[0])*(b[0]-a[0])+(y-a[1])*(b[1]-a[1]))/Math.max(1e-9,(b[0]-a[0])**2+(b[1]-a[1])**2)));
+    const d=Math.hypot(x-a[0]-t*(b[0]-a[0]),y-a[1]-t*(b[1]-a[1]));
+    if(x<Math.min(...poly.map(p=>p[0]))-pad||x>Math.max(...poly.map(p=>p[0]))+pad||y<Math.min(...poly.map(p=>p[1]))-pad||y>Math.max(...poly.map(p=>p[1]))+pad+depth)return null;
+    let miss=Infinity,inside=false;
+    for(const dy of depth?[0,depth]:[0]){
+      let odd=false,dist=Infinity;
+      for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+        const [u,v]=poly[j],[w,z]=poly[i],Y=y-dy;
+        if((v>Y)!==(z>Y)&&x<(w-u)*(Y-v)/(z-v)+u)odd=!odd;
+        const k=Math.max(0,Math.min(1,((x-u)*(w-u)+(Y-v)*(z-v))/Math.max(1e-9,(w-u)**2+(z-v)**2)));
+        dist=Math.min(dist,Math.hypot(x-u-k*(w-u),Y-v-k*(z-v)));
+      }
+      inside||=odd;miss=Math.min(miss,odd?0:dist);
+    }
+    return miss<=pad?{t,d,inside:inside||miss<.5}:null;
+  }
+  function betterErase250(a,b){return !b||Number(a.inside)>Number(b.inside)||a.inside===b.inside&&(a.h>b.h+.001||Math.abs(a.h-b.h)<=.001&&a.d<b.d);}
   function curveErasePick219(worldPt){
     if(!worldPt||state.undergroundView||eraseMode==='decor'||!state.curveRoads?.length)return null;
-    const p=[(worldPt.x/ISO_HW+(worldPt.y+ROAD_Z)/ISO_HH)/2,((worldPt.y+ROAD_Z)/ISO_HH-worldPt.x/ISO_HW)/2];
     let best=null;
     for(const {c,g} of curveTopology215().items){
+      const h=c.base243||0,z=h*lanes237.rise+SIDEWALK_ELEV;
+      const project=p=>{const q=gridToIso(...p);return [q.x,q.y-z];};
       for(let j=1;j<g.nodes.length;j++){
-        const a=g.nodes[j-1],b=g.nodes[j],dx=b.p[0]-a.p[0],dy=b.p[1]-a.p[1];
-        const t=Math.max(0,Math.min(1,((p[0]-a.p[0])*dx+(p[1]-a.p[1])*dy)/Math.max(1e-9,dx*dx+dy*dy)));
-        const dist=Math.hypot(p[0]-a.p[0]-t*dx,p[1]-a.p[1]-t*dy);
-        if(dist>g.outer+.08||best&&dist>=best.dist)continue;
-        const base=g.base||g,start=g.clip?.[0]||0,end=g.clip?.[1]??base.total;
-        const n=Math.max(1,Math.ceil((end-start)/(g.roadType==='double'?1.5:1)));
-        const k=Math.min(n-1,Math.max(0,Math.floor((a.s+(b.s-a.s)*t)/g.total*n)));
-        best={c,base,start,end,n,k,dist};
+        const a=g.nodes[j-1],b=g.nodes[j],poly=[curveOffset215(a,-g.outer),curveOffset215(b,-g.outer),curveOffset215(b,g.outer),curveOffset215(a,g.outer)].map(project);
+        const hit=stripHit250(worldPt,poly,project(a.p),project(b.p),Math.min(8,5/state.cam.zoom),h?3.2:0);
+        if(!hit)continue;
+        const base=g.base||g,start=g.clip?.[0]||0,end=g.clip?.[1]??base.total,n=Math.max(1,Math.ceil((end-start)/(g.roadType==='double'?1.5:1)));
+        const k=Math.min(n-1,Math.max(0,Math.floor((a.s+(b.s-a.s)*hit.t)/g.total*n)));
+        const candidate={kind:'curve',c,base,start,end,n,k,h,d:hit.d,inside:hit.inside};
+        if(betterErase250(candidate,best))best=candidate;
       }
     }return best;
+  }
+  function infrastructurePick250(world){
+    const lane=lanes237.erasePick250(world),curve=curveErasePick219(world);
+    return lane&&(!curve||betterErase250(lane,curve))?lane:curve;
+  }
+  function infrastructureQueue250(hit,toggle=true,from=null){
+    if(!hit)return false;
+    if(hit.kind==='lane'){
+      const i=pendingEraseTiles.findIndex(p=>p.laneCut?.s===hit.s);
+      if(i<0)pendingEraseTiles.push({laneCut:hit});else if(toggle)pendingEraseTiles.splice(i,1);
+      refreshEraseBanner();return true;
+    }
+    return curveEraseQueue219(hit,toggle,from?.kind==='curve'?from:null);
+  }
+  function sameErase250(a,b){return a&&b&&a.kind===b.kind&&(a.kind==='lane'?a.s===b.s:a.c===b.c&&a.k===b.k);}
+  function paintErase250(ctx){
+    if(state.tool!=='erase'||state.undergroundView)return;
+    for(const pe of pendingEraseTiles){
+      if(pe.laneCut)lanes237.erasePaint250(ctx,pe.laneCut,false);
+      if(pe.curveCut){
+        const g=pe.curveCut.preview,h=pe.curveCut.c.base243||0;
+        if(g)curvePoly215(ctx,curveRibbon215(g,-g.outer,g.outer),SIDEWALK_ELEV+h*lanes237.rise,'rgba(255,60,60,.40)','#ff3939');
+      }
+    }
+    const hit=eraseHover250;if(!hit)return;
+    if(hit.kind==='lane')lanes237.erasePaint250(ctx,hit,true);
+    else if(state.curveRoads.includes(hit.c)){
+      const a=hit.start+(hit.end-hit.start)*hit.k/hit.n,b=hit.start+(hit.end-hit.start)*(hit.k+1)/hit.n,g=curveClip219(hit.base,a,b,false);
+      if(g){
+        const z=SIDEWALK_ELEV+hit.h*lanes237.rise;
+        curvePoly215(ctx,curveRibbon215(g,-g.outer,g.outer),z,'rgba(255,60,60,.30)','#ff3939');
+        const p=gridToIso(...curveAt215(g,g.total/2).p);
+        ctx.save();ctx.translate(p.x,p.y-z);ctx.scale(1/state.cam.zoom,1/state.cam.zoom);ctx.font='bold 11px sans-serif';
+        const label='Xóa: '+(g.roadType==='double'?4:2)+' làn · h = '+hit.h.toFixed(2);
+        ctx.fillStyle='#5c2626';ctx.fillRect(5,-26,ctx.measureText(label).width+12,19);ctx.fillStyle='#fff';ctx.fillText(label,11,-13);ctx.restore();
+      }
+    }
   }
   function curveEraseQueue219(hit,toggle=true,from=null){
     if(!hit)return false;
@@ -29565,8 +29711,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function getEraseBannerText() {
     const base = (eraseMode === 'decor') ? 'Xóa vật trang trí' : 'Phá hiện vật';
     if (!pendingEraseTiles.length) return base;
-    const curves=pendingEraseTiles.filter(p=>p.curveCut).length,other=pendingEraseTiles.length-curves;
-    return curves?`${base} (${curves} đoạn cong${other?' + '+other+' ô':''})`:`${base} (${other} ô)`;
+    const curves=pendingEraseTiles.filter(p=>p.curveCut||p.laneCut).length,other=pendingEraseTiles.length-curves;
+    return curves?`${base} (${curves} đoạn đường${other?' + '+other+' ô':''})`:`${base} (${other} ô)`;
   }
   function refreshEraseBanner() {
     if (state.tool !== 'erase') return;
@@ -29577,10 +29723,12 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
   }
   function clearPendingErase() {
-    pendingEraseTiles = [];curveEraseDrag219=null;
+    pendingEraseTiles = [];curveEraseDrag219=null;eraseHover250=null;
     if (state.tool === 'erase') refreshEraseBanner();
   }
   function queuePendingErase(tx, ty, worldPt = null) {
+    const road=infrastructurePick250(worldPt||gridToIso(tx,ty));
+    if(road){infrastructureQueue250(road);eraseHover250=road;playSfx('click');return;}
     if(!state.undergroundView&&eraseMode!=='decor'&&worldPt){
       const rail=pick187(worldPt,true)||metro187().cells.get(ty*MAP_SIZE+tx);
       if(rail){
@@ -29590,8 +29738,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         playSfx('click');refreshEraseBanner();return;
       }
     }
-    const curve=curveErasePick219(worldPt||gridToIso(tx,ty));
-    if(curve){curveEraseQueue219(curve);playSfx('click');return;}
+    if(worldPt&&!state.undergroundView){const hit=pickNoirBuilding131(worldPt);if(hit&&!isRoadType(hit.cell.type)){tx=hit.x;ty=hit.y;}}
     if (!canEraseTile(tx, ty, eraseMode)) {
       if (eraseMode === 'decor') toast('Chỉ xóa được vật trang trí!');
       return;
@@ -29612,12 +29759,16 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(cut.out.length>128){toast('Quá giới hạn 128 đoạn cong. Hãy xóa bớt đoạn trước.');return;}
     pendingEraseTiles = [];curveEraseDrag219=null;
     pushUndoSnapshot();
-    let count = cut.count;
+    const laneCuts=new Set(list.filter(p=>p.laneCut).map(p=>p.laneCut.s));
+    const laneCount=state.lanes237.filter(s=>laneCuts.has(s)).length;
+    if(laneCount){state.lanes237=state.lanes237.filter(s=>!laneCuts.has(s));lanes237.reset();}
+    eraseHover250=null;
+    let count = cut.count+laneCount;
     if(cut.count){state.curveRoads=cut.out;markRoadYardDirty();layer65.key='';}
     let totalRef = 0;
     const savedPush = pushUndoSnapshot;
     for (const item of list) {
-      if(item.curveCut)continue;
+      if(item.curveCut||item.laneCut)continue;
       const { tx, ty, worldPt } = item;
       if(item.metroKey){
         if(state.metro187[item.metroKey]){
@@ -29676,6 +29827,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         }
       }
       state.money += totalRef;
+      if(laneCount||cut.count){invalidateRoadMaskCache();layer65.key='';trafficPrune(vehicles,curveTrafficGraph220());}
       roadYardDirty = true;
       playSfx('erase');
       recalcCity();
@@ -29919,6 +30071,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const a=pick187(worldPt||gridToIso(tx,ty));
       preview187(a,a);return;
     }
+    if(state.tool==='erase'&&worldPt&&!state.undergroundView&&(tx<0||ty<0||tx>=MAP_SIZE||ty>=MAP_SIZE)){queuePendingErase(tx,ty,worldPt);return;}
     if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) {if(tyMode110&&state.tool==='select')closeInspector();return;}
     // V131: the private map shares normal selection and tool dispatch. Price
     // inspection remains available when that mode is explicitly enabled.
@@ -30059,7 +30212,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       camStart = { x: state.cam.x, y: state.cam.y };
       curveEraseDrag219=null;
       if(state.tool==='erase'&&!cityView173){
-        const hit=curveErasePick219(screenToWorld(e.clientX,e.clientY));
+        const hit=infrastructurePick250(screenToWorld(e.clientX,e.clientY));eraseHover250=hit;
         if(hit)curveEraseDrag219={id:e.pointerId,first:hit,last:hit,x:e.clientX,y:e.clientY,dragged:false};
       }
       if(tool201(state.tool)){stroke201={cells:new Map()};dragWater201(e);return;}
@@ -30109,6 +30262,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
   canvas.addEventListener('pointermove', (e) => {
     if(activePointers.size<2){
+      if(state.tool==='erase'&&!cityView173)eraseHover250=infrastructurePick250(screenToWorld(e.clientX,e.clientY));
       state.hoverTile = mlActive235()?mlInput235(screenToWorld(e.clientX,e.clientY)):screenToTile(e.clientX, e.clientY);
       if(state.tool==='forest')treeHover164=treePick164(state.hoverTile.tx,state.hoverTile.ty,screenToWorld(e.clientX,e.clientY),state.pendingRoads||[]);
       else if(movingTree165())treeHover164=treeMoveTarget165(state.hoverTile.tx,state.hoverTile.ty,screenToWorld(e.clientX,e.clientY));
@@ -30172,12 +30326,12 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(curveEraseDrag219&&state.tool==='erase'&&activePointers.size===1&&curveEraseDrag219.id===e.pointerId){
       const d=curveEraseDrag219;
       if(d.dragged||Math.hypot(dx,dy)>8){
-        if(!d.dragged){d.dragged=true;curveEraseQueue219(d.first,false);}
+        if(!d.dragged){d.dragged=true;infrastructureQueue250(d.first,false);}
         isDragging=true;isPanning=false;
         const steps=Math.min(80,Math.max(1,Math.ceil(Math.hypot(e.clientX-d.x,e.clientY-d.y)/5)));
         for(let j=1;j<=steps;j++){
-          const hit=curveErasePick219(screenToWorld(d.x+(e.clientX-d.x)*j/steps,d.y+(e.clientY-d.y)*j/steps));
-          if(hit){if(hit.c!==d.last?.c||hit.k!==d.last?.k)curveEraseQueue219(hit,false,d.last);d.last=hit;}
+          const hit=infrastructurePick250(screenToWorld(d.x+(e.clientX-d.x)*j/steps,d.y+(e.clientY-d.y)*j/steps));
+          if(hit){if(!sameErase250(hit,d.last))infrastructureQueue250(hit,false,d.last);d.last=hit;}
           else d.last=null;
         }d.x=e.clientX;d.y=e.clientY;
       }return;
@@ -30695,6 +30849,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     plan187=null;drag187=null;
     if(retiredCommercial161.has(t)||(t===NOIR_BANK144.id&&!tyMode110))t='select';
     if(t!=='curve215')curveReset215();
+    if(t!=='erase')eraseHover250=null;
     state.tool = t;lanes237.reset();
     treeHover164=null;
     treeSlotCache171=null;
@@ -32295,7 +32450,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       });
       document.getElementById('m-reset')?.addEventListener('click', () => {
         try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
-        state = createInitialState();
+        state = createInitialState();roadSteps250=[];undoStack.length=redoStack.length=0;lanes237.reset();updateUndoRedoUI();
         citizens = []; vehicles = []; particles = []; popups = [];
         recalcCity();
         buildToolbar();
@@ -33319,7 +33474,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     });
     document.getElementById('set-reset-btn').addEventListener('click', () => {
       try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
-      state = createInitialState();
+      state = createInitialState();roadSteps250=[];undoStack.length=redoStack.length=0;lanes237.reset();updateUndoRedoUI();
       citizens = []; vehicles = []; particles = []; popups = [];
       recalcCity();
       setBackdrop.style.display = 'none';
