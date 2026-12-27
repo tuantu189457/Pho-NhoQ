@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v213-tight-junction';
+    badge.textContent='v214-clean-core';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -2552,6 +2552,50 @@
       if(!junctionContains212(surface.outer,x+dx,y+dy)||junctionContains212(surface.gutter,x+dx,y+dy)||junctionContains212(surface.asphalt,x+dx,y+dy))return false;
     }return true;
   }
+  // V214: find only bounded empty components in the actual asphalt union.
+  // Sparse world-space mask, 8-connected exterior, baked per topology revision.
+  // Open V wedges are exterior, regardless of how narrow their mouth looks.
+  function junctionHoles214(index,centers){
+    const R=24,N=MAP_SIZE*R,tiles=new Set(),empty=new Set(),result=[];
+    for(const c of centers)for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+      const x=Math.round(c.x)+dx,y=Math.round(c.y)+dy;
+      if(isInBounds(x,y))tiles.add(junctionKey212(x,y));
+    }
+    for(const k of tiles){
+      const x=k%MAP_SIZE,y=Math.floor(k/MAP_SIZE);
+      for(let j=0;j<R;j++)for(let i=0;i<R;i++){
+        const u=x*R+i,v=y*R+j;
+        if(!junctionContains212(index,(u+.5)/R-.5,(v+.5)/R-.5))empty.add(v*N+u);
+      }
+    }
+    for(const start of empty){
+      empty.delete(start);
+      const q=[start];let exterior=false,minX=N,minY=N,maxX=0,maxY=0;
+      for(let head=0;head<q.length;head++){
+        const k=q[head],x=k%N,y=Math.floor(k/N);
+        minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+        for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+          if(!dx&&!dy)continue;
+          const u=x+dx,v=y+dy;
+          if(u<0||v<0||u>=N||v>=N||!tiles.has(junctionKey212(Math.floor(u/R),Math.floor(v/R)))){exterior=true;continue;}
+          const id=v*N+u;if(empty.delete(id))q.push(id);
+        }
+      }
+      const width=(maxX-minX+1)/R,height=(maxY-minY+1)/R;
+      // Threshold is relative to the full road+curb width (.64 world tiles).
+      if(exterior||Math.min(width,height)>=1.2*.64||Math.max(width,height)>1.12)continue;
+      const rows=new Map();
+      for(const k of q){const y=Math.floor(k/N),x=k%N;if(!rows.has(y))rows.set(y,[]);rows.get(y).push(x);}
+      const rects=[],pad=.055;
+      for(const [y,xx] of rows){
+        xx.sort((a,b)=>a-b);let a=xx[0],b=a;
+        const emit=()=>{const x0=a/R-.5-pad,x1=(b+1)/R-.5+pad,y0=y/R-.5-pad,y1=(y+1)/R-.5+pad;rects.push([[x0,y0],[x1,y0],[x1,y1],[x0,y1]]);};
+        for(let i=1;i<xx.length;i++){if(xx[i]===b+1)b=xx[i];else{emit();a=b=xx[i];}}emit();
+      }
+      result.push({rects,x0:minX/R-.5,y0:minY/R-.5,x1:(maxX+1)/R-.5,y1:(maxY+1)/R-.5});
+    }
+    return result;
+  }
   function diagPaint204(ctx,cells,get=diagCell204,night=false){
     if(!cells.length)return;
     const live=get===diagCell204,scope=live?diagScope212():null;
@@ -2569,6 +2613,42 @@
     });
     const nodeMap=new Map(nodes.map(n=>[key(n.x,n.y),n]));
     const edgeKey=(n,a)=>key(n.x,n.y)+':'+a.dx+','+a.dy;
+    // Cluster real junction hubs, including a short through connector, but
+    // leave isolated upper junctions and long ordinary roads unchanged.
+    const corePairs=[...pairs.values()].filter(p=>diagPairCore211(p.h,p.f,p.k));
+    const pairHubs=new Set();
+    for(const p of corePairs){
+      const x=p.h?p.k:p.f,y=p.h?p.f:p.k;
+      pairHubs.add(key(x,y));pairHubs.add(key(x+Number(!p.h),y+Number(p.h)));
+    }
+    const hubs=new Set(nodes.filter(n=>n.arms.length>=3||pairHubs.has(key(n.x,n.y))).map(n=>key(n.x,n.y)));
+    const groups=[],groupOf=new Map(),visitedHubs=new Set();
+    for(const id of hubs){
+      if(visitedHubs.has(id))continue;
+      const group=[nodeMap.get(id)];visitedHubs.add(id);
+      for(let i=0;i<group.length;i++)for(const a of group[i].arms){
+        const n=group[i],next=nodeMap.get(key(n.x+a.dx,n.y+a.dy));
+        if(!next)continue;
+        let end=next;
+        if(!hubs.has(key(next.x,next.y))&&next.arms.length===2){
+          const b=next.arms.find(b=>b.dx!==-a.dx||b.dy!==-a.dy);
+          if(b)end=nodeMap.get(key(next.x+b.dx,next.y+b.dy));
+        }
+        if(!end)continue;
+        const k=key(end.x,end.y);
+        if(hubs.has(k)&&!visitedHubs.has(k)){visitedHubs.add(k);group.push(end);}
+      }
+      if(!group.some(n=>pairCells.has(key(n.x,n.y))))continue;
+      groups.push(group);for(const n of group)groupOf.set(key(n.x,n.y),group);
+    }
+    const internalApproach=(node,a)=>{
+      const group=groupOf.get(key(node.x,node.y));if(!group)return false;
+      const next=nodeMap.get(key(node.x+a.dx,node.y+a.dy));if(!next)return false;
+      if(groupOf.get(key(next.x,next.y))===group)return true;
+      if(next.arms.length!==2)return false;
+      const b=next.arms.find(b=>b.dx!==-a.dx||b.dy!==-a.dy);
+      return !!b&&groupOf.get(key(next.x+b.dx,next.y+b.dy))===group;
+    };
     const tiny=[],seen=new Set(),innerSides=new Set(),internalEdges=new Set();
     const mark=(p,q,r)=>{
       const a={dx:q.x-p.x,dy:q.y-p.y},sign=Math.sign(a.dx*(r.y-p.y)-a.dy*(r.x-p.x));
@@ -2627,7 +2707,10 @@
     };
     const pairPoly=(pair,kind,inflate=0)=>{
       const w=.5+W[kind]+inflate;
-      const lo=pair.before?-.515:-W[kind],hi=pair.after?.515:W[kind];
+      // A tiny overlap only at the owned/legacy straight pair seam closes
+      // the curb notch, without enlarging any of the open V corners.
+      const lo=pair.before?-(pairs.has(pair.h+':'+pair.f+':'+(pair.k-1))?.515:.54):-W[kind];
+      const hi=pair.after?(pairs.has(pair.h+':'+pair.f+':'+(pair.k+1))?.515:.54):W[kind];
       const left=pair.before&&!pairs.has(pair.h+':'+pair.f+':'+(pair.k-1))?.5+legacy[kind]+inflate:w;
       const right=pair.after&&!pairs.has(pair.h+':'+pair.f+':'+(pair.k+1))?.5+legacy[kind]+inflate:w;
       const p=[[lo,-left],[-.25,-w],[.25,-w],[hi,-right],[hi,right],[.25,w],[-.25,w],[lo,left]];
@@ -2658,6 +2741,7 @@
       }return false;
     };
     for(const n of nodes)n.blockCap=capBlocked(n);
+    let holes=[];
     const layer=(kind,col,z,terminal,inflate=0,record=false)=>{
       ctx.fillStyle=col;ctx.beginPath();
       const draw=(n,p,isCore=false)=>{
@@ -2691,6 +2775,16 @@
       // Fill only tiny geometric slivers in the asphalt union. No shortcut
       // is added to the vehicle graph or to saved road edge bits.
       if(kind==='asphalt')for(const {n,points} of sealed)draw(n,points,true);
+      if(kind==='asphalt'&&record&&live&&corePairs.length){
+        holes=scope.holes214||(scope.holes214=junctionHoles214(surfaces.asphalt,corePairs));
+        for(const h of holes){
+          for(const p of h.rects)draw({x:0,y:0},p,true);
+          // Marking exclusion extends to the old inner curb, not the
+          // surrounding exterior approach / open wedge.
+          const d=.16;
+          junctionInsert212(core,[[h.x0-d,h.y0-d],[h.x1+d,h.y0-d],[h.x1+d,h.y1+d],[h.x0-d,h.y1+d]]);
+        }
+      }
       ctx.fill();
     };
     const color=state.colorMode,sw=color?CONFIG.colors.sidewalkTop:'#ecebe3';
@@ -2711,6 +2805,52 @@
       layer('asphalt',asphaltColor,ROAD_Z,capRoad,0,true);
       if(live){
         scope.surface=surfaces;
+        // Deterministic furniture budget for an entire shared junction.
+        // Only outward-facing sidewalk feet; no trapped/back-facing posts.
+        if(!scope.props214){
+          const props=new Map();
+          for(const group of groups){
+            const candidates=[];
+            for(const node of group){
+              const {x,y}=node,k=key(x,y),signal=rcHasSignal(x,y);props.set(k,[]);
+              if(node.arms.length<3||(!signal&&!ROAD_CONTROL.enableSigns))continue;
+              for(const a of node.arms){
+                if(internalApproach(node,a))continue;
+                const {dx,dy,ux,uy}=a,axis=Math.abs(dx)>=Math.abs(dy)?0:1;
+                const approach=axis===0?(dx>0?1:3):(dy>0?2:0);
+                if(approach!==1&&approach!==2)continue;
+                for(const side of [1,-1]){
+                  let anchor=null;
+                  for(const t of [.37,.46,.55,.64,.75]){
+                    for(const w of [.268,.285,.302]){
+                      const nx=-uy*side,ny=ux*side,gx=x+ux*t+nx*w,gy=y+uy*t+ny*w;
+                      if(!junctionSidewalk212(gx,gy))continue;
+                      // A sidewalk wedged between two ribbons is not an exterior foot.
+                      if([.08,.18,.32,.50].some(d=>junctionContains212(surfaces.asphalt,gx+nx*d,gy+ny*d)))continue;
+                      if(junctionContains212(surfaces.outer,gx+nx*.18,gy+ny*.18))continue;
+                      if(holes.some(h=>gx>=h.x0-.18&&gx<=h.x1+.18&&gy>=h.y0-.18&&gy<=h.y1+.18))continue;
+                      anchor={gx,gy};break;
+                    }
+                    if(anchor)break;
+                  }
+                  if(anchor)candidates.push({...anchor,node,signal,axis,approach});
+                }
+              }
+            }
+            candidates.sort((a,b)=>Number(b.signal)-Number(a.signal));
+            const used=[],axes=new Set(),hasSignal=candidates.some(c=>c.signal);
+            for(const c of candidates){
+              if(hasSignal&&!c.signal)continue;
+              if(used.some(p=>Math.hypot(p.gx-c.gx,p.gy-c.gy)<.80))continue;
+              if(c.signal&&axes.has(c.axis))continue;
+              const {gx,gy,node,axis,approach,signal}=c,{x,y}=node,p=gridToIso(gx,gy);
+              const sx=Math.sign(gx-x)||1,sy=Math.sign(gy-y)||1;
+              props.get(key(x,y)).push({kind:'rc_prop',sy:p.y,x:p.x,y:p.y-SIDEWALK_ELEV,tx:x,ty:y,axis,signal,type:signal?'B':'sign',dir:axis===0?sy:-sx,face:true,sx,sy,approach});
+              used.push(c);axes.add(axis);if(used.length>=2)break;
+            }
+          }
+          scope.props214=props;
+        }
         // Props may have been requested before the surface was baked.
         for(const n of nodes)rcProps.delete(key(n.x,n.y));
       }
@@ -2748,7 +2888,12 @@
       };
       const band=(node,a,t,w)=>[-w,-w*.5,0,w*.5,w].every(q=>onRoad(node,a,t,q)&&!inCore(node,a,t,q));
       for(const node of nodes)if(node.arms.length>=3||pairCells.has(key(node.x,node.y)))for(const a of node.arms){
-        if(internalEdges.has(edgeKey(node,a)))continue;
+        if(internalEdges.has(edgeKey(node,a))||internalApproach(node,a))continue;
+        // Do not place zebra/stop lines on edges bordering a filled inner hole.
+        if(holes.some(h=>[.2,.4,.6,.8].some(t=>{
+          const x=node.x+a.dx*t,y=node.y+a.dy*t;
+          return x>=h.x0-.25&&x<=h.x1+.25&&y>=h.y0-.25&&y<=h.y1+.25;
+        })))continue;
         const next=nodeMap.get(key(node.x+a.dx,node.y+a.dy));
         if(next&&(next.arms.length>=3||pairCells.has(key(next.x,next.y))))continue;
         if(!diagRoad207(get(node.x+a.dx,node.y+a.dy)))continue;
@@ -2791,6 +2936,39 @@
         if(curve.every(p=>!junctionContains212(core,p.u,p.v)))paths.push(curve);
       }
       ctx.beginPath();appendDashes39(ctx,paths);ctx.strokeStyle=tyMode110?roadPaintColor116('center'):color?(night?'#C4AA6C':roadCenterPaint):'#D1C9B8';ctx.lineWidth=1.25;ctx.stroke();
+      // Restore lane and center paint on owned wide approaches, never in
+      // the actual junction core. Match the legacy pair's lane offsets.
+      if(live&&pairs.size){
+        const sec=dualLaneSection38(),lanes=[],centers=[],edges=[];
+        for(const pair of pairs.values()){
+          if(diagPairCore211(pair.h,pair.f,pair.k))continue;
+          const point=(t,w)=>pair.h?{u:pair.x+t,v:pair.y+w}:{u:pair.x+w,v:pair.y+t};
+          const clear=t=>[-.5-sec.middle*.2,-sec.middle,0,sec.middle,.5+sec.middle*.2].every(w=>{
+            const p=point(t,w);return junctionContains212(surfaces.asphalt,p.u,p.v)&&!junctionContains212(core,p.u,p.v);
+          });
+          const lo=pair.before?-.5:-.13,hi=pair.after?.5:.13;
+          let start=null;
+          const add=(a,b)=>{
+            if(b-a<.055)return;
+            for(const w of [-sec.middle,sec.middle])lanes.push([point(a,w),point(b,w)]);
+            for(const w of [-.039,.039])centers.push([point(a,w),point(b,w)]);
+            for(const w of [-.5-W.edge,.5+W.edge]){
+              const p=point(a,w),q=point(b,w),m=point((a+b)*.5,w);
+              if([p,m,q].every(v=>junctionContains212(surfaces.asphalt,v.u,v.v)&&!junctionContains212(core,v.u,v.v)))edges.push([p,q]);
+            }
+          };
+          const count=Math.ceil((hi-lo)/.025);
+          for(let i=0;i<=count;i++){
+            const t=lo+(hi-lo)*i/count,ok=clear(t);
+            if(ok&&start===null)start=t;
+            if(start!==null&&(!ok||i===count)){add(start,ok?t:t-(hi-lo)/count);start=null;}
+          }
+        }
+        ctx.beginPath();appendDashes39(ctx,lanes);ctx.strokeStyle=tyMode110?roadPaintColor116():color?roadPaint:'#F0EEE7';ctx.lineWidth=1.6;ctx.stroke();
+        const line=parts=>{ctx.beginPath();for(const [p,q] of parts){const a=gridToIso(p.u,p.v),b=gridToIso(q.u,q.v);ctx.moveTo(a.x,a.y-ROAD_Z);ctx.lineTo(b.x,b.y-ROAD_Z);}ctx.stroke();};
+        ctx.strokeStyle=tyMode110?roadPaintColor116('center'):color?BOULEVARD.fallbackCenterColor:'#77736B';ctx.lineWidth=BOULEVARD.fallbackCenterWidth;line(centers);
+        ctx.strokeStyle=tyMode110?roadPaintColor116():color?roadPaint:'#F0EEE7';ctx.lineWidth=.8;line(edges);
+      }
       // Draw markings last so no existing center dash runs through the zebra.
       const rect=(node,a,t,end,lo,hi)=>poly(node,[section(a,t,lo),section(a,end,lo),section(a,end,hi),section(a,t,hi)],ROAD_Z);
       ctx.beginPath();
@@ -4392,6 +4570,7 @@
     if(junctionOwned212(x,y)){
       const scope=diagScope212();
       if(!scope.surface){rcProps.delete(key);return list;}
+      if(scope.props214?.has(key)){const selected=scope.props214.get(key);rcProps.set(key,selected);return selected;}
       const arms=diagDirs204.filter(([dx,dy])=>diagNeighbor204(x,y,x+dx,y+dy));
       if(arms.length<3||!ROAD_CONTROL.enableSigns&&!rcHasSignal(x,y))return list;
       const signal=rcHasSignal(x,y),used=[];
