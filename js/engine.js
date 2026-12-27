@@ -4,11 +4,11 @@
   const CLOVER_RADII=[1.5,2,2.5,3,4], BENDS243=[30,45,90,270], EULER_ZONE=.17, PILLAR_SPACING=2.5, ARC_SAMPLES=48;
   const HIGHWAY_ARROW_SPACING=3.2;
   const HIGHWAY_MEDIAN_WIDTH=.048, MERGE_STRAIGHT_LEN=1.4, MERGE_TAPER_LEN=1.1;
-  const HIGHWAY_LANE_LINE_COLOR='#fff', HIGHWAY_SPEED=1.8;
+  const HIGHWAY_LANE_LINE_COLOR='#F8FAFC', HIGHWAY_SPEED=1.8;
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v283-edge-merge';
+    badge.textContent='v284-rich-palette';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -89,7 +89,7 @@
     },
     // Bảng màu chủ đạo (pastel dịu mắt & chế độ đen trắng)
     colors: {
-      roadAsphalt: '#858C95',
+      roadAsphalt: '#59636F',
       roadDirt: '#D6C6AE',
       sidewalkTop: '#D9D2C5',
       sidewalkSideSW: '#B8B2A6',
@@ -6021,9 +6021,9 @@
       }
       if(rail.length<2)continue;
       if(run[0]===l.pts[0]&&l.s.h0>.32&&!l.a.ins.length&&!l.merge&&!junction(l.a)){
-        const [x,y]=rail[0];line([[x,y],[x,y+2.4]],'#858995',.75);
+        const [x,y]=rail[0];line([[x,y],[x,y+2.4]],'#A3B2C2',.75);
       }
-      line(rail,ink,1.65);line(rail,night?'#999da6':'#c6c7be',.8);
+      line(rail,ink,1.65);line(rail,night?'#B6C5D5':'#CBD5E1',.8);
     }
   }
   ctx.restore();
@@ -6099,7 +6099,7 @@
         const j=n.loopJoin278;
         if(!j||j.ramp!==l)continue;
         const atEnd=n===l.b,limit=Math.min(j.reach,l.length*.40);
-        ctx.save();ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle='#fff';ctx.lineWidth=.9;
+        ctx.save();ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle=HIGHWAY_LANE_LINE_COLOR;ctx.lineWidth=.9;
         for(let d=.3;d<limit-.12;d+=.25){
           const q=l.sample(atEnd?1-d/l.length:d/l.length);
           const p=[q.gx,q.gy],dir=[q.hx,q.hy],v=normal(dir);
@@ -6119,7 +6119,7 @@
       const back=at(j),n=normal(back.dir),p=lip(back);
       const poly=[project(lip(tip),tip.h),project(add(p,n,.034),back.h),project(add(p,n,-.034),back.h)];
       ctx.save();ctx.lineJoin='round';ctx.lineWidth=1.5;
-      ctx.fillStyle=ctx.strokeStyle=night?'#a9b3bd':'#deded2';
+      ctx.fillStyle=ctx.strokeStyle=HIGHWAY_LANE_LINE_COLOR;
       ctx.beginPath();ctx.moveTo(...poly[0]);ctx.lineTo(...poly[1]);ctx.lineTo(...poly[2]);
       ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
     }
@@ -6137,9 +6137,9 @@
         ctx.save();ctx.translate(0,-offset);ctx.strokeStyle=color;ctx.lineWidth=width;
         ctx.stroke(segments.path277);ctx.restore();
       };
-      stroke(.15,night?'#343945':'#777d83',3.5);
-      stroke(1.25,night?'#7b8491':'#b7b9b6',3.2);
-      stroke(2.25,night?'#b4bdc7':'#e2e0d6',1.35);
+      stroke(.15,night?'#202A38':'#273443',3.5);
+      stroke(1.25,night?'#8798AA':'#A6B5C5',3.2);
+      stroke(2.25,night?'#B6C5D5':'#CBD5E1',1.35);
       ctx.restore();
     }
     // Retain the projected paths per immutable lane. Camera transforms are
@@ -6185,26 +6185,26 @@
       const band=(a,b,color)=>line(a.concat(b.reverse()),color);
       if(pass==='shadow'){
         ctx.save();
-        band(side(-r,2,true),side(r,2,true),'rgba(35,39,51,.17)');ctx.restore();
+        band(side(-r,2,true),side(r,2,true),'rgba(15, 23, 42, 0.24)');ctx.restore();
         return;
       }
       if(pass==='pier'){
         for(const portal of l.portals279||[]){
           ctx.save();ctx.beginPath();ctx.moveTo(...project(portal.left,portal.h));ctx.lineTo(...project(portal.right,portal.h));
-          ctx.strokeStyle=night?'#646575':'#acaea9';ctx.lineWidth=4;ctx.stroke();ctx.restore();
+          ctx.strokeStyle=night?'#536273':'#8392A0';ctx.lineWidth=4;ctx.stroke();ctx.restore();
         }
         for(const {p,h} of l.pillars||[]){
 
           const [x,y]=project(p,0),top=project(p,h)[1];
-          ctx.fillStyle=night?'#646575':'#acaea9';ctx.fillRect(x-2,top,4,y-top);
-          ctx.fillStyle=night?'#828491':'#d9d7cd';ctx.fillRect(x-2,top,1.6,y-top);
+          ctx.fillStyle=night?'#536273':'#8392A0';ctx.fillRect(x-2,top,4,y-top);
+          ctx.fillStyle=night?'#8294A6':'#CBD5E1';ctx.fillRect(x-2,top,1.6,y-top);
           ctx.fillRect(x-3.3,top,6.6,3);
         }
         return;
       }
       if(pass==='base'){
         if(deck){
-          const underside=night?'#515665':'#899098';
+          const underside=night?'#202A38':'#273443';
           const skirt=!l.noSkirt247&&!l.s.arc242&&Math.min(l.s.h0,l.s.h1)===0&&Math.max(l.s.h0,l.s.h1)<=1&&!l.pillars?.some(p=>p.terminal246);
           const half=r+.034;
           const bottomAt=q=>Math.max(0,q.h-3.2/rise);
@@ -6216,20 +6216,20 @@
           for(const [n,q] of [[l.a,l.pts[0]],[l.b,l.pts.at(-1)]]){
             if(l.slice277||n.ins.length+n.outs.length!==1||q.h<=0||l.merge)continue;
             const cap=h=>[-1,1].map(k=>project(edge(q,k*(q.contact259?.[k]?r:half)),h));
-            band(cap(q.h),cap(skirt?0:bottomAt(q)),night?'#585e68':'#979e9e');
+            band(cap(q.h),cap(skirt?0:bottomAt(q)),night?'#293645':'#344252');
           }
           for(const k of [-1,1])if(!l.hidden.has(k))for(const run of exposed259(l,k)){
             const lip=k*half,top=side(lip,0,false,run),bottom=soffit(k,run);
             if(skirt){
               const ground=side(lip,0,true,run);
-              band(bottom,ground.slice(),night?'#626975':k<0?'#a5a8a6':'#bdbdb4');
+              band(bottom,ground.slice(),night?'#344252':k<0?'#3C4B5A':'#526170');
               line(ground,ink,.54);
             }
-            band(top,bottom.slice(),k<0?underside:night?'#666d79':'#adb1ae');
+            band(top,bottom.slice(),k<0?underside:night?'#2B3847':'#344252');
             line(bottom,ink,.65);
             if(top.length>2&&l.length>.35){
               const i=Math.floor(top.length/2);
-              line([top[i],bottom[i]],'#c5c6c1',.44);
+              line([top[i],bottom[i]],'#657587',.44);
             }
           }
           if(l.flare)for(const {rows,lead} of l.flare.values()){
@@ -6240,10 +6240,10 @@
           }
         }
         for(const k of [-1,1])if(!l.hidden.has(k))for(const run of exposed259(l,k))
-          band(side(k*(r+.042),0,false,run),side(k*(r-.008),0,false,run),night?'#838693':'#d6d3c9');
+          band(side(k*(r+.042),0,false,run),side(k*(r-.008),0,false,run),night?'#A5B4C4':'#CBD5E1');
         return;
       }
-      const asphalt=tyMode110?noirRoadFill116('road'):state.colorMode?asphalt184(night):'#e0e0d8';
+      const asphalt=tyMode110?noirRoadFill116('road'):state.colorMode?(night?'#333E4B':'#3C4552'):'#e0e0d8';
       const color=l.s.h0===l.s.h1?asphalt:hexShade(asphalt,Math.sign(l.s.h1-l.s.h0)*5);
       const junction=n=>n.sharp244||n.ins.length+n.outs.length>2;
       if(pass==='surface'){
@@ -6268,12 +6268,12 @@
           const rim=outer.map(q=>project(q.rail,q.h));
           if(deck){
             const rail=rim.map(([x,y])=>[x,y-2.4]);
-            line(rail,ink,1.65);line(rail,night?'#999da6':'#c6c7be',.8);
-          }else line(rim,night?'#838693':'#c3c2bb',.85);
+            line(rail,ink,1.65);line(rail,night?'#B6C5D5':'#CBD5E1',.8);
+          }else line(rim,night?'#A5B4C4':'#CBD5E1',.85);
           continue;
         }
         const guide=outer.filter(q=>q.x<endAt-.16&&(k<0||q.x>=lead+straight-1e-6));
-        if(guide.length>1)line(guide.map(q=>project(q.guide,q.h)),k<0?HIGHWAY_LANE_LINE_COLOR:'rgba(250,250,245,.62)',.55);
+        if(guide.length>1)line(guide.map(q=>project(q.guide,q.h)),k<0?HIGHWAY_LANE_LINE_COLOR:HIGHWAY_LANE_LINE_COLOR,.55);
         if(w>twoLaneAsphaltWidth()*.9){
           const middle=outer.filter(q=>q.x<endAt-.18);
           if(middle.length>1)line(middle.map(q=>project(mix(q.inner,q.outer,.5),q.h)),HIGHWAY_LANE_LINE_COLOR,.6);
@@ -6293,7 +6293,7 @@
           const p=add([q.gx,q.gy],[q.hx,q.hy],x);
           return project(add(p,n,offset+y*halfLane),q.h+x*(b.h-a.h)/.38);
         };
-        line([[.19,0],[.015,.84],[.015,.29],[-.16,.29],[-.16,-.29],[.015,-.29],[.015,-.84]].map(arrow),'#fff');
+        line([[.19,0],[.015,.84],[.015,.29],[-.16,.29],[-.16,-.29],[.015,-.29],[.015,-.84]].map(arrow),HIGHWAY_LANE_LINE_COLOR);
       }
     }
     function pointDistance(p,l){
@@ -10160,7 +10160,7 @@
   }
   function rcRemaining(x,y,axis){const t=rcCycle(x,y,axis),g=ROAD_CONTROL.signalTimings,h=g.green+g.yellow+g.allRed;return Math.max(1,Math.min(99,Math.ceil((t<g.green?g.green:t<g.green+g.yellow?g.green+g.yellow:2*h)-t)));}
   // High-value paint survives the night overlay without a second foreground pass.
-  const roadPaint='#FFFAED', roadCenterPaint='#FFCF4D'; // V190: warm, high-contrast paint
+  const roadPaint='#F8FAFC', roadCenterPaint='#FFCF4D'; // V190: warm, high-contrast paint
   function roadPaintColor116(kind='edge'){
     if(!tyMode110)return kind==='center'?roadCenterPaint:roadPaint;
     return kind==='center' ? '#C8C8C8' : '#DEDEDE';
@@ -11226,9 +11226,9 @@
   }
   // Water shadow lives below the baked deck. Quantized sun vector; no texture upload.
   let bridgeShadow72=null;
-  function drawBridgeShadow72(ctx){const t=bridgeTopology72();if(!t.runs.length||state.undergroundView)return;const light=cozyLight(state.timeOfDay),alpha=.22*light.day*(state.weather==='rain'?.20:state.weather==='cloudy'?.54:1);if(alpha<.004)return;
+  function drawBridgeShadow72(ctx){const t=bridgeTopology72();if(!t.runs.length||state.undergroundView)return;const light=cozyLight(state.timeOfDay),alpha=.24*light.day*(state.weather==='rain'?.55:state.weather==='cloudy'?.72:1);if(alpha<.004)return;
     const hour=Math.round(state.timeOfDay*4)/4,key=hour+':'+state.colorMode;if(bridgeShadow72?.topology!==t||bridgeShadow72.key!==key){const p=new Path2D(),d=shadowVector68(hour,10);for(const r of t.runs){const points=[[r.a,r.l],[r.b,r.l],[r.b,r.r],[r.a,r.r]].map(([a,c])=>gridToIso((r.h?a:c)+d.u,(r.h?c:a)+d.v));p.moveTo(points[0].x,points[0].y);for(let i=1;i<points.length;i++)p.lineTo(points[i].x,points[i].y);p.closePath();}bridgeShadow72={topology:t,key,path:p};}
-    ctx.save();ctx.clip(t.water);ctx.fillStyle=`rgba(58,52,62,${alpha})`;ctx.fill(bridgeShadow72.path);ctx.restore();
+    ctx.save();ctx.clip(t.water);ctx.fillStyle=`rgba(15,23,42,${alpha})`;ctx.fill(bridgeShadow72.path);ctx.restore();
   }
   function bridgeRail72(ctx,r,a,b,c){const z=SIDEWALK_ELEV,top=z+5.1;
     // Pale concrete posts; two fine horizontal rail bars, without black tile borders.
@@ -11237,7 +11237,7 @@
     for(let s=start;s<=b+1e-6;s+=step){const p=bridgeP72(r,s,c,z),q=bridgeP72(r,s,c,top+.35);ctx.fillStyle='#A9A398';ctx.fillRect(q.x-1.15,q.y,2.3,p.y-q.y);ctx.fillStyle='#E4DED0';ctx.fillRect(q.x-1.15,q.y,1.25,p.y-q.y);}
   }
   function asphalt184(night){
-    return night && !tyMode110 ? '#9FA7B1' : CONFIG.colors.roadAsphalt;
+    return night && !tyMode110 ? '#48525E' : CONFIG.colors.roadAsphalt;
   }
   function drawBridgeDecks72(ctx,vis=()=>true,night=false){const t=bridgeTopology72();if(!t.runs.length)return;ctx.save();try{
     const visible=r=>{const a=bridgeP72(r,r.a,r.l),b=bridgeP72(r,r.b,r.r),m=bridgeP72(r,(r.a+r.b)/2,(r.l+r.r)/2);return vis(a.x,a.y)||vis(b.x,b.y)||vis(m.x,m.y)||vis(bridgeP72(r,r.a,r.r).x,bridgeP72(r,r.a,r.r).y)||vis(bridgeP72(r,r.b,r.l).x,bridgeP72(r,r.b,r.l).y);};
@@ -25078,7 +25078,7 @@
       // LAYOUT C: Clean open paved courtyard with 2 large potted plants + mini grass garden patch (NO carport!)
       if (state.colorMode) {
         ctx.save();
-        ctx.fillStyle = '#C9DFB5';
+        ctx.fillStyle = '#8FBC6D';
         ctx.strokeStyle = '#92B081';
         ctx.lineWidth = 0.72;
         ctx.beginPath();
@@ -26588,13 +26588,13 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const morning=1-shadowSmooth68(7.5,9,h),gold=shadowSmooth68(14.15,17.3,h);
     const mix=(a,b,t)=>a+(b-a)*t;
     const rgb=[255,mix(mix(236,222,morning),196,gold),mix(mix(190,168,morning),118,gold)];
-    const goldenAlpha=mix(mix(.05,.08,morning),.12,shadowSmooth68(14.15,14.8,h));
-    const a=mix(goldenAlpha,.18,shadowSmooth68(14.8,17.3,h))*light.day*(weather==='rain'?.46:weather==='cloudy'?.78:1);
-    const night=light.night*(colorMode ? .22 : .43),wa=weather==='rain'?.09:weather==='cloudy'?.045:0;
+    const goldenAlpha=mix(mix(.015,.028,morning),.04,shadowSmooth68(14.15,14.8,h));
+    const a=mix(goldenAlpha,.05,shadowSmooth68(14.8,17.3,h))*light.day*(weather==='rain'?.46:weather==='cloudy'?.78:1);
+    const night=light.night*(colorMode ? .13 : .43),wa=weather==='rain'?.025:weather==='cloudy'?.012:0;
     if(!colorMode)return [48,40,47,night*.78];
     const n=night*(1-wa),d=a*(1-night)*(1-wa),total=d+n+wa;
     if(total<.001)return [0,0,0,0];
-    const nc=[18,26,52],wc=[137,125,119];
+    const nc=[18,26,52],wc=[32,57,77];
     return [0,1,2].map(i=>Math.round((rgb[i]*d+nc[i]*n+wc[i]*wa)/total)).concat(total);
   }
   function shadowVector68(h,height){
@@ -29363,7 +29363,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if((!terrain53.capture||layer65.capturing)&&!terrain53.use){
     if (state.colorMode) {
       const key=vh+':'+dpr;
-      if(render._skyKey47!==key){const skyG=ctx.createLinearGradient(0,0,0,vh);skyG.addColorStop(0,'#E8E7DC');skyG.addColorStop(.45,'#F1EEE2');skyG.addColorStop(1,'#B4CE9E');render._sky47=skyG;render._skyKey47=key;}
+      if(render._skyKey47!==key){const skyG=ctx.createLinearGradient(0,0,0,vh);skyG.addColorStop(0,'#D9E7EB');skyG.addColorStop(.45,'#E5EBD9');skyG.addColorStop(1,'#94B875');render._sky47=skyG;render._skyKey47=key;}
       ctx.fillStyle=render._sky47;
     } else {
       ctx.fillStyle = '#f6f6f0';
@@ -29414,7 +29414,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     ctx.moveTo(mTop.x, mTop.y); ctx.lineTo(mRight.x, mRight.y);
     ctx.lineTo(mBot.x, mBot.y); ctx.lineTo(mLeft.x, mLeft.y);
     ctx.closePath();
-    ctx.fillStyle = state.colorMode ? '#BBD2A6' : '#f7f7f2';
+    ctx.fillStyle = state.colorMode ? '#75A65A' : '#f7f7f2';
     ctx.fill();
     ctx.restore();
 
@@ -29428,7 +29428,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     ctx.moveTo(bT.x, bT.y); ctx.lineTo(bR.x, bR.y);
     ctx.lineTo(bB.x, bB.y); ctx.lineTo(bL.x, bL.y);
     ctx.closePath();
-    ctx.fillStyle = state.colorMode ? '#C9DFB5' : '#fdfdf9';
+    ctx.fillStyle = state.colorMode ? '#8FBC6D' : '#fdfdf9';
     ctx.fill();
     if (state.colorMode) {
       if (!cachedPaperPattern) cachedPaperPattern = ctx.createPattern(paperCanvas, 'repeat');
@@ -29579,7 +29579,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const _mt = animTime || 0;
       ctx.save();
       // 3 slow drifting pastel cloud/mist ribbons behind the hills
-      ctx.fillStyle = isNight ? 'rgba(206, 218, 232, 0.22)' : 'rgba(255, 253, 248, 0.52)';
+      ctx.fillStyle = isNight ? 'rgba(206, 218, 232, 0.22)' : 'rgba(255, 253, 248, 0.06)';
       for (let i = 0; i < 3; i++) {
         const cw = 120 + i * 32;
         const cxm = ((_mt * (8 + i * 2.5) + i * 520) % 2400) - 1200;
@@ -30746,7 +30746,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(!state.undergroundView&&!tyMode110){
       if(state.colorMode && lighting.night>.001){
         // Lower midtones while retaining the highlights of lamps and windows.
-        ctx.save();ctx.globalCompositeOperation="overlay";ctx.globalAlpha=.86*lighting.night;
+        ctx.save();ctx.globalCompositeOperation="overlay";ctx.globalAlpha=.34*lighting.night;
         ctx.fillStyle="#152044";ctx.fillRect(0,0,vw,vh);ctx.restore();
       }
       const [r,g,b,a]=goldenGrade68(state.timeOfDay,lighting,state.weather,state.colorMode);
