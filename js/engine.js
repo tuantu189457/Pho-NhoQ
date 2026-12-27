@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v253-underpass-autoraise';
+    badge.textContent='v254-parallel-overlap-fix';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -4140,12 +4140,12 @@
           if(d<best&&d<spacing(s,{laneCount})*ISO_HW*.8){hit={p:q,h};best=d;}
         }
       }
-      if(!chosen&&!hit?.inside&&laneCount===2){
+      if(!chosen&&!hit?.inside){
         let near=Math.min(best,12/state.cam.zoom);
-        for(const s of state.lanes237)if(!s.arc242&&count(s)===2){
+        for(const s of state.lanes237)if(!s.arc242){
           const d=heading(s),n=normal(d);
           for(const side of [-1,1]){
-            const w=spacing(s,{laneCount:2}),a=project(add(s.from,n,side*w),s.h0),b=project(add(s.to,n,side*w),s.h1),v=delta(a,b);
+            const w=spacing(s,{laneCount}),a=project(add(s.from,n,side*w),s.h0),b=project(add(s.to,n,side*w),s.h1),v=delta(a,b);
             const t=Math.max(0,Math.min(1,dot(delta(a,finger),v)/(dot(v,v)||1)));
             const raw=add(mix(s.from,s.to,t),n,side*w),h=quant248(s.h0+(s.h1-s.h0)*t),miss=dist(project(raw,h),finger);
             if(miss<near){near=miss;hit={p:raw,h,tangent:d};}
@@ -4184,18 +4184,36 @@
       return {from:pen.p,to:spiral(arc242,1).p,arc242,h0:pen.h,h1:nextHeight246(pen.h,spiral(arc242,0).length),laneCount,oneWay:true,roadClass:'highway'};
     }
     function quarter(turn){dir=null;ghostTurn=0;accept(arcDraft(turn));}
+    // Keep the shoulder magnet independent of how the older road was split.
+    // A short stroke may straddle two source spans; never pull it onto their centerline.
+    function parallelTarget254(list,from,raw,h0,h1,laneCount){
+      const run=unit(delta(from,raw)),len=dist(from,raw),mid=mix(from,raw,.5);
+      let best=null;
+      for(const e of list){
+        if(e.arc242)continue; // Let Auto-Fillet handle changes of tangent.
+        const d=heading(e),n=normal(d),w=spacing(e,{laneCount}),span=dist(e.from,e.to);
+        if(Math.abs(dot(d,run))<.9998)continue;
+        const t=dot(delta(e.from,mid),d);
+        if(t < -len*.5-.04 || t > span+len*.5+.04)continue;
+        const side=dot(delta(e.from,from),n),sideEnd=dot(delta(e.from,raw),n);
+        if(Math.abs(Math.abs(side)-w)>.035||Math.sign(side)!==Math.sign(sideEnd))continue;
+        const a=closest247(e,from),b=closest247(e,raw);
+        if(Math.abs(a.h-h0)>.25+1e-7||Math.abs(b.h-h1)>.25+1e-7)continue;
+        const q=add(raw,n,Math.sign(side)*w-sideEnd);
+        // Respect the axis lock and the existing start of a connected route.
+        if(dist(q,raw)>.04||Math.abs(dot(normal(run),delta(from,q)))>.035)continue;
+        const score=Math.abs(Math.abs(side)-w)+dist(q,raw);
+        if(!best||score<best.score)best={q,score};
+      }
+      return best?.q||null;
+    }
     function draft(){
       if(!pen||dir===null)return null;
       const {p:from,h:h0}=pen,raw=add(from,step(dir),shortStep?SHORT_STEP_LEN:1);
       const h1=nextHeight246(h0,dist(from,raw));
       const run=unit(delta(from,raw));
-      for(const e of state.lanes237){
-        const a=closest247(e,from),b=closest247(e,raw),w=spacing(e,{laneCount});
-        const side=dot(delta(a.p,from),normal(a.tangent));
-        if(Math.abs(dot(a.tangent,run))<.98||Math.abs(dot(b.tangent,run))<.98||Math.abs(a.h-h0)>.25||Math.abs(b.h-h1)>.25||Math.abs(Math.abs(side)-w)>.08||dist(a.p,b.p)<.15)continue;
-        const q=add(b.p,normal(b.tangent),Math.sign(side)*w);
-        if(dist(q,raw)<.12)return {from,to:q,h0,h1,laneCount,oneWay:true,roadClass:'highway',axis244:axisLock244};
-      }
+      const parallel=parallelTarget254(state.lanes237,from,raw,h0,h1,laneCount);
+      if(parallel)return {from,to:parallel,h0,h1,laneCount,oneWay:true,roadClass:'highway',axis244:axisLock244};
       const target=snap247(from,raw,h1,run);
       if(target)return {from,to:target.p,h0,h1:target.h,laneCount,oneWay:true,roadClass:'highway',axis244:axisLock244};
       const candidate=snap(raw,h1,.9+twoLaneAsphaltWidth()/2,true);
@@ -4225,7 +4243,7 @@
       const u=dot(p,d),w=dot(q,d),lo=Math.max(0,Math.min(u,w)),hi=Math.min(len,Math.max(u,w));
       if(hi-lo<.025||Math.abs(w-u)<1e-8)return false;
       const dh=t=>Math.abs(a.h0+(a.h1-a.h0)*t/len-b.h0-(b.h1-b.h0)*(t-u)/(w-u));
-      return dh(lo)<.25-CLEARANCE_EPS249&&dh(hi)<.25-CLEARANCE_EPS249;
+      return dh(lo)<=.25+CLEARANCE_EPS249&&dh(hi)<=.25+CLEARANCE_EPS249;
     }
     // Exempt only the local continuous approach around a shared network node.
     // Two non-adjacent short ramp pieces may still be within one road width.
@@ -4286,9 +4304,13 @@
                (l.hidden.has(Math.sign(side))||o.hidden.has(Math.sign(dot(delta(b.p,a.p),normal(b.dir))))||
                 l.mate?.source===o.source||o.mate?.source===l.source))continue;
             if(!aligned&&crossings.some(p=>dist(a.p,p)<limit+.12&&dist(b.p,p)<limit+.12))continue;
-            if(aligned&&gap<=.25+1e-7&&Math.abs(side)>.02)continue;
+            // Shoulder contact is legal; overlapping asphalt is not. A small
+            // nonzero centerline offset is not evidence of a separate lane.
+            if(aligned&&gap<=.25+1e-7&&Math.abs(side)>.02){
+              if(Math.abs(side)>=limit-.035||d>=limit-.035)continue;
+              return 'Hai mặt đường chồng nhau · Đặt khít mép đường';
+            }
             if(d<limit-.035&&clearanceGap252(a.h,b.h)<MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)return clearanceMessage249();
-            // Adjacent parallel ribbons are allowed to continue across span boundaries.
           }
         }
       }
