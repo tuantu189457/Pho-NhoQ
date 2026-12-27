@@ -3403,3 +3403,31 @@ html body.corrupted-mode #ty-panel110#ty-panel110 #stock119 .s-actions135 small{
 body.corrupted-mode #stock119 .s-fomo{align-items:center;font-size:11px;flex-wrap:wrap}body.corrupted-mode #stock119 .s-news{overflow-wrap:anywhere}body.corrupted-mode #stock119 .s-message:empty{display:none}
 @media(max-height:520px){html body.corrupted-mode #ty-panel110#ty-panel110 #stock119 .s-actions135 button{min-height:57px;font-size:15px;padding:5px 3px}body.corrupted-mode #stock119 .s-news{font-size:10px}}
 @media(orientation:portrait) and (max-height:680px){body.corrupted-mode #stock119 canvas{height:clamp(62px,calc(90dvh - 340px),165px)}}
+
+/* Modular road controls */
+#lane237,#laneActions237 {
+  box-sizing:border-box;position:fixed;z-index:1400;left:50%;transform:translateX(-50%);
+  bottom:max(4px,env(safe-area-inset-bottom));max-width:calc(100vw - 12px);
+  display:flex;align-items:center;gap:8px;padding:6px 9px;border:1px solid #fff9;
+  border-radius:18px;background:rgba(36,54,61,.91);color:#fff;box-shadow:0 3px 16px #19303638;
+  font:700 12px "Be Vietnam Pro",sans-serif;touch-action:manipulation;user-select:none
+}
+#lane237[hidden],#laneActions237[hidden],#laneActions237 [hidden]{display:none}
+#lane237 button,#laneActions237 button {
+  box-sizing:border-box;background:#f6f4eb;color:#324752;border:0;border-radius:11px;
+  font:inherit;min-height:32px;padding:4px 9px;white-space:nowrap;cursor:pointer
+}
+#lane237 .compass{display:grid;grid-template:repeat(3,34px)/repeat(3,36px);gap:2px;place-items:center}
+#lane237 .compass button{font:800 22px sans-serif;width:36px;height:34px;padding:0}
+#lane237 .compass .diagonal{font-size:17px;width:31px;min-height:30px;height:30px;border-radius:50%}
+#lane237 .controls{display:grid;gap:6px;text-align:center}
+#lane237 .controls div,#laneActions237 div:not([hidden]){display:flex;gap:4px}
+#lane237 .controls button{flex:1}
+#lane237 button[aria-pressed=true]{background:#ffd37b;color:#493618}
+#lane237 button[data-done]{background:#9fe1c4}
+#lane237 button:disabled{opacity:.45}
+#laneActions237{bottom:max(65px,env(safe-area-inset-bottom))}
+@media(max-width:420px){
+  #lane237,#laneActions237{gap:3px;padding:4px;font-size:10px}
+  #lane237 .controls button,#laneActions237 button{padding:3px 5px}
+}
