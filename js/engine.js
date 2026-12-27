@@ -159,6 +159,7 @@
     return BUILDINGS[id]?.name || id;
   }
   function catName(catId) {
+    if(catId==='terrain201')return state.lang==='vi'?'Địa hình':'Terrain';
     const lang = state.lang || 'en';
     return I18N[lang]?.cats?.[catId] || I18N.en.cats[catId] || catId;
   }
@@ -2294,6 +2295,7 @@
 
   const CATEGORIES = [
     { id: 'roads', label: 'Roads', items: ['dirt_road', 'road', 'metro_rail', 'metro_station', 'narrow_asphalt', 'alley', 'bridge', ...fixtureIds185] },
+    {id:'terrain201',label:'Terrain',items:[]},
     { id: 'res', label: 'Res', items: ['house', 'tile_house', 'student_motel', 'old_ktt', 'chung_cu', 'luxury_condo'] },
     { id:'com', label:'Com', items:['shop_lv1','shop_lv2',...shops192.map(a=>a[0]),'tycoon_hq'] },
     { id:'places', label:'Landmarks', items:LANDMARK_IDS },
@@ -3091,6 +3093,188 @@
     return tx >= 0 && ty >= 0 && tx < MAP_SIZE && ty < MAP_SIZE && state.terrain?.[ty]?.[tx] === 'water';
   }
 
+  // Water occupies the same terrain cells used by bridges and pumps.
+  // 1..4 quarter disks, 5..8 complementary cuts, 9..12 diagonals.
+  // Corner order NW, NE, SE, SW in plan. Bits N/E/S/W indicate wet edges.
+  const dirs201=[[0,-1],[1,0],[0,1],[-1,0]];
+  const shore201={atlas:new Map(),wet:new Map(),banks:new Map(),ref:null,canvas:null};
+  const tool201=t=>t==='pond201'||t==='shovel201';
+  const edges201=s=>s?[9,3,6,12][(s-1)%4]:15;
+  function shape201(x,y){
+    if(!isWaterTile(x,y))return -1;
+    const s=state.shore201?.[y*MAP_SIZE+x];
+    return Number.isInteger(s)&&s>0&&s<=12?s:0;
+  }
+  function sprite201(s,mask,color){
+    const canvas=document.createElement('canvas');canvas.width=76;canvas.height=42;
+    const g=canvas.getContext('2d'),corners=[[0,-17],[34,0],[0,17],[-34,0]];
+    g.translate(38,21);g.lineJoin='round';g.lineCap='round';
+    const k=s?(s-1)%4:0,A=corners[k],B=corners[(k+1)%4],D=corners[(k+3)%4];
+    const arc=[B];
+    if(s&&s<=8){
+      const o=s<=4?A:corners[(k+2)%4];
+      for(let i=1;i<16;i++){
+        const t=i*Math.PI/32;
+        arc.push(o.map((v,j)=>v+(B[j]-v)*Math.cos(t)+(D[j]-v)*Math.sin(t)));
+      }
+    }
+    arc.push(D);
+    function trace(pts){g.beginPath();for(const p of pts)g.lineTo(...p);}
+    const water=color?'#A8D8EA':'#dce2e4';
+    trace(s?[A,...arc]:corners);g.closePath();g.fillStyle=water;g.fill();
+    // Overlap interior joins in the native-resolution composite before scaling.
+    g.strokeStyle=water;g.lineWidth=1.9;g.stroke();
+    function bank(points){
+      g.save();g.translate(0,1.45);trace(points);
+      g.lineWidth=4.5;g.strokeStyle='rgba(48,78,86,.22)';g.stroke();g.restore();
+      trace(points);
+      for(const [w,c] of [[5,color?'#85b4c5':'#819399'],[3.7,color?'#c1ae93':'#aab4b7'],[2,color?'#e8e0d0':'#d5dcde']]){
+        g.lineWidth=w;g.strokeStyle=c;g.stroke();
+      }
+      g.translate(0,-1);trace(points);g.lineWidth=.65;g.strokeStyle='#574e4877';g.stroke();g.translate(0,1);
+    }
+    if(s)bank(arc);
+    for(let i=0;i<4;i++)if(mask&(1<<i))bank([corners[i],corners[(i+1)%4]]);
+    return canvas;
+  }
+  function initWater201(){
+    if(shore201.atlas.size)return;
+    for(const color of [0,1])for(let s=0;s<=12;s++)for(let mask=0;mask<16;mask++){
+      if(!(mask&~edges201(s)))shore201.atlas.set(color*256+s*16+mask,sprite201(s,mask,color));
+    }
+  }
+  function updateWater201(changes){
+    const cache=shore201,N=MAP_SIZE,ox=N*34+4,oy=21,cm=Number(!!state.colorMode);
+    const full=!changes||cache.ref!==state.terrain||cache.cm!==cm;
+    if(!cache.canvas){
+      cache.canvas=document.createElement('canvas');
+      cache.canvas.width=2*ox;cache.canvas.height=N*34+8;
+    }
+    const g=cache.canvas.getContext('2d'),dirty=new Set(),redraw=new Set();
+    if(full){
+      cache.wet.clear();cache.banks.clear();cache.ref=state.terrain;cache.cm=cm;
+      for(let i=0;i<N*N;i++)dirty.add(i);
+    }else for(const {x,y} of changes){
+      dirty.add(y*N+x);
+      for(const [dx,dy] of dirs201)if(x+dx>=0&&x+dx<N&&y+dy>=0&&y+dy<N)dirty.add((y+dy)*N+x+dx);
+    }
+    g.save();g.translate(ox,oy);g.beginPath();
+    for(const key of dirty){
+      const x=key%N,y=Math.floor(key/N),p=gridToIso(x,y),s=shape201(x,y);
+      let joined=0;
+      dirs201.forEach(([dx,dy],i)=>{
+        const q=shape201(x+dx,y+dy);
+        if(q>=0&&(edges201(q)&(1<<((i+2)%4))))joined|=1<<i;
+      });
+      cache.wet.delete(key);cache.banks.delete(key);
+      if(s>=0)cache.wet.set(key,{...p,s,img:cache.atlas.get(cm*256+s*16+(edges201(s)&~joined))});
+      else if(joined)cache.banks.set(key,[x,y]);
+      if(full)redraw.add(key);
+      else{
+        g.rect(p.x-38,p.y-21,76,42);
+        for(let j=Math.max(0,y-2);j<=Math.min(N-1,y+2);j++)
+          for(let i=Math.max(0,x-2);i<=Math.min(N-1,x+2);i++)redraw.add(j*N+i);
+      }
+    }
+    if(!full)g.clip();
+    g.clearRect(-ox,-oy,cache.canvas.width,cache.canvas.height);
+    for(const key of [...redraw].sort((a,b)=>a-b)){
+      const p=cache.wet.get(key);if(!p)continue;
+      g.drawImage(p.img,p.x-38,p.y-21);
+      const seed=(key*73+Math.floor(key/N)*31)%101;
+      if(!p.s&&seed%3===1){
+        const offset=seed%13-6;
+        g.fillStyle='#ffffff77';g.fillRect(p.x-7+offset,p.y-2,10,1);g.fillRect(p.x+offset,p.y+1,6,1);
+      }
+    }
+    g.restore();
+    cache.route=[];
+    for(let y=0;y<N;y++){
+      const x=skylineShowcase175?0:Math.round(11+Math.sin(y*.24)*2.2+Math.cos(y*.11)*1.1);
+      const p=cache.wet.get(y*N+x);
+      if(p&&!p.s&&!state.grid[y]?.[x])cache.route.push(p);
+    }
+  }
+  let stroke201=null,mode201='cut',angle201=false,notice201=-Infinity;
+  function blocked201(x,y){
+    return !!state.grid[y]?.[x]||metro187().cells.has(y*MAP_SIZE+x)||zoneState.queue.some(q=>q.tx===x&&q.ty===y);
+  }
+  function plan201(x,y,world){
+    if(!isInBounds(x,y))return;
+    const id=y*MAP_SIZE+x,old=shape201(x,y),p=gridToIso(x,y);
+    let s=0;
+    if(state.tool==='shovel201'){
+      if(mode201==='land')s=-1;
+      else{
+        const a=(world.x-p.x)/34,b=(world.y-p.y)/17;
+        const hit=a+b<0?(b-a<0?0:3):(b-a<0?1:2);
+        let near=0;
+        dirs201.forEach(([dx,dy],i)=>{
+          const q=shape201(x+dx,y+dy);
+          if(q>=0&&(edges201(q)&(1<<((i+2)%4))))near|=1<<i;
+        });
+        const match=[9,3,6,12].indexOf(near),fill=mode201==='fill';
+        const corner=match>=0?match:(hit+(fill?2:0))%4;
+        s=(angle201?9:fill?1:5)+corner;
+        if(fill&&old<0)return;
+        if(!fill&&old===0)return;
+      }
+    }
+    stroke201.cells.set(id,{x,y,s,p,blocked:blocked201(x,y)});
+  }
+  function dragWater201(e){
+    const p=screenToWorld(e.clientX,e.clientY),{tx:x,ty:y}=isoToGrid(p.x,p.y);
+    const last=stroke201.last||{x,y},dx=x-last.x,dy=y-last.y;
+    const steps=Math.max(1,Math.abs(dx)+Math.abs(dy));
+    let i=last.x,j=last.y;
+    for(let k=1;k<=steps;k++){
+      const u=Math.round(last.x+dx*k/steps),v=Math.round(last.y+dy*k/steps);
+      if(u!==i&&v!==j)plan201(u,j,gridToIso(u,j));
+      if(u!==i||v!==j||k===steps)plan201(u,v,k===steps?p:gridToIso(u,v));
+      i=u;j=v;
+    }
+    stroke201.last={x,y};
+  }
+  function commitWater201(){
+    const cells=[...stroke201.cells.values()];stroke201=null;
+    const changes=cells.filter(q=>!(q.blocked=blocked201(q.x,q.y))&&shape201(q.x,q.y)!==q.s);
+    if(cells.some(q=>q.blocked)&&performance.now()-notice201>1400){
+      notice201=performance.now();toast('Ô đã có công trình hoặc tuyến giao thông.');
+    }
+    if(!changes.length)return;
+    pushUndoSnapshot();state.shore201??={};
+    for(const {x,y,s} of changes){
+      state.terrain[y][x]=s<0?'land':'water';
+      if(s>0)state.shore201[y*MAP_SIZE+x]=s;
+      else delete state.shore201[y*MAP_SIZE+x];
+    }
+    updateWater201(changes);bridgeCache72=null;roadYardDirty=true;
+    recalcCity(false);saveGame();
+  }
+  function previewWater201(g){
+    if(!stroke201)return;
+    g.save();
+    for(const q of stroke201.cells.values()){
+      const {p,s,blocked}=q;
+      g.globalAlpha=.85;
+      if(!blocked&&s>=0){
+        let mask=edges201(s);
+        dirs201.forEach(([dx,dy],i)=>{
+          const x=q.x+dx,y=q.y+dy;
+          if(x<0||y<0||x>=MAP_SIZE||y>=MAP_SIZE)return;
+          const next=stroke201.cells.get(y*MAP_SIZE+x);
+          const other=next&&!next.blocked?next.s:shape201(x,y);
+          if(other>=0&&(edges201(other)&(1<<((i+2)%4))))mask&=~(1<<i);
+        });
+        g.drawImage(shore201.atlas.get(256+s*16+mask),p.x-38,p.y-21);
+      }
+      g.beginPath();g.moveTo(p.x,p.y-17);g.lineTo(p.x+34,p.y);g.lineTo(p.x,p.y+17);g.lineTo(p.x-34,p.y);g.closePath();
+      g.strokeStyle=blocked?'#cc4338':'#17826b';g.lineWidth=1.6;if(blocked||s!==0||stroke201.cells.size===1)g.stroke();
+      if(blocked||s<0){g.fillStyle=blocked?'#ed665766':'#c9dfad';g.fill();}
+    }
+    g.restore();
+  }
+
   function isAdjacentToWater(tx, ty) {
     const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     return dirs.some(([dx, dy]) => isWaterTile(tx + dx, ty + dy));
@@ -3114,6 +3298,7 @@
       grid,
       underground,
       terrain,
+      shore201:{},
       undergroundView: false,
       tycoonState: normalizeTycoon109({}),
       get personalWallet(){return this.tycoonState.wallet;},
@@ -3232,6 +3417,7 @@
         metro187: state.metro187, streetFixtures: state.streetFixtures || [],
         underground: state.underground,
         terrain: state.terrain,
+        shore201:state.shore201||{},
         money: state.money,
         pop: state.pop,
         day: state.day,
@@ -3294,6 +3480,7 @@
         }
       }
       state.terrain = (Array.isArray(d.terrain) && d.terrain.length === MAP_SIZE) ? d.terrain : generateRiverTerrain();
+      state.shore201=d.shore201&&typeof d.shore201==='object'&&!Array.isArray(d.shore201)?d.shore201:{};
       if (Array.isArray(d.underground) && d.underground.length === MAP_SIZE) {
         state.underground = d.underground;
       } else {
@@ -22573,70 +22760,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       ctx.restore();
     }
 
-    // Smooth curved winding river cached on ONE offscreen canvas (zero per-frame 4x thick Path2D stroke!)
-    if (!render._riverCache || render._riverCache.ref !== state.terrain || render._riverCache.cm !== !!state.colorMode) {
-      const riverCols = [];
-      const bankTiles = [];
-      for (let y = 0; y < MAP_SIZE; y++) {
-        let sumX = 0, cnt = 0;
-        for (let x = 0; x < MAP_SIZE; x++) {
-          if (isWaterTile(x, y)) { sumX += x; cnt++; }
-          else if (isWaterTile(x, y - 1) || isWaterTile(x, y + 1) || isWaterTile(x - 1, y) || isWaterTile(x + 1, y)) {
-            bankTiles.push([x, y]);
-          }
-        }
-        if (cnt > 0) riverCols.push(gridToIso(sumX / cnt, y));
-      }
-      let canvasOff = null, ox = 0, oy = 0, ow = 0, oh = 0, shimmers = [];
-      if (riverCols.length >= 2) {
-        const path = new Path2D();
-        const f = riverCols[0], f2 = riverCols[Math.min(3, riverCols.length - 1)];
-        const dx0 = f2.x - f.x, dy0 = f2.y - f.y, l0 = Math.hypot(dx0, dy0) || 1;
-        const pStart = { x: f.x - (dx0 / l0) * 520, y: f.y - (dy0 / l0) * 520 };
-        path.moveTo(pStart.x, pStart.y);
-        path.lineTo(f.x, f.y);
-        let minX = Math.min(pStart.x, f.x), maxX = Math.max(pStart.x, f.x);
-        let minY = Math.min(pStart.y, f.y), maxY = Math.max(pStart.y, f.y);
-        for (let i = 0; i < riverCols.length - 1; i++) {
-          const cur = riverCols[i], nxt = riverCols[i + 1];
-          const mx = (cur.x + nxt.x) / 2, my = (cur.y + nxt.y) / 2;
-          path.quadraticCurveTo(cur.x, cur.y, mx, my);
-          if (cur.x < minX) minX = cur.x; if (cur.x > maxX) maxX = cur.x;
-          if (cur.y < minY) minY = cur.y; if (cur.y > maxY) maxY = cur.y;
-          if (i % 3 === 1) {
-            const sx = nxt.x - cur.x, sy = nxt.y - cur.y, sl = Math.hypot(sx, sy) || 1;
-            shimmers.push({ x: cur.x, y: cur.y, ux: sx / sl, uy: sy / sl, len: 12, phase: i * 1.3 });
-          }
-        }
-        const last = riverCols[riverCols.length - 1], p2 = riverCols[Math.max(0, riverCols.length - 4)];
-        const dx1 = last.x - p2.x, dy1 = last.y - p2.y, l1 = Math.hypot(dx1, dy1) || 1;
-        const pEnd = { x: last.x + (dx1 / l1) * 520, y: last.y + (dy1 / l1) * 520 };
-        path.lineTo(last.x, last.y);
-        path.lineTo(pEnd.x, pEnd.y);
-        minX = Math.min(minX, last.x, pEnd.x); maxX = Math.max(maxX, last.x, pEnd.x);
-        minY = Math.min(minY, last.y, pEnd.y); maxY = Math.max(maxY, last.y, pEnd.y);
-        const pad = 48;
-        ox = Math.floor(minX - pad); oy = Math.floor(minY - pad);
-        ow = Math.ceil(maxX - minX + pad * 2); oh = Math.ceil(maxY - minY + pad * 2);
-        canvasOff = document.createElement('canvas');
-        canvasOff.width = ow; canvasOff.height = oh;
-        const rctx = canvasOff.getContext('2d');
-        if (rctx) {
-          rctx.translate(-ox, -oy);
-          rctx.lineCap = 'round'; rctx.lineJoin = 'round';
-          rctx.strokeStyle = state.colorMode ? '#E8E0D0' : '#d5dcde';
-          rctx.lineWidth = 70; rctx.stroke(path);
-          rctx.strokeStyle = state.colorMode ? '#CEC4AE' : '#c6cfd2';
-          rctx.lineWidth = 63; rctx.stroke(path);
-          rctx.strokeStyle = state.colorMode ? '#87B5C6' : '#7b8a90';
-          rctx.lineWidth = 58; rctx.stroke(path);
-          rctx.strokeStyle = state.colorMode ? '#A8D8EA' : '#dce2e4';
-          rctx.lineWidth = 52; rctx.stroke(path);
-        }
-      }
-      render._riverCache = { ref: state.terrain, cm: !!state.colorMode, riverCols, bankTiles, canvasOff, ox, oy, ow, oh, shimmers };
-    }
-    const { riverCols, bankTiles, canvasOff: riverImg, ox: riverOx, oy: riverOy, ow: riverOw, oh: riverOh, shimmers: riverShimmers } = render._riverCache;
+
 
     // v106: Gentle ambient valley life (skipped automatically on Graphics: Low)
     if (!tyMode110 && effectiveLevel45()===0 && state.colorMode) {
@@ -22681,9 +22805,31 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       ctx.restore();
     }
 
-    if (riverImg && riverCols.length >= 2) {
+    // Soft subtle grid lines ONLY when a build/erase/move tool is active!
+    ctx.save();
+    ctx.strokeStyle = showGrid
+      ? (state.colorMode ? 'rgba(191, 168, 147, 0.36)' : 'rgba(120, 120, 112, 0.24)')
+      : (state.colorMode ? 'rgba(120, 108, 88, 0.035)' : 'rgba(100, 100, 92, 0.03)');
+    ctx.lineWidth = showGrid ? 0.8 : 0.55;
+    ctx.beginPath();
+    for (let i = b.min; i <= b.max + 1; i++) {
+      const a1 = gridToIso(i - 0.5, b.min - 0.5), a2 = gridToIso(i - 0.5, b.max + 0.5);
+      ctx.moveTo(a1.x, a1.y); ctx.lineTo(a2.x, a2.y);
+      const c1 = gridToIso(b.min - 0.5, i - 0.5), c2 = gridToIso(b.max + 0.5, i - 0.5);
+      ctx.moveTo(c1.x, c1.y); ctx.lineTo(c2.x, c2.y);
+    }
+    ctx.stroke();
+    ctx.restore();
+    // V201: the same atlas renders original rivers and player-edited shores.
+    if(shore201.ref!==state.terrain||shore201.cm!==Number(!!state.colorMode))updateWater201();
+    if(shore201.wet.size){
+      const img=shore201.canvas;
+      blitWorld48(ctx,img,-img.width/2,-21,img.width,img.height);
+    }
+
+    if(shore201.wet.size){
       ctx.save();
-      blitWorld48(ctx,riverImg,riverOx,riverOy,riverOw,riverOh);
+      const riverCols=shore201.route;
       if (!tyMode110 && effectiveLevel45()===0 && state.colorMode && riverCols && riverCols.length >= 6) {
         const _bt = animTime || 0;
         for (let bIdx = 0; bIdx < 2; bIdx++) {
@@ -22697,8 +22843,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       }
       // Sparse riverbank reeds & rounded pebbles ONLY on empty non-water tiles beside the river (skip tiny details at far zoom)
       if (state.colorMode && effectiveLevel45()<2 && (terrain53.capture?terrain53.detailZoom:state.cam.zoom) >= 0.58) {
-        for (let _bi = 0; _bi < bankTiles.length; _bi++) {
-          const rx = bankTiles[_bi][0], ry = bankTiles[_bi][1];
+        for(const [rx,ry] of shore201.banks.values()){
           {
             if (state.grid[ry]?.[rx]) continue;
             const adjW = true;
@@ -22727,39 +22872,9 @@ function trafficDrawNPC(ctx,item,ownedState=false){
           }
         }
       }
-      if (riverShimmers && riverShimmers.length) {
-        ctx.strokeStyle = state.colorMode ? 'rgba(255,255,255,0.58)' : 'rgba(90,105,112,0.36)';
-        ctx.lineWidth = 1.5;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        for (let _si = 0; _si < riverShimmers.length; _si++) {
-          const sm = riverShimmers[_si];
-          const off = ((animTime * 10 + sm.phase * 14) % 34) - 17;
-          const sx0 = sm.x + sm.ux * off, sy0 = sm.y + sm.uy * off;
-          if (!isVis(sx0, sy0)) continue;
-          ctx.moveTo(sx0, sy0);
-          ctx.lineTo(sx0 + sm.ux * sm.len, sy0 + sm.uy * sm.len);
-        }
-        ctx.stroke();
-      }
+
       ctx.restore();
     }
-
-    // Soft subtle grid lines ONLY when a build/erase/move tool is active!
-    ctx.save();
-    ctx.strokeStyle = showGrid
-      ? (state.colorMode ? 'rgba(191, 168, 147, 0.36)' : 'rgba(120, 120, 112, 0.24)')
-      : (state.colorMode ? 'rgba(120, 108, 88, 0.035)' : 'rgba(100, 100, 92, 0.03)');
-    ctx.lineWidth = showGrid ? 0.8 : 0.55;
-    ctx.beginPath();
-    for (let i = b.min; i <= b.max + 1; i++) {
-      const a1 = gridToIso(i - 0.5, b.min - 0.5), a2 = gridToIso(i - 0.5, b.max + 0.5);
-      ctx.moveTo(a1.x, a1.y); ctx.lineTo(a2.x, a2.y);
-      const c1 = gridToIso(b.min - 0.5, i - 0.5), c2 = gridToIso(b.max + 0.5, i - 0.5);
-      ctx.moveTo(c1.x, c1.y); ctx.lineTo(c2.x, c2.y);
-    }
-    ctx.stroke();
-    ctx.restore();
 
     // Data overlay diamond tint (only when overlay mode active)
     if (state.overlay !== 'none') {
@@ -23756,6 +23871,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
     drawTreeSlots171(ctx);
     if(metroTool187(state.tool)&&!state.undergroundView)snap187(ctx,isVis,isNight);
+    if(stroke201)previewWater201(ctx);
     drawUtilitySlots(ctx,isVis);
     drawPreviewOverlay(ctx, isNight);
 
@@ -24447,7 +24563,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   /* =====================================================================
      10. ACTIONS (BUILD, MOVE, DEMOLISH, EXPAND)
      ===================================================================== */
-  // Lightweight Undo/Redo history (max 28 steps; stores ONLY grid + streetFixtures + money, NEVER canvas/sprites)
+  // Lightweight Undo/Redo history (max 28 steps; includes grid, terrain and sparse shoreline corners, NEVER canvas/sprites)
   const MAX_UNDO_STEPS = 28;
   const undoStack = [];
   const redoStack = [];
@@ -24460,6 +24576,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function makeHistorySnapshot(withPopulation135=false) {
     return JSON.stringify({
       grid: state.grid,
+      terrain:state.terrain,shore201:state.shore201||{},
       allocatedBudget: state.allocatedBudget || {},
         rollingBlackoutPct: blackoutPct106(state.rollingBlackoutPct),
         personalWallet: walletAmount108(state.personalWallet),
@@ -24483,6 +24600,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const snap = JSON.parse(raw);
       if (!snap || !Array.isArray(snap.grid)) return;
       state.grid = snap.grid;
+      if(snap.terrain){state.terrain=snap.terrain;state.shore201=snap.shore201||{};}
       state.allocatedBudget = cleanBudget89(snap.allocatedBudget);
       state.rollingBlackoutPct=blackoutPct106(snap.rollingBlackoutPct);
       state.tycoonState=normalizeTycoon109(snap);
@@ -25157,6 +25275,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       roadDragging = false;
       dragStart = { x: e.clientX, y: e.clientY };
       camStart = { x: state.cam.x, y: state.cam.y };
+      if(tool201(state.tool)){stroke201={cells:new Map()};dragWater201(e);return;}
       if (zoneState.active) {
         const zt = screenToTile(e.clientX, e.clientY);
         const ax = Math.max(0, Math.min(MAP_SIZE - 1, zt.tx));
@@ -25189,6 +25308,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       }
     } else if (activePointers.size === 2) {
       if(drag187&&roadDragging){plan187=null;updateModeBanner(bName(state.tool),false);}
+      stroke201=null;
       drag187=null;
       anchorPinch61();
       roadDragging = false;
@@ -25209,6 +25329,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
     if (!activePointers.has(e.pointerId)) return;
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if(stroke201&&activePointers.size===1){dragWater201(e);return;}
 
     if (zoneState.active && zoneState.dragging && activePointers.size === 1) {
       const zt = screenToTile(e.clientX, e.clientY);
@@ -25340,6 +25461,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     activePointers.delete(e.pointerId);
     canvas.classList.remove('dragging');
     if(wasPinch61&&resumePan61())return;
+    if(tool201(state.tool)&&wasSingle){if(stroke201){dragWater201(e);commitWater201();}return;}
     if (zoneState.active && zoneState.dragging) {
       zoneState.dragging = false;
       recomputeZonePreview();
@@ -25383,6 +25505,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
   });
   canvas.addEventListener('pointercancel', (e) => {
+    stroke201=null;
     if(drag187&&roadDragging){plan187=null;updateModeBanner(bName(state.tool),false);}
     drag187=null;roadDragging=false;
     const wasPinch61=activePointers.size===2&&activePointers.has(e.pointerId);
@@ -25753,6 +25876,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
 
   function setTool(t) {
+    stroke201=null;
     plan187=null;drag187=null;
     if(retiredCommercial161.has(t)||(t===NOIR_BANK144.id&&!tyMode110))t='select';
     state.tool = t;
@@ -25855,10 +25979,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const tb = document.createElement('button');
         tb.className = 'cat-tab' + (activeCategory === cat.id ? ' active' : '');
         tb.dataset.cat = cat.id;
-        tb.textContent = cat.id==='places'?catName(cat.id):cat.label;
+        tb.textContent = cat.id==='places'||cat.id==='terrain201'?catName(cat.id):cat.label;
         tb.addEventListener('click', () => {
           ensureAudio(); playSfx('click');
-          if(cat.id==='places'){pack196=section196=null;openDrawer('places');return;}
+          if(cat.id==='places'||cat.id==='terrain201'){pack196=section196=null;openDrawer(cat.id);return;}
           activeCategory = cat.id;
           buildToolbar();
         });
@@ -27452,6 +27576,46 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     return HAND_SVGS[key] || HAND_SVGS.house;
   }
 
+  const spade201='<svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke="#594e43" stroke-width="1.6" stroke-linejoin="round"><path d="M18 5l8 8Q33 4 27 2Z" fill="#dca35d"/><path d="M11 19L21 8l3 3-11 11z" fill="#e6be87"/><path d="M3 29Q2 23 5 19l5-5 9 9-5 5q-4 3-11 1Z" fill="#a0b7ba"/><path d="M7 25l6-6"/></svg>';
+  function terrainMenu201(grid){
+    const back=document.createElement('button');
+    back.className='drawer-card road-decor-back';back.innerHTML='<span class="d-name">← Quay lại</span>';
+    back.onclick=()=>{drawerViewCat=previous201;renderDrawer();};grid.appendChild(back);
+    for(const [id,label,tip] of [
+      ['shovel201','Xẻng thần thánh','Gọt đất khô hoặc đắp góc nước. Chạm phía cần sửa, thả để chốt. Chọn Lấp ô để trả lại đất.'],
+      ['pond201','Ô nước','Chạm hoặc kéo để nối nước. Dùng Xẻng → Lấp ô để xóa.']
+    ]){
+      const card=document.createElement('button');
+      card.className='drawer-card'+(state.tool===id?' active':'');
+      const svg=id==='shovel201'?spade201:'<svg viewBox="0 0 32 32" width="28" height="28"><path d="M1 16L16 8L31 16L16 24Z" fill="#a8d8ea" stroke="#547d91"/><path d="M9 16h8m-3 3h7" stroke="#fff"/></svg>';
+      card.innerHTML='<span class="d-info-btn" role="button" aria-label="Thông tin">i</span><span class="d-icon-pill" style="--pill-bg:#deecdf">'+svg+'</span><span class="d-name">'+label+'</span><span class="d-cost">$0</span>';
+      card.querySelector('.d-info-btn').onclick=e=>{e.stopPropagation();toast(tip);};
+      card.onclick=()=>{
+        if(zoneState.active)exitZoneMode();
+        setTool(id);closeDrawer();updateModeBanner(label);
+        if(id==='shovel201'){
+          const host=document.getElementById('mode-banner-text');
+          host.textContent='';
+          const select=document.createElement('select');
+          select.setAttribute('aria-label',label);
+          select.style.cssText='font:inherit;color:inherit;border:1px solid #948670;background:#fff6da;border-radius:6px;padding:6px;max-width:49vw';
+          for(const [value,name] of [['cut','Gọt đất'],['fill','Đắp đất'],['land','Lấp ô']]){
+            const option=document.createElement('option');option.value=value;option.textContent=name;select.appendChild(option);
+          }
+          select.value=mode201;
+          const angle=document.createElement('button');
+          angle.type='button';angle.style.cssText='font:inherit;color:inherit;padding:6px;background:#d5e7ca;border-radius:6px;margin-left:4px';
+          const sync=()=>{angle.hidden=mode201==='land';angle.textContent=angle201?'Vát 45°':'Bo cong';};
+          select.onchange=()=>{mode201=select.value;sync();};
+          angle.onclick=()=>{angle201=!angle201;sync();};sync();
+          host.appendChild(select);host.appendChild(angle);
+        }
+      };
+      grid.appendChild(card);
+    }
+  }
+  let previous201='roads';
+
   function renderDrawer() {
     if(tyMode110)return; // independent static bank drawer
     const titleEl = document.getElementById('drawer-title-text');
@@ -27460,7 +27624,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const grid = document.getElementById('drawer-grid');
     if (!grid || !catsRow) return;
     grid.style.overscrollBehaviorX='contain';
-    grid.style.touchAction=(drawerViewCat==='roads'||drawerViewCat==='com'||drawerViewCat==='places')?'pan-x':'';
+    grid.style.touchAction=(drawerViewCat==='roads'||drawerViewCat==='com'||drawerViewCat==='places'||drawerViewCat==='terrain201')?'pan-x':'';
 
     catsRow.innerHTML = '';
     grid.innerHTML = '';
@@ -27503,9 +27667,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       p.style.setProperty('--cat-bd', st.bd);
       p.style.setProperty('--cat-bg-act', st.bgAct);
       p.style.setProperty('--cat-bd-act', st.bdAct);
-      p.innerHTML = `${HAND_SVGS[st.svgKey] || HAND_SVGS.house}<span>${catName(c.id)}</span>`;
+      p.innerHTML = `${c.id==='terrain201'?spade201:HAND_SVGS[st.svgKey] || HAND_SVGS.house}<span>${catName(c.id)}</span>`;
       p.addEventListener('click', () => {
         ensureAudio(); playSfx('click');
+        if(c.id==='terrain201'&&drawerViewCat!=='terrain201')previous201=drawerViewCat;
         drawerViewCat = c.id;
         if (c.id !== 'roads') roadSubFolder = false;
         if (c.id !== 'service') { schoolSubFolder = false; hospitalSubFolder = false; policeSubFolder = false; fireSubFolder = false; wasteSubFolder = false; }
@@ -27518,6 +27683,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     });
 
     const catObj = CATEGORIES.find(c => c.id === drawerViewCat) || CATEGORIES[0];
+    if(drawerViewCat==='terrain201'){terrainMenu201(grid);return;}
     const stCat = CAT_PASTEL_STYLE[catObj.id] || CAT_PASTEL_STYLE.roads;
     const isRoadDecor = isStreetFixture;
     const isSchoolItem = (id) => (id === 'kindergarten' || id === 'primary_school' || id === 'secondary_school' || id === 'school' || id === 'university');
@@ -27966,6 +28132,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
     initDecor185();
     initShops192();
+    initWater201();
     const loaded = loadGame();
     if(skylineShowcase175&&!loaded){createSkyline175();saveGame();}
     if(skylineShowcase175&&loaded){
