@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v216-curve-connect';
+    badge.textContent='v217-curve-handles';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -2423,20 +2423,38 @@
     }
     return best;
   }
+  // V217: seven handles derived from the existing circular fillet, never saved.
+  function curveHandles217(){
+    const h=curvePoints215.map((p,i)=>({p,key:'anchor'+i,label:['1','2','3'][i],anchor:i}));
+    const g=curveDraft215?.g;
+    if(g){
+      const mid=curveAt215(g,g.l0+g.arc/2).p;
+      for(const [key,p] of [['tangentA',g.A],['tangentB',g.B],['middle',mid],['center',g.O]]){
+        h.push({p,key,label:key==='center'?'R':'',derivative:[(p[0]-g.pi[0])/g.R,(p[1]-g.pi[1])/g.R]});
+      }
+    }
+    return h;
+  }
   function curvePreview215(ctx,night){
     if(state.tool!=='curve215'||!curvePoints215.length)return;
-    const g=curveDraft215?.g;ctx.save();
-    if(g){
-      curvePaint215(ctx,g,night,true,!curveDraft215.error);
-      const p=gridToIso(g.pi[0],g.pi[1]),o=gridToIso(g.O[0],g.O[1]);
-      ctx.strokeStyle='#557d62';ctx.lineWidth=1/state.cam.zoom;ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(o.x,o.y);ctx.stroke();ctx.setLineDash([]);
-      ctx.fillStyle='#f9f6ed';ctx.strokeStyle='#557d62';ctx.lineWidth=2/state.cam.zoom;ctx.beginPath();ctx.arc(o.x,o.y,8/state.cam.zoom,0,Math.PI*2);ctx.fill();ctx.stroke();
-      ctx.fillStyle='#354b3c';ctx.font=(12/state.cam.zoom)+'px sans-serif';ctx.fillText('R = '+g.R.toFixed(2),o.x+12/state.cam.zoom,o.y-9/state.cam.zoom);
-    }else{
-      ctx.strokeStyle='#557d62';ctx.fillStyle='#f9f6ed';ctx.lineWidth=2/state.cam.zoom;ctx.beginPath();
-      curvePoints215.forEach((a,i)=>{const p=gridToIso(a[0],a[1]);if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);});ctx.stroke();
-      for(const a of curvePoints215){const p=gridToIso(a[0],a[1]);ctx.beginPath();ctx.arc(p.x,p.y,5/state.cam.zoom,0,Math.PI*2);ctx.fill();ctx.stroke();}
-    }ctx.restore();
+    const g=curveDraft215?.g,z=state.cam.zoom;ctx.save();
+    const at=a=>{const p=gridToIso(a[0],a[1]);return {x:p.x,y:p.y-ROAD_Z};};
+    if(g)curvePaint215(ctx,g,night,true,!curveDraft215.error);
+    ctx.strokeStyle=curveDraft215?.error?'#b94c47':'#557d62';ctx.lineWidth=1.3/z;ctx.setLineDash([5/z,4/z]);ctx.beginPath();
+    curvePoints215.forEach((a,i)=>{const p=at(a);if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);});
+    if(g){const p=at(g.pi),o=at(g.O);ctx.moveTo(p.x,p.y);ctx.lineTo(o.x,o.y);}
+    ctx.stroke();ctx.setLineDash([]);
+    const handles=curveHandles217();
+    // Keep the three anchors legible above the smaller radius controls.
+    for(const h of handles.slice().reverse()){
+      const p=at(h.p),anchor=h.anchor!==undefined,active=curvePointer215?.handle?.key===h.key;
+      ctx.fillStyle=active?'#f4c86d':anchor?'#fcf9ee':'#e1eff7';
+      ctx.strokeStyle=anchor?'#557d62':'#42748d';ctx.lineWidth=2/z;
+      ctx.beginPath();ctx.arc(p.x,p.y,(anchor?8:7)/z,0,Math.PI*2);ctx.fill();ctx.stroke();
+      if(h.label){ctx.fillStyle=anchor?'#354b3c':'#31596c';ctx.font='bold '+(10/z)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(h.label,p.x,p.y);}
+    }
+    if(g){const o=at(g.O);ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.fillStyle='#354b3c';ctx.font=(12/z)+'px sans-serif';ctx.fillText('R = '+g.R.toFixed(2),o.x+12/z,o.y-9/z);}
+    ctx.restore();
   }
   function curveReset215(){
     curveDraft215=null;curvePoints215=[];curvePointer215=null;
@@ -2445,8 +2463,9 @@
   function curveSync215(){
     const u=curveUi215;if(!u)return;u.root.hidden=state.tool!=='curve215';
     if(u.root.hidden)return;
+    u.ensure?.();
     const d=curveDraft215,g=d?.g;
-    u.info.textContent=g?(d.error||('R = '+g.R.toFixed(2)+' ô · '+g.rMin.toFixed(2)+'–'+g.rMax.toFixed(2))):(curvePoints215.length===0?'Chạm điểm đầu hoặc một đường cong đã tạo.':curvePoints215.length===1?'Chạm đỉnh góc bẻ.':curvePoints215.length===2?'Chạm điểm cuối.':'Góc hoặc chiều dài không đủ.');
+    u.info.textContent=g?(d.error||('R = '+g.R.toFixed(2)+' ô · Kéo điểm để chỉnh')):(curvePoints215.length===0?'Chạm điểm đầu hoặc một đường cong đã tạo.':curvePoints215.length===1?'Chạm đỉnh góc bẻ.':curvePoints215.length===2?'Chạm điểm cuối.':'Góc hoặc chiều dài không đủ.');
     u.range.disabled=!g;u.confirm.disabled=!g||!!d?.error;u.remove.hidden=!(d&&d.index>=0);
     if(g){u.range.min=String(g.rMin);u.range.max=String(g.rMax);u.range.value=String(g.R);}
     for(const b of u.quick)b.disabled=!g;
@@ -2454,7 +2473,7 @@
   function curveUpdate215(radius,index=curveDraft215?.index??-1){
     const kind=curveUi215?.kind.value==='double'?'double':'road';
     const g=curvePoints215.length===3?curveGeometry215(...curvePoints215,radius,kind):null;
-    curveDraft215={g,index,error:curveValidate215(g,index)};curveSync215();
+    curveDraft215={g,index,requestedRadius:g?.R??radius,error:curveValidate215(g,index)};curveSync215();
   }
   function curveCommit215(){
     const d=curveDraft215,g=d?.g;if(!g)return;
@@ -2498,26 +2517,65 @@
     e.stopImmediatePropagation();if(e.cancelable)e.preventDefault();
     if(e.type==='pointerdown'){
       if(curvePointer215)return;
-      const g=curveDraft215?.g,p=curveMapPoint215(e),o=g&&gridToIso(g.O[0],g.O[1]),s=o&&worldToScreen(o.x,o.y),handle=!!s&&Math.hypot(s.x-e.clientX,s.y-e.clientY)<29;
-      curvePointer215={id:e.pointerId,x:e.clientX,y:e.clientY,p,handle};try{canvas.setPointerCapture(e.pointerId);}catch(_){}return;
+      const p=curveMapPoint215(e);let handle=null,best=26;
+      for(const h of curveHandles217()){
+        const q=gridToIso(h.p[0],h.p[1]),s=worldToScreen(q.x,q.y-ROAD_Z);
+        const d=Math.hypot(s.x-e.clientX,s.y-e.clientY);
+        if(d<best){best=d;handle=h;}
+      }
+      curvePointer215={id:e.pointerId,x:e.clientX,y:e.clientY,p,handle,radius:curveDraft215?.g?.R??curveDraft215?.requestedRadius??3,index:curveDraft215?.index??-1,original:curvePoints215.map(a=>a.slice())};
+      try{canvas.setPointerCapture(e.pointerId);}catch(_){}return;
     }
     const d=curvePointer215;if(!d||d.id!==e.pointerId)return;
-    if(e.type==='pointermove'&&d.handle&&curveDraft215?.g){
-      const p=curveMapPoint215(e),g=curveDraft215.g,R=((p[0]-g.pi[0])*g.bis[0]+(p[1]-g.pi[1])*g.bis[1])*g.sin;curveUpdate215(R);
+    if(e.type==='pointermove'&&d.handle){
+      const p=curveMapPoint215(e),delta=[p[0]-d.p[0],p[1]-d.p[1]],h=d.handle;
+      if(h.anchor!==undefined){
+        const a=d.original[h.anchor],raw=a.map((v,i)=>Math.max(-.5,Math.min(MAP_SIZE-.5,v+delta[i])));
+        curvePoints215[h.anchor]=h.anchor===1?raw.map(v=>Math.round(v*4)/4):curveSnap216(raw,curveUi215?.kind.value);
+        if(curvePoints215.length===3)curveUpdate215(d.radius,d.index);else curveSync215();
+      }else if(h.derivative){
+        const v=h.derivative,n=v[0]*v[0]+v[1]*v[1];
+        if(n>1e-9)curveUpdate215(d.radius+(delta[0]*v[0]+delta[1]*v[1])/n,d.index);
+      }
     }
-    if(e.type==='pointercancel'){curvePointer215=null;return;}
+    if(e.type==='pointercancel'){
+      if(d.handle){curvePoints215=d.original;if(curvePoints215.length===3)curveUpdate215(d.radius,d.index);else curveSync215();}
+      curvePointer215=null;return;
+    }
     if(e.type==='pointerup'){
-      curvePointer215=null;if(d.handle){curveCommit215();return;}
+      curvePointer215=null;if(d.handle)return; // Explicit confirm only, never auto-save.
       if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<25)curveTap215(curveMapPoint215(e));
     }
   }
+  function curvePanelDrag217(root,handle){
+    let drag=null,moved=false;
+    const clamp=(x,y)=>{
+      const r=root.getBoundingClientRect(),w=document.documentElement.clientWidth,h=document.documentElement.clientHeight;
+      root.style.left=Math.max(4,Math.min(Math.max(4,w-r.width-4),x))+'px';
+      root.style.top=Math.max(4,Math.min(Math.max(4,h-r.height-4),y))+'px';
+      root.style.bottom='auto';root.style.transform='none';
+    };
+    handle.addEventListener('pointerdown',e=>{
+      if(drag)return;e.preventDefault();e.stopPropagation();
+      const r=root.getBoundingClientRect();drag={id:e.pointerId,dx:e.clientX-r.left,dy:e.clientY-r.top};
+      try{handle.setPointerCapture(e.pointerId);}catch(_){}
+    });
+    handle.addEventListener('pointermove',e=>{
+      if(drag?.id!==e.pointerId)return;e.preventDefault();e.stopPropagation();
+      moved=true;clamp(e.clientX-drag.dx,e.clientY-drag.dy);
+    });
+    for(const t of ['pointerup','pointercancel','lostpointercapture'])handle.addEventListener(t,e=>{if(drag?.id===e.pointerId){drag=null;e.stopPropagation();}});
+    const ensure=()=>{if(moved&&!root.hidden){const r=root.getBoundingClientRect();clamp(r.left,r.top);}};
+    window.addEventListener('resize',ensure);
+    return ensure;
+  }
   function curveInit215(){
     if(curveUi215)return;
-    const root=document.createElement('section');root.hidden=true;root.style.cssText='position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 82px);transform:translateX(-50%);z-index:75;width:min(330px,88vw);padding:9px;background:#faf5e9;color:#514c43;border:1px solid #c9c1b0;border-radius:12px;font:12px system-ui;';
-    root.innerHTML='<strong>Đường cong tự do · nối đường</strong><div data-info style="margin:4px 0"></div><select aria-label="Loại đường"><option value="road">2 làn</option><option value="double">Đường đôi</option></select> <input aria-label="Bán kính" type="range" step="0.01" style="width:51%;vertical-align:middle"><div data-quick style="display:flex;gap:4px;margin-top:4px"></div><div style="display:flex;gap:6px;margin-top:5px"><button data-confirm>✓ Xây / lưu</button><button data-new>Vẽ lại</button><button data-remove> Xóa cung</button><button data-close>Thoát</button></div>';
+    const root=document.createElement('section');root.hidden=true;root.style.cssText='position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 82px);transform:translateX(-50%);z-index:75;box-sizing:border-box;width:min(330px,88vw);max-height:90vh;overflow:auto;padding:9px;background:#faf5e9;color:#514c43;border:1px solid #c9c1b0;border-radius:12px;font:12px system-ui;';
+    root.innerHTML='<div data-grip style="display:flex;justify-content:space-between;align-items:center;min-height:28px;touch-action:none;user-select:none;cursor:grab;border-bottom:1px solid #d9d0bf"><strong>Đường cong tự do</strong><span aria-hidden="true" style="font-size:16px">⠿</span></div><div style="font-size:10px;margin-top:3px">● Xanh lá: vị trí · ● Xanh lam: bán kính</div><div data-info style="margin:4px 0"></div><select aria-label="Loại đường"><option value="road">2 làn</option><option value="double">Đường đôi</option></select> <input aria-label="Bán kính" type="range" step="0.01" style="width:51%;vertical-align:middle"><div data-quick style="display:flex;gap:4px;margin-top:4px"></div><div style="display:flex;gap:6px;margin-top:5px"><button data-confirm>✓ Xây / lưu</button><button data-new>Vẽ lại</button><button data-remove> Xóa cung</button><button data-close>Thoát</button></div>';
     document.body.appendChild(root);
     const info=root.querySelector('[data-info]'),kind=root.querySelector('select'),range=root.querySelector('input'),confirm=root.querySelector('[data-confirm]'),remove=root.querySelector('[data-remove]'),quick=[];
-    curveUi215={root,info,kind,range,confirm,remove,quick};
+    curveUi215={root,info,kind,range,confirm,remove,quick,ensure:curvePanelDrag217(root,root.querySelector('[data-grip]'))};
     for(const r of [1.5,3,5,8]){const b=document.createElement('button');b.textContent='R '+r;b.onclick=()=>curveUpdate215(r);root.querySelector('[data-quick]').appendChild(b);quick.push(b);}
     range.addEventListener('input',()=>curveUpdate215(Number(range.value)));
     kind.addEventListener('change',()=>{if(curvePoints215.length===3)curveUpdate215(curveDraft215?.g?.R??3);});
