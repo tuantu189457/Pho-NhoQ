@@ -788,7 +788,8 @@
   // id, full name, card, lot width/depth, vertical clearance, price, description, section
   const district196=[
     ['lm_sg_centre','Saigon Centre / Takashimaya','Saigon<br>Centre',3,2,151,2800,'Tháp kính xanh xám trên khối đế mua sắm Takashimaya.','com'],
-    ['lm_sg_times','Times Square Saigon','Times Square<br>Saigon',2,2,158,2600,'Tháp kính thuôn với những dải đèn bạc chạy lên đỉnh.','com'],
+    ['lm_sg_times','Times Square Saigon','Times Square<br>Saigon',2,2,66,2600,'Hai tháp kính xanh ngọc nối bằng khe đèn dọc.','com'],
+    ['lm_sg_ifc','IFC One Saigon','IFC One<br>Saigon',2,2,64,2500,'Tháp kính than mặt cong với tum tròn và sảnh hàng cột.','com'],
     ['lm_sg_haus','Deutsches Haus / Ngôi Nhà Đức','Deutsches<br>Haus',2,2,105,2100,'Văn phòng kính bạc giật cấp và ban công xanh.','com'],
     ['lm_sg_sunwah','Sunwah Tower','Sunwah<br>Tower',2,2,119,2300,'Cao ốc đá kem với kính xanh đậm và biển hiệu trên đỉnh.','com'],
     ['lm_sg_market','Chợ Bến Thành','Chợ Bến<br>Thành',3,2,54,1600,'Chợ mái ngói đỏ với tháp đồng hồ ở cửa Nam.','heritage'],
@@ -803,7 +804,10 @@
   ]}];
   const LANDMARK_IDS=cityPacks196.flatMap(p=>p.groups.flatMap(g=>g.ids));
   const isLandmarkItem=id=>LANDMARK_IDS.includes(id);
-  const landmarkScale197=id=>id==='lm_sg_palace'?.76:id==='lm_sg_cathedral'?.80:id==='lm_sg_times'||id==='lm_sg_centre'?.82:.86;
+  const legacy198=[['landmark_bitexco',null,null,1,1,69],['landmark_vietcombank',null,null,1,1,69]];
+  for(const [id,,,,,height] of legacy198){BUILDINGS[id].renderHeight=height;cache192.set(id,[]);}
+  const compact198=new Set(['landmark_bitexco','landmark_vietcombank','lm_sg_times','lm_sg_ifc']);
+  const landmarkScale197=id=>id==='lm_sg_palace'?.76:id==='lm_sg_cathedral'?.80:compact198.has(id)?1:id==='lm_sg_centre'?.82:.86;
   for(const [id,name,card,w,h,renderHeight,cost,desc,group] of district196){
     BUILDING_SIZES[id]={w,h};
     BUILDINGS[id]={id,name,card,cost,renderHeight:Math.ceil(renderHeight*landmarkScale197(id)),desc,landmarkInfo:[name,'Quận 1 · TP-HCM',desc],
@@ -825,7 +829,7 @@
     return sp.noirSource;
   }
   function initShops192(){
-    for(const [id,,,w,h,roof] of shops192.concat(district196)){
+    for(const [id,,,w,h,roof] of shops192.concat(district196,legacy198)){
       const list=cache192.get(id);
       if(list.length)continue;
       for(let i=0;i<8;i++){
@@ -834,7 +838,7 @@
         const ax=fh*ISO_HW+3,ay=height+ISO_HH+7;
         const sw=(fw+fh)*ISO_HW+6,sh=ay+(fw+fh-1)*ISO_HH+4;
         const canvas=document.createElement('canvas');
-        const density=isLandmarkItem(id)?1.25:1.6;
+        const density=compact198.has(id)?1.65:isLandmarkItem(id)?1.25:1.6;
         canvas.width=Math.ceil(sw*density);canvas.height=Math.ceil(sh*density);
         const c=canvas.getContext('2d');
         c.scale(canvas.width/sw,canvas.height/sh);c.translate(ax,ay-ISO_HH);
@@ -883,7 +887,7 @@
         if(finish&&h>=6){c.fillStyle=shade?'rgba(20,35,53,.085)':'rgba(255,248,218,.052)';c.fillRect(0,0,L,h);}
         c.strokeStyle=ink;c.lineWidth=.78;c.strokeRect(0,0,L,h);c.restore();
       }
-      poly(top,roof,ink,.82);
+      poly(top,roof,n&&id==='lm_sg_times'&&z+h===66?'#bdefff':ink,.82);
       if(finish&&w>=26&&d>=20&&h>=12)roofDeck193(c,top);
     }
     const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
@@ -992,6 +996,107 @@
     tile(.6,.6,W-1.2,D-1.2,0,'#dbd3c4','#938c82');
     for(let x=6;x<W-1;x+=6)line(P(x,1),P(x,D-1),'#bfb6a8',.36);
     for(let y=6;y<D-1;y+=6)line(P(1,y),P(W-1,y),'#bfb6a8',.36);
+    // Compact skyline: 57.6-unit apartment reference, including crowns <= 69.
+
+    if(compact198.has(id)){
+      const teal=id==='lm_sg_times',bank=id==='landmark_vietcombank';
+      const rim=n?'#b5eff7':'#d7e4e5',glow=n?'#ffe1a0':'#577789';
+      const facade=(L,h,s,shade)=>{
+        const cols=Math.max(1,Math.round(L/3.8)),rows=Math.max(1,Math.round(h/5));
+        const a=L/cols,b=h/rows;
+        for(let i=0;i<cols;i++){
+          rect(i*a,0,.68,h,teal?'#214451':'#d2dfe2');
+          for(let j=0;j<rows;j++){
+            const k=(i*7+j*3+i*j+Number(shade)*4)%11;
+            if(n&&k<(teal?2:4))rect(i*a+.7,j*b+.6,a-.95,b-1.2,k<2?'#ffdea0':'#b6e8ef');
+            if(!n&&k<4)rect(i*a+.7,j*b+.5,a-.8,b-.6,'#ffffff24');
+          }
+        }
+        for(let j=0;j<rows;j++)rect(0,j*b,L,.52,teal?'#305665':'#536371');
+        if(teal||bank){
+          rect(.25,0,.85,h,rim);rect(0,h-.8,L,.76,rim);
+          if(teal)rect(L-.9,0,.7,h,n?'#dcadff':'#89cacc');
+        }
+      };
+      const portico=(L,h)=>{
+        rect(0,0,L,1.5,'#353c45');
+        for(let i=0;i<L;i+=4.5)rect(i,1,1.25,h-1,bank?'#d7bf94':'#adb5b5');
+      };
+      // Front half of a tapered drum, drawn in projected space.
+      function drum(x,y,base,h,width,ifc){
+        const [u,v]=P(x,y,base),N=12,rows=ifc?10:13;
+        function point(i,t){
+          const a=i*Math.PI/N,dx=-Math.cos(a),w=width*(ifc?1:1+.075*Math.sin(t*5)-.54*t*t);
+          return [u+w*dx+(ifc?0:2*t*t),v-h*t+w*.44*Math.sin(a)-(ifc?0:dx*5*t**5)];
+        }
+        const path=t=>Array.from({length:N+1},(_,i)=>point(i,t));
+        const colors=ifc?['#494852','#60595b','#716a68','#51515a','#414553','#343846']:['#667989','#869da9','#a3b9c4','#cbd9db','#889ead','#657988'];
+        for(let j=0;j<rows;j++){
+          const t=j/rows,b=(j+1)/rows;
+          for(let i=0;i<N;i++){
+            const k=(i*3+j*7+i*j)%17;
+            const col=n&&k<3?(k<2?'#ffd88e':'#b4dce7'):n?'#334456':colors[i>>1];
+            poly([point(i,t),point(i+1,t),point(i+1,b),point(i,b)],col,col,.42);
+            if(i%2===0)line(point(i,t),point(i,b),i===8&&n?rim:ifc?'#a3a19e':'#4c6172',.55);
+          }
+          poly(path(t),null,ifc?'#afaead':'#455868',ifc?.83:.58);
+        }
+        for(const i of [0,N])poly(Array.from({length:rows+1},(_,j)=>point(i,j/rows)),null,ink,.82);
+        poly([...path(1),...path(1).slice(1,-1).reverse().map(([a,b])=>[a,2*(v-h)-b-(ifc?0:10*(a-u-2)/(width*(.46+.075*Math.sin(5))))])],ifc?'#868385':'#aab9bf',n?rim:ink,.85);
+      }
+      if(bank){
+        const annex=()=>{
+          block(22,5,7,21,0,15,ivory,'#839bab',facade);
+          poly([P(22,5,18),P(29,5,15),P(29,26,15),P(22,26,18)],'#e0e4e2');
+          poly([P(22,26,18),P(29,26,15),P(22,26,15)],steel);
+        };
+        if(r===1||r===2)annex();
+        block(6,5,16,23,0,7,steel,glow,portico);
+        block(6,5,16,23,7,40,steel,n?'#395264':'#8099ad',facade);
+        for(let j=0;j<3;j++){
+          const x=6+j*3,y=5+j,w=16-4*j,d=23-2*j,z=47+4*j;
+          block(x,y,w,d,z,4,'#536373','#bdcbd1',facade);
+          for(let a=0;a<d-3;a+=4){
+            line(P(x+w-3,y+a,z+4),P(x+w,y+a+4,z+4),ivory,.72);
+            line(P(x+w,y+a,z+4),P(x+w-3,y+a+4,z+4),ivory,.72);
+          }
+        }
+        block(12,15,2,9,59,5,ivory,'#e0e3dd');
+        block(11,24,2,2,55,14,'#fff2c9','#d7bf92');
+        if(r===0||r===3)annex();
+        if(r<2)tile(6,28,16,4,4,'#90cbd1');
+      }else if(teal){
+        block(12,17,44,34,0,10,'#666771','#393944',(L,h)=>{portico(L,6);rect(0,6,L,1,steel);},2);
+        block(25,26,18,13,10,53,'#53767b',n?'#443c60':'#285665',facade);
+        const pair=[[13,25],[38,21]].sort(([a,b],[x,y])=>P(a,b)[1]-P(x,y)[1]);
+        for(const [x,y] of pair)block(x,y,17,22,10,56,'#799da1',n?'#234456':'#50979e',facade,2.6);
+        if(r<2)block(13,50,23,6,0,9,'#afb9bb','#414452',(L,h)=>{for(let j=1;j<h;j+=3)rect(0,j,L,1,ivory);});
+      }else if(id==='landmark_bitexco'){
+        block(4,6,25,22,0,6,steel,glow,portico,3);
+        const wing=()=>block(16,6,14,18,6,7,'#f0eee6','#60828a',(L,h)=>poly([[0,0],[L*.35,0],[L,3],[L,7],[0,7]],ivory,null),3);
+        if(r===1||r===2)wing();
+        drum(14,18,6,58,10,false);
+        if(r===0||r===3)wing();
+        const [x,y]=P(14,18,51),d=r===0||r===1?-1:1;
+        poly([[x+4*d,y+4],[x+16*d,y],[x+5*d,y-1]],dark);
+        oval([x+14*d,y],6,2.35,'#303842',n?gold:ink);
+        oval([x+14*d,y-.6],4.8,1.45,'#475362',n?rim:steel);
+      }else{
+        block(16,17,36,34,0,6,dark,glow,portico,5);
+        block(16,17,36,34,6,9,steel,'#58555a',(L,h)=>{for(let j=2;j<h;j+=3)rect(0,j,L,.8,'#b3b2ac');},5);
+        const rear=()=>{
+          block(18,26,10,20,15,46,'#969491','#605e61',facade);
+          block(19,30,6,7,61,2,steel,dark);
+          block(19,39,5,4,61,2,steel,dark);
+        };
+        if(r===0||r===3)rear();
+        drum(38,32,15,46,16,true);
+        const [x,y]=P(38,32,61);
+        oval([x,y],10,4.5,dark);oval([x,y-3],10,4.5,'#a7a5a1');
+        if(r===1||r===2)rear();
+      }
+      return;
+    }
     if(isLandmarkItem(id)){
       // Scale around the rotated lot centre, leaving the paving and grid anchor unchanged.
       const k=landmarkScale197(id),[cx,cy]=P(W/2,D/2);
@@ -1082,7 +1187,7 @@
         paint();c.restore();
       }
       const stage=(body,porch)=>{if(!front)porch();body();if(front)porch();};
-      if(!front&&['lm_sg_centre','lm_sg_times','lm_sg_cathedral','lm_sg_post','lm_sg_opera'].includes(id)){
+      if(!front&&['lm_sg_centre','lm_sg_cathedral','lm_sg_post','lm_sg_opera'].includes(id)){
         plants(5,60,19,0);plants(W-24,60,19,0);
       }
       if(id==='lm_sg_centre'){
@@ -1097,19 +1202,6 @@
         tower(14,9,49,37,37,100,13,'#d2dedd');
         plantRoom(22,15,137);ac(47,18,137);mast(27,22,141,7);
         plants(70,22,22,37);plants(70,31,22,37);garden();
-      }else if(id==='lm_sg_times'){
-        block(6,6,56,49,0,14,steel,stone,lobby,4);
-        canopy(20,55,28,10,slate);
-        for(let i=0;i<4;i++){
-          const w=44-3*i,d=36-2*i;
-          block(34-w/2,30-d/2,w,d,14+33*i,33,steel,'#a4bcc5',(L,h,s,sh)=>{
-            if(L<6){rect(.6,0,L-1.2,h,n?'#a2eeff':ivory);return;}
-            glass(L,0,h,4,Math.round(L/4.8),sh,'#597989');
-            for(let j=0;j<=4;j++)rect(.35+(L-2)*j/4,0,1.23,h,n?(j%2?'#a5f2ff':'#ffeba5'):'#f0f1db');
-          },3);
-        }
-        block(20,18,28,24,146,6,steel,slate,(L,h)=>{for(let j=1;j<L;j+=3)rect(j,0,1,h,light);rect(0,h-1,L,1,gold);},3);
-        mast(34,30,152,5);garden();
       }else if(id==='lm_sg_haus'){
         block(5,5,58,49,0,12,steel,stone,lobby);
         for(const [x,y,w,d,z,h] of [[5,5,58,49,12,40],[5,5,58,39,52,23],[5,5,39,39,75,22]]){
@@ -4279,12 +4371,6 @@
     } else if (cell.type === 'school_thcs') {
       const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
       drawSchoolThcs(_octx, _midIso.x, _midIso.y, _ySeed, isNight, state.colorMode ? '#1C1C1A' : '#161614', _rot, sz.w, sz.h, _var, _col);
-    } else if (cell.type === 'landmark_bitexco') {
-      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
-      drawLandmarkBitexco(_octx, _midIso.x, _midIso.y, _ySeed, isNight, state.colorMode ? '#4A5B6B' : '#161614', _rot, sz.w, sz.h);
-    } else if (cell.type === 'landmark_vietcombank') {
-      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
-      drawLandmarkVietcombank(_octx, _midIso.x, _midIso.y, _ySeed, isNight, state.colorMode ? '#1C1C1A' : '#161614', _rot, sz.w, sz.h);
     } else if (cell.type === 'health_station' || cell.type === 'health_center' || cell.type === 'hospital' || cell.type === 'specialty_hospital' || cell.type === 'central_hospital') {
       const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
       drawCivicHealthcareBuilding(_octx, _midIso.x, _midIso.y, _ySeed, isNight, '#1C1C1A', _rot, sz.w, sz.h, cell.type, _var, _col, _mergeMask);
@@ -11661,390 +11747,6 @@
       ctx.fillStyle = glassLit;
       ctx.beginPath(); ctx.arc(gL[0], gL[1], 1.5, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(gR[0], gR[1], 1.5, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-
-  function drawLandmarkBitexco(ctx, cx, cy, seed, isNight, pen = '#4A5B6B', rot = 0, fpW = 1, fpH = 1) {
-    // Biểu tượng Tháp Bitexco (2×2 isometric, dáng búp sen kính xanh thuôn vút + sân đáp trực thăng vươn ngang)
-    const cm = !!state.colorMode;
-    const flip = (normalizeRot(rot || 0) % 2 === 1);
-    const inset = 0.96;
-    const wEff = fpW * inset, hEff = fpH * inset;
-    const ptRaw = (u, vv, z = 0) => [
-      cx + ((u - 0.5) * wEff - (vv - 0.5) * hEff) * ISO_HW,
-      cy + ((u - 0.5) * wEff + (vv - 0.5) * hEff) * ISO_HH - z
-    ];
-    const pt = (u, vv, z = 0) => flip ? ptRaw(vv, u, z) : ptRaw(u, vv, z);
-
-    const linePen = cm ? '#1C1C1A' : '#161614';
-    const gFront = isNight ? (cm ? '#605065' : '#6c7278') : (cm ? '#9ECAE1' : '#e8eaec');
-    const gSide  = isNight ? (cm ? '#4C4056' : '#5b6166') : (cm ? '#81B3CF' : '#d2d6d9');
-    const gTop   = isNight ? (cm ? '#877181' : '#9aa0a6') : (cm ? '#C4E1F0' : '#eff1f2');
-    const mullCol = isNight ? (cm ? '#8AA4BD' : '#a8aeb4') : (cm ? '#CFE4F0' : '#c6cbd0');
-    const steel  = cm ? (isNight ? '#A7BACB' : '#6E5A4F') : '#7e807b';
-    const padTop = cm ? (isNight ? '#4A5D70' : '#6C8094') : '#7d7d78';
-    const podF   = isNight ? (cm ? '#5C626E' : '#7b7c76') : (cm ? '#EFE0C2' : '#ecebe3');
-    const podS   = isNight ? (cm ? '#4B505B' : '#686964') : (cm ? '#DEC9A3' : '#d8d6ce');
-    const podTop = isNight ? (cm ? '#6E7582' : '#8d8e88') : (cm ? '#F6EBD4' : '#f4f3ec');
-    const canopyCol = isNight ? (cm ? '#59746B' : '#787e7a') : (cm ? '#B7D6C8' : '#dfe3df');
-    const litIvory = cm ? '#F5F7FA' : '#f5f6f4';
-    const litIce   = cm ? '#CBE4F5' : '#e4eaee';
-    const litWarm  = cm ? '#F5DF9F' : '#f0ede2';
-
-    const dPoly = (pts, fill, lw = 0.55, strokeCol = linePen) => {
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = strokeCol;
-      ctx.lineWidth = lw;
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(pts[0][0], pts[0][1]);
-      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-      ctx.closePath();
-      ctx.fill();
-      if (lw > 0) ctx.stroke();
-    };
-    const dLine = (a, b, col = linePen, lw = 0.55) => {
-      ctx.strokeStyle = col;
-      ctx.lineWidth = lw;
-      ctx.beginPath();
-      ctx.moveTo(a[0], a[1]);
-      ctx.lineTo(b[0], b[1]);
-      ctx.stroke();
-    };
-
-    // 2. Khối đế thương mại ôm sát ô 1×1 ra ngay vỉa hè (z: 0..14)
-    const pU0 = 0.08, pU1 = 0.92, pV0 = 0.10, pV1 = 0.90, pZ = 14;
-    const fColP = flip ? podS : podF, sColP = flip ? podF : podS;
-    dPoly([pt(pU0, pV1, 0), pt(pU1, pV1, 0), pt(pU1, pV1, pZ), pt(pU0, pV1, pZ)], fColP, 0.75);
-    dPoly([pt(pU1, pV0, 0), pt(pU1, pV1, 0), pt(pU1, pV1, pZ), pt(pU1, pV0, pZ)], sColP, 0.75);
-    dPoly([pt(pU0, pV0, pZ), pt(pU1, pV0, pZ), pt(pU1, pV1, pZ), pt(pU0, pV1, pZ)], podTop, 0.70);
-    // Cửa kính mặt tiền tầng 1 (hai bên sảnh + cụm cửa đôi xoay giữa)
-    const lobbyGlass = isNight ? litWarm : (cm ? '#B9D8EA' : '#dce4e8');
-    const shopWinCol = (idx) => isNight ? ((bHash(seed, 71 + idx * 13) % 3 !== 0) ? litWarm : gSide) : (cm ? '#B9D8EA' : '#dce4e8');
-    // 2 ô kính thương mại mặt trước kế bên sảnh
-    dPoly([pt(0.14, pV1, 1.5), pt(0.29, pV1, 1.5), pt(0.29, pV1, 8.0), pt(0.14, pV1, 8.0)], shopWinCol(0), 0.55, linePen);
-    dLine(pt(0.215, pV1, 1.5), pt(0.215, pV1, 8.0), linePen, 0.42);
-    dPoly([pt(0.71, pV1, 1.5), pt(0.86, pV1, 1.5), pt(0.86, pV1, 8.0), pt(0.71, pV1, 8.0)], shopWinCol(1), 0.55, linePen);
-    dLine(pt(0.785, pV1, 1.5), pt(0.785, pV1, 8.0), linePen, 0.42);
-    // Cụm cửa kính đôi / cửa xoay sảnh đón trung tâm
-    dPoly([pt(0.38, pV1, 0.2), pt(0.62, pV1, 0.2), pt(0.62, pV1, 6.9), pt(0.38, pV1, 6.9)], lobbyGlass, 0.62, linePen);
-    dLine(pt(0.50, pV1, 0.2), pt(0.50, pV1, 6.9), linePen, 0.55);
-    dLine(pt(0.44, pV1, 0.2), pt(0.44, pV1, 6.9), linePen, 0.38);
-    dLine(pt(0.56, pV1, 0.2), pt(0.56, pV1, 6.9), linePen, 0.38);
-    // 3 ô kính mặt hông (u = pU1)
-    for (let i = 0; i < 3; i++) {
-      const vv0 = 0.18 + i * 0.22;
-      const wFill = isNight ? ((bHash(seed + 11, 41 + i * 19) % 3 !== 0) ? litWarm : gSide) : (cm ? '#B9D8EA' : '#dce4e8');
-      dPoly([pt(pU1, vv0, 2.0), pt(pU1, vv0 + 0.16, 2.0), pt(pU1, vv0 + 0.16, 8.6), pt(pU1, vv0, 8.6)], wFill, 0.52, linePen);
-      dLine(pt(pU1, vv0 + 0.08, 2.0), pt(pU1, vv0 + 0.08, 8.6), linePen, 0.38);
-    }
-    // Mái sảnh đón xanh bạc hà
-    dPoly([pt(0.34, pV1, 8.2), pt(0.66, pV1, 8.2), pt(0.66, pV1 + 0.07, 6.8), pt(0.34, pV1 + 0.07, 6.8)], canopyCol, 0.72, linePen);
-    // Biển hiệu ngang BITEXCO phía trên mái sảnh đón
-    dPoly([pt(0.26, pV1, 9.2), pt(0.74, pV1, 9.2), pt(0.74, pV1, 12.6), pt(0.26, pV1, 12.6)], cm ? (isNight ? '#3B6688' : '#4D7BA0') : '#666660', 0.55, linePen);
-    const btxtCol = cm ? '#FFFFFF' : '#f2f2ec';
-    for (let i = 0; i < 7; i++) {
-      const lu = 0.30 + i * 0.058;
-      dLine(pt(lu, pV1, 10.9), pt(lu + 0.036, pV1, 10.9), btxtCol, 1.05);
-    }
-
-    // 3. Thân tháp dáng búp sen thuôn vút trên ô 1×1 (14 tầng cắt mượt, z: 14..142)
-    const tiers = 14;
-    const zBase = 14, zTop = 142;
-    const tierHalf = (t) => {
-      const bulge = Math.sin(t * Math.PI * 0.85) * 0.055;
-      return 0.36 + bulge - t * 0.18;
-    };
-
-    for (let i = 0; i < tiers; i++) {
-      const t0 = i / tiers, t1 = (i + 1) / tiers;
-      const z0 = zBase + (zTop - zBase) * t0;
-      const z1 = zBase + (zTop - zBase) * t1;
-      const h0 = tierHalf(t0), h1 = tierHalf(t1);
-      const sh0 = t0 * 0.03, sh1 = t1 * 0.03;
-      const u0b = 0.5 - h0 + sh0, u1b = 0.5 + h0 + sh0 * 0.4;
-      const u0t = 0.5 - h1 + sh1, u1t = 0.5 + h1 + sh1 * 0.4;
-      const v0b = 0.5 - h0 * 0.92, v1b = 0.5 + h0 * 0.92;
-      const v0t = 0.5 - h1 * 0.92, v1t = 0.5 + h1 * 0.92;
-      const z1L = (i === tiers - 1) ? z1 - 8 : z1;
-
-      const cL = tyMode110 ? '#8b1e24' : (flip ? gSide : gFront);
-      const cR = tyMode110 ? '#8b1e24' : (flip ? gFront : gSide);
-      dPoly([pt(u0b, v1b, z0), pt(u1b, v1b, z0), pt(u1t, v1t, z1L), pt(u0t, v1t, z1)], cL, 0.42, mullCol);
-      dPoly([pt(u1b, v0b, z0), pt(u1b, v1b, z0), pt(u1t, v1t, z1L), pt(u1t, v0t, z1L)], cR, 0.42, mullCol);
-      // Viền đen mềm bao ngoài dọc 2 biên + góc giữa để tạo dáng sắc nét
-      dLine(pt(u0b, v1b, z0), pt(u0t, v1t, z1), linePen, 0.78);
-      dLine(pt(u1b, v1b, z0), pt(u1t, v1t, z1L), linePen, 0.62);
-      dLine(pt(u1b, v0b, z0), pt(u1t, v0t, z1L), linePen, 0.78);
-
-      const cols = (i < 9) ? 4 : 3;
-      for (let c = 1; c < cols; c++) {
-        const fc = c / cols;
-        const fuB = u0b + (u1b - u0b) * fc, fuT = u0t + (u1t - u0t) * fc;
-        const fzT = z1 + (z1L - z1) * fc;
-        dLine(pt(fuB, v1b, z0), pt(fuT, v1t, fzT), mullCol, 0.35);
-
-        const fvB = v0b + (v1b - v0b) * fc, fvT = v0t + (v1t - v0t) * fc;
-        dLine(pt(u1b, fvB, z0), pt(u1t, fvT, z1L), mullCol, 0.35);
-      }
-
-      if (isNight || tyMode110) {
-        for (let c = 0; c < cols; c++) {
-          const hs = bHash(seed, i * 37 + c * 17);
-          if (tyMode110 || (hs % 10) < 5) {
-            const fc0 = (c + 0.14) / cols, fc1 = (c + 0.86) / cols;
-            const lCol = tyMode110 ? (['#8b1e24','#353535','#8b1e24','#b01c28','#8b1e24','#444444','#8b1e24'][(i*3+c)%7]) : (hs % 7 === 0 && i >= 2 && i <= 9) ? litWarm : ((hs % 3 === 0) ? litIce : litIvory);
-            dPoly([
-              pt(u0b + (u1b - u0b) * fc0, v1b, z0 + 1.8),
-              pt(u0b + (u1b - u0b) * fc1, v1b, z0 + 1.8),
-              pt(u0t + (u1t - u0t) * fc1, v1t, z1 + (z1L - z1) * fc1 - 1.8),
-              pt(u0t + (u1t - u0t) * fc0, v1t, z1 + (z1L - z1) * fc0 - 1.8),
-            ], lCol, 0);
-          }
-          const hs2 = bHash(seed + 19, i * 29 + c * 23);
-          if (tyMode110 || (hs2 % 10) < 5) {
-            const fc0 = (c + 0.14) / cols, fc1 = (c + 0.86) / cols;
-            const lCol2 = tyMode110 ? (['#8b1e24','#353535','#8b1e24','#b01c28','#8b1e24','#444444','#8b1e24'][(i*3+c+2)%7]) : (hs2 % 9 === 0 && i >= 2 && i <= 8) ? litWarm : ((hs2 % 2 === 0) ? litIce : litIvory);
-            dPoly([
-              pt(u1b, v0b + (v1b - v0b) * fc0, z0 + 1.8),
-              pt(u1b, v0b + (v1b - v0b) * fc1, z0 + 1.8),
-              pt(u1t, v0t + (v1t - v0t) * fc1, z1L - 1.8),
-              pt(u1t, v0t + (v1t - v0t) * fc0, z1L - 1.8),
-            ], lCol2, 0);
-          }
-        }
-        // 2 dải đèn LED dọc mảnh chạy theo 2 cạnh vát ngoài của tháp
-        dLine(pt(u0b, v1b, z0), pt(u0t, v1t, z1), cm ? '#BFE0F5' : '#f2f2ec', 0.9);
-        dLine(pt(u1b, v0b, z0), pt(u1t, v0t, z1L), cm ? '#BFE0F5' : '#f2f2ec', 0.9);
-      }
-
-      if (i === tiers - 1) {
-        dPoly([pt(u0t, v0t, z1), pt(u1t, v0t, z1L), pt(u1t, v1t, z1L), pt(u0t, v1t, z1)], gTop, 0.78, linePen);
-        const apex = pt((u0t + u1t) * 0.5, (v0t + v1t) * 0.5, z1 + 3.5);
-        dLine(pt((u0t + u1t) * 0.5, (v0t + v1t) * 0.5, z1 - 2), apex, steel, 0.9);
-        ctx.fillStyle = cm ? (isNight ? '#FF6B57' : '#D95A47') : '#555';
-        ctx.beginPath(); ctx.arc(apex[0], apex[1], 1.5, 0, Math.PI * 2); ctx.fill();
-      }
-    }
-
-    if (!isNight) {
-      dPoly([pt(0.28, 0.78, 34), pt(0.36, 0.78, 34), pt(0.55, 0.68, 120), pt(0.47, 0.68, 120)], tyMode110 ? 'rgba(255,255,255,0.10)' : (cm ? 'rgba(255,255,255,0.48)' : 'rgba(255,255,255,0.34)'), 0);
-      dPoly([pt(0.42, 0.78, 26), pt(0.47, 0.78, 26), pt(0.63, 0.68, 102), pt(0.58, 0.68, 102)], tyMode110 ? 'rgba(255,255,255,0.08)' : (cm ? 'rgba(255,255,255,0.30)' : 'rgba(255,255,255,0.22)'), 0);
-    }
-
-    // 4. Sân đáp trực thăng vươn hẫng ở ~72% chiều cao mới (z = 106)
-    const zPad = 106;
-    const hAtPad = tierHalf((zPad - zBase) / (zTop - zBase));
-    const shAtPad = ((zPad - zBase) / (zTop - zBase)) * 0.03;
-    const padAnchor = pt(0.5 + hAtPad + shAtPad * 0.4, 0.52, zPad);
-    const padDir = flip ? -1 : 1;
-    const padCx = padAnchor[0] + padDir * 14;
-    const padCy = padAnchor[1] - 1.5;
-
-    const strutLow = pt(0.5 + hAtPad + shAtPad * 0.4, 0.52, zPad - 20);
-    const strutMid = pt(0.5 + hAtPad + shAtPad * 0.4, 0.52, zPad - 9);
-    dLine(strutLow, [padCx + padDir * 4.5, padCy + 2.0], steel, 1.35);
-    dLine(strutMid, [padCx - padDir * 2.0, padCy + 2.4], steel, 1.05);
-    dLine(strutLow, [padCx - padDir * 4.5, padCy + 2.0], steel, 0.95);
-
-    ctx.fillStyle = steel;
-    ctx.strokeStyle = linePen;
-    ctx.lineWidth = 0.75;
-    ctx.beginPath();
-    ctx.ellipse(padCx, padCy + 2.0, 12.0, 4.9, 0, 0, Math.PI * 2);
-    ctx.fill(); ctx.stroke();
-
-    ctx.fillStyle = padTop;
-    ctx.beginPath();
-    ctx.ellipse(padCx, padCy, 12.0, 4.7, 0, 0, Math.PI * 2);
-    ctx.fill(); ctx.stroke();
-
-    ctx.strokeStyle = cm ? 'rgba(245,248,250,0.88)' : '#e8e8e2';
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.ellipse(padCx, padCy, 7.2, 2.7, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = cm ? '#FFFFFF' : '#f2f2ec';
-    ctx.lineWidth = 1.0;
-    ctx.beginPath();
-    ctx.moveTo(padCx - 2.5, padCy - 1.4); ctx.lineTo(padCx - 2.5, padCy + 1.4);
-    ctx.moveTo(padCx + 2.5, padCy - 1.4); ctx.lineTo(padCx + 2.5, padCy + 1.4);
-    ctx.moveTo(padCx - 2.5, padCy);       ctx.lineTo(padCx + 2.5, padCy);
-    ctx.stroke();
-
-    const dotCol = cm ? '#F08A6C' : '#555';
-    ctx.fillStyle = dotCol;
-    ctx.beginPath(); ctx.arc(padCx + padDir * 10.2, padCy, 1.15, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(padCx + padDir * 7.2, padCy + 3.3, 1.05, 0, Math.PI * 2); ctx.fill();
-    if (isNight) {
-      ctx.fillStyle = cm ? '#FFFFFF' : '#f0f0ea';
-      ctx.beginPath(); ctx.arc(padCx - padDir * 9.5, padCy - 1.0, 0.95, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // 5. Cây xanh trang trí nhỏ gọn sát hai góc trước vỉa hè
-    const drawMiniTree = (u, vv) => {
-      const base = pt(u, vv, 0);
-      dLine(base, [base[0], base[1] - 4.8], cm ? '#8C6244' : '#777', 1.1);
-      ctx.fillStyle = cm ? (isNight ? '#4F6B54' : '#9DC28E') : '#c8cac2';
-      ctx.strokeStyle = linePen; ctx.lineWidth = 0.72;
-      ctx.beginPath(); ctx.arc(base[0], base[1] - 6.8, 3.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    };
-    drawMiniTree(0.08, 0.92);
-    drawMiniTree(0.92, 0.92);
-  }
-
-  function drawLandmarkVietcombank(ctx, cx, cy, seed, isNight, pen = '#1C1C1A', rot = 0, fpW = 1, fpH = 1) {
-    // Biểu tượng Tháp Vietcombank Saigon (1×1 isometric, khối đế sân mái xanh + 4 bậc giật cấp + vây đỉnh & cột ăng-ten mảnh)
-    const cm = !!state.colorMode;
-    const flip = (normalizeRot(rot || 0) % 2 === 1);
-    const inset = 0.96;
-    const wEff = fpW * inset, hEff = fpH * inset;
-    const ptRaw = (u, vv, z = 0) => [
-      cx + ((u - 0.5) * wEff - (vv - 0.5) * hEff) * ISO_HW,
-      cy + ((u - 0.5) * wEff + (vv - 0.5) * hEff) * ISO_HH - z
-    ];
-    const pt = (u, vv, z = 0) => flip ? ptRaw(vv, u, z) : ptRaw(u, vv, z);
-
-    const linePen = isNight ? '#4A4540' : '#3E3A37';
-    const gFront  = isNight ? (cm ? '#5B555D' : '#6c7278') : (cm ? '#9AC7B8' : '#e6e8e6');
-    const gSide   = isNight ? (cm ? '#49434D' : '#585d62') : (cm ? '#7DB09F' : '#cfd3cf');
-    const gTop    = isNight ? (cm ? '#797078' : '#969c98') : (cm ? '#C2E0D6' : '#eff1ef');
-    const mullCol = isNight ? (cm ? '#82A89F' : '#a8aeb0') : (cm ? '#DCEEE7' : '#c6cac8');
-    const podF    = isNight ? (cm ? '#565F5C' : '#747876') : (cm ? '#EAE6D8' : '#ebe9e1');
-    const podS    = isNight ? (cm ? '#454D4A' : '#626664') : (cm ? '#D6D0BE' : '#d6d4cc');
-    const podTop  = isNight ? (cm ? '#6A7571' : '#8c908e') : (cm ? '#F3F0E6' : '#f4f2ea');
-    const roofGreen = isNight ? (cm ? '#496654' : '#787e79') : (cm ? '#A6CFA0' : '#d6dad4');
-    const poolCol = isNight ? (cm ? '#4A7C9E' : '#7c8790') : (cm ? '#9ECAE1' : '#d4dde2');
-    const litIvory = cm ? '#F4F7F5' : '#f5f6f4';
-    const litMint  = cm ? '#CBE8E0' : '#e4ecea';
-    const litWarm  = cm ? '#F5DF9F' : '#f0ede2';
-
-    const dPoly = (pts, fill, lw = 0.72, strokeCol = linePen) => {
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = strokeCol;
-      ctx.lineWidth = lw;
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(pts[0][0], pts[0][1]);
-      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-      ctx.closePath();
-      ctx.fill();
-      if (lw > 0) ctx.stroke();
-    };
-    const dLine = (a, b, col = linePen, lw = 0.50) => {
-      ctx.strokeStyle = col;
-      ctx.lineWidth = lw;
-      ctx.beginPath();
-      ctx.moveTo(a[0], a[1]);
-      ctx.lineTo(b[0], b[1]);
-      ctx.stroke();
-    };
-
-    const drawGridBox = (u0, v0, u1, v1, z0, z1, cL, cR, cT, cols, rows, isPodium = false) => {
-      const fC = tyMode110&&!isPodium ? '#8b1e24' : (flip ? cR : cL), sC = tyMode110&&!isPodium ? '#b01c28' : (flip ? cL : cR);
-      // Mặt trước (+v) & mặt bên (+u)
-      dPoly([pt(u0, v1, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u0, v1, z1)], fC, 0.76);
-      dPoly([pt(u1, v0, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u1, v0, z1)], sC, 0.76);
-
-      // Lưới kính mảnh bên trong (màu xanh phấn dịu để không rối mắt)
-      for (let r = 1; r < rows; r++) {
-        const zz = z0 + (z1 - z0) * (r / rows);
-        dLine(pt(u0, v1, zz), pt(u1, v1, zz), mullCol, 0.36);
-        dLine(pt(u1, v0, zz), pt(u1, v1, zz), mullCol, 0.36);
-      }
-      for (let c = 1; c < cols; c++) {
-        const fc = c / cols;
-        dLine(pt(u0 + (u1 - u0) * fc, v1, z0), pt(u0 + (u1 - u0) * fc, v1, z1), mullCol, 0.36);
-        dLine(pt(u1, v0 + (v1 - v0) * fc, z0), pt(u1, v0 + (v1 - v0) * fc, z1), mullCol, 0.36);
-      }
-
-      // Ban đêm: bật đèn rải rác 3 tông dịu mắt (~45–50%), không nhuộm vàng phẳng lì
-      if (isNight || (tyMode110&&!isPodium)) {
-        const baseSalt = Math.round(z0 * 13 + u0 * 97);
-        for (let r = 0; r < rows; r++) {
-          const zz0 = z0 + (z1 - z0) * ((r + 0.16) / rows);
-          const zz1 = z0 + (z1 - z0) * ((r + 0.84) / rows);
-          for (let c = 0; c < cols; c++) {
-            const h1 = bHash(seed, baseSalt + r * 31 + c * 17);
-            if ((tyMode110&&!isPodium) || (h1 % 10) < (isPodium ? 6 : 5)) {
-              const uu0 = u0 + (u1 - u0) * ((c + 0.14) / cols);
-              const uu1 = u0 + (u1 - u0) * ((c + 0.86) / cols);
-              const lCol = tyMode110 ? glassPane127(r*3+c+baseSalt) : (isPodium || h1 % 7 === 0) ? litWarm : ((h1 % 3 === 0) ? litMint : litIvory);
-              dPoly([pt(uu0, v1, zz0), pt(uu1, v1, zz0), pt(uu1, v1, zz1), pt(uu0, v1, zz1)], lCol, 0);
-            }
-            const h2 = bHash(seed + 23, baseSalt + r * 29 + c * 19);
-            if ((tyMode110&&!isPodium) || (h2 % 10) < 4) {
-              const vv0 = v0 + (v1 - v0) * ((c + 0.14) / cols);
-              const vv1 = v0 + (v1 - v0) * ((c + 0.86) / cols);
-              const lCol2 = tyMode110 ? glassPane127(r*3+c+baseSalt+2) : (h2 % 8 === 0) ? litWarm : ((h2 % 2 === 0) ? litMint : litIvory);
-              dPoly([pt(u1, vv0, zz0), pt(u1, vv1, zz0), pt(u1, vv1, zz1), pt(u1, vv0, zz1)], lCol2, 0);
-            }
-          }
-        }
-      }
-
-      // Viền đen sắc nét trên đỉnh & mặt trên khối
-      dPoly([pt(u0, v0, z1), pt(u1, v0, z1), pt(u1, v1, z1), pt(u0, v1, z1)], cT, 0.72);
-    };
-
-    // 1. Khối đế thương mại ô 1×1 sát vỉa hè (z: 0..17)
-    drawGridBox(0.08, 0.08, 0.92, 0.92, 0, 17, podF, podS, podTop, 6, 3, true);
-    // Dải bồn cây xanh nhỏ & ô hồ/giếng trời tam giác xanh baby trên nóc khối đế (giống mẫu thực tế)
-    dPoly([pt(0.12, 0.72, 17.1), pt(0.58, 0.72, 17.1), pt(0.58, 0.88, 17.1), pt(0.12, 0.88, 17.1)], roofGreen, 0.45, linePen);
-    dPoly([pt(0.68, 0.72, 17.15), pt(0.88, 0.72, 17.15), pt(0.88, 0.88, 17.15)], poolCol, 0.45, linePen);
-    // Cửa kính lớn sảnh ngân hàng tầng 1 mặt trước (v = 0.92) + ô kính kế bên
-    const vcbLobbyCol = isNight ? litIvory : (cm ? '#B8DFD2' : '#dce6e2');
-    const vcbWinCol = (idx) => isNight ? ((bHash(seed, 53 + idx * 17) % 3 === 0) ? litWarm : litIvory) : (cm ? '#B8DFD2' : '#dce6e2');
-    dPoly([pt(0.15, 0.92, 0.2), pt(0.41, 0.92, 0.2), pt(0.41, 0.92, 6.8), pt(0.15, 0.92, 6.8)], vcbLobbyCol, 0.60, linePen);
-    dLine(pt(0.28, 0.92, 0.2), pt(0.28, 0.92, 6.8), linePen, 0.55);
-    dPoly([pt(0.48, 0.92, 1.8), pt(0.65, 0.92, 1.8), pt(0.65, 0.92, 7.8), pt(0.48, 0.92, 7.8)], vcbWinCol(0), 0.52, linePen);
-    dPoly([pt(0.71, 0.92, 1.8), pt(0.87, 0.92, 1.8), pt(0.87, 0.92, 7.8), pt(0.71, 0.92, 7.8)], vcbWinCol(1), 0.52, linePen);
-    // Dãy 3 ô kính sảnh dọc mặt hông (u = 0.92)
-    for (let i = 0; i < 3; i++) {
-      const vv0 = 0.16 + i * 0.23;
-      const sFill = isNight ? ((bHash(seed + 7, 61 + i * 13) % 3 !== 0) ? litIvory : gSide) : (cm ? '#B8DFD2' : '#dce6e2');
-      dPoly([pt(0.92, vv0, 2.0), pt(0.92, vv0 + 0.16, 2.0), pt(0.92, vv0 + 0.16, 8.2), pt(0.92, vv0, 8.2)], sFill, 0.52, linePen);
-      dLine(pt(0.92, vv0 + 0.08, 2.0), pt(0.92, vv0 + 0.08, 8.2), linePen, 0.36);
-    }
-    // Mái sảnh đón nhỏ phía trước
-    dPoly([pt(0.14, 0.92, 8.2), pt(0.42, 0.92, 8.2), pt(0.42, 0.98, 6.8), pt(0.14, 0.98, 6.8)], gTop, 0.68, linePen);
-    // Dải biển hiệu xanh lá Vietcombank (VCB) sắc nét trên mái sảnh đón
-    const vcbGreen = cm ? (isNight ? '#1C9B63' : '#127A4E') : '#4d4f4a';
-    dPoly([pt(0.13, 0.92, 9.2), pt(0.54, 0.92, 9.2), pt(0.54, 0.92, 12.6), pt(0.13, 0.92, 12.6)], vcbGreen, 0.55, linePen);
-    const vtxtCol = cm ? '#FFFFFF' : '#f2f2ec';
-    // Chữ giả lập 'VCB' bằng các nét trắng gọn sắc nét
-    dLine(pt(0.19, 0.92, 10.9), pt(0.245, 0.92, 10.9), vtxtCol, 1.15);
-    dLine(pt(0.29, 0.92, 10.9), pt(0.355, 0.92, 10.9), vtxtCol, 1.15);
-    dLine(pt(0.40, 0.92, 10.9), pt(0.475, 0.92, 10.9), vtxtCol, 1.15);
-    ctx.fillStyle = vtxtCol;
-    const vDot = pt(0.16, 0.92, 10.9);
-    ctx.beginPath(); ctx.arc(vDot[0], vDot[1], 1.1, 0, Math.PI * 2); ctx.fill();
-
-    // 2. Thân tháp cấp 1 mở rộng bệ vệ sát mép khối đế (chỉ chừa viền bậc ~0.06 mỗi bên, z: 17..88)
-    drawGridBox(0.14, 0.13, 0.86, 0.71, 17, 88, gFront, gSide, gTop, 7, 9, false);
-
-    // 3. Các tầng giật bậc vuông vức đặc trưng Vietcombank Saigon (z: 88..135)
-    drawGridBox(0.18, 0.16, 0.82, 0.66, 88, 108, gFront, gSide, gTop, 6, 3, false);
-    drawGridBox(0.22, 0.19, 0.78, 0.61, 108, 122, gFront, gSide, gTop, 5, 2, false);
-    drawGridBox(0.27, 0.23, 0.73, 0.56, 122, 135, gFront, gSide, gTop, 4, 2, false);
-
-    // 4. Vây đỉnh (crown pylon) cân đối lệch sau trái + cột ăng-ten mảnh có đèn báo hàng không
-    drawGridBox(0.30, 0.26, 0.44, 0.47, 135, 150, gFront, gSide, gTop, 2, 2, false);
-    const antBase = pt(0.37, 0.365, 150);
-    const antTop  = pt(0.37, 0.365, 167);
-    dLine(antBase, antTop, linePen, 1.05);
-    ctx.fillStyle = cm ? (isNight ? '#FF6B57' : '#E25D3A') : '#555';
-    ctx.beginPath(); ctx.arc(antTop[0], antTop[1], 1.4, 0, Math.PI * 2); ctx.fill();
-
-    // 5. Vệt phản sáng chéo trắng dịu ban ngày
-    if (!isNight) {
-      dPoly([pt(0.22, 0.712, 26), pt(0.31, 0.712, 26), pt(0.56, 0.712, 84), pt(0.47, 0.712, 84)], 'rgba(255,255,255,0.40)', 0);
-      dPoly([pt(0.39, 0.712, 22), pt(0.45, 0.712, 22), pt(0.66, 0.712, 74), pt(0.60, 0.712, 74)], 'rgba(255,255,255,0.26)', 0);
-    } else {
-      // Dải LED xanh bạc hà dọc 2 cạnh vát ngoài của thân tháp chính
-      dLine(pt(0.14, 0.71, 17), pt(0.14, 0.71, 88), cm ? '#CBE8E0' : '#f2f2ec', 0.85);
-      dLine(pt(0.86, 0.13, 17), pt(0.86, 0.13, 88), cm ? '#CBE8E0' : '#f2f2ec', 0.85);
     }
   }
 
@@ -19824,7 +19526,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     townhouse:39,duplex:43,villa:41,low_apt:38,apartment:54,res_tower:72,chung_cu:57.6,luxury_condo:108,
     commercial:15,cafe:22,bookstore:23,minimart:22,supermarket:22,restaurant:25,gas_station:26.5,
     boutique_hotel:42,bank:39,mall:38,office_tower:68,skyscraper:124,tycoon_hq:178,grand_hotel:68,
-    landmark_bitexco:142,landmark_vietcombank:150,shop_lv1:18,shop_lv2:32,factory:36,
+    landmark_bitexco:69,landmark_vietcombank:69,shop_lv1:18,shop_lv2:32,factory:36,
     wind_turbine:43,solar_panel:8,power_plant:43,substation:8,water_tower:25,water_pump:18,
     kindergarten:26,primary_school:32,secondary_school:43,school_thcs:42,school:28,university:44,
     health_station:20,health_center:29,hospital:39,specialty_hospital:48,central_hospital:66,
@@ -21585,10 +21287,6 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       drawCivicSecondarySchool(ctx, cx, cy, seed, isNight, '#3E3A37', cell.rot || 0, cell.w || 3, cell.h || 2, typeof cell.variant === 'number' ? cell.variant : null, typeof cell.color === 'number' ? cell.color : null, computeCampusMergeMask(tx, ty, { w: cell.w || 3, h: cell.h || 2 }, t));
     } else if (t === 'school_thcs') {
       drawSchoolThcs(ctx, cx, cy, seed, isNight, '#3E3A37', cell.rot || 0, cell.w || 3, cell.h || 3, typeof cell.variant === 'number' ? cell.variant : null, typeof cell.color === 'number' ? cell.color : null);
-    } else if (t === 'landmark_bitexco') {
-      drawLandmarkBitexco(ctx, cx, cy, seed, isNight, state.colorMode ? '#4A5B6B' : '#161614', cell.rot || 0, cell.w || 1, cell.h || 1);
-    } else if (t === 'landmark_vietcombank') {
-      drawLandmarkVietcombank(ctx, cx, cy, seed, isNight, state.colorMode ? '#1C1C1A' : '#161614', cell.rot || 0, cell.w || 1, cell.h || 1);
     } else if (t === 'health_station' || t === 'health_center' || t === 'hospital' || t === 'specialty_hospital' || t === 'central_hospital') {
       const _dsz = BUILDING_SIZES[t] || { w: 2, h: 2 };
       drawCivicHealthcareBuilding(ctx, cx, cy, seed, isNight, '#3E3A37', cell.rot || 0, cell.w || _dsz.w, cell.h || _dsz.h, t, typeof cell.variant === 'number' ? cell.variant : null, typeof cell.color === 'number' ? cell.color : null, computeCampusMergeMask(tx, ty, { w: cell.w || _dsz.w, h: cell.h || _dsz.h }, t));
