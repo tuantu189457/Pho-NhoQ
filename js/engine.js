@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v281-auto-arc-dpad';
+    badge.textContent='v282-dock-panel';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -4442,11 +4442,36 @@
     function layout252(){
       if(hud){
         if(!hud.hidden){
-          const bottom=Math.max(follow266?54:8,bottomClearance252());
-          hud.style.bottom=bottom+'px';
-          hud.style.maxHeight=Math.max(72,innerHeight-bottom-72)+'px';
-          hud.style.overflowY='auto';
-        }else{hud.style.bottom='';hud.style.maxHeight='';hud.style.overflowY='';}
+          // v282: fit the dock between the actual bottom HUD clusters when possible.
+          const viewW=document.documentElement.clientWidth||innerWidth;
+          const viewH=document.documentElement.clientHeight||innerHeight;
+          const rect=id=>{
+            const el=document.getElementById(id);
+            if(!el||!el.getClientRects().length)return null;
+            const cs=getComputedStyle(el);
+            return cs.visibility==='hidden'||cs.display==='none'?null:el.getBoundingClientRect();
+          };
+          const speed=rect('bl-time-bar'),money=rect('money-pill'),wallet=rect('personal-wallet108');
+          const left=Math.max(8,(speed?.right||0)+10);
+          const right=Math.min(viewW-8,money?money.left-10:viewW-8,wallet?wallet.left-10:viewW-8);
+          const gap=right-left,folded=hud.classList.contains('dockFold282');
+          const advanced=hud.classList.contains('advanced245');
+          const needed=folded?132:advanced?620:410;
+          const fits=gap>=needed;
+          const width=Math.max(1,Math.min(fits?gap:viewW-16,folded?160:advanced?690:540));
+          const bottom=fits?10:Math.max(10,bottomClearance252());
+          const center=fits?(left+right)/2:viewW/2;
+          hud.classList.toggle('dockNarrow282',!fits);
+          const set=(name,value)=>{if(hud.style.getPropertyValue(name)!==value||hud.style.getPropertyPriority(name)!=='important')hud.style.setProperty(name,value,'important');};
+          set('top','auto');
+          set('left',center+'px');
+          set('right','auto');
+          set('bottom',fits?'max(10px, env(safe-area-inset-bottom))':bottom+'px');
+          set('transform','translateX(-50%)');
+          set('max-width',width+'px');
+          set('max-height',folded?'none':Math.max(76,Math.min(viewH*.47,viewH-bottom-44))+'px');
+          set('overflow-y',folded?'visible':'auto');
+        }
       }
       if(menu&&!menu.hidden){
         const bottom=Math.max(65,bottomClearance252());
@@ -6940,6 +6965,42 @@
       css245.textContent+='#lane237:not(.following273) .edge273,#lane237.following273 .round245{display:none!important}'+
         '#lane237.following273 .edge273 button{flex:1 1 0;width:auto;min-width:0;min-height:34px;padding:3px;font-size:11px;white-space:nowrap}';
       css245.textContent+='#laneActions237 [data-dh][hidden]{display:none!important}#lane237{padding-block:4px;gap:4px}#lane237 .controls{gap:3px}#lane237 .lane-width output{margin-top:3px;padding-top:3px;line-height:1.3}#laneActions237{padding-block:4px}#laneActions237 aside{gap:3px}';
+      // v282: collapse presentation only; never reset the pen, slope or build mode.
+      const dockToggle282=document.createElement('button');
+      dockToggle282.type='button';dockToggle282.dataset.dock282='';
+      dockToggle282.textContent='▾';dockToggle282.title='Ẩn tạm bảng xây đường';
+      dockToggle282.setAttribute('aria-label','Thu gọn bảng xây đường');
+      dockToggle282.setAttribute('aria-expanded','true');
+      dockToggle282.onclick=()=>{
+        const folded=hud.classList.toggle('dockFold282');
+        dockToggle282.textContent=folded?'Mở bảng ▴':'▾';
+        dockToggle282.title=folded?'Mở bảng xây đường':'Ẩn tạm bảng xây đường';
+        dockToggle282.setAttribute('aria-label',folded?'Mở bảng xây đường':'Thu gọn bảng xây đường');
+        dockToggle282.setAttribute('aria-expanded',String(!folded));
+        if(!folded)hud.scrollTop=0;
+        layout252();
+      };
+      hud.append(dockToggle282);
+      css245.textContent+=
+        '#lane237{width:max-content;min-width:0;top:auto!important;right:auto!important;overscroll-behavior:contain;box-sizing:border-box}'+
+        '#lane237:not(.dockFold282){padding-right:38px!important;align-items:center;justify-content:center;flex-wrap:wrap;overflow-x:hidden}'+
+        '#lane237:not(.dockFold282) .controls{min-width:0;max-width:100%;flex:1 1 214px}'+
+        '#lane237:not(.dockFold282) .controls>div{flex-wrap:wrap}'+
+        '#lane237:not(.dockFold282) .controls button{min-width:0;padding-inline:5px;min-height:28px}'+
+        '#lane237:not(.dockFold282) .compass{flex:0 0 auto}'+
+        '#lane237:not(.dockFold282) .lane-width output{white-space:normal;overflow-wrap:anywhere}'+
+        '#lane237:not(.dockFold282) .arcs242{max-width:100%}'+
+        '#lane237:not(.dockFold282) .arcs242>div{flex-wrap:wrap;justify-content:center}'+
+        '#lane237:not(.dockFold282) .round245{min-width:0;max-width:100%}'+
+        '#lane237:not(.dockFold282) .round245 input{width:80px;min-width:40px}'+
+        '#lane237 [data-dock282]{position:absolute;top:5px;right:5px;width:29px;min-height:28px;padding:0;border:1px solid #ffffff60;background:#526a74;color:#fff;font:800 16px/1 system-ui;z-index:2;touch-action:manipulation}'+
+        '#lane237.dockNarrow282:not(.dockFold282){padding:24px 5px 5px!important;gap:3px;align-items:center}'+
+        '#lane237.dockNarrow282:not(.dockFold282) [data-dock282]{top:2px;right:4px;min-height:22px;height:22px}'+
+        '#lane237.dockNarrow282:not(.dockFold282) .controls{flex-basis:195px}'+
+        '#lane237.dockFold282{padding:3px!important;gap:0!important;border-radius:999px;overflow:visible!important;min-height:0!important;justify-content:center}'+
+        '#lane237.dockFold282>:not([data-dock282]){display:none!important}'+
+        '#lane237.dockFold282 [data-dock282]{position:static;width:auto;min-height:32px;padding:4px 12px;border-radius:999px;font:700 11px system-ui;background:#9de5cd;color:#123e37;border:0}'+
+        '#lane237[hidden]{display:none!important}';
       document.head.append(css245);
       for(const b of hud.querySelectorAll('[data-arc]')){
         b.onpointerenter=b.onpointerdown=()=>{ghostTurn=+b.dataset.arc;sync();};
@@ -7033,7 +7094,7 @@
       document.head.append(css252);
       document.body.append(hud,menu,pickerUI252);
       document.addEventListener('pointerdown',e=>{
-        if(picker252&&!pickerUI252.contains(e.target)&&e.target!==canvas)clearPicker252();
+        if(picker252&&!pickerUI252.contains(e.target)&&e.target!==canvas&&!e.target.closest?.('[data-dock282]'))clearPicker252();
       },true);
       window.addEventListener('resize',layout252);
       window.visualViewport?.addEventListener('resize',layout252);
