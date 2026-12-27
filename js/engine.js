@@ -2376,12 +2376,29 @@
   const diagAxis204=c=>c?.type===diagType204?(c.axis204===-1?-1:1):0;
   const diagCell204=(x,y)=>state.grid[y]?.[x];
   const diagDirs204=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]];
+  // V207: explicit diagonal edge bits preserve the drawn route through existing roads.
+  const diagBit207=(dx,dy)=>dx===1?(dy===1?1:4):(dy===-1?2:8);
+  const diagRoad207=c=>c?.type==='road'||c?.type===diagType204;
+  function diagFlank207(x,y,get=diagCell204){
+    const c=get(x,y);return isInBounds(x,y)&&!isWaterTile(x,y)&&(!c||diagRoad207(c));
+  }
   function diagLink204(x,y,nx,ny,get=diagCell204){
     const dx=nx-x,dy=ny-y;
     if(Math.abs(dx)!==1||Math.abs(dy)!==1)return false;
-    const a=get(x,y),b=get(nx,ny),axis=dx*dy,aa=diagAxis204(a),bb=diagAxis204(b);
-    if((aa!==axis&&bb!==axis)||(aa!==axis&&a?.type!=='road')||(bb!==axis&&b?.type!=='road'))return false;
-    return !get(nx,y)&&!get(x,ny)&&!isWaterTile(nx,y)&&!isWaterTile(x,ny);
+    const a=get(x,y),b=get(nx,ny),axis=dx*dy;
+    if(!diagRoad207(a)||!diagRoad207(b))return false;
+    const ma=a.diagEdges207,mb=b.diagEdges207;
+    if(ma!=null&&!(ma&diagBit207(dx,dy)))return false;
+    if(mb!=null&&!(mb&diagBit207(-dx,-dy)))return false;
+    if(ma==null&&mb==null){
+      const aa=diagAxis204(a),bb=diagAxis204(b);
+      if((aa!==axis&&bb!==axis)||(aa!==axis&&a.type!=='road')||(bb!==axis&&b.type!=='road'))return false;
+    }
+    return diagFlank207(nx,y,get)&&diagFlank207(x,ny,get);
+  }
+  function diagMask207(x,y,get=diagCell204){
+    const c=get(x,y);if(c?.diagEdges207!=null)return c.diagEdges207;
+    let m=0;for(const [dx,dy] of diagDirs204.slice(4))if(diagLink204(x,y,x+dx,y+dy,get))m|=diagBit207(dx,dy);return m;
   }
   function diagReserve204(x,y,get=diagCell204){
     for(const dx of [-1,1])for(const dy of [-1,1])if(diagLink204(x+dx,y,x,y+dy,get))return true;
@@ -2392,8 +2409,15 @@
     if(!isRoadType(a?.type)||!isRoadType(b?.type))return false;
     if(!diagAxis204(a)&&!diagAxis204(b))return true;
     if(diagAxis204(a)&&diagAxis204(b))return false;
-    const other=diagAxis204(a)?b:a;
-    return other.type!=='bridge'&&other.type!=='highway';
+    const ax=diagAxis204(a)?x:nx,ay=diagAxis204(a)?y:ny,rx=diagAxis204(a)?nx:x,ry=diagAxis204(a)?ny:y;
+    const other=get(rx,ry);
+    if(other.type==='bridge'||other.type==='highway')return false;
+    // Remove triangle shortcuts beside the actual diagonal-to-normal junction.
+    for(const [dx,dy] of diagDirs204.slice(4)){
+      const ex=ax+dx,ey=ay+dy;
+      if(Math.abs(ex-rx)+Math.abs(ey-ry)===1&&get(ex,ey)?.type==='road'&&diagLink204(ax,ay,ex,ey,get))return false;
+    }
+    return true;
   }
   function diagNeighbor204(x,y,nx,ny,get=diagCell204){
     return Math.abs(nx-x)+Math.abs(ny-y)===1?diagCardinal204(x,y,nx,ny,get):diagLink204(x,y,nx,ny,get);
@@ -2405,21 +2429,21 @@
     const n=Math.max(1,Math.round((Math.abs(dx)+Math.abs(dy))/2)),tiles=[],planned=new Map();
     for(let i=0;i<=n;i++){
       const x=x0+i*sx,y=y0+i*sy,c=diagCell204(x,y);
-      if(!isInBounds(x,y)||isWaterTile(x,y)||diagReserve204(x,y)||(c&&diagAxis204(c)!==axis&&!((i===0||i===n)&&c.type==='road')))return empty;
-      if(!c){tiles.push({tx:x,ty:y,actualId:diagType204,axis204:axis,cost:BUILDINGS[diagType204].cost});planned.set(y*MAP_SIZE+x,{type:diagType204,axis204:axis});}
+      if(!isInBounds(x,y)||isWaterTile(x,y)||(c&&!diagRoad207(c)))return empty;
+      const oldMask=diagMask207(x,y),mask=oldMask|(i>0?diagBit207(-sx,-sy):0)|(i<n?diagBit207(sx,sy):0);
+      if(!c||mask!==oldMask){const p={tx:x,ty:y,actualId:diagType204,axis204:axis,diagEdges207:mask,cost:c?0:BUILDINGS[diagType204].cost};tiles.push(p);}
+      planned.set(y*MAP_SIZE+x,{...(c||{type:diagType204,axis204:axis}),diagEdges207:mask});
     }
     const get=(x,y)=>isInBounds(x,y)?(planned.get(y*MAP_SIZE+x)||diagCell204(x,y)):null;
     for(let i=0;i<n;i++){
       const x=x0+i*sx,y=y0+i*sy;
       if(!diagLink204(x,y,x+sx,y+sy,get))return empty;
-      if(!diagLink204(x,y,x+sx,y+sy)&&(diagReserve204(x+sx,y)||diagReserve204(x,y+sy)))return empty;
     }
-    return {tiles,totalCost:tiles.length*BUILDINGS[diagType204].cost};
+    return {tiles,totalCost:tiles.reduce((sum,p)=>sum+p.cost,0)};
   }
-  // V206: a mixed node is drawn exactly once, by the diagonal road bake.
   function diagMixed206(x,y,get=diagCell204){
     if(get(x,y)?.type!=='road')return false;
-    return diagDirs204.some(([dx,dy])=>diagAxis204(get(x+dx,y+dy))&&diagNeighbor204(x,y,x+dx,y+dy,get));
+    return diagDirs204.some(([dx,dy])=>Math.abs(dx)+Math.abs(dy)===2?diagLink204(x,y,x+dx,y+dy,get):diagAxis204(get(x+dx,y+dy))&&diagNeighbor204(x,y,x+dx,y+dy,get));
   }
   function diagPaint204(ctx,cells,get=diagCell204,night=false){
     if(!cells.length)return;
@@ -2437,7 +2461,7 @@
       const arms=diagDirs204.filter(([dx,dy])=>diagNeighbor204(x,y,x+dx,y+dy,get)).map(([dx,dy])=>{
         const n=Math.hypot(dx,dy),ux=dx/n,uy=dy/n;
         // Equal perpendicular SCREEN width under 2:1 projection, not a fat vertical strip.
-        const scale=Math.hypot((ux-uy)*ISO_HW,(ux+uy)*ISO_HH)/worldScale;
+        const scale=Math.hypot((ux-uy)*ISO_HW,(ux+uy)*ISO_HH)/worldScale*(dx&&dy?1.15:1);
         return {dx,dy,ux,uy,nx:-uy,ny:ux,scale,n};
       });
       return {x,y,arms};
@@ -2509,7 +2533,7 @@
   }
   function diagPreview204(ctx){
     const pending=state.pendingRoads||[],m=new Map(),cells=[];
-    for(const p of pending){if(p.actualId!==diagType204)continue;m.set(p.ty*MAP_SIZE+p.tx,{type:diagType204,axis204:p.axis204});cells.push({x:p.tx,y:p.ty});}
+    for(const p of pending){if(p.actualId!==diagType204)continue;m.set(p.ty*MAP_SIZE+p.tx,{...(diagCell204(p.tx,p.ty)||{type:diagType204,axis204:p.axis204}),diagEdges207:p.diagEdges207});cells.push({x:p.tx,y:p.ty});}
     if(!cells.length)return;
     const get=(x,y)=>isInBounds(x,y)?(m.get(y*MAP_SIZE+x)||diagCell204(x,y)):null;
     ctx.save();ctx.globalAlpha=.83;diagPaint204(ctx,cells,get);ctx.restore();
@@ -23402,7 +23426,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         }
       }
       } finally { flushRibbonBake(targetCtx); }
-      diagPaint204(targetCtx,getRoadTiles().filter(({x,y})=>diagAxis204(diagCell204(x,y))),diagCell204,isNight);
+      diagPaint204(targetCtx,getRoadTiles().filter(({x,y})=>diagAxis204(diagCell204(x,y))||diagMixed206(x,y)),diagCell204,isNight);
       drawBridgeDecks72(targetCtx,visFn,isNight);
       drawDualRoadMedians(targetCtx, visFn);
       drawDualRoadFallbackCenterLines(targetCtx, visFn);
@@ -25366,7 +25390,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         else if(forestCanPlace162(c.x,c.y))pr={tx:c.x,ty:c.y,actualId:'forest',cost:BUILDINGS.forest.cost};
         if(pr){pr.variant=treeSelected166;tiles.push(pr);totalCost+=pr.cost;}continue;
       }
-      if(!vacant95(c.x,c.y))continue;
+      if(!vacant95(c.x,c.y)&&!(tool==='road'&&!diagCell204(c.x,c.y)&&diagReserve204(c.x,c.y)))continue;
       const actualId = isWaterTile(c.x, c.y) ? 'bridge' : tool;
       const def = BUILDINGS[actualId];
       if (!def) continue;
@@ -25385,7 +25409,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(tool==='forest'){
       forestBanner163();return;
     }
-    if(tool===diagType204||tiles.some(t=>t.actualId===diagType204)){updateModeBanner(tiles.length?(state.lang==='vi'?'Làm '+tiles.length+' ô đường xiên ($'+totalCost+')?':'Build diagonal road ($'+totalCost+')?'):(state.lang==='vi'?'Kéo chéo 45° qua đất trống (không qua nước hoặc công trình)':'Drag diagonally across clear land'),tiles.length>0);return;}
+    if(tool===diagType204||tiles.some(t=>t.actualId===diagType204)){updateModeBanner(tiles.length?(state.lang==='vi'?'Làm '+tiles.length+' ô đường xiên ($'+totalCost+')?':'Build diagonal road ($'+totalCost+')?'):(state.lang==='vi'?'Kéo chéo 45° qua đất hoặc đường 2 chiều (không qua nước hoặc công trình)':'Drag diagonally across land or two-way roads'),tiles.length>0);return;}
     if (tiles.length === 0) {
       const msg = state.lang === 'vi'
         ? 'Không có ô đất trống để xây đường'
@@ -26084,8 +26108,14 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(movingTree165()){if(state.pendingTile?.treeTarget&&!completeTreeMove165(state.pendingTile.treeTarget))toast(state.lang==='vi'?'Vị trí không hợp lệ.':'Invalid tree location.');return;}
     if (state.pendingRoads && state.pendingRoads.length > 0) {
       const planting=state.tool==='forest';
-      if(state.pendingRoads.some(q=>q.actualId===diagType204)){const p=state.pendingRoads;if(p.some(q=>diagCell204(q.tx,q.ty)||isWaterTile(q.tx,q.ty)||diagReserve204(q.tx,q.ty))){toast('Đường xiên bị vướng.');cancelPendingTile(true);return;}const m=new Map(p.map(q=>[q.ty*MAP_SIZE+q.tx,{type:diagType204,axis204:q.axis204}])),get=(x,y)=>isInBounds(x,y)?m.get(y*MAP_SIZE+x)||diagCell204(x,y):null;if(p.some(q=>!diagDirs204.slice(4).some(([dx,dy])=>diagLink204(q.tx,q.ty,q.tx+dx,q.ty+dy,get)))){toast('Đường xiên bị vướng.');cancelPendingTile(true);return;}}
-      const valid = state.pendingRoads.filter(pr => pr.actualId==='forest'?(pr.side?curbTreeFree163(pr):forestCanPlace162(pr.tx,pr.ty)):vacant95(pr.tx,pr.ty) && (isWaterTile(pr.tx,pr.ty) ? pr.actualId === 'bridge' : true));
+      if(state.pendingRoads.some(q=>q.actualId===diagType204)){
+        const p=state.pendingRoads;
+        if(p.some(q=>!isInBounds(q.tx,q.ty)||isWaterTile(q.tx,q.ty)||(diagCell204(q.tx,q.ty)&&!diagRoad207(diagCell204(q.tx,q.ty))))){toast('Đường xiên bị vướng.');cancelPendingTile(true);return;}
+        const m=new Map(p.map(q=>[q.ty*MAP_SIZE+q.tx,{...(diagCell204(q.tx,q.ty)||{type:diagType204,axis204:q.axis204}),diagEdges207:q.diagEdges207}]));
+        const get=(x,y)=>isInBounds(x,y)?m.get(y*MAP_SIZE+x)||diagCell204(x,y):null;
+        if(p.some(q=>!diagDirs204.slice(4).some(([dx,dy])=>diagLink204(q.tx,q.ty,q.tx+dx,q.ty+dy,get)))){toast('Đường xiên bị vướng.');cancelPendingTile(true);return;}
+      }
+      const valid = state.pendingRoads.filter(pr => pr.actualId===diagType204?true:pr.actualId==='forest'?(pr.side?curbTreeFree163(pr):forestCanPlace162(pr.tx,pr.ty)):(pr.actualId==='road'&&!diagCell204(pr.tx,pr.ty)&&diagReserve204(pr.tx,pr.ty)||vacant95(pr.tx,pr.ty)) && (isWaterTile(pr.tx,pr.ty) ? pr.actualId === 'bridge' : true));
       if (valid.length === 0) {
         cancelPendingTile(true);
         return;
@@ -26099,7 +26129,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       state.money -= totalCost;
       for (const pr of valid) {
         if(pr.actualId==='forest'&&pr.side){state.streetFixtures.push({kind:'forest',tx:pr.tx,ty:pr.ty,side:pr.side,offset:pr.offset,variant:pr.variant});state.stats.totalBuilt++;continue;}
-        state.grid[pr.ty][pr.tx] = pr.actualId==='forest'?{type:'forest',builtAt:state.day,playerBuilt:true,w:1,h:1,rot:0,variant:pr.variant,seed:pr.variant}:{ type: pr.actualId, builtAt: state.day, ...(pr.actualId===diagType204?{axis204:pr.axis204}:{}) };
+        if(pr.actualId===diagType204&&diagCell204(pr.tx,pr.ty)){diagCell204(pr.tx,pr.ty).diagEdges207=pr.diagEdges207;continue;}
+        state.grid[pr.ty][pr.tx] = pr.actualId==='forest'?{type:'forest',builtAt:state.day,playerBuilt:true,w:1,h:1,rot:0,variant:pr.variant,seed:pr.variant}:{ type: pr.actualId, builtAt: state.day, ...(pr.actualId===diagType204?{axis204:pr.axis204,diagEdges207:pr.diagEdges207}:{}) };
         ensureUndergroundTile(pr.tx, pr.ty);
         state.stats.totalBuilt++;
         spawnDust(pr.tx, pr.ty, 4);
