@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v260-flush-deck';
+    badge.textContent='v261-solid-median';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3552,12 +3552,39 @@
         const offset=delta(q.p,mix(o.a.p,o.b.p,u)),side=dot(offset,n),gap=Math.abs(side)-spacing(l.s,o.l.s);
         if(Math.abs(dot(offset,unit(q.dir)))>.12||gap<-.025||gap>SHOULDER_SNAP260+.00001)continue;
         const k=Math.sign(side);
-        if(k&&(!best[k]||gap<best[k].gap))best[k]={gap,extension:Math.max(0,gap)*.5+.001};
+        if(k&&(!best[k]||gap<best[k].gap))best[k]={gap,extension:Math.max(0,gap)*.5+.001,other:o.l,p:mix(q.p,mix(o.a.p,o.b.p,u),.5),h:(q.h+h)*.5};
       }
       if(best[-1]||best[1])q.contact259=best;
     }
   }
 }
+    // Fill tiny sampling holes on a shared shoulder, without bridging real junctions.
+    function smoothMedianContacts261(lanes){
+      for(const l of lanes){
+        if(l.merge||l.flare)continue;
+        for(const k of [-1,1]){
+          const pts=l.pts;
+          // Straight matched spans already have an exact shared shoulder.
+          if(l.inner===k&&l.mate)for(const q of pts){
+            if(q.contact259?.[k])continue;
+            const n=normal(unit(q.dir)),gap=2*(l.seam258||0);
+            (q.contact259??={})[k]={gap,extension:gap/2+.001,p:add(q.p,n,k*(width(l.s)/2+gap/2)),h:q.h};
+          }
+          let prev=-1;
+          for(let i=0;i<pts.length;i++){
+            if(!pts[i].contact259?.[k])continue;
+            if(prev>=0&&i>prev+1&&pts[i].d-pts[prev].d<=.19){
+              const a=pts[prev].contact259[k],b=pts[i].contact259[k];
+              for(let j=prev+1;j<i;j++){
+                const q=pts[j],t=(q.d-pts[prev].d)/(pts[i].d-pts[prev].d);
+                (q.contact259??={})[k]={gap:a.gap+(b.gap-a.gap)*t,extension:a.extension+(b.extension-a.extension)*t,p:mix(a.p,b.p,t),h:q.h,other:t<.5?a.other:b.other};
+              }
+            }
+            prev=i;
+          }
+        }
+      }
+    }
     function build(list){
       const nodes=new Map(),occupied=new Set(),access=new Set();
       function at(p,h){
@@ -3641,6 +3668,7 @@
         }
       }
       shoulderContacts259(lanes);
+      smoothMedianContacts261(lanes);
       for(const l of lanes){
         for(let i=0,n=l.s.arc242?l.pts.length-1:12;i<=n;i++){
           const q=l.sample(i/n),x=Math.round(q.gx),y=Math.round(q.gy);
@@ -4815,7 +4843,7 @@
   const runs=[];let run=null;
   for(let i=1;i<l.pts.length;i++){
     const a=l.pts[i-1],b=l.pts[i];
-    if(a.contact259?.[k]&&b.contact259?.[k]){run=null;continue;}
+    if(a.contact259?.[k]||b.contact259?.[k]){run=null;continue;}
     if(!run){run=[a];runs.push(run);}
     run.push(b);
   }
@@ -4845,6 +4873,41 @@
     }
   }
 }
+    // One raised barrier along the true shared edge, never two inset rails.
+    // The facing world-space normal gives the same owner regardless of traffic direction.
+    function medianSegments261(l,emit){
+      if(l.merge||l.flare)return;
+      for(const k of [-1,1]){
+        const open=n=>n.sharp244||(n.ins.length+n.outs.length>2&&(!n.openSide||n.openSide===k));
+        const trim=Math.min(l.length*.45,width(l.s)/2+.035);
+        for(let i=1;i<l.pts.length;i++){
+          const a=l.pts[i-1],b=l.pts[i],u=a.contact259?.[k],v=b.contact259?.[k];
+          if(!u||!v)continue;
+          const n=normal(unit(mix(a.dir,b.dir,.5))).map(x=>x*k);
+          if(Math.abs(n[0])>=.1?n[0]<0:n[1]<0)continue;
+          const lo=open(l.a)?trim:0,hi=open(l.b)?l.length-trim:l.length;
+          if(b.d<=lo||a.d>=hi||b.d-a.d<1e-8)continue;
+          const t0=Math.max(0,(lo-a.d)/(b.d-a.d)),t1=Math.min(1,(hi-a.d)/(b.d-a.d));
+          const point=t=>project(mix(u.p,v.p,t),u.h+(v.h-u.h)*t);
+          const z=Math.max(l.paintZ,u.other?.paintZ??l.paintZ,v.other?.paintZ??l.paintZ);
+          emit(z,point(t0),point(t1));
+        }
+      }
+    }
+    function paintMedian261(ctx,segments,night){
+      if(!segments?.length)return;
+      ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.setLineDash([]);
+      // Stroke all the pieces as one material pass: no closed capsule end-caps or troughs.
+      const stroke=(offset,color,width)=>{
+        ctx.beginPath();
+        for(const [a,b] of segments){ctx.moveTo(a[0],a[1]-offset);ctx.lineTo(b[0],b[1]-offset);}
+        ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+      };
+      stroke(.15,night?'#343945':'#777d83',2.7);
+      stroke(1.25,night?'#7b8491':'#b7b9b6',2.5);
+      stroke(2.25,night?'#b4bdc7':'#e2e0d6',1.35);
+      ctx.restore();
+    }
     function draw(ctx,l,night,pass){
       const r=width(l.s)/2,deck=l.floor>0;
       const line=(points,color,size=0)=>{
@@ -4955,13 +5018,6 @@
           if(middle.length>1)line(middle.map(q=>project(mix(q.inner,q.outer,.5),q.h)),HIGHWAY_LANE_LINE_COLOR,.6);
         }
       }
-      if(pass==='median'){
-        if(!l.primary)return;
-        const m=l.inner*r,w=HIGHWAY_MEDIAN_WIDTH/2;
-        band(side(m-w),side(m+w),'#858681');
-        band(side(m-w,-1.15),side(m+w,-1.15),night?'#b0b3b7':'#dad9cd');
-        line(side(m,-1.35),'#bbb9ac',.45);return;
-      }
       if(deck)drawExposedRails259(ctx,l,night,r,edge,line,ink,junction);
       const lanes=count(l.s),halfLane=r/lanes;
       if(!l.arrows)return;
@@ -5051,13 +5107,16 @@
       if(!state.lanes237.length||state.undergroundView)return;
       const lanes=network().lanes.filter(l=>visible(...project(l.mid,(l.s.h0+l.s.h1)/2))||l.pts.some(q=>visible(...project(q.p,q.h))));
       ctx.save();ctx.lineJoin='round';ctx.setLineDash([]);
+      const medianLevels261=new Map();
+      const medianPool=lanes.filter(l=>cars?l.floor:!l.floor);
+      for(const l of medianPool)medianSegments261(l,(z,a,b)=>{if(!medianLevels261.has(z))medianLevels261.set(z,[]);medianLevels261.get(z).push([a,b]);});
       function layer(pool){
         const levels=new Map();
         for(const l of pool){
           if(!levels.has(l.paintZ))levels.set(l.paintZ,[]);
           levels.get(l.paintZ).push(l);
         }
-        for(const level of [...levels.keys()].sort((a,b)=>a-b))deckLayer(levels.get(level),level);
+        for(const level of [...new Set([...levels.keys(),...medianLevels261.keys()])].sort((a,b)=>a-b)){deckLayer(levels.get(level)||[],level);paintMedian261(ctx,medianLevels261.get(level),night);}
       }
       function deckLayer(group,h){
         if(!group.length)return;
@@ -5083,7 +5142,7 @@
         }
         for(const pass of ['surface','details'])for(const l of group)draw(ctx,l,night,pass);
         stripes(ctx,group);
-        for(const l of group)if(l.primary)draw(ctx,l,night,'median');
+
       }
       function crossingShadows247(group){
         for(const lower of group)if(lower.shadowFrom247?.size){
@@ -5118,10 +5177,11 @@
           carLevels.get(z).push(car);
         }
         crossingShadows247(lanes.filter(l=>!l.floor));
-        for(const z of [...new Set([...levels.keys(),...carLevels.keys()])].sort((a,b)=>a-b)){
+        for(const z of [...new Set([...levels.keys(),...carLevels.keys(),...medianLevels261.keys()])].sort((a,b)=>a-b)){
           const group=levels.get(z)||[];
           for(const l of group)draw(ctx,l,night,'pier');
           deckLayer(group,z);
+          paintMedian261(ctx,medianLevels261.get(z),night);
           for(const car of (carLevels.get(z)||[]).sort((a,b)=>a.sy-b.sy))trafficDrawVehicle(ctx,car,night);
           crossingShadows247(group);
         }
