@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v264-flowing-ramps';
+    badge.textContent='v265-crossing-shoulders';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -4346,6 +4346,38 @@
       }
       return null;
     }
+    // V265: follow the real height of a flush neighboring straight ramp across source cuts.
+    // Do not change an already placed start, or override an explicit rise/fall command.
+    function parallelProfile265(s,list){
+      if(pendingSlope!=='flat')return null;
+      const run=heading(s),n=normal(run),len=dist(s.from,s.to);
+      const samples=[0,.5,1].map(t=>{
+        const p=mix(s.from,s.to,t),hits=[];
+        for(const e of list){
+          if(e.arc242||Math.abs(dot(heading(e),run))<.9998)continue;
+          const d=heading(e),u=dot(delta(e.from,p),d),span=dist(e.from,e.to);
+          if(u<-.015||u>span+.015)continue;
+          const q=sourcePoint247(e,u/span),offset=delta(p,q.p),side=dot(offset,n);
+          if(Math.abs(Math.abs(side)-spacing(s,e))>.025)continue;
+          hits.push({h:q.h,side,miss:Math.abs(Math.abs(side)-spacing(s,e))});
+        }
+        return hits;
+      });
+      let best=null;
+      for(const a of samples[0]){
+        if(Math.abs(a.h-s.h0)>.025)continue;
+        for(const b of samples[2]){
+          if(Math.abs(a.side-b.side)>.025||Math.abs(b.h-quant248(b.h))>.025)continue;
+          const h1=quant248(b.h);
+          if(Math.abs(h1-s.h0)>Math.max(.25,quant248(len*MAX_TIER_RISE_PER_TILE))+1e-8)continue;
+          const mid=samples[1].find(m=>Math.abs(m.side-a.side)<.025&&Math.abs(m.h-(s.h0+h1)/2)<.14);
+          if(!mid)continue;
+          const score=a.miss+b.miss+mid.miss+Math.abs(a.h-s.h0);
+          if(!best||score<best.score)best={h1,score};
+        }
+      }
+      return best?{...s,h1:best.h1}:null;
+    }
     function draft(){
       if(!pen||dir===null)return null;
       const {p:from,h:h0}=pen,raw=add(from,step(dir),shortStep?SHORT_STEP_LEN:1);
@@ -4365,6 +4397,8 @@
       if(!stack.length&&!auto245&&!pen.s&&!pen.source251){
         const near=nearParallel258(base,list);if(near)return near;
       }
+      const profile=parallelProfile265(base,list);
+      if(profile&&!parallelBlocked256(profile,list))return profile;
       const parallel=parallelTarget254(list,from,raw,h0,h1,laneCount);
       if(parallel){
         const q={...base,to:parallel.q,h1:parallel.h};
@@ -4561,7 +4595,7 @@
         if(duplicate249(s,e))return 'Trùng đốt đường';
         const overlap255=parallelSpan255(s,e);
         if(overlap255&&overlap255.side<spacing(s,e)-.025&&overlap255.gap<MIN_OVERPASS_CLEARANCE-1e-7)
-          return overlap255.side<.025?clearanceMessage249():'Hai mặt đường chồng nhau · Đặt khít mép đường';
+          return 'Hai mặt đường chồng nhau · Đặt khít mép đường';
         if(!s.arc242&&!e.arc242&&e.h1===s.h0&&dist(e.to,s.from)<.001&&dot(heading(e),heading(s))<-.98)return 'Không thể quay đầu';
       }
       const all=built248||build([...parts,s]).lanes,segments=all.filter(l=>l.source===s);
@@ -4604,7 +4638,12 @@
               if(Math.abs(side)>=limit-.035||d>=limit-.035)continue;
               return 'Hai mặt đường chồng nhau · Đặt khít mép đường';
             }
-            if(d<limit-.035&&clearanceGap252(a.h,b.h)<MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)return clearanceMessage249();
+            if(d<limit-.035&&clearanceGap252(a.h,b.h)<MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249){
+              // Width-only contact without a centerline crossing is a shoulder
+              // conflict, not a request to raise an unrelated bridge.
+              if(!crossings.length)return 'Hai mặt đường chồng nhau · Đặt khít mép đường';
+              return clearanceMessage249();
+            }
           }
         }
       }
@@ -4728,7 +4767,16 @@
       for(const a of runs){
         const from=a.prev?.arc?.to||a.from,to=a.next?.arc?.from||a.to;
         const h0=a.prev?.arc?.h1??a.h0,h1=a.next?.arc?.h0??a.h1;
-        const len=dist(from,to),n=Math.max(1,Math.ceil(len/1.4));
+        const len=dist(from,to),steps=Math.round(Math.abs(h1-h0)*4);
+        // Prefer subdivisions that preserve the original straight grade exactly.
+        // Every saved node remains on the quarter-tier lattice.
+        let n=Math.max(1,Math.ceil(len/1.4));
+        if(steps){
+          const min=Math.max(1,Math.ceil(len/2.40));
+          const choices=Array.from({length:Math.min(steps,n+3)},(_,i)=>i+1)
+            .filter(k=>k>=min&&steps%k===0&&len/k>.025);
+          if(choices.length)n=choices.sort((x,y)=>Math.abs(x-n)-Math.abs(y-n)||x-y)[0];
+        }
         if(len>.025)for(let j=0;j<n;j++)pieces.push({...a.s,from:j?mix(from,to,j/n):from,to:j===n-1?to:mix(from,to,(j+1)/n),
           h0:j?quant248(h0+(h1-h0)*j/n):h0,h1:j===n-1?h1:quant248(h0+(h1-h0)*(j+1)/n),axis244:true});
         if(a.next?.arc)pieces.push(a.next.arc);
@@ -4812,8 +4860,8 @@
       const canContinue=auto245&&parts.length===state.lanes237.length&&parts.every((e,j)=>e===state.lanes237[j]);
       const prior=canContinue?auto245:null;
       const route={base:prior?prior.base:parts,raw:[...(prior?.raw||[]),s],radius:autoRadius245,overrides:prior?.overrides||{}};
-      const error=invalid(s,route.base.concat(route.raw.slice(0,-1)));
-      if(error){fail249(s,error,route.base);return;}
+      // A raw corner can overlap a shoulder that its final fillet clears.
+      // Validate the actual saved geometry before rejecting the stroke.
       const result=solve245(route),finalError=validateRoute248(result,route.base);
       if(finalError){fail249(s,finalError,route.base);return;}
       stack.push({s,before:state.lanes237,pen,auto:true,autoBefore:auto245,resultBefore:autoResult245,after:result.list,route});
@@ -4857,13 +4905,14 @@
   const runs=[];let run=null;
   for(let i=1;i<l.pts.length;i++){
     const a=l.pts[i-1],b=l.pts[i];
-    if(a.contact259?.[k]||b.contact259?.[k]){run=null;continue;}
+    if(a.contact259?.[k]&&b.contact259?.[k]){run=null;continue;}
     if(!run){run=[a];runs.push(run);}
     run.push(b);
   }
   return runs;
 }
     function drawExposedRails259(ctx,l,night,r,edge,line,ink,junction){
+  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
   for(const k of [-1,1])if(!l.hidden.has(k)){
     const opening=n=>junction(n)&&(!n.openSide||n.openSide===k||!!l.merge);
     const trim=Math.min(.43,(twoLaneAsphaltWidth()/2+.035)/l.length);
@@ -4886,6 +4935,7 @@
       line(rail,ink,1.65);line(rail,night?'#999da6':'#c6c7be',.8);
     }
   }
+  ctx.restore();
 }
     // One raised barrier along the true shared edge, never two inset rails.
     // The facing world-space normal gives the same owner regardless of traffic direction.
@@ -5234,9 +5284,9 @@
       function offer(p,h,z,t,d,exact,source=null){
         if(!Number.isFinite(h)||!Number.isFinite(z))return;
         if(t<.045&&Math.abs(h-s.h0)<.025)return;
-        if(!lookahead&&clearanceGap252(z,h)>=MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)return;
-        if(lookahead&&!exact&&d>.25)return;
-        const labelH=tier252(h),target=required249(h),score=(exact?0:10)+t+d*.12,q={p,h,target,t,score,labelH,source,upper:!!source&&h>z+1e-7,upperTarget:Math.ceil((z+MIN_OVERPASS_CLEARANCE-1e-7)*4)/4};
+        if(clearanceGap252(z,h)>=MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)return;
+        if(!exact)return;
+        const labelH=tier252(h),target=required249(h),score=(exact?0:10)+t+d*.12,q={p,h,target,t,score,labelH,source,upper:!!source&&tier252(h)>tier252(z),upperTarget:Math.ceil((z+MIN_OVERPASS_CLEARANCE-1e-7)*4)/4};
         if(!best||score<best.score)best=q;
         if(!max||target>max.target||target===max.target&&score<max.score)max=q;
       }
@@ -5246,24 +5296,23 @@
         if(dist(s.from,e.from)>bound)continue;
         const m=e.arc242?Math.max(12,Math.ceil(spanLength246(e)/.10)):1;
         const other=Array.from({length:m+1},(_,i)=>sourcePoint247(e,i/m));
-        let crossed=false;
         for(let i=1;i<path.length;i++)for(let j=1;j<other.length;j++){
           const a=path[i-1],b=path[i],c=other[j-1],d=other[j],hit=intersection249(a.p,b.p,c.p,d.p);
-          if(!hit)continue;crossed=true;
-          const {t,k}=hit;
-          offer(mix(c.p,d.p,k),c.h+(d.h-c.h)*k,a.h+(b.h-a.h)*t,(i-1+t)/n,0,true,e);
-        }
-        if(crossed&&lookahead)continue;
-        for(const a of path){
-          const b=closest247(e,a.p),d=dist(a.p,b.p);
-          if(d>=spacing(s,e)-.035)continue;
-          if(lookahead&&Math.abs(dot(a.tangent,b.tangent))>.95)continue;
-          offer(b.p,b.h,a.h,a.t,d,false,e);
+          if(!hit)continue;
+          const {t,k}=hit,p=mix(c.p,d.p,k),z=a.h+(b.h-a.h)*t,h=c.h+(d.h-c.h)*k;
+          const u=unit(delta(a.p,b.p)),v=unit(delta(c.p,d.p));
+          // Near-tangent touches are shoulder/merge geometry. Only a genuine
+          // transverse centerline crossing can trigger the bridge lift action.
+          if(Math.abs(dot(u,v))>.98)continue;
+          const aEnd=dist(p,s.from)<.025||dist(p,s.to)<.025;
+          const bEnd=dist(p,e.from)<.025||dist(p,e.to)<.025;
+          if(aEnd&&bEnd&&Math.abs(h-z)<.025)continue;
+          offer(p,h,z,(i-1+t)/n,0,true,e);
         }
       }
       const r=width(s)/2+diagWidths209().asphalt;
       for(const a of path)legacy(a.p,r,(c,d,g,t,h)=>{
-        const miss=dist(c,a.p);if(miss>=r-.035||lookahead&&Math.abs(dot(a.tangent,d))>.95) return;
+        const miss=dist(c,a.p);if(miss>=r-.035||Math.abs(dot(a.tangent,d))>.98) return;
         if(Math.abs(h-s.h0)<.025&&dist(c,s.from)<r+.12&&dist(a.p,s.from)<r+.12)return;
         offer(c,h,a.h,a.t,miss,miss<.055);
       });
@@ -5271,7 +5320,7 @@
     }
     function fail249(s,error,parts){
       if(error.startsWith('Thiếu lọt lòng')&&!connectMode247){
-        const hit=probe249(s,parts)||probe249(s,parts,true);
+        const hit=probe249(s,parts);
         failed249=hit?{s,hit,parts}:null;
       }else failed249=null;
       if(autoRaise253&&failed249?.hit.upper&&raiseUpper253())return;
