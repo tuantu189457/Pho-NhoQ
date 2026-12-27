@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v278-smooth-loop';
+    badge.textContent='v279-color-tier-box';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3839,8 +3839,23 @@
       for(const span of lanes)for(const [n,t] of [[span.a,0],[span.b,1]]){
         if(n.ins.length+n.outs.length!==1)continue;
         const q=span.sample(t),p=[q.gx,q.gy];
-        if(q.h<.5||pierBlocked244(p)||supports.some(o=>dist(o,p)<.72))continue;
-        if(clearBelow(span,p,q.h,.24)){supports.push(p);(span.pillars??=[]).push({p,h:q.h,terminal246:true});}
+        const curved=!!span.s.arc242;
+        if(q.h<(curved?.001:.5))continue;
+        const safe=pos=>!pierBlocked244(pos)&&clearBelow(span,pos,q.h,.24);
+        if(safe(p)&&!supports.some(o=>dist(o,p)<(curved?.035:.72))){
+          supports.push(p);(span.pillars??=[]).push({p,h:q.h,terminal246:true});continue;
+        }
+        // A portal supports a curved free end without driving a column through an underpass.
+        if(curved&&!safe(p)){
+          const across=normal(unit(q.dir||span.dir));
+          for(const gap of [.6,.9,1.2,1.6,2]){
+            const left=add(p,across,-gap),right=add(p,across,gap);
+            if(!safe(left)||!safe(right))continue;
+            (span.portals279??=[]).push({left,right,h:q.h});
+            for(const pos of [left,right]){supports.push(pos);(span.pillars??=[]).push({p:pos,h:q.h,terminal246:true});}
+            break;
+          }
+        }
       }
       // Cache crossings once, not on every canvas frame.
       for(const upper of lanes)if(upper.floor)for(const q of upper.pts){
@@ -4179,12 +4194,13 @@
       });
       return changed?out:list;
     }
-    // Physical grades stay on the save's quarter-height lattice. Only the
-    // editor's cut plane and its labels use whole clearance tiers.
+    // V279: display-only wireframe. Saved ramp grades remain on the quarter lattice.
     const tier277=h=>Math.round(h/MIN_OVERPASS_CLEARANCE);
     const fmt=h=>'T'+tier277(h);
     const compare=(a,b)=>fmt(a.h)+' → '+fmt(b.h);
-    let glass277=null;
+    const tierColors279=['#64748B','#0EA5E9','#10B981','#F59E0B','#F97316','#EC4899','#8B5CF6'];
+    const tierColor279=k=>tierColors279[Math.min(6,Math.max(0,k))];
+    let glass277=null,tierLocked279=false;
     function focus277(){
       if(state.undergroundView)return null;
       if(state.tool==='select')return menu&&!menu.hidden?edit:null;
@@ -4192,91 +4208,73 @@
       return connectMode247?(connectA247||pen):pen;
     }
     function updateGlass277(){
-      const focus=focus277(),k=focus?tier277(focus.h):0;
-      if(!k){glass277=null;return;}
-      const x=Math.round(focus.p[0]),y=Math.round(focus.p[1]);
-      const net=network();
-      if(glass277?.net===net&&glass277.k===k&&glass277.x===x&&glass277.y===y)return;
-      const h=k*MIN_OVERPASS_CLEARANCE,pt=(i,j)=>project([x+i,y+j],h);
-      const corners=r=>[pt(-r,-r),pt(r,-r),pt(r,r),pt(-r,r)];
+      const focus=focus277();
+      if(!focus||(!tierLocked279&&focus.h<=0)){glass277=null;return;}
+      const k=tier277(focus.h),x=Math.round(focus.p[0]),y=Math.round(focus.p[1]),net=network();
+      const curves=curveTopology215();
+      if(glass277?.net===net&&glass277.curves===curves&&glass277.revision===shadowCityRevision39&&glass277.k===k&&glass277.x===x&&glass277.y===y)return;
+      const half=3.5;
+      // Index sampled elevations once per network, not once per pointer or frame.
+      if(!net.tierTiles279){
+        const index=new Map();
+        for(const l of net.lanes)if(l.floor)for(const q of l.pts){
+          const key=Math.round(q.p[0])+':'+Math.round(q.p[1]);
+          index.set(key,Math.max(index.get(key)||0,q.h));
+        }
+        net.tierTiles279=index;
+      }
+      let max=k+1;
+      for(let j=y-3;j<=y+3;j++)for(let i=x-3;i<=x+3;i++){
+        max=Math.max(max,Math.ceil((net.tierTiles279.get(i+':'+j)||0)/MIN_OVERPASS_CLEARANCE),
+          Math.ceil((state.grid[j]?.[i]?.base243||0)/MIN_OVERPASS_CLEARANCE));
+      }
+      for(const {g,c} of curves.items)if(c.base243&&g.nodes.some(q=>Math.abs(q.p[0]-x)<=half&&Math.abs(q.p[1]-y)<=half))
+        max=Math.max(max,Math.ceil(c.base243/MIN_OVERPASS_CLEARANCE));
+      max=Math.min(tier277(MAX_ELEVATION)+1,max);
+      const pt=(i,j,t)=>project([x+i,y+j],t*MIN_OVERPASS_CLEARANCE);
+      const corners=(r,t)=>[pt(-r,-r,t),pt(r,-r,t),pt(r,r,t),pt(-r,r,t)];
       const shape=points=>{
         const path=new Path2D();path.moveTo(...points[0]);
         for(let j=1;j<points.length;j++)path.lineTo(...points[j]);
         path.closePath();return path;
       };
-      const rim=corners(5.5),cut=shape(rim),outside=new Path2D(cut);
-      outside.rect(-32768,-32768,65536,65536);
-      const grid=new Path2D(),guides=new Path2D(),lip=new Path2D();
-      for(let i=-4.5;i<5;i++){
-        grid.moveTo(...pt(i,-5.5));grid.lineTo(...pt(i,5.5));
-        grid.moveTo(...pt(-5.5,i));grid.lineTo(...pt(5.5,i));
-      }
-      for(const [a,b] of rim){
-        guides.moveTo(a,b);guides.lineTo(a,b+h*rise);guides.lineTo(a+6,b+h*rise-3);
-      }
-      for(let i=1;i<=3;i++)lip[i===1?'moveTo':'lineTo'](rim[i][0],rim[i][1]+2);
-      const low=[],sharp=[];
-      for(const l of net.lanes){
-        if(!l.floor||l.bounds277.right<rim[3][0]-40||l.bounds277.left>rim[1][0]+40||
-          l.bounds277.top>rim[2][1]+40||l.bounds277.bottom<rim[0][1]-40)continue;
-        // Split the displayed samples of a ramp at tier changes. No extra
-        // saved node or transverse wall is introduced at a cut.
-        let start=0,last=-1;
-        for(let j=1;j<=l.pts.length;j++){
-          const t=j===l.pts.length?-1:tier277((l.pts[j-1].h+l.pts[j].h)/2);
-          if(j>1&&t!==last){
-            if(last<=k){
-              const part=start===0&&j===l.pts.length?l:{...l,pts:l.pts.slice(start,j),
-                slice277:true,arrows:l.arrows?.filter(a=>tier277(a[1].h)===last)};
-              (last===k?sharp:low).push(part);
-            }
-            start=j-1;
-          }
-          last=t;
+      const levels=[];
+      for(let t=0;t<=max;t++){
+        const rim=corners(half,t),grid=new Path2D();
+        for(let i=-half+1;i<half;i++){
+          grid.moveTo(...pt(i,-half,t));grid.lineTo(...pt(i,half,t));
+          grid.moveTo(...pt(-half,i,t));grid.lineTo(...pt(half,i,t));
         }
+        levels.push({t,grid,rim:shape(rim),label:rim[1],dot:pt(0,0,t)});
       }
-      const medians=[];
-      for(const [z,paths] of net.dividers276)if(z>0)for(const path of paths){
-        let seq;
-        for(const p of path){
-          if(tier277(p[2])!==k){seq=null;continue;}
-          if(!seq){seq=[];medians.push(seq);}
-          seq.push(p);
-        }
-      }
-      glass277={cv:glass277?.cv,net,k,x,y,rim,cut,outside,grid,guides,lip,cell:shape(corners(.5)),low,sharp,medians};
+      const columns=new Path2D(),axis=new Path2D();
+      const bottom=corners(half,0),top=corners(half,max);
+      for(let i=0;i<4;i++){columns.moveTo(...bottom[i]);columns.lineTo(...top[i]);}
+      axis.moveTo(...pt(0,0,0));axis.lineTo(...pt(0,0,k));
+      glass277={net,curves,revision:shadowCityRevision39,k,x,y,levels,columns,axis,cell:shape(corners(.5,k))};
     }
-    function drawGlass277(ctx,g,night,cars){
-      const z=state.cam.zoom,dark=tyMode110||document.body.classList.contains('corrupted-mode');
-      ctx.save();ctx.lineJoin='round';ctx.lineWidth=1/z;
-      ctx.setLineDash([3/z,4/z]);ctx.strokeStyle=dark?'#97ccd5aa':'#376f8199';ctx.stroke(g.guides);
-      ctx.setLineDash([]);ctx.lineWidth=3/z;ctx.strokeStyle=dark?'#14202a':'#528597aa';ctx.stroke(g.lip);
-      ctx.save();ctx.clip(g.cut);
-      const mode=Number(night)+2*Number(dark)+4*Number(state.colorMode);
-      if(g.mode!==mode){
-        const [left,top]=[g.rim[3][0],g.rim[0][1]],w=22*ISO_HW,h=22*ISO_HH;
-        const scale=2;
-        const cv=g.cv||makeSurface277(w*scale,h*scale),c=cv.getContext('2d');
-        c.setTransform(scale,0,0,scale,-left*scale,-top*scale);
-        c.clearRect(left,top,w,h);c.lineJoin='round';
-        const decks=group=>{
-          for(const pass of ['base','surface','details'])for(const l of group)draw(c,l,night,pass);
-          stripes(c,group);
-          for(const l of group)draw(c,l,night,'rails');
-        };
-        for(const l of g.low)draw(c,l,night,'pier');
-        decks(g.low);
-        c.fillStyle=dark?'rgba(21,33,46,.68)':'rgba(235,245,250,.52)';c.fill(g.cut);
-        c.lineWidth=.6;c.strokeStyle=dark?'#a4dff163':'#397b964e';c.stroke(g.grid);
-        c.fillStyle=dark?'#4fe6ff66':'#39b9bc66';c.fill(g.cell);
-        decks(g.sharp);paintMedian261(c,g.medians,night);
-        g.cv=cv;g.mode=mode;g.left=left;g.top=top;g.w=w;g.h=h;
+    function drawGlass277(ctx,g){
+      const u=1/state.cam.zoom;
+      ctx.save();ctx.lineJoin='miter';ctx.lineCap='butt';ctx.setLineDash([]);
+      ctx.strokeStyle='#64748B';ctx.globalAlpha=.48;ctx.lineWidth=u;ctx.stroke(g.columns);
+      // Two cached paths per level: grid and border need different opacity.
+      for(const level of g.levels){
+        const active=level.t===g.k,color=tierColor279(level.t);
+        ctx.strokeStyle=color;ctx.globalAlpha=active?.45:.18;ctx.lineWidth=.7*u;ctx.stroke(level.grid);
+        ctx.globalAlpha=active?.95:.55;ctx.lineWidth=(active?2.2:1.1)*u;ctx.stroke(level.rim);
       }
-      ctx.drawImage(g.cv,g.left,g.top,g.w,g.h);
-      for(const car of cars)if(tier277(car.z)===g.k)trafficDrawVehicle(ctx,car,night);
+      ctx.fillStyle=tierColor279(g.k);ctx.globalAlpha=.14;ctx.fill(g.cell);
+      ctx.globalAlpha=.95;ctx.lineWidth=1.2*u;ctx.strokeStyle=tierColor279(g.k);ctx.stroke(g.cell);
+      ctx.globalAlpha=.72;ctx.stroke(g.axis);
+      ctx.font='bold '+(11*u)+'px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
+      for(const level of g.levels){
+        ctx.fillStyle=tierColor279(level.t);ctx.globalAlpha=level.t===g.k?1:.9;
+        ctx.fillText('T'+level.t,level.label[0]+5*u,level.label[1]);
+        if(level.t<=g.k){
+          ctx.beginPath();ctx.arc(...level.dot,(level.t===g.k?3:2.1)*u,0,Math.PI*2);ctx.fill();
+        }
+      }
       ctx.restore();
-      ctx.lineWidth=1.4/z;ctx.strokeStyle=dark?'#91deeb':'#f3ffff';ctx.stroke(g.cut);
-      ctx.lineWidth=1.6/z;ctx.strokeStyle='#ffda62';ctx.stroke(g.cell);ctx.restore();
     }
     function badge(ctx,q,label,dy=-26,color='#ffea9e'){
       const [x,y]=project(q.p,q.h),z=state.cam.zoom;
@@ -5929,6 +5927,10 @@
         return;
       }
       if(pass==='pier'){
+        for(const portal of l.portals279||[]){
+          ctx.save();ctx.beginPath();ctx.moveTo(...project(portal.left,portal.h));ctx.lineTo(...project(portal.right,portal.h));
+          ctx.strokeStyle=night?'#646575':'#acaea9';ctx.lineWidth=4;ctx.stroke();ctx.restore();
+        }
         for(const {p,h} of l.pillars||[]){
 
           const [x,y]=project(p,0),top=project(p,h)[1];
@@ -6104,14 +6106,12 @@
 }
     function paint(ctx,night,visible,cars=null){
       if(state.undergroundView)return;
-      const glass=glass277&&focus277()?glass277:null;
-      if(!state.lanes237.length){if(cars&&glass)drawGlass277(ctx,glass,night,cars);return;}
+      if(!state.lanes237.length)return;
       const lanes=visible277();
 
       ctx.save();ctx.lineJoin='round';ctx.setLineDash([]);
       const net=network();
       const medianLevels261=net.dividers276;
-      if(glass&&cars)ctx.clip(glass.outside,'evenodd');
       function deckLayer(group,h){
         if(!group.length)return;
         for(const l of group){
@@ -6179,7 +6179,6 @@
         }
       }
       ctx.restore();
-      if(glass&&cars)drawGlass277(ctx,glass,night,cars);
     }
     function visible277(){
       const net=network(),cam=state.cam,prev=net.view277;
@@ -6199,7 +6198,7 @@
       return lanes;
     }
     function halfGrid(ctx,night){
-      if(glass277||state.tool!=='lane237'||state.undergroundView)return;
+      if((focus277()&&(tierLocked279||focus277().h>0))||state.tool!=='lane237'||state.undergroundView)return;
       const z=state.cam.zoom;
       ctx.save();ctx.beginPath();
       if(!halfGrid.path277||halfGrid.size277!==MAP_SIZE){
@@ -6491,7 +6490,6 @@
       }
       ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
       for(const l of routeOutline252.lanes){
-        if(glass277&&tier277((l.s.h0+l.s.h1)/2)!==glass277.k)continue;
         const r=width(l.s)/2+.03,poly=l.pts.map(p=>project(section(l,p,-r),p.h)).concat(l.pts.slice().reverse().map(p=>project(section(l,p,r),p.h)));
         ctx.beginPath();poly.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();
         ctx.fillStyle='rgba(255,221,110,.15)';ctx.fill();
@@ -6510,6 +6508,7 @@
     function ghost(ctx,night){
       updateHandles245();
       if(state.undergroundView)return;
+      updateGlass277();if(glass277)drawGlass277(ctx,glass277);
       if(state.tool==='select'&&edit&&!menu.hidden){
         badge(ctx,edit,fmt(edit.h));
         if(aim)badge(ctx,aim,'Đích '+fmt(aim.h),12);
@@ -6548,13 +6547,6 @@
       if(obstacle)badge(ctx,obstacle,obstacle.upper?fmt(obstacle.labelH)+' ↑ '+fmt(obstacle.upperTarget):fmt(obstacle.labelH)+' → '+fmt(obstacle.target),-76,'#ffdc91');
       const raised=failed249?.plan253;
       if(raised){ctx.save();ctx.globalAlpha=.55;for(const l of raised.visible277||[]){draw(ctx,l,night,'pier');draw(ctx,l,night,'base');draw(ctx,l,night,'surface');}ctx.restore();}
-      if(glass277){
-        const [x,y]=project(pen.p,pen.h),foot=project(pen.p,0)[1],u=1/state.cam.zoom;
-        ctx.save();ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,foot);
-        ctx.setLineDash([4*u,3*u]);ctx.strokeStyle='#53472e';ctx.lineWidth=2.4*u;ctx.stroke();
-        ctx.strokeStyle='#ffe383';ctx.lineWidth=1.3*u;ctx.stroke();ctx.setLineDash([]);
-        ctx.beginPath();ctx.arc(x,foot,3.4*u,0,Math.PI*2);ctx.fillStyle='#594e37';ctx.fill();ctx.stroke();ctx.restore();
-      }
       const direction=pen.tangent;
       const label=fmt(pen.h);
       if(dir===null&&(!ghostTurn||!preview)){
@@ -6605,7 +6597,6 @@
       for(const {x,y} of getRoadTiles()){
         const cell=state.grid[y][x];if(!cell?.base243||!visible(...project([x,y],cell.base243)))continue;
         ctx.save();
-        if(glass277&&tier277(cell.base243)>glass277.k)ctx.clip(glass277.outside,'evenodd');
         podium(ctx,x,y,cell,{w:1,h:1});
         drawIsoTile(ctx,x,y,cell,0,night);ctx.restore();
         for(const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1]]){
@@ -6623,7 +6614,6 @@
       }
       for(const {g,c} of curveTopology215().items)if(c.base243){
         ctx.save();
-        if(glass277&&tier277(c.base243)>glass277.k)ctx.clip(glass277.outside,'evenodd');
         ctx.translate(0,-rise*c.base243);curvePaint215(ctx,g,night);ctx.restore();
       }
     }
@@ -6635,6 +6625,15 @@
       out.textContent=(aimMode?'Chạm đích trên bản đồ':aim?compare(edit,aim):type+' · '+fmt(edit.h))+(steep?' · ⚠ Dốc':'');
       out.style.color=steep?'#ffb879':'';
       menu.querySelector('[data-match]').textContent=aimMode?'Hủy nhắm':aim?'Khớp đích':'Nhắm đích';
+      const lock=menu.querySelector('[data-lock]');
+      lock.setAttribute('aria-pressed',String(tierLocked279));
+      lock.textContent=tierLocked279?'Khóa theo tầng ✓':'Khóa theo tầng';
+      for(const button of menu.querySelectorAll('[data-dh]')){
+        const d=Number(button.dataset.dh);
+        button.hidden=tierLocked279&&Math.abs(d)===.25;
+        button.textContent=tierLocked279?(d<0?'−1T':'+1T'):(d>0?'+':'')+d;
+        button.disabled=tierLocked279&&(tier277(edit.h)+Math.sign(d)<0||tier277(edit.h)+Math.sign(d)>tier277(MAX_ELEVATION));
+      }
     }
     function adjust(h){
       if(h<0||h>MAX_ELEVATION)return toast('Cao độ từ 0 đến 6');
@@ -6873,6 +6872,7 @@
         '@media(max-height:420px) and (orientation:landscape){#lane237:not(.advanced245){flex-wrap:nowrap;gap:6px}#lane237:not(.advanced245) .controls{gap:3px}#lane237:not(.advanced245) .compass{grid-template:34px 8px 34px/36px 8px 36px}#lane237:not(.advanced245) .compass button{width:36px;height:34px;min-height:0}#lane237:not(.advanced245) .controls button{min-height:25px;padding:2px 5px}}';
       css245.textContent+='#lane237:not(.following273) .edge273,#lane237.following273 .round245{display:none!important}'+
         '#lane237.following273 .edge273 button{flex:1 1 0;width:auto;min-width:0;min-height:34px;padding:3px;font-size:11px;white-space:nowrap}';
+      css245.textContent+='#laneActions237 [data-dh][hidden]{display:none!important}#lane237{padding-block:4px;gap:4px}#lane237 .controls{gap:3px}#laneActions237{padding-block:4px}#laneActions237 aside{gap:3px}';
       document.head.append(css245);
       for(const b of hud.querySelectorAll('[data-arc]')){
         b.onpointerenter=b.onpointerdown=()=>{ghostTurn=+b.dataset.arc;sync();};
@@ -6910,14 +6910,16 @@
         '<aside>'+[-.5,-.25,.25,.5].map(d=>'<button data-dh="'+d+'">'+(d>0?'+':'')+d+'</button>').join('')+
         '<button data-match>Nhắm đích</button><button data-lock>Khóa theo tầng</button></aside><button aria-label="Đóng">×</button>';
       const [toggle,reverse,remove]=menu.querySelectorAll('button');
-      for(const b of menu.querySelectorAll('[data-dh]'))b.onclick=()=>adjust(edit.h+Number(b.dataset.dh));
+      for(const b of menu.querySelectorAll('[data-dh]'))b.onclick=()=>{
+        if(!edit)return;
+        const d=Number(b.dataset.dh);
+        adjust(tierLocked279?(tier277(edit.h)+Math.sign(d))*MIN_OVERPASS_CLEARANCE:edit.h+d);
+      };
       menu.querySelector('[data-match]').onclick=()=>{
         if(aim){adjust(aim.h);aim=null;}else aimMode=!aimMode;
         info();
       };
-      menu.querySelector('[data-lock]').onclick=()=>{
-        const q={...edit};setTool('lane237');closeInspector();pen=q;laneCount=q.s?count(q.s):2;pendingSlope='flat';sync();
-      };
+      menu.querySelector('[data-lock]').onclick=()=>{tierLocked279=!tierLocked279;info();};
       const open=document.getElementById('height243');
       open.onclick=()=>{
         const tile=state.selectedTile;if(!tile)return;
