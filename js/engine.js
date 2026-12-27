@@ -4,7 +4,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v214-clean-core';
+    badge.textContent='v215-sidewalk-corners';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -2596,6 +2596,70 @@
     }
     return result;
   }
+  // V215: round only the *outside sidewalk* concavities of a paired
+  // junction. Work on the real outer-ribbon union, not on the asphalt.
+  // The two exposed boundary rays must bound an open exterior wedge.
+  // Cache the resulting polygons with the same topology revision as V214.
+  function junctionCornerFill215(index,centers){
+    const result=[],seen=new Set();
+    const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
+    const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
+    const dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
+    const norm=a=>{const l=Math.hypot(a[0],a[1]);return l>1e-8?[a[0]/l,a[1]/l]:[0,0];};
+    const at=(v,r,t)=>[v[0]+r[0]*t,v[1]+r[1]*t];
+    const inside=p=>junctionContains212(index,p[0],p[1]);
+    const id=p=>p.map(v=>Math.round(v*1000)).join(',');
+    for(const center of centers){
+      const polys=new Set(),edges=[],edgeIds=new Set();
+      for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+        const x=Math.round(center.x)+dx,y=Math.round(center.y)+dy;
+        if(isInBounds(x,y))for(const p of index.get(junctionKey212(x,y))||[])polys.add(p);
+      }
+      for(const p of polys)for(let i=0;i<p.length;i++){
+        const a=p[i],b=p[(i+1)%p.length],v=sub(b,a),l=Math.hypot(...v);
+        if(l<.16)continue;
+        const k=[id(a),id(b)].sort().join(':');
+        if(edgeIds.has(k))continue;edgeIds.add(k);
+        edges.push({a,b,l,r:[v[0]/l,v[1]/l]});
+      }
+      for(let i=0;i<edges.length;i++)for(let j=i+1;j<edges.length;j++){
+        const a=edges[i],b=edges[j],det=cross(a.r,b.r);
+        if(Math.abs(det)<.30)continue;
+        const delta=sub(b.a,a.a),t=cross(delta,b.r)/det,u=cross(delta,a.r)/det;
+        if(t<-.13||t>a.l+.13||u<-.13||u>b.l+.13)continue;
+        const v=at(a.a,a.r,t);
+        if(Math.hypot(v[0]-center.x,v[1]-center.y)>1.34)continue;
+        for(const signA of [-1,1])for(const signB of [-1,1]){
+          const r=[a.r[0]*signA,a.r[1]*signA],q=[b.r[0]*signB,b.r[1]*signB],cos=dot(r,q);
+          if(cos<-.72||cos>.94)continue;
+          const nr=norm([q[0]-cos*r[0],q[1]-cos*r[1]]),nq=norm([r[0]-cos*q[0],r[1]-cos*q[1]]);
+          const bis=norm([r[0]+q[0],r[1]+q[1]]);
+          const sig=Math.round(v[0]*25)+','+Math.round(v[1]*25)+':'+Math.round(Math.atan2(bis[1],bis[0])*10);
+          if(seen.has(sig))continue;
+          // Test both sides of each ray, so buried edges and enclosed
+          // asphalt holes cannot create a new sidewalk island.
+          const exposed=(ray,n,d)=>[.70,1].every(f=>{
+            const p=at(v,ray,d*f),eps=.016;
+            return inside(at(p,n,-eps))&&!inside(at(p,n,eps));
+          });
+          const max=cos>.5?.52:cos>-.1?.40:.32;
+          for(const d of [max,max*.80,max*.62]){
+            if(!exposed(r,nr,d)||!exposed(q,nq,d))continue;
+            const p=at(v,r,d),e=at(v,q,d);
+            if(inside([(p[0]+e[0])/2,(p[1]+e[1])/2]))continue;
+            if(inside([(p[0]+e[0]+2*v[0])/4,(p[1]+e[1]+2*v[1])/4]))continue;
+            const points=[v,p];
+            for(let k=1;k<=8;k++){
+              const f=k/8,g=1-f;
+              points.push([g*g*p[0]+2*g*f*v[0]+f*f*e[0],g*g*p[1]+2*g*f*v[1]+f*f*e[1]]);
+            }
+            result.push(points);seen.add(sig);break;
+          }
+        }
+      }
+    }
+    return result;
+  }
   function diagPaint204(ctx,cells,get=diagCell204,night=false){
     if(!cells.length)return;
     const live=get===diagCell204,scope=live?diagScope212():null;
@@ -2743,10 +2807,15 @@
     };
     for(const n of nodes)n.blockCap=capBlocked(n);
     let holes=[];
+    const cornerCenters=nodes.filter(n=>groupOf.has(key(n.x,n.y))||pairHubs.has(key(n.x,n.y)));
+    const cornerCache=live?(scope.cornerFill215||(scope.cornerFill215=new Map())):new Map();
     const layer=(kind,col,z,terminal,inflate=0,record=false)=>{
       ctx.fillStyle=col;ctx.beginPath();
+      const roundOuter=kind==='outer'&&cornerCenters.length>0;
+      const outerIndex=roundOuter&&!cornerCache.has(inflate)?junctionIndex212():null;
       const draw=(n,p,isCore=false)=>{
         poly(n,p,z);
+        if(outerIndex)junctionInsert212(outerIndex,absolute(n,p));
         if(record&&surfaces[kind])junctionInsert212(surfaces[kind],absolute(n,p));
         if(record&&kind==='asphalt'&&isCore)junctionInsert212(core,absolute(n,p));
       };
@@ -2785,6 +2854,10 @@
           const d=.16;
           junctionInsert212(core,[[h.x0-d,h.y0-d],[h.x1+d,h.y0-d],[h.x1+d,h.y1+d],[h.x0-d,h.y1+d]]);
         }
+      }
+      if(roundOuter){
+        if(outerIndex)cornerCache.set(inflate,junctionCornerFill215(outerIndex,cornerCenters));
+        for(const p of cornerCache.get(inflate)||[])draw({x:0,y:0},p);
       }
       ctx.fill();
     };
