@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v268-easy-follow';
+    badge.textContent='v269-one-button-edge';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -4471,12 +4471,64 @@
       }
       return best;
     }
+    // V269: use the active pen (or view centre) as the reference, no shoulder tap required.
+    function autoEdge269(){
+      const old=pen,ref=old?project(old.p,old.h):[state.cam.x,state.cam.y],forward=old&&exitDirection();
+      const options=[];
+      for(const e of state.lanes237){
+        const len=spanLength246(e),w=spacing(e,{laneCount});
+        if(len<.026||dist(project(e.from,e.h0),ref)>len*ISO_HW*2+w*ISO_HW*2+160/state.cam.zoom)continue;
+        const n=e.h0===e.h1?Math.max(2,Math.ceil(len/.18)):Math.max(1,Math.round(Math.abs(e.h1-e.h0)*4));
+        for(const side of [-1,1]){
+          let ts=Array.from({length:n+1},(_,i)=>i/n);
+          if(old&&e.h0===e.h1)ts.push(edgeParam268(e,old.p,side));
+          for(const t of new Set(ts)){
+            const q=sourcePoint247(e,t),p=edgePoint266(e,t,side),h=quant248(q.h);
+            if(Math.abs(h-q.h)>1e-5||(old&&Math.abs(old.h-h)>.025))continue;
+            const d=dist(project(p,h),ref)*state.cam.zoom;
+            if(d>(old?Math.max(72,(w+.8)*ISO_HW*state.cam.zoom):160))continue;
+            for(const sign of [-1,1]){
+              const left=sign>0?1-t:t;if(left*len<.026)continue;
+              const tangent=q.tangent.map(v=>v*sign);
+              let dt=Math.min(left,(shortStep?SHORT_STEP_LEN:1)/len);
+              if(e.h0!==e.h1){
+                const quarter=1/Math.max(1,Math.round(Math.abs(e.h1-e.h0)*4));
+                dt=Math.min(left,Math.max(quarter,Math.round(dt/quarter)*quarter));
+              }
+              if((left-dt)*len<.06)dt=left;
+              const piece=edgePiece266(e,t,clamp247(t+sign*dt),side);
+              if(!piece)continue;
+              const score=d+(forward?(1-dot(forward,tangent))*12:sign<0?1:0);
+              options.push({p,h,tangent,piece,score});
+            }
+          }
+        }
+      }
+      options.sort((a,b)=>a.score-b.score);
+      for(const q of options.slice(0,32)){
+        if(invalid(q.piece,splitAtEnds(q.piece)))continue;
+        // Start a new parallel stroke rather than shifting any committed road.
+        pen={p:q.p,h:q.h,tangent:q.tangent,edge268:true};
+        stack=[];aim=null;auto245=autoResult245=null;
+        accept(q.piece);return true;
+      }
+      return false;
+    }
+    function pressEdge269(){
+      const active=follow266;
+      follow266=true;connectMode247=false;connectA247=connectPreview247=null;
+      dir=null;ghostTurn=0;pendingSlope='flat';failed249=ahead249=null;auto245=autoResult245=null;clearHandles245();
+      if(pen){
+        const forward=exitDirection();
+        const next=forward&&(followDraft266(forward,true)||(!pen.source251&&followDraft266(forward.map(x=>-x),true)));
+        if(next&&!invalid(next,splitAtEnds(next))){accept(next);return;}
+        if(active&&pen.source251){toast('Hết mép đường liền mạch');sync();return;}
+      }
+      if(autoEdge269())return;
+      toast('Chưa tìm thấy mép trống cùng cao độ gần đầu bút');sync();
+    }
     function continueEdge268(){
-      if(!follow266||!pen)return;
-      dir=null;ghostTurn=0;failed249=null;
-      const forward=pen.tangent;
-      const s=forward&&(followDraft266(forward,true)||(!pen.source251&&followDraft266(forward.map(x=>-x),true)));
-      if(s)accept(s);else{toast('Chạm mép đường khác để bám tiếp');sync();}
+      pressEdge269();
     }
     // V267: flat D-pad strokes stop at the first actual same-grade junction.
     // Work in source space so splitting an Euler arc keeps exact graph nodes.
@@ -5936,10 +5988,10 @@
       hud.querySelector('[data-autoraise253]').textContent='Tự động nâng cầu trên: '+(autoRaise253?'Bật':'Tắt');
       const nextLabel=Math.abs(dh)<1e-9?'ngang':(dh>0?'↑ +':'↓ −')+Math.abs(dh).toFixed(2);
       output.textContent=pen?'Cao độ: '+pen.h.toFixed(2)+' (tiếp: '+nextLabel+')'+(advanced245?' · θ '+theta244(d):'')+(autoResult245?.missing?' · Thêm đốt để bo':'')+(steep?' · ⚠ Dốc':''):'Chạm điểm đầu';
-      if(follow266)output.textContent=pen?'Bám mép · h = '+fmt(pen.h)+' · Bấm hướng hoặc Bám tiếp':'Bám mép · Chạm gần sườn đường';
-      const nextEdge=hud.querySelector('[data-nextedge268]');nextEdge.hidden=!follow266;nextEdge.disabled=!pen;
+      if(follow266)output.textContent=pen?'Bám mép · h = '+fmt(pen.h)+' · Nhấn tiếp để kéo dài':'Bám mép · Tự tìm đường gần nhất';
+      const nextEdge=hud.querySelector('[data-nextedge268]');nextEdge.hidden=!follow266;nextEdge.disabled=false;hud.querySelector('[data-stopedge269]').hidden=!follow266;
       if(connectMode247)output.textContent=connectA247?'Nối: chạm đường B':'Nối: chạm đường A';
-      const follow=hud.querySelector('[data-follow266]');follow.setAttribute('aria-pressed',String(follow266));follow.textContent=follow266?'Bám ✓':'Bám mép';
+      const follow=hud.querySelector('[data-follow266]');follow.setAttribute('aria-pressed',String(follow266));follow.textContent=follow266?'Bám tiếp ➜':'Bám mép';
       const join=hud.querySelector('[data-connect247]');join.setAttribute('aria-pressed',String(connectMode247));join.textContent=connectMode247?'Hủy nối':'Nối';
       hud.classList.toggle('advanced245',advanced245);
       const advanced=hud.querySelector('[data-advanced245]');
@@ -5979,13 +6031,14 @@
         '<button data-count="2">2 làn</button><button data-count="1">1 làn</button></div>'+
         '<div><button data-grade="up">Đẩy lên</button><button data-grade="flat">Giữ ngang</button><button data-grade="down">Hạ thấp</button></div><button data-raise249 hidden>Nâng vượt</button>'+
         '<div><button data-undo>Lùi 1 đốt</button><button data-axis244 aria-pressed="true">Khóa trục ✓</button><button data-connect247>Nối</button><button data-follow266 aria-pressed="false">Bám mép</button><button data-done>Xong</button></div>'+
-        '<button data-nextedge268 hidden>Bám tiếp ➜</button><label class="round245">Độ bo <span>Gọn</span><input type="range" min="0" max="100" value="50" aria-label="Độ bo góc"><span>Rộng</span></label>'+
+        '<button data-nextedge268 hidden>Bám tiếp ➜</button><button data-stopedge269 hidden>Thoát bám mép</button><label class="round245">Độ bo <span>Gọn</span><input type="range" min="0" max="100" value="50" aria-label="Độ bo góc"><span>Rộng</span></label>'+
         '<button data-advanced245 aria-expanded="false">Nâng cao ▸</button></div>'+
         '<div class="arcs242"><button data-autoraise253>Tự động nâng cầu trên: Tắt</button><div><button data-arc="-1" aria-label="Rẽ trái tròn 90 độ">↺ 90°</button><button data-arc="1" aria-label="Rẽ phải tròn 90 độ">↻ 90°</button></div>'+
         '<div>'+BENDS243.map(v=>'<button data-angle="'+v+'">'+v+'°</button>').join('')+'</div>'+
         '<div><b>R</b>'+CLOVER_RADII.map(v=>'<button data-radius="'+v+'">'+v.toFixed(1)+'</button>').join('')+'</div></div>';
       hud.querySelector('[data-raise249]').onclick=raise249;
       hud.querySelector('[data-nextedge268]').onclick=continueEdge268;
+      hud.querySelector('[data-stopedge269]').onclick=()=>{follow266=false;dir=null;ghostTurn=0;sync();};
       hud.querySelector('[data-autoraise253]').onclick=()=>{autoRaise253=!autoRaise253;sync();};
       hud.querySelector('[data-advanced245]').onclick=()=>{advanced245=!advanced245;ghostTurn=0;sync();};
       hud.querySelector('.round245 input').oninput=e=>{
@@ -5995,7 +6048,7 @@
       handleLayer245=document.createElement('div');handleLayer245.id='cornerLayer245';handleLayer245.hidden=true;
       document.body.append(handleLayer245);
       const css245=document.createElement('style');
-      css245.textContent='#lane237 [data-nextedge268][hidden]{display:none!important}#lane237 [data-nextedge268]{min-height:42px;background:#9ce6c7;color:#173f35;font-weight:800;touch-action:manipulation;width:100%}'+
+      css245.textContent='#lane237 [data-stopedge269][hidden]{display:none!important}#lane237 [data-nextedge268][hidden]{display:none!important}#lane237 [data-nextedge268]{min-height:42px;background:#9ce6c7;color:#173f35;font-weight:800;touch-action:manipulation;width:100%}'+
         '#lane237 [data-raise249][hidden]{display:none!important}#lane237 [data-raise249]{background:#f5ca84;color:#392c1b;border:1px solid #fff0c2;font-weight:800}'+
         '#lane237:not(.advanced245) .arcs242,#lane237:not(.advanced245) [data-step],#lane237:not(.advanced245) [data-axis244],#lane237:not(.advanced245) .aux-axis{display:none!important}'+
         '#lane237:not(.advanced245) .compass{grid-template:40px 12px 40px/42px 12px 42px;gap:1px}'+
@@ -6035,12 +6088,7 @@
       };
       for(const b of hud.querySelectorAll('[data-grade]'))b.onclick=()=>{dir=null;ghostTurn=0;if(b.dataset.grade!=='flat')follow266=false;pendingSlope=b.dataset.grade;failed249=null;sync();};
       hud.querySelector('[data-axis244]').onclick=()=>{axisLock244=!axisLock244;sync();};
-      hud.querySelector('[data-follow266]').onclick=()=>{
-        follow266=!follow266;connectMode247=false;connectA247=connectPreview247=null;
-        dir=null;ghostTurn=0;pendingSlope='flat';failed249=ahead249=null;auto245=autoResult245=null;clearHandles245();
-        if(follow266)toast('Chạm gần mép đường, chọn hướng một lần rồi bấm Bám tiếp');
-        sync();
-      };
+      hud.querySelector('[data-follow266]').onclick=pressEdge269;
       hud.querySelector('[data-connect247]').onclick=()=>{follow266=false;connectMode247=!connectMode247;connectA247=connectPreview247=null;failed249=null;dir=null;ghostTurn=0;sync();};
       hud.querySelector('[data-done]').onclick=()=>setTool('select');
       hud.querySelector('[data-undo]').onclick=undoRoadStep250;
