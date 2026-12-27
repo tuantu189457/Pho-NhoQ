@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v244-axis-lock';
+    badge.textContent='v245-auto-fillet';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3185,7 +3185,7 @@
       return directions.filter(([x,y])=>Math.abs(x)+Math.abs(y)===(i%2?1:2))
         .reduce((best,d)=>score(d)>score(best)?d:best);
     }
-    let radius=CLOVER_RADII[1];
+    let radius=3;
     let degrees=90,ghostTurn=0,aim=null,edit=null,aimMode=false,axisLock244=true;
     const profiles=new WeakMap();
     // Integrate the exact piecewise-linear curvature in arc length. Keep
@@ -3193,7 +3193,7 @@
     function spiral(a,t){
       const angle=a.degrees*Math.PI/180,z=EULER_ZONE,L=a.radius*angle/(1-z);
       const theta=u=>a.turn*angle/(1-z)*(u<z?u*u/(2*z):u>1-z?1-z-(1-u)**2/(2*z):u-z/2);
-      const n=Math.max(96,Math.ceil(L/.025));
+      const n=a.auto245?Math.max(128,Math.ceil(angle*160)):Math.max(96,Math.ceil(L/.025));
       const vec=u=>[Math.cos(theta(u)),Math.sin(theta(u))];
       let table=profiles.get(a);
       if(!table){
@@ -3235,7 +3235,7 @@
       if(a.axis){
         const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
         return point(a.axis)&&point(a.origin)&&Math.abs(norm(a.axis)-1)<1e-5&&Math.abs(turn)===1&&
-          BENDS243.includes(a.degrees)&&CLOVER_RADII.includes(a.radius)&&[a.lo,a.hi].every(t=>Number.isFinite(t)&&t>=0&&t<=1)&&
+          (a.auto245?Number.isFinite(a.degrees)&&a.degrees>0&&a.degrees<=135&&Number.isFinite(a.radius)&&a.radius>=.1&&a.radius<=6:BENDS243.includes(a.degrees)&&CLOVER_RADII.includes(a.radius))&&[a.lo,a.hi].every(t=>Number.isFinite(t)&&t>=0&&t<=1)&&
           dist(spiral(a,0).p,s.from)<1e-5&&dist(spiral(a,1).p,s.to)<1e-5;
       }
       return Array.isArray(center)&&center.length===2&&center.every(Number.isFinite)&&
@@ -3976,7 +3976,7 @@
       }
       const q=hit?p:snap(p,0,.25);
       pen=hit||{p:q===p?p.map(v=>Math.round(v*4)/4):q,h:0,anchor:p};
-      pendingSlope=0;dir=null;ghostTurn=0;aim=null;stack=[];sync();
+      pendingSlope=0;dir=null;ghostTurn=0;aim=null;stack=[];auto245=autoResult245=null;sync();
     }
     function exitDirection(){
       if(!pen)return null;
@@ -4062,16 +4062,156 @@
       pushUndoSnapshot();state.lanes237=list;markRoadYardDirty();layer65.key='';
       updateHUD();saveGame();sync();
     }
+
+    // V245: raw polyline only lives during the stroke; actual trimmed spans
+    // and G2 curves persist through the existing lane schema.
+    const AUTO_DEFAULT245=3,AUTO_MAX245=6,AUTO_SHARE245=.48;
+    let auto245=null,autoResult245=null,autoRadius245=AUTO_DEFAULT245,advanced245=false;
+    let handleLayer245=null,drag245=null;
+    const handles245=new Map();
+    const close245=(a,b)=>dist(a,b)<1e-5;
+    const minR245=s=>Math.max(width(s)/2+.12,(width(s)/2+.08)/.86);
+    function geometry245(route,forced={}){
+      const raw=route.raw,base=route.base,runs=[],corners=[];
+      const attached=(p,h)=>base.some(e=>
+        (e.h0===h&&close245(e.from,p))||(e.h1===h&&close245(e.to,p))||
+        (!e.arc242&&e.h0===h&&e.h1===h&&dist(closestOn(e,p),p)<1e-5));
+      for(let k=0;k<raw.length;k++){
+        const s=raw[k],d=heading(s),len=dist(s.from,s.to),grade=(s.h1-s.h0)/len,prev=runs.at(-1);
+        if(prev&&count(prev.s)===count(s)&&close245(prev.to,s.from)&&prev.h1===s.h0&&
+          dot(prev.d,d)>.99999999&&Math.abs(prev.grade-grade)<1e-8&&!attached(s.from,s.h0)){
+          prev.to=s.to;prev.h1=s.h1;prev.len=dist(prev.from,prev.to);
+        }else runs.push({s,id:k,from:s.from,to:s.to,h0:s.h0,h1:s.h1,d,len,grade});
+      }
+      const closed=runs.length>2&&close245(runs[0].from,runs.at(-1).to)&&runs[0].h0===runs.at(-1).h1;
+      for(let j=0;j<runs.length;j++){
+        const b=runs[j],a=runs[j-1]||(closed?runs.at(-1):null);
+        if(!a||!close245(a.to,b.from)||a.h1!==b.h0||count(a.s)!==count(b.s)||attached(b.from,b.h0))continue;
+        const cos=Math.max(-1,Math.min(1,dot(a.d,b.d))),angle=Math.acos(cos)/radians244;
+        if(angle<.05||angle>135.000001)continue;
+        const turn=Math.sign(dot(normal(a.d),b.d));
+        const template={axis:a.d,origin:[0,0],turn,radius:1,degrees:Math.min(135,angle),lo:0,hi:1,auto245:true};
+        const sum=add(a.d,b.d,1),coef=dot(spiral(template,1).p,sum)/dot(sum,sum);
+        if(!(coef>0))continue;
+        const c={id:b.id,a,b,template,coef,p:b.from,h:b.h0,min:minR245(b.s)};
+        a.next=c;b.prev=c;corners.push(c);
+      }
+      for(const c of corners){
+        const {a,b,coef,min}=c;
+        const max=Math.min(AUTO_MAX245,(a.prev?AUTO_SHARE245:.94)*a.len/coef,(b.next?AUTO_SHARE245:.94)*b.len/coef);
+        const desired=route.overrides[c.id]??route.radius;
+        const r=Math.min(max,Math.max(min,desired),forced[c.id]??Infinity);
+        c.max=max;c.radius=r;
+        if(r+1e-8<min)continue;
+        const trim=r*coef;
+        if(a.len-trim<.027||b.len-trim<.027)continue;
+        const from=add(c.p,a.d,-trim),arc242={...c.template,origin:from,radius:r};
+        const to=spiral(arc242,1).p;
+        if(dist(to,add(c.p,b.d,trim))>1e-7)continue;
+        c.arc={...b.s,from,to,h0:Math.max(0,Math.min(MAX_ELEVATION,c.h-a.grade*trim)),
+          h1:Math.max(0,Math.min(MAX_ELEVATION,c.h+b.grade*trim)),arc242,axis244:true};
+        c.mid=circular(c.arc,.5);
+      }
+      const pieces=[];
+      for(const a of runs){
+        const from=a.prev?.arc?.to||a.from,to=a.next?.arc?.from||a.to;
+        const h0=a.prev?.arc?.h1??a.h0,h1=a.next?.arc?.h0??a.h1;
+        const len=dist(from,to),n=Math.max(1,Math.ceil(len/1.4));
+        if(len>.025)for(let j=0;j<n;j++)pieces.push({...a.s,from:j?mix(from,to,j/n):from,to:j===n-1?to:mix(from,to,(j+1)/n),
+          h0:j?h0+(h1-h0)*j/n:h0,h1:j===n-1?h1:h0+(h1-h0)*(j+1)/n,axis244:true});
+        if(a.next?.arc)pieces.push(a.next.arc);
+      }
+      return {list:base.concat(pieces),corners,missing:corners.filter(c=>!c.arc).length};
+    }
+    function solve245(route){
+      const limits={};let result=geometry245(route,limits);
+      for(let attempt=0;attempt<7;attempt++){
+        let changed=false;
+        for(const c of result.corners){
+          if(!c.arc||!invalid(c.arc,result.list.filter(e=>e!==c.arc)))continue;
+          limits[c.id]=attempt===6||c.radius<=c.min+.005?0:Math.max(c.min,c.radius*.72);changed=true;
+        }
+        if(!changed)return result;
+        result=geometry245(route,limits);
+      }
+      return result;
+    }
+    function clearHandles245(){
+      if(handleLayer245)handleLayer245.hidden=true;
+      for(const b of handles245.values())b.remove();handles245.clear();
+    }
+    function updateHandles245(){
+      if(!handleLayer245)return;
+      if(state.tool!=='lane237'||state.undergroundView||!autoResult245||!pen){clearHandles245();return;}
+      handleLayer245.hidden=false;
+      const active=new Set();
+      for(const c of autoResult245.corners){
+        if(!c.arc)continue;
+        active.add(c.id);let b=handles245.get(c.id);
+        if(!b){
+          b=document.createElement('button');b.type='button';b.className='corner245';
+          b.setAttribute('aria-label','Kéo chỉnh độ bo góc');
+          b.onpointerdown=e=>{
+            if(e.button!==0||!auto245)return;
+            e.preventDefault();e.stopPropagation();
+            const corner=autoResult245?.corners.find(x=>x.id===c.id);if(!corner?.arc)return;
+            const vertex=worldToScreen(...project(corner.p,corner.h)),mid=worldToScreen(...project(corner.mid.p,corner.mid.h));
+            const v=[mid.x-vertex.x,mid.y-vertex.y],len=Math.max(1,norm(v));
+            drag245={id:c.id,x:e.clientX,y:e.clientY,v:unit(v),len,r:corner.radius,last:-Infinity};
+            b.setPointerCapture(e.pointerId);
+          };
+          b.onpointermove=e=>{
+            if(drag245?.id!==c.id)return;
+            e.preventDefault();e.stopPropagation();
+            if(e.timeStamp-drag245.last<65)return;drag245.last=e.timeStamp;
+            const d=drag245,desired=d.r*(1+dot([e.clientX-d.x,e.clientY-d.y],d.v)/d.len);
+            changeRadius245(c.id,desired);
+          };
+          const end=e=>{
+            if(drag245?.id!==c.id)return;
+            e.stopPropagation();drag245=null;
+            if(b.hasPointerCapture(e.pointerId))b.releasePointerCapture(e.pointerId);
+          };
+          b.onpointerup=end;b.onpointercancel=end;
+          handleLayer245.append(b);handles245.set(c.id,b);
+        }
+        const pt=worldToScreen(...project(c.mid.p,c.mid.h));
+        b.style.left=pt.x+'px';b.style.top=pt.y+'px';
+      }
+      for(const [id,b] of handles245)if(!active.has(id)&&drag245?.id!==id){b.remove();handles245.delete(id);}
+    }
+    function changeRadius245(id,value){
+      if(!auto245)return;
+      const overrides=id===null?{}:{...auto245.overrides,[id]:Math.max(.1,Math.min(AUTO_MAX245,value))};
+      const next={...auto245,radius:autoRadius245,overrides},result=solve245(next);
+      auto245=next;autoResult245=result;
+      const last=stack.at(-1);if(last?.auto){last.after=result.list;last.route=next;}
+      commit(result.list);
+    }
+    function acceptAuto245(s){
+      const parts=splitAtEnds(s);
+      // Do not move a branch or older saved road.
+      const canContinue=auto245&&parts.length===state.lanes237.length&&parts.every((e,j)=>e===state.lanes237[j]);
+      const prior=canContinue?auto245:null;
+      const route={base:prior?prior.base:parts,raw:[...(prior?.raw||[]),s],radius:autoRadius245,overrides:prior?.overrides||{}};
+      const error=invalid(s,route.base.concat(route.raw.slice(0,-1)));
+      if(error){sync();toast(error);return;}
+      const result=solve245(route);
+      stack.push({s,before:state.lanes237,pen,auto:true,autoBefore:auto245,resultBefore:autoResult245,after:result.list,route});
+      auto245=route;autoResult245=result;aim=null;ghostTurn=0;
+      pen={p:s.to,h:s.h1,tangent:canonical244(heading(s))};
+      if(pen.h+pendingSlope>MAX_ELEVATION||pen.h+pendingSlope<0)pendingSlope=0;
+      commit(result.list);
+    }
     function place(i){
-      dir=i;
-      const s=draft();dir=null;accept(s);
+      dir=i;const s=draft();dir=null;if(s)acceptAuto245(s);else sync();
     }
     function accept(s){
       if(!s){sync();return;}
       const parts=splitAtEnds(s),error=invalid(s,parts);
       if(error){sync();toast(error);return;}
       // A snapped tap may split two spans. Undo restores both in the same operation.
-      aim=null;ghostTurn=0;stack.push({s,before:state.lanes237,pen});pen={p:s.to,h:s.h1,tangent:canonical244(endDir244(s))};
+      aim=null;ghostTurn=0;stack.push({s,before:state.lanes237,pen,autoBefore:auto245,resultBefore:autoResult245});auto245=autoResult245=null;pen={p:s.to,h:s.h1,tangent:canonical244(endDir244(s))};
       if(pen.h+pendingSlope>MAX_ELEVATION||pen.h+pendingSlope<0)pendingSlope=0;
       commit([...parts,s]);
     }
@@ -4373,6 +4513,7 @@
       return best?'Δθ '+best.angle.toFixed(1)+'° · Δ ngang '+best.lateral.toFixed(3)+' ô · Δ '+best.distance.toFixed(3):'';
     }
     function ghost(ctx,night){
+      updateHandles245();
       if(state.undergroundView)return;
       if(state.tool==='select'&&edit&&!menu.hidden){
         badge(ctx,edit,'h = '+fmt(edit.h));
@@ -4393,7 +4534,7 @@
         ctx.beginPath();ctx.arc(x,foot,3.4*u,0,Math.PI*2);ctx.fillStyle='#594e37';ctx.fill();ctx.stroke();ctx.restore();
       }
       const direction=exitDirection();
-      const label=(aim?compare(pen,aim):'h = '+fmt(pen.h))+' · θ '+theta244(direction);
+      const label=(aim&&advanced245?compare(pen,aim):'h = '+fmt(pen.h))+(advanced245?' · θ '+theta244(direction):'');
       if(dir===null&&(!ghostTurn||!exitDirection())){
         badge(ctx,pen,label,-26,axisColor244(direction));
         ctx.save();ctx.beginPath();ctx.arc(...project(pen.p,pen.h),3,0,Math.PI*2);
@@ -4413,8 +4554,8 @@
       ctx.beginPath();ctx.arc(...project(pen.p,pen.h),3,0,Math.PI*2);
       ctx.fillStyle=error?'#de564c':'#ffe694';ctx.fill();ctx.restore();
       badge(ctx,pen,label,-26,axisColor244(direction));
-      badge(ctx,{p:l.s.to,h:l.s.h1},error?'⚠ '+error:'Đích '+fmt(l.s.h1)+' · θ '+theta244(endDir244(l.s)),16,error?'#ff977d':axisColor244(endDir244(l.s)));
-      if(preview.closure)badge(ctx,{p:l.s.to,h:l.s.h1},preview.closure,38);
+      badge(ctx,{p:l.s.to,h:l.s.h1},error?'⚠ '+error:'Đích '+fmt(l.s.h1)+(advanced245?' · θ '+theta244(endDir244(l.s)):''),16,error?'#ff977d':axisColor244(endDir244(l.s)));
+      if(advanced245&&preview.closure)badge(ctx,{p:l.s.to,h:l.s.h1},preview.closure,38);
     }
 
     function podium(ctx,x,y,cell,sz){
@@ -4541,7 +4682,7 @@
       closeInspector();editor(hit);return true;
     }
     function reset(){
-      edit=aim=null;aimMode=false;ghostTurn=0;pen=null;pendingSlope=0;dir=null;laneCount=2;shortStep=false;stack=[];selected=null;
+      edit=aim=null;aimMode=false;ghostTurn=0;pen=null;pendingSlope=0;dir=null;laneCount=2;shortStep=false;stack=[];selected=null;auto245=autoResult245=drag245=null;clearHandles245();
       if(menu)menu.hidden=true;
       sync();
     }
@@ -4550,7 +4691,12 @@
       if(!hud)return;
       hud.hidden=state.tool!=='lane237';
       const output=hud.querySelector('output'),d=exitDirection();
-      output.textContent=pen?'Cao độ: Tầng '+pen.h.toFixed(2)+' · θ '+theta244(d):'Chạm điểm đầu';
+      output.textContent=pen?'Cao độ '+pen.h.toFixed(2)+(advanced245?' · θ '+theta244(d):'')+(autoResult245?.missing?' · Thêm đốt để bo':''):'Chạm điểm đầu';
+      hud.classList.toggle('advanced245',advanced245);
+      const advanced=hud.querySelector('[data-advanced245]');
+      advanced.textContent=advanced245?'Nâng cao ▾':'Nâng cao ▸';
+      advanced.setAttribute('aria-expanded',String(advanced245));
+      if(state.tool!=='lane237')clearHandles245();
       output.style.color=pen&&d&&axisColor244(d)==='#79e69b'?'#218044':'';
       const axisButton=hud.querySelector('[data-axis244]');
       if(axisButton){axisButton.setAttribute('aria-pressed',String(axisLock244));axisButton.textContent=axisLock244?'Khóa trục ✓':'Khóa trục';}
@@ -4582,10 +4728,30 @@
         '<button data-step="short">Ngắn</button><button data-step="normal">Chuẩn</button>'+
         '<button data-count="2">2 làn</button><button data-count="1">1 làn</button></div>'+
         '<div><button data-grade="1">Đẩy lên</button><button data-grade="0">Giữ ngang</button><button data-grade="-1">Hạ thấp</button></div>'+
-        '<div><button data-undo>Lùi 1 đốt</button><button data-axis244 aria-pressed="true">Khóa trục ✓</button><button data-done>Xong</button></div></div>'+
+        '<div><button data-undo>Lùi 1 đốt</button><button data-axis244 aria-pressed="true">Khóa trục ✓</button><button data-done>Xong</button></div>'+
+        '<label class="round245">Độ bo <span>Gọn</span><input type="range" min="0" max="100" value="50" aria-label="Độ bo góc"><span>Rộng</span></label>'+
+        '<button data-advanced245 aria-expanded="false">Nâng cao ▸</button></div>'+
         '<div class="arcs242"><div><button data-arc="-1" aria-label="Rẽ trái tròn 90 độ">↺ 90°</button><button data-arc="1" aria-label="Rẽ phải tròn 90 độ">↻ 90°</button></div>'+
         '<div>'+BENDS243.map(v=>'<button data-angle="'+v+'">'+v+'°</button>').join('')+'</div>'+
         '<div><b>R</b>'+CLOVER_RADII.map(v=>'<button data-radius="'+v+'">'+v.toFixed(1)+'</button>').join('')+'</div></div>';
+      hud.querySelector('[data-advanced245]').onclick=()=>{advanced245=!advanced245;ghostTurn=0;sync();};
+      hud.querySelector('.round245 input').oninput=e=>{
+        autoRadius245=Math.max(.1,AUTO_MAX245*Number(e.target.value)/100);
+        if(auto245)changeRadius245(null,autoRadius245);else sync();
+      };
+      handleLayer245=document.createElement('div');handleLayer245.id='cornerLayer245';handleLayer245.hidden=true;
+      document.body.append(handleLayer245);
+      const css245=document.createElement('style');
+      css245.textContent='#lane237:not(.advanced245) .arcs242,#lane237:not(.advanced245) [data-step],#lane237:not(.advanced245) [data-axis244],#lane237:not(.advanced245) .aux-axis{display:none!important}'+
+        '#lane237:not(.advanced245) .compass{grid-template:40px 12px 40px/42px 12px 42px;gap:1px}'+
+        '#lane237:not(.advanced245) .lane-width{display:flex;flex-wrap:wrap}#lane237:not(.advanced245) .lane-width output{flex:1 0 100%;text-align:center}'+
+        '#lane237 .round245{display:flex;align-items:center;gap:5px;white-space:nowrap;font-size:11px}#lane237 .round245 input{width:110px;min-width:52px;flex:1;accent-color:#a7e8cf;touch-action:none}'+
+        '#lane237 [data-advanced245]{min-height:24px;padding:2px 6px;background:transparent;color:#fff;border:1px solid #ffffff50;font-size:10px}'+
+        '#cornerLayer245{position:fixed;inset:0;z-index:1350;pointer-events:none}#cornerLayer245[hidden]{display:none}'+
+        '#cornerLayer245 .corner245{position:absolute;width:30px;height:30px;padding:0;transform:translate(-50%,-50%);border:0;background:transparent;pointer-events:auto;touch-action:none;cursor:grab}'+
+        '#cornerLayer245 .corner245:after{content:"";position:absolute;inset:7px;background:#ffdc8a;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 5px #253b43bb}'+
+        '@media(max-height:420px) and (orientation:landscape){#lane237:not(.advanced245){flex-wrap:nowrap;gap:6px}#lane237:not(.advanced245) .controls{gap:3px}#lane237:not(.advanced245) .compass{grid-template:34px 8px 34px/36px 8px 36px}#lane237:not(.advanced245) .compass button{width:36px;height:34px;min-height:0}#lane237:not(.advanced245) .controls button{min-height:25px;padding:2px 5px}}';
+      document.head.append(css245);
       for(const b of hud.querySelectorAll('[data-arc]')){
         b.onpointerenter=b.onpointerdown=()=>{ghostTurn=+b.dataset.arc;sync();};
         b.onclick=()=>quarter(+b.dataset.arc);
@@ -4615,8 +4781,9 @@
       hud.querySelector('[data-axis244]').onclick=()=>{axisLock244=!axisLock244;sync();};
       hud.querySelector('[data-done]').onclick=()=>setTool('select');
       hud.querySelector('[data-undo]').onclick=()=>{
-        const last=stack.pop();if(!last||!state.lanes237.includes(last.s))return reset();
+        const last=stack.pop();if(!last||(last.auto?last.after!==state.lanes237:!state.lanes237.includes(last.s)))return reset();
         const {s,before}=last;
+        auto245=last.autoBefore||null;autoResult245=last.resultBefore||null;
         pen=last.pen;ghostTurn=0;aim=null;laneCount=count(s);pendingSlope=0;dir=null;commit(before);
       };
       menu=document.createElement('section');menu.id='laneActions237';
@@ -4643,7 +4810,7 @@
         if(e.timeStamp-lastAim<50)return;lastAim=e.timeStamp;
         if(!pen||state.tool!=='lane237'||state.undergroundView)return;
         const box=canvas.getBoundingClientRect(),w=screenToWorld(e.clientX-box.left,e.clientY-box.top);
-        aim=pick(w);if(aim&&exitDirection()&&!ghostTurn&&dir===null){ghostTurn=1;sync();}
+        aim=pick(w);if(advanced245&&aim&&exitDirection()&&!ghostTurn&&dir===null){ghostTurn=1;sync();}
       });
       const close=menu.querySelector('[aria-label]'),flow=menu.querySelector('[data-flow]');
       flow.onclick=()=>{
