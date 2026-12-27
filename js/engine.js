@@ -803,9 +803,10 @@
   ]}];
   const LANDMARK_IDS=cityPacks196.flatMap(p=>p.groups.flatMap(g=>g.ids));
   const isLandmarkItem=id=>LANDMARK_IDS.includes(id);
+  const landmarkScale197=id=>id==='lm_sg_palace'?.76:id==='lm_sg_cathedral'?.80:id==='lm_sg_times'||id==='lm_sg_centre'?.82:.86;
   for(const [id,name,card,w,h,renderHeight,cost,desc,group] of district196){
     BUILDING_SIZES[id]={w,h};
-    BUILDINGS[id]={id,name,card,cost,renderHeight,desc,landmarkInfo:[name,'Quận 1 · TP-HCM',desc],
+    BUILDINGS[id]={id,name,card,cost,renderHeight:Math.ceil(renderHeight*landmarkScale197(id)),desc,landmarkInfo:[name,'Quận 1 · TP-HCM',desc],
       cat:group==='com'?'com':'special',maint:0,unlockPop:0,power:0,water:0,popCap:0,jobs:0,income:0,happy:0,poll:0,radius:0};
     cache192.set(id,[]);
   }
@@ -829,10 +830,11 @@
       if(list.length)continue;
       for(let i=0;i<8;i++){
         const rot=i%4,night=i>=4,fw=rot%2?h:w,fh=rot%2?w:h;
-        const ax=fh*ISO_HW+3,ay=roof+ISO_HH+7;
+        const height=isLandmarkItem(id)?BUILDINGS[id].renderHeight:roof;
+        const ax=fh*ISO_HW+3,ay=height+ISO_HH+7;
         const sw=(fw+fh)*ISO_HW+6,sh=ay+(fw+fh-1)*ISO_HH+4;
         const canvas=document.createElement('canvas');
-        const density=isLandmarkItem(id)?1.32:1.6;
+        const density=isLandmarkItem(id)?1.25:1.6;
         canvas.width=Math.ceil(sw*density);canvas.height=Math.ceil(sh*density);
         const c=canvas.getContext('2d');
         c.scale(canvas.width/sw,canvas.height/sh);c.translate(ax,ay-ISO_HH);
@@ -991,6 +993,9 @@
     for(let x=6;x<W-1;x+=6)line(P(x,1),P(x,D-1),'#bfb6a8',.36);
     for(let y=6;y<D-1;y+=6)line(P(1,y),P(W-1,y),'#bfb6a8',.36);
     if(isLandmarkItem(id)){
+      // Scale around the rotated lot centre, leaving the paving and grid anchor unchanged.
+      const k=landmarkScale197(id),[cx,cy]=P(W/2,D/2);
+      c.save();c.translate(cx*(1-k),cy*(1-k));c.scale(k,k);
       const ochre='#e9c382',brick='#bd6950',slate='#59777a',cream='#fff0ce',brass='#c19658',
         light=n?'#fff1c7':ivory,deep=n?'#30384a':'#446475',front=r<2;
       const ring=(x,y,radius,fill,stroke=ink,width=.55)=>{
@@ -1059,7 +1064,14 @@
       }
       function spire(x,y,z,size,h,col){
         const b=[[x-size,y-size],[x+size,y-size],[x+size,y+size],[x-size,y+size]].map(p=>P(...p,z)),tip=P(x,y,z+h);
-        for(let i=0;i<4;i++)if(b[i][0]>b[(i+1)%4][0])poly([b[i],b[(i+1)%4],tip],i%2?hexShade(col,-20):col);
+        // Four triangular planes share a square cornice and one apex. Cull away-facing planes.
+        for(let i=0;i<4;i++){
+          const a=b[i],e=b[(i+1)%4];
+          if(a[0]<=e[0])continue;
+          const lit=a[1]>e[1];
+          poly([a,e,tip],hexShade(col,lit?24:-43),ink,.85);
+          line([(a[0]+e[0])/2,(a[1]+e[1])/2],tip,lit?'#ced5ce':'#768691',.48);
+        }
         line(tip,P(x,y,z+h+5),ink,1);
         line(P(x-1.8,y,z+h+3),P(x+1.8,y,z+h+3),ink,1);
       }
@@ -1140,24 +1152,49 @@
         });
         for(const x of [8,65])canopy(x,51,29,10,'#bc6448',4);
       }else if(id==='lm_sg_cathedral'){
-        stage(()=>{
-          block(24,4,54,42,0,25,brick,brick,arcade);
-          roof(23,3,56,44,25,14,'#994638',4);
-        },()=>{
-          block(37,43,28,14,0,32,brick,brick,(L,h,s)=>{
-            cornice(L,h);arch(L*.19,1,L*.62,14,deep,cream,1.3);
-            if(s==='F'||s==='B')dial(L/2,23,7.1,true);
-          });
-          roof(36,42,30,16,32,10,brick,10);stairs(37,57,28,6);
-          for(const x of (r===0||r===3?[18,67]:[67,18])){
-            block(x,39,17,18,0,51,stone,brick,(L,h)=>{
-              cornice(L,h);for(const z of [1,18,34]){arch(3,z+1,L-6,12,n?'#ffd98c':'#554745',cream,.87);rect(0,z+14,L,1.65,cream);}
-              for(const u of [1,L-2])rect(u,0,1,h,stone);
-            });
-            block(x-.5,38.5,18,19,51,2,ivory,steel);
-            spire(x+8.5,48,53,8.8,30,'#818e93');
+        // All three bays share the front plane y=57 and meet the nave at y=39.
+        const leftNear=r===1||r===2;
+        const nave=()=>{
+          block(19,5,64,34,0,23,brick,brick,arcade);
+          const ridge=[P(51,5,39),P(51,39,39)];
+          const end=front?39:5;
+          poly([P(19,end,23),P(83,end,23),P(51,end,39)],brick);
+          for(const x of leftNear?[83,19]:[19,83]){
+            const face=[P(x,5,23),P(x,39,23),ridge[1],ridge[0]];
+            poly(face,(x===19)===leftNear?'#a25040':'#cc7451');
+            roofRibs193(c,face,10);
           }
-        });garden();
+          line(...ridge,cream,.8);
+        };
+        const bell=x=>{
+          block(x,39,18,18,0,49,stone,brick,(L,h)=>{
+            cornice(L,h);
+            for(const z of [1,17,33]){
+              arch(3,z+1,L-6,12,n?'#ffcf84':'#594749',cream,1.15);
+              rect(0,z+14,L,1.55,cream);
+            }
+            for(const u of [1,L-2])rect(u,0,1,h,stone);
+          });
+          block(x-.4,38.6,18.8,18.8,49,2,ivory,steel);
+          spire(x+9,48,51,9,29,'#7a8993');
+        };
+        stage(nave,()=>{
+          bell(leftNear?65:19);
+          block(37,39,28,18,0,31,brick,brick,(L,h,s)=>{
+            cornice(L,h);
+            if(s==='F'||s==='B'){
+              arch(6,1,16,14,n?'#efb778':deep,cream,1.45);
+              dial(14,22,6.8,true);
+            }
+          });
+          for(const x of leftNear?[65,37]:[37,65])
+            poly([P(x,39,31),P(x,57,31),P(51,57,39),P(51,39,39)],'#914939');
+          poly([P(37,front?57:39,31),P(65,front?57:39,31),P(51,front?57:39,39)],brick,cream,1);
+          
+          bell(leftNear?19:65);
+        });
+        if(front)stairs(37,57,28,6);
+        garden();
       }else if(id==='lm_sg_post'){
         block(4,6,94,43,0,22,ivory,'#edc574',arcade);
         vault(6,7,90,40,22,12,'#729090');
@@ -1223,7 +1260,7 @@
           });stairs(25,54,52,8);
         });garden();
       }
-      return;
+      c.restore();return;
     }
 
     for(let i=1;i<=4;i++)tile(1+i,1+i,W-2-2*i,D-4-2*i,0,'rgba(43,41,48,.083)',null);
