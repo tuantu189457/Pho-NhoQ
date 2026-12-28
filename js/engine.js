@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v295-traverse-merge';
+    badge.textContent='v296-bidirectional-merge';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -4114,6 +4114,16 @@
     function network(){
       if(cache?.list!==state.lanes237){
         cache=lastBuilt277?.list===state.lanes237?lastBuilt277:build(state.lanes237);
+        // Use actual directed nodes, including splits and reversed carriageways.
+        cache.free296=new Set();
+        cache.bySource296=new Map();
+        for(const l of cache.lanes){
+          if(!cache.bySource296.has(l.source))cache.bySource296.set(l.source,[]);
+          cache.bySource296.get(l.source).push(l);
+          if(!l.b.outs.length&&l.b.ins.length===1&&!l.s.edgeTo283&&!l.mate&&
+             close245(l.s.to,l.source.to)&&Math.abs(l.s.h1-l.source.h1)<1e-6)
+            cache.free296.add(l.source);
+        }
         mouths292(cache.lanes);
         cache.dividers276=dividers276(cache.lanes);
         for(const l of cache.lanes){
@@ -4576,12 +4586,26 @@
       const heads=[...endpoints.values()].filter(Boolean);
       headCache276={list:state.lanes237,heads};return heads;
     }
+    // Promote only genuine curved exits. Keep the deck in the picker so
+    // a second tap can still select its body, including the opposite half.
+    function preferExit296(world,list){
+      const z=state.cam.zoom,finger=[world.x,world.y],net=network();
+      const radius=Math.min(26,Math.max(14,ISO_HH*z*.85));
+      for(let i=0;i<list.length;i++){
+        const s=list[i].s;
+        if(!s?.arc242||!net.free296.has(s))continue;
+        const d=dist(project(s.to,s.h1),finger);
+        if(d*z<=radius)list[i]={...sourcePoint247(s,1),d,inside:3,free296:true};
+      }
+      return list.sort(rank252);
+    }
     function headHits276(world,list){
       const finger=[world.x,world.y],z=state.cam.zoom,hits=new Map();
       for(const q of heads276()){
         const d=dist(project(q.p,q.h),finger);
-        if(d*z>Math.min(22,Math.max(10,ISO_HH*z*.72)))continue;
-        if(!hits.has(q.s)||hits.get(q.s).d>d)hits.set(q.s,{...q,d,inside:2});
+        const curved=!connectMode247&&q.t===1&&q.s.arc242&&network().free296.has(q.s);
+        if(d*z>(curved?Math.min(26,Math.max(14,ISO_HH*z*.85)):Math.min(22,Math.max(10,ISO_HH*z*.72))))continue;
+        if(!hits.has(q.s)||hits.get(q.s).d>d)hits.set(q.s,{...q,d,inside:curved?3:2});
       }
       if(hits.size&&!connectMode247)return [...hits.values()].sort(rank252);
       return [...hits.values(),...list.filter(q=>!hits.has(q.s))].sort(rank252);
@@ -5165,6 +5189,25 @@
     // Resolve the real directed spans, not the stored A -> B of a road.
     // Paired spans share a group even when the player tapped the other half.
     const plans293=new WeakMap(),minFlow293=Math.cos(65*radians244);
+    // Follow the selected deck across short cuts in either direction.
+    // A different elevation or an unrelated crossing is never a receiver.
+    function receiver296(head,point){
+      const net=network(),sources=new Set(),seen=new Set();
+      const queue=[...(net.bySource296.get(head)||[])];
+      for(const l of queue){
+        if(seen.has(l))continue;
+        seen.add(l);sources.add(l.source);
+        if(l.mate)for(const peer of net.bySource296.get(l.mate.source)||[]){
+          if(peer.mate?.source===l.source&&!seen.has(peer))queue.push(peer);
+        }
+        for(const back of [false,true]){
+          if(dist(point,back?l.s.from:l.s.to)>2.3)continue;
+          const adjacent=through295(l,l.inner?-l.inner:0,back,seen);
+          if(adjacent)queue.push(adjacent);
+        }
+      }
+      return sources;
+    }
     function targets293(s,manual=false,preferred=null,diagnose=false){
       const run=endDir244(s),p=s.to,net=network(),targets=[];
       const span=spanLength246(s),local=new Set(localSources278(s));
@@ -5172,7 +5215,7 @@
       for(const lane of net.lanes){
         const e=lane.source;
         if(!local.has(e)||e===s||e.edgeFrom283||e.edgeTo283)continue;
-        if(preferred&&e!==preferred&&!lane.group?.has(preferred))continue;
+        if(preferred && (preferred instanceof Set ? !preferred.has(e) : e!==preferred&&!lane.group?.has(preferred)))continue;
         if(dist(lane.mid,p)>lane.length*.5+2.5)continue;
         const q=closest247(lane.s,p),offset=delta(q.p,p),axis=q.tangent,n=normal(axis);
         const lateral=dot(offset,n),paired=!!(lane.mate&&lane.inner);
@@ -5194,11 +5237,11 @@
           if(!side||Math.abs(lateral)<.01||dist(closest247(lane.s,s.from).p,s.from)<.015)continue;
           if(!manual&&(side*dot(run,n)>1e-6||side*dot(delta(q.p,probes[0]),n)<0))continue;
         }
-        const range=preferred?1.8:manual?LIMITS288.radius:EDGE_RADIUS287;
+        const range=manual?LIMITS288.radius:EDGE_RADIUS287;
         if(gap>range+1e-6)continue;
         if([lane.s.from,lane.s.to].some(a=>close245(a,s.from))&&Math.abs(q.h-s.h0)<.025)continue;
-        const error=dh>EDGE_DH287+1e-6?'Lệch quá 1,5 tầng':
-          align<minFlow293-1e-8?'Góc nhập quá lớn hoặc ngược chiều':'';
+        const error=dh>EDGE_DH287+1e-6?'Chênh '+dh.toFixed(2)+' tầng (targets293.dh)':
+          align<minFlow293-1e-8?'Góc '+Math.round(Math.acos(Math.max(-1,Math.min(1,align)))/radians244)+'° vượt 65° (targets293.align)':'';
         if(error&&!diagnose)continue;
         const mouth=add(q.p,n,side*width(lane.s)*(count(lane.s)-1)/(2*count(lane.s)));
         targets.push({lane,side,q,gap,dh,mouth,error,target:e,
@@ -5247,7 +5290,21 @@
         }
         return null;
       }
-      return {at,total:Math.max(0,d)};
+      // A short deck may need the shoulder entry upstream of the original
+      // projection. Follow real incoming arms, never extrapolate past a cap.
+      function guide296(station){
+        if(station>=0)return at(station);
+        let lane=target.lane,along=target.q.t*lane.length+station;
+        const visited=new Set();
+        while(along<0){
+          visited.add(lane);
+          lane=through295(lane,target.side,true,visited);
+          if(!lane)return null;
+          along+=lane.length;
+        }
+        return {lane,end:sourcePoint247(lane.s,along/lane.length)};
+      }
+      return {at,guide296,total:Math.max(0,d)};
     }
     // Back up only the start of the blend. A circular prefix keeps its
     // original center and radius, and a spiral keeps its original parameters.
@@ -5261,12 +5318,15 @@
       if(a)prefix.arc242=a.axis?{...a,hi:a.lo+(a.hi-a.lo)*t}:{...a,span:(a.span||1)*t};
       return prefix;
     }
-    function taper293(original,manual=false,preferred=null){
+    function taper293(original,manual=false,preferred=null,resolved=null){
       const list=state.lanes237,placed=list.includes(original);
-      const targets=targets293(original,manual,preferred);
+      const targets=resolved||targets293(original,manual,preferred);
       if(!targets.length)return null;
       const base=placed?list.filter(e=>e!==original):splitPoints247(list,[{p:original.from,h:original.h0}]);
-      let error='';
+      let error='',progress=-1;
+      function rejected(stage,reason,where){
+        if(stage>progress){progress=stage;error=reason+' ('+where+')';}
+      }
       for(const target of targets){
         const {side}=target,route=corridor295(target);
         const maximum=Math.min(4,route.total-.065);
@@ -5280,6 +5340,7 @@
         }
         // Retry at a different station or with more approach length instead
         // of rejecting a whole arm on the first bad chord or tight radius.
+        if(!goals.length)rejected(0,'Không có cạnh đủ dài để tách nút','corridor295.at');
         const retreats=[0,.35,.65,.95,1.25,1.55,1.85];
         for(const retreat of retreats){
           const s=prefix295(original,retreat);
@@ -5292,19 +5353,28 @@
           for(const goal of goals){
             const {lane,end,walked}=goal,axis=end.tangent;
             const length=goal.station;
-            if(length<=0&&!retreat)continue;
+            if(length<=0&&!retreat){rejected(1,'Hết đường tại điểm nhập','corridor295.total');continue;}
             const to=add(end.p,normal(axis),side*width(lane.s)*(count(lane.s)-1)/(2*count(lane.s)));
             // At a median, clear the physical edge before climbing. This
             // preserves both the circular approach and the opposite deck.
             let start=s.to,tangent=run,lead=null;
             if(needsLead){
-              if(length-leadLength<.90)continue;
-              const guide=route.at(leadLength);
-              if(!guide)continue;
+              // A retreat moves the entry as well as the start of the curve.
+              // Reserve room for the final taper, then fit the low lead.
+              const along=dot(delta(target.q.p,s.to),target.q.tangent);
+              const tight=length-along<leadLength+1.3;
+              const station=Math.min(along+leadLength,length-1.02);
+              if(station-along<.6){rejected(2,'Đoạn ra mép còn '+(length-along).toFixed(2)+' ô','taper293.leadLength');continue;}
+              const guide=route.guide296(station);
+              if(!guide){rejected(2,'Không tìm thấy mép cầu phía trước','corridor295.at');continue;}
               tangent=guide.end.tangent;
-              start=add(guide.end.p,normal(tangent),side*(spacing(s,guide.lane.s)+.21));
+              start=add(guide.end.p,normal(tangent),side*(spacing(s,guide.lane.s)+(tight ? .15 : .21)));
               const v=delta(s.to,start);
-              const cp=[[0,0],add([0,0],run,turn294>.75 ? .60 : turn294>.4 ? .45 : .28),
+              const leadSpan=norm(v);
+              const cp=(tight||retreat)&&dot(run,normal(tangent))*side>=-1e-6?
+                [[0,0],add([0,0],run,leadSpan*.20),add([0,0],run,leadSpan*.40),
+                 add(v,tangent,-leadSpan*.4),add(v,tangent,-leadSpan*.2),v]:
+                [[0,0],add([0,0],run,turn294>.75 ? .60 : turn294>.4 ? .45 : .28),
                 add([0,0],tangent,turn294>.75 ? .90 : turn294>.4 ? .70 : .54),
                 add(v,tangent,-.32),add(v,tangent,-.16),v];
               lead={from:s.to,to:start,h0:s.h1,h1:s.h1,laneCount:count(s),oneWay:true,
@@ -5313,19 +5383,24 @@
             }
             const chord=delta(start,to),lateral=Math.abs(dot(chord,normal(axis)));
             const forward=dot(chord,axis),reach=norm(chord);
-            if(forward<.35||reach<.93||dot(run,axis)<-.05)continue;
+            if(forward<.35||reach<.93||dot(run,axis)<-.05){
+              if(forward<.35)rejected(3,'Khoảng xuôi chỉ '+forward.toFixed(2)+' ô','taper293.forward');
+              else if(reach<.93)rejected(3,'Đoạn nối chỉ '+reach.toFixed(2)+' ô','taper293.reach');
+              else rejected(3,'Làn nhận quay ngược hướng','taper293.axis');
+              continue;
+            }
             // Tangent Bézier handles hold the outer lane before the final blend.
             const turn=Math.abs(dot(run,normal(axis)));
             const soften=!lead&&!s.arc242&&turn>.25&&lateral<turn*.86;
             const entry=soften?unit(mix(run,axis,.64)):tangent;
             const scale=Math.min(reach,forward*1.2);
             const u=Math.min(scale*.34,Math.max(.38,lateral*.75/Math.max(.01,Math.abs(dot(entry,normal(axis))))));
-            const w=scale*.34,shoulder=side*Math.min(.24,lateral*.55);
+            const w=scale*.34,shoulder=lead&&reach<1.4?0:side*Math.min(.24,lateral*.55);
             const cp=[[0,0],add([0,0],entry,u*.60),add([0,0],entry,u),
               add(add(chord,axis,-w),normal(axis),shoulder),add(chord,axis,-w*.48),chord];
             const arc242={axis:entry,origin:start,ease294:!!lead,lo:0,hi:1,turn:1,degrees:90,radius:1,loop278:cp};
             const profile=loopProfile278(arc242);
-            if(!profile.valid||profile.minRadius<width(s)/2+.10){error||='Cua quá gắt để nối an toàn';continue;}
+            if(!profile.valid||profile.minRadius<width(s)/2+.10){rejected(4,'Cua quá gắt','loopProfile278.minRadius');continue;}
             // Split only the vertical profile of a long arc. Both pieces keep
             // the original center, turn and exact parameter range in XY.
             const span=spanLength246(s),tail=Math.min(span,2.4);
@@ -5347,13 +5422,21 @@
             const candidate={from:start,to,h0:approach.at(-1).h1,h1:end.h,laneCount:count(s),oneWay:true,
               roadClass:'highway',axis244:true,exactHeight287:true,arc242,taper293:true,edgeTo283:{p:end.p,h:end.h,side}};
             const pieces=[...approach,candidate];
-            if(lead&&!validArc(lead)){error='Không đủ bán kính bo ra mép cầu';continue;}
-            if(normalize(pieces).length!==pieces.length){error='Ngoài bản đồ';continue;}
+            if(lead&&!validArc(lead)){rejected(4,'Không đủ bán kính bo ra mép cầu','validArc.lead');continue;}
+            if(normalize(pieces).length!==pieces.length){
+              const broken=pieces.find(e=>!normalize([e]).length);
+              if(broken?.arc242&&!validArc(broken))rejected(5,'Cung nối không hợp lệ','validArc');
+              else if(broken&&dist(broken.from,broken.to)<=.025)rejected(5,'Đốt nối quá ngắn','normalize.dist');
+              else rejected(5,'Đầu nối ngoài giới hạn bản đồ','normalize');
+              continue;
+            }
             const parts=splitPoints247(base,[{p:end.p,h:end.h,exact287:true}]);
             const result=[...parts,...pieces],net=build(result),built=net.lanes;
             const ramp=built.find(l=>l.source===candidate);
             if(ramp?.b.edgeJoin283?.ramp!==ramp||!ramp.a.ins.some(l=>l.source===approach.at(-1))){
-              error='Không mở được khe nhập làn';continue;
+              if(ramp?.b.edgeJoin283?.ramp!==ramp)rejected(6,'Thiếu nút nối với làn chính','edgeGeometry283.edgeJoin283');
+              else rejected(6,'Đầu nhánh chưa nối với dốc','taper293.ramp.a.ins');
+              continue;
             }
             const receivers=new Set([...walked].map(l=>l.source));
             // Include the continuation behind a projection at a span boundary.
@@ -5371,7 +5454,7 @@
               bad=invalid(e,result.filter(x=>x!==e),built,{receivers,tail:e===approach.at(-1)});
               if(bad)break;
             }
-            if(bad){error=bad;continue;}
+            if(bad){rejected(7,bad,'invalid');continue;}
             const plan={candidate,list:result,before:list,q:end,mouth:to,target:lane.source,
               preview:built.filter(l=>pieces.includes(l.source)),ramp};
             plans293.set(candidate,plan);
@@ -5379,7 +5462,7 @@
           }
         }
       }
-      return {error:error||'Không có điểm nối thông xe trên đoạn đã chọn'};
+      return {error:error||'Không đủ chiều dài nhánh để lùi (prefix295.span)'};
     }
     function snapEdge283(s){
       if(!s||follow266||s.edgeTo283||!state.lanes237.length)return s;
@@ -5411,7 +5494,7 @@
       commit(plan.list,stack.at(-1));toast('Đã nhập làn '+fmt(s.h1));return true;
     }
     // V288: explicit one-tap merge, independent of construction slope and Nối mode.
-    const LIMITS288={radius:1.6,dh:1.5*MIN_OVERPASS_CLEARANCE};
+    const LIMITS288={radius:1.8,dh:1.5*MIN_OVERPASS_CLEARANCE};
     let selectionMemo288=null;
     function mergeHead288(){
       if(state.tool==='select')return edit?.s||null;
@@ -5425,41 +5508,44 @@
       if(!terminal||!list.includes(terminal)||terminal.edgeTo283)return null;
       if(selectionMemo288?.list===list&&selectionMemo288.terminal===terminal)return selectionMemo288.value;
       const finish=value=>(selectionMemo288={list,terminal,value},value);
+      if(!network().free296.has(terminal))return finish(null);
       const targets=targets293(terminal,true,null,true);
       if(!targets.length)return finish(null);
-      const outgoing=list.some(e=>e!==terminal&&close245(e.from,terminal.to)&&Math.abs(e.h0-terminal.h1)<1e-6);
-      return finish({terminal,targets,error:outgoing?'Chọn đầu nhánh tự do':targets[0].error});
+      return finish({terminal,targets,error:targets[0].error});
     }
-    // V289: selecting the receiving road near a ramp mouth is also a valid merge gesture.
     let receivingMemo289=null;
     function resolveMerge289(){
       const picked=state.tool==='lane237'&&pen?.s&&!follow266&&!connectMode247?pen:null;
       const head=picked?.s||mergeHead288(),list=state.lanes237;
       if(!head||state.tool!=='select'&&!picked)return detectMerge288(head);
-      const point=picked?.p||edit?.p||head.to;
-      if(receivingMemo289?.list===list&&receivingMemo289.head===head&&receivingMemo289.point===point)return receivingMemo289.value;
-      const finish=value=>(receivingMemo289={list,head,point,value},value);
-      const direct=detectMerge288(picked?mergeHead288():head),net=network();
-      const paired=net.lanes.some(l=>l.source===head&&l.mate);
-      if(!paired&&(picked||direct&&!direct.error&&dist(point,head.to)<.45))return finish(direct);
-      let closest=null,best=1.800001;
-      for(const branch of localSources278(head)){
-        if(branch===head||branch.edgeTo283||dist(branch.to,point)>best)continue;
-        if(net.lanes.some(l=>l.source===branch&&l.mate))continue;
-        if(list.some(e=>e!==branch&&close245(e.from,branch.to)&&Math.abs(e.h0-branch.h1)<1e-6))continue;
-        const targets=targets293(branch,true,head);
+      const point=picked?.p||edit?.p||head.to,h=picked?.h??edit?.h??closest247(head,point).h;
+      if(receivingMemo289?.list===list&&receivingMemo289.head===head&&receivingMemo289.point===point&&receivingMemo289.h===h)return receivingMemo289.value;
+      const finish=value=>(receivingMemo289={list,head,point,h,value},value);
+      const net=network(),direct=net.free296.has(head)?detectMerge288(head):null;
+      if(direct&&!direct.error&&(head.arc242||dist(point,head.to)<.15))return finish(direct);
+      const receivers=receiver296(head,point),choices=[];
+      for(const branch of net.free296){
+        if(receivers.has(branch)||Math.abs(branch.h1-h)>LIMITS288.dh+1e-6)continue;
+        const distance=dist(branch.to,point);
+        if(distance>LIMITS288.radius+1e-6)continue;
+        const targets=targets293(branch,true,receivers,true);
         if(!targets.length)continue;
-        best=dist(branch.to,point);
-        closest={terminal:branch,targets,error:'',reverse289:true,receiver294:head};
+        choices.push({terminal:branch,targets,error:targets[0].error,distance,reverse289:true,receiver294:receivers});
       }
-      return finish(closest||direct);
+      choices.sort((a,b)=>Number(!!a.error)-Number(!!b.error)||a.distance-b.distance);
+      if(!choices.length)return finish(direct);
+      if(choices[0].error&&direct&&!direct.error)return finish(direct);
+      return finish(choices[0]);
     }
     function solveMerge288(detection){
       if(detection.error)return {error:detection.error};
       if(!detection.reverse289&&penMergeMemo287?.list===state.lanes237&&
          penMergeMemo287.terminal===detection.terminal&&penMergeMemo287.plan)return penMergeMemo287.plan;
-      return taper293(detection.terminal,true,detection.receiver294||null)||
-        {error:detection.error||'Cần sườn ngoài xuôi chiều trong góc 65°'};
+      // Commit the exact source shown in the panel, even when several
+      // dangling branches are close enough to fit the selection radius.
+      const targets=detection.targets.filter(t=>!t.error);
+      return taper293(detection.terminal,true,detection.receiver294,targets)||
+        {error:'Không tìm được làn cùng hướng (targets293.align)'};
     }
     function refreshMerge288(panel){
       if(!panel)return;
@@ -7465,9 +7551,9 @@
         if(!hit){toast('Chạm vào đường hoặc công trình');return true;}
         aim=hit;aimMode=false;info();return true;
       }
-      const list=pick(world,false,true);
+      const list=preferExit296(world,pick(world,false,true));
       if(choose252(world,'select',list))return true;
-      return selectHit252(hit||list[0]);
+      return selectHit252(list[0]?.free296?list[0]:hit||list[0]);
     }
     function selectHit252(hit){
       selected=edit=aim=null;menu.hidden=true;
