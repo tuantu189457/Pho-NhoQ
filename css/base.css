@@ -3258,7 +3258,7 @@ body:has(#chicken-guide100:not([hidden])) #power-chicken90{display:none!importan
 
 
 /* V102: guide-only visual cues and legible mini tab. */
-html body #game-wrap #inspector #insp-manip98{background:rgba(232,226,214,.98)!important;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}
+html body #game-wrap #inspector #insp-manip98{background:rgba(232,226,214,.98)!important;}
 #insp-manip98 .manip-head98{display:flex;align-items:center;justify-content:space-between;gap:6px;}
 html body #game-wrap #inspector #insp-manip98 #guide-help100{width:26px;min-width:26px;height:26px;min-height:26px;flex:0 0 26px;border-radius:50%;padding:0;float:none;line-height:24px;text-align:center;}
 html body #game-wrap #inspector #insp-manip98 .guide-dim102{opacity:.45;}
@@ -3359,7 +3359,7 @@ html body #game-wrap #inspector.utility99 #insp-deep80{display:none!important;}
 #public-hint113[hidden],#ty-close113[hidden]{display:none!important;}
 html body.ty-mode110 #game-wrap #inspector.ty-manip113.show{position:fixed!important;left:var(--ty-x113,8px)!important;top:var(--ty-y113,100px)!important;bottom:auto!important;width:var(--ty-w113,210px)!important;max-width:calc(100vw - 16px)!important;max-height:var(--ty-h113,300px)!important;display:block!important;padding:0!important;margin:0!important;border:0!important;box-shadow:none!important;background:transparent!important;overflow:visible!important;z-index:70!important;}
 html body.ty-mode110 #game-wrap #inspector.ty-manip113 > :is(.insp-head,#insp-body87,#insp-footer87,#insp-actions87){display:none!important;}
-html body.ty-mode110 #game-wrap #inspector.ty-manip113 #insp-manip98{position:static!important;inset:auto!important;width:100%!important;max-width:100%!important;max-height:var(--ty-h113,300px)!important;margin:0!important;padding:8px!important;overflow:auto!important;box-sizing:border-box;gap:5px;grid-template-rows:none!important;background:rgba(235,229,217,.98)!important;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}
+html body.ty-mode110 #game-wrap #inspector.ty-manip113 #insp-manip98{position:static!important;inset:auto!important;width:100%!important;max-width:100%!important;max-height:var(--ty-h113,300px)!important;margin:0!important;padding:8px!important;overflow:auto!important;box-sizing:border-box;gap:5px;grid-template-rows:none!important;background:rgba(235,229,217,.98)!important;}
 html body.ty-mode110 #game-wrap #inspector.ty-manip113 #insp-manip98 #ty-close113{display:block!important;width:100%;min-height:26px;padding:3px 5px;}
 html body.ty-mode110 #game-wrap #inspector.ty-manip113 #insp-manip98.guide-compact103{padding:5px!important;gap:3px!important;}
 html body.ty-mode110 #game-wrap #inspector.ty-manip113 #insp-manip98.guide-compact103 #blackout-panel106{gap:3px;}
