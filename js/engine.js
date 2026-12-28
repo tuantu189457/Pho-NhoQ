@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v294-smart-outer-merge';
+    badge.textContent='v295-traverse-merge';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3645,15 +3645,13 @@
         }
 
         // Follow short main-road spans back from the merge nose.
-        let l=through,at=n,walked=0;
+        let l=through,walked=0;
         const seen=new Set();
         while(l&&!seen.has(l)&&walked<reach){
           seen.add(l);related.set(l,walked);
           walked+=l.length;
-          at=incoming?l.a:l.b;
-          if(at.ins.length!==1||at.outs.length!==1)break;
-          const next=(incoming?at.ins:at.outs)[0];
-          if(next.inner===j.side||dot(l.dir,next.dir)<.9)break;
+          const next=through295(l,j.side,incoming,seen);
+          if(!next)break;
           l=next;
         }
         // Incoming cars continue onto the outer lane, then gradually return
@@ -5209,124 +5207,179 @@
       }
       return targets.sort((a,b)=>Number(!!a.error)-Number(!!b.error)||a.rank-b.rank);
     }
-    // Travel along directed graph arms, including short spans and reversed
-    // pairs. A dead end is never extrapolated into a fictitious receiving lane.
-    function advance293(target,distance){
-      let {lane,side,q}=target,d=q.t*lane.length+distance;
-      const walked=new Set();
-      while(lane&&!walked.has(lane)){
-        walked.add(lane);
-        if(lane.inner===side||lane.s.edgeTo283||lane.s.edgeFrom283)return null;
-        if(d<lane.length-.035){
-          const end=sourcePoint247(lane.s,d<.035?0:d/lane.length);
-          if(dot(q.tangent,end.tangent)<.70)return null;
-          return {lane,end,walked};
-        }
-        d=Math.max(0,d-lane.length);
-        const axis=endDir244(lane.s);
-        lane=lane.b.outs.filter(o=>dot(axis,startDir244(o.s))>.90)
-          .sort((a,b)=>dot(axis,startDir244(b.s))-dot(axis,startDir244(a.s)))[0];
+    // Nodes already include elevation. Never jump to a crossing deck in XY.
+    // Follow the straightest through arm, ignoring branch order at a junction.
+    const cos25_295=Math.cos(25*radians244);
+    function through295(lane,side,back=false,seen=null){
+      const axis=back?startDir244(lane.s):endDir244(lane.s);
+      const arms=back?lane.a.ins:lane.b.outs;
+      let best=null,score=cos25_295-1e-8;
+      for(const other of arms){
+        if(seen?.has(other)||other.inner===side||count(other.s)!==count(lane.s)||
+           other.s.roadClass!==lane.s.roadClass||other.s.taper293||
+           (back?other.s.edgeTo283:other.s.edgeFrom283))continue;
+        const alignment=dot(axis,back?endDir244(other.s):startDir244(other.s));
+        if(alignment>score){best=other;score=alignment;}
       }
-      return null;
+      return best;
     }
-    function taper293(s,manual=false,preferred=null){
-      const list=state.lanes237,run=endDir244(s),placed=list.includes(s);
-      const targets=targets293(s,manual,preferred).slice(0,3);
+    function corridor295(target){
+      const rows=[],seen=new Set();
+      let lane=target.lane,d=-target.q.t*lane.length;
+      while(lane&&!seen.has(lane)&&d<4.2){
+        seen.add(lane);
+        rows.push({lane,start:d,end:d+lane.length});
+        d+=lane.length;
+        lane=through295(lane,target.side,false,seen);
+      }
+      // Land inside a real span. Reserve an outgoing traffic edge even if
+      // the final station coincides with a bend, fork or end of the road.
+      function at(distance,interior=false){
+        const walked=new Set();
+        for(const row of rows){
+          const {lane,start,end}=row;
+          walked.add(lane);
+          if(distance>end+1e-7)continue;
+          if(interior&&lane.length<.065)continue;
+          const pad=interior?Math.min(.065,lane.length*.35):0;
+          const station=Math.max(start+pad,Math.min(end-pad,distance));
+          return {lane,end:sourcePoint247(lane.s,(station-start)/lane.length),walked,station};
+        }
+        return null;
+      }
+      return {at,total:Math.max(0,d)};
+    }
+    // Back up only the start of the blend. A circular prefix keeps its
+    // original center and radius, and a spiral keeps its original parameters.
+    function prefix295(s,retreat){
+      if(!retreat)return s;
+      const span=spanLength246(s);
+      if(span-retreat<.12)return null;
+      const t=1-retreat/span,q=sourcePoint247(s,t);
+      const prefix={...s,to:q.p,h1:q.h,exactHeight287:true};
+      const a=s.arc242;
+      if(a)prefix.arc242=a.axis?{...a,hi:a.lo+(a.hi-a.lo)*t}:{...a,span:(a.span||1)*t};
+      return prefix;
+    }
+    function taper293(original,manual=false,preferred=null){
+      const list=state.lanes237,placed=list.includes(original);
+      const targets=targets293(original,manual,preferred);
       if(!targets.length)return null;
-      const base=placed?list.filter(e=>e!==s):splitPoints247(list,[{p:s.from,h:s.h0}]);
+      const base=placed?list.filter(e=>e!==original):splitPoints247(list,[{p:original.from,h:original.h0}]);
       let error='';
       for(const target of targets){
-        const {side}=target;
-        const turn294=Math.abs(dot(run,normal(target.q.tangent)));
-        const leadLength=turn294>.4?1.45:1.15;
-        const lengths=target.outer294?[3.95,leadLength+2.50]:target.gap>1?[3.55,3.25,3,2.5]:target.dh>1?[3.85,3.6,3,2.5]:[3.25,3.75,4,2.75,2.5];
+        const {side}=target,route=corridor295(target);
+        const maximum=Math.min(4,route.total-.065);
+        const ideal=target.outer294?3.95:target.gap>1?3.55:target.dh>1?3.85:3.25;
+        const lengths=[ideal,maximum,3.5,3,2.5,2,1.5,1];
+        const goals=[],used=new Set();
         for(const length of lengths){
-          const goal=advance293(target,length);
-          if(!goal){error||='Cần thêm đường chính xuôi chiều';continue;}
-          const {lane,end,walked}=goal,axis=end.tangent;
-          const to=add(end.p,normal(axis),side*width(lane.s)*(count(lane.s)-1)/(2*count(lane.s)));
-          // At a median, clear the physical edge before climbing. This
-          // preserves both the circular approach and the opposite deck.
-          let start=s.to,tangent=run,lead=null;
-          if(target.outer294){
-            const guide=advance293(target,leadLength);
-            if(!guide)continue;
-            tangent=guide.end.tangent;
-            start=add(guide.end.p,normal(tangent),side*(spacing(s,guide.lane.s)+.21));
-            const v=delta(s.to,start);
-            const cp=[[0,0],add([0,0],run,turn294>.75 ? .60 : turn294>.4 ? .45 : .28),
-              add([0,0],tangent,turn294>.75 ? .90 : turn294>.4 ? .70 : .54),
-              add(v,tangent,-.32),add(v,tangent,-.16),v];
-            lead={from:s.to,to:start,h0:s.h1,h1:s.h1,laneCount:count(s),oneWay:true,
-              roadClass:'highway',axis244:true,exactHeight287:true,outer294:true,
-              arc242:{axis:run,origin:s.to,lo:0,hi:1,turn:1,degrees:90,radius:1,loop278:cp}};
+          const goal=route.at(Math.min(maximum,length),true);
+          if(!goal||used.has(goal.station.toFixed(4)))continue;
+          used.add(goal.station.toFixed(4));goals.push(goal);
+        }
+        // Retry at a different station or with more approach length instead
+        // of rejecting a whole arm on the first bad chord or tight radius.
+        const retreats=[0,.35,.65,.95,1.25,1.55,1.85];
+        for(const retreat of retreats){
+          const s=prefix295(original,retreat);
+          if(!s)break;
+          const run=endDir244(s);
+          const turn294=Math.abs(dot(run,normal(target.q.tangent)));
+          const leadLength=turn294>.4?1.45:1.15;
+          const outside=side*dot(delta(target.q.p,s.to),normal(target.q.tangent));
+          const needsLead=target.outer294&&outside<spacing(s,target.lane.s)+.015;
+          for(const goal of goals){
+            const {lane,end,walked}=goal,axis=end.tangent;
+            const length=goal.station;
+            if(length<=0&&!retreat)continue;
+            const to=add(end.p,normal(axis),side*width(lane.s)*(count(lane.s)-1)/(2*count(lane.s)));
+            // At a median, clear the physical edge before climbing. This
+            // preserves both the circular approach and the opposite deck.
+            let start=s.to,tangent=run,lead=null;
+            if(needsLead){
+              if(length-leadLength<.90)continue;
+              const guide=route.at(leadLength);
+              if(!guide)continue;
+              tangent=guide.end.tangent;
+              start=add(guide.end.p,normal(tangent),side*(spacing(s,guide.lane.s)+.21));
+              const v=delta(s.to,start);
+              const cp=[[0,0],add([0,0],run,turn294>.75 ? .60 : turn294>.4 ? .45 : .28),
+                add([0,0],tangent,turn294>.75 ? .90 : turn294>.4 ? .70 : .54),
+                add(v,tangent,-.32),add(v,tangent,-.16),v];
+              lead={from:s.to,to:start,h0:s.h1,h1:s.h1,laneCount:count(s),oneWay:true,
+                roadClass:'highway',axis244:true,exactHeight287:true,outer294:true,
+                arc242:{axis:run,origin:s.to,lo:0,hi:1,turn:1,degrees:90,radius:1,loop278:cp}};
+            }
+            const chord=delta(start,to),lateral=Math.abs(dot(chord,normal(axis)));
+            const forward=dot(chord,axis),reach=norm(chord);
+            if(forward<.35||reach<.93||dot(run,axis)<-.05)continue;
+            // Tangent Bézier handles hold the outer lane before the final blend.
+            const turn=Math.abs(dot(run,normal(axis)));
+            const soften=!lead&&!s.arc242&&turn>.25&&lateral<turn*.86;
+            const entry=soften?unit(mix(run,axis,.64)):tangent;
+            const scale=Math.min(reach,forward*1.2);
+            const u=Math.min(scale*.34,Math.max(.38,lateral*.75/Math.max(.01,Math.abs(dot(entry,normal(axis))))));
+            const w=scale*.34,shoulder=side*Math.min(.24,lateral*.55);
+            const cp=[[0,0],add([0,0],entry,u*.60),add([0,0],entry,u),
+              add(add(chord,axis,-w),normal(axis),shoulder),add(chord,axis,-w*.48),chord];
+            const arc242={axis:entry,origin:start,ease294:!!lead,lo:0,hi:1,turn:1,degrees:90,radius:1,loop278:cp};
+            const profile=loopProfile278(arc242);
+            if(!profile.valid||profile.minRadius<width(s)/2+.10){error||='Cua quá gắt để nối an toàn';continue;}
+            // Split only the vertical profile of a long arc. Both pieces keep
+            // the original center, turn and exact parameter range in XY.
+            const span=spanLength246(s),tail=Math.min(span,2.4);
+            const approach=!lead&&span>tail+.12&&s.arc242&&s.h1!==end.h?
+              splitPoints247([s],[{...sourcePoint247(s,1-tail/span),exact287:true}]):[s];
+            const last=approach.at(-1),a=spanLength246(last);
+            const h=last.h0+(end.h-last.h0)*a/(a+profile.length);
+            if(!lead&&Math.abs(h-last.h1)>1e-8)approach[approach.length-1]={...last,h1:h,exactHeight287:true};
+            // Carriageway pairing must not flip the last parallel approach
+            // into an opposing span and detach it from its own connector.
+            if(!last.arc242)approach[approach.length-1]={...approach.at(-1),approach293:true,axis244:true};
+            if(soften){
+              const v=delta(s.from,s.to);
+              const cp=[[0,0],add([0,0],run,a*.23),add([0,0],run,a*.46),
+                add(v,entry,-a*.33),add(v,entry,-a*.165),v];
+              approach[0].arc242={axis:run,origin:s.from,lo:0,hi:1,turn:1,degrees:90,radius:1,loop278:cp};
+            }
+            if(lead)approach.push(lead);
+            const candidate={from:start,to,h0:approach.at(-1).h1,h1:end.h,laneCount:count(s),oneWay:true,
+              roadClass:'highway',axis244:true,exactHeight287:true,arc242,taper293:true,edgeTo283:{p:end.p,h:end.h,side}};
+            const pieces=[...approach,candidate];
+            if(lead&&!validArc(lead)){error='Không đủ bán kính bo ra mép cầu';continue;}
+            if(normalize(pieces).length!==pieces.length){error='Ngoài bản đồ';continue;}
+            const parts=splitPoints247(base,[{p:end.p,h:end.h,exact287:true}]);
+            const result=[...parts,...pieces],net=build(result),built=net.lanes;
+            const ramp=built.find(l=>l.source===candidate);
+            if(ramp?.b.edgeJoin283?.ramp!==ramp||!ramp.a.ins.some(l=>l.source===approach.at(-1))){
+              error='Không mở được khe nhập làn';continue;
+            }
+            const receivers=new Set([...walked].map(l=>l.source));
+            // Include the continuation behind a projection at a span boundary.
+            let back=target.lane,remaining=a+.25-target.q.t*back.length;
+            while(remaining>0){
+              const prev=through295(back,side,true);
+              if(!prev||receivers.has(prev.source))break;
+              receivers.add(prev.source);back=prev;remaining-=back.length;
+            }
+            for(const part of parts)if(!base.includes(part)&&dist(closest247(lane.source,part.from).p,part.from)<1e-5&&
+              dist(closest247(lane.source,part.to).p,part.to)<1e-5)receivers.add(part);
+            let bad='';
+            for(const e of pieces){
+              if(placed&&e===original)continue;
+              bad=invalid(e,result.filter(x=>x!==e),built,{receivers,tail:e===approach.at(-1)});
+              if(bad)break;
+            }
+            if(bad){error=bad;continue;}
+            const plan={candidate,list:result,before:list,q:end,mouth:to,target:lane.source,
+              preview:built.filter(l=>pieces.includes(l.source)),ramp};
+            plans293.set(candidate,plan);
+            return plan;
           }
-          const chord=delta(start,to),lateral=Math.abs(dot(chord,normal(axis)));
-          if(dot(chord,axis)<1||Math.abs(end.h-s.h1)>EDGE_DH287+1e-6)continue;
-          // Tangent Bézier handles hold the outer lane before the final blend.
-          const turn=Math.abs(dot(run,normal(axis)));
-          const soften=!lead&&!s.arc242&&turn>.25&&lateral<turn*.86;
-          const entry=soften?unit(mix(run,axis,.64)):tangent;
-          const u=Math.min(length*.31,Math.max(.38,lateral*.75/Math.max(.01,Math.abs(dot(entry,normal(axis))))));
-          const w=length*.34,shoulder=side*Math.min(.24,lateral*.55);
-          const cp=[[0,0],add([0,0],entry,u*.60),add([0,0],entry,u),
-            add(add(chord,axis,-w),normal(axis),shoulder),add(chord,axis,-w*.48),chord];
-          const arc242={axis:entry,origin:start,ease294:!!lead,lo:0,hi:1,turn:1,degrees:90,radius:1,loop278:cp};
-          const profile=loopProfile278(arc242);
-          if(!profile.valid||profile.minRadius<width(s)/2+.10){error='Góc quá gắt ở đầu làn tăng tốc';continue;}
-          // Split only the vertical profile of a long arc. Both pieces keep
-          // the original center, turn and exact parameter range in XY.
-          const span=spanLength246(s),tail=Math.min(span,2.4);
-          const approach=!lead&&span>tail+.12&&s.arc242&&s.h1!==end.h?
-            splitPoints247([s],[{...sourcePoint247(s,1-tail/span),exact287:true}]):[s];
-          const last=approach.at(-1),a=spanLength246(last);
-          const h=last.h0+(end.h-last.h0)*a/(a+profile.length);
-          if(!lead&&Math.abs(h-last.h1)>1e-8)approach[approach.length-1]={...last,h1:h,exactHeight287:true};
-          // Carriageway pairing must not flip the last parallel approach
-          // into an opposing span and detach it from its own connector.
-          if(!last.arc242)approach[approach.length-1]={...approach.at(-1),approach293:true,axis244:true};
-          if(soften){
-            const v=delta(s.from,s.to);
-            const cp=[[0,0],add([0,0],run,a*.23),add([0,0],run,a*.46),
-              add(v,entry,-a*.33),add(v,entry,-a*.165),v];
-            approach[0].arc242={axis:run,origin:s.from,lo:0,hi:1,turn:1,degrees:90,radius:1,loop278:cp};
-          }
-          if(lead)approach.push(lead);
-          const candidate={from:start,to,h0:approach.at(-1).h1,h1:end.h,laneCount:count(s),oneWay:true,
-            roadClass:'highway',axis244:true,exactHeight287:true,arc242,taper293:true,edgeTo283:{p:end.p,h:end.h,side}};
-          const pieces=[...approach,candidate];
-          if(lead&&!validArc(lead)){error='Không đủ bán kính bo ra mép cầu';continue;}
-          if(normalize(pieces).length!==pieces.length){error='Ngoài bản đồ';continue;}
-          const parts=splitPoints247(base,[{p:end.p,h:end.h,exact287:true}]);
-          const result=[...parts,...pieces],net=build(result),built=net.lanes;
-          const ramp=built.find(l=>l.source===candidate);
-          if(ramp?.b.edgeJoin283?.ramp!==ramp||!ramp.a.ins.some(l=>l.source===approach.at(-1))){
-            error='Không mở được khe nhập làn';continue;
-          }
-          const receivers=new Set([...walked].map(l=>l.source));
-          // Include the continuation behind a projection at a span boundary.
-          let back=target.lane,remaining=a+.25-target.q.t*back.length;
-          while(remaining>0&&back.a.ins.length===1){
-            const prev=back.a.ins[0];
-            if(dot(endDir244(prev.s),startDir244(back.s))<.97||receivers.has(prev.source))break;
-            receivers.add(prev.source);back=prev;remaining-=back.length;
-          }
-          for(const part of parts)if(!base.includes(part)&&dist(closest247(lane.source,part.from).p,part.from)<1e-5&&
-            dist(closest247(lane.source,part.to).p,part.to)<1e-5)receivers.add(part);
-          let bad='';
-          for(const e of pieces){
-            if(placed&&e===s)continue;
-            bad=invalid(e,result.filter(x=>x!==e),built,{receivers,tail:e===approach.at(-1)});
-            if(bad)break;
-          }
-          if(bad){error=bad;continue;}
-          const plan={candidate,list:result,before:list,q:end,mouth:to,target:lane.source,
-            preview:built.filter(l=>pieces.includes(l.source)),ramp};
-          plans293.set(candidate,plan);
-          return plan;
         }
       }
-      return error?{error}:null;
+      return {error:error||'Không có điểm nối thông xe trên đoạn đã chọn'};
     }
     function snapEdge283(s){
       if(!s||follow266||s.edgeTo283||!state.lanes237.length)return s;
@@ -5349,7 +5402,7 @@
     }
     function applyPenMerge287(plan){
       if(!plan)return false;
-      if(!plan.candidate){toast(plan.error);return true;}
+      if(!plan.candidate)return false;
       const s=plan.candidate;
       stack.push({s,before:state.lanes237,pen,autoBefore:auto245,resultBefore:autoResult245,after:plan.list});
       pen={p:s.to,h:s.h1,tangent:canonical244(endDir244(s))};
@@ -5403,6 +5456,8 @@
     }
     function solveMerge288(detection){
       if(detection.error)return {error:detection.error};
+      if(!detection.reverse289&&penMergeMemo287?.list===state.lanes237&&
+         penMergeMemo287.terminal===detection.terminal&&penMergeMemo287.plan)return penMergeMemo287.plan;
       return taper293(detection.terminal,true,detection.receiver294||null)||
         {error:detection.error||'Cần sườn ngoài xuôi chiều trong góc 65°'};
     }
@@ -5423,7 +5478,7 @@
       const plan=solveMerge288(detection);
       if(!plan.candidate){
         const note=panel.querySelector('[data-mergerow288] span');
-        note.textContent=plan.error;note.style.color='#ffb879';toast(plan.error);return;
+        note.textContent=plan.error;note.style.color='#ffb879';return;
       }
       selectionMemo288=null;
       if(state.tool==='lane237')return applyPenMerge287(plan);
@@ -6225,8 +6280,11 @@
           while(l&&!visited.has(l)){
             visited.add(l);
             const n=incoming?l.a:l.b;
-            if(n.ins.length!==1||n.outs.length!==1||n.sharp244)break;
-            l=(incoming?n.ins:n.outs)[0];
+            if(first===through&&ramp.s.taper293)l=through295(l,side,incoming,visited);
+            else{
+              if(n.ins.length!==1||n.outs.length!==1||n.sharp244)break;
+              l=(incoming?n.ins:n.outs)[0];
+            }
           }
           return visited;
         }
