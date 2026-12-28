@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v300-compact-step-fix';
+    badge.textContent='v301-manual-merge-tight-slider';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3325,7 +3325,7 @@
           dist(spiral(a,0).p,s.from)<1e-5&&dist(spiral(a,1).p,s.to)<1e-5;
       }
       return Array.isArray(center)&&center.length===2&&center.every(Number.isFinite)&&
-        Math.abs(turn)===1&&dist(center,s.from)>=(s.follow266?width(s)/2+.10:1)&&dist(center,s.from)<=(s.follow266?12:a.auto281?4.500001:4)&&dist(circular(s,1).p,s.to)<1e-5;
+        Math.abs(turn)===1&&dist(center,s.from)>=(s.follow266?width(s)/2+.10:a.auto281?Math.max(count(s)===2?1.15:.75,width(s)/2+.15)-1e-6:1)&&dist(center,s.from)<=(s.follow266?12:a.auto281?(count(s)===2?5.000001:4.500001):4)&&dist(circular(s,1).p,s.to)<1e-5;
     }
     function normalize(list){
       const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&isInBounds(...p.map(Math.round));
@@ -3335,7 +3335,7 @@
         .map(s=>({...s,h0:s.exactHeight287?s.h0:quant248(s.h0),h1:s.exactHeight287?s.h1:quant248(s.h1),roadClass:'highway',laneCount:count(s),oneWay:true})):[];
     }
 
-    const SHORT_STEP_LEN=.5, DPAD_SHORT300=1.8, DPAD_NORMAL300=2.0;
+    const SHORT_STEP_LEN=.5, DPAD_SHORT300=1.2, DPAD_NORMAL300=1.5;
     const dpadLength300=()=>shortStep?DPAD_SHORT300:DPAD_NORMAL300;
     let cache,pen=null,pendingSlope='flat',dir=null,laneCount=2,shortStep=true,stack=[],hud,menu,selected;
     let follow266=false;
@@ -3820,7 +3820,7 @@
         const {s,a,b,dir}=l;
         if(s.arc242){
           l.length=s.arc242.axis?spiral(s.arc242,0).length:dist(s.from,s.arc242.center)*(s.arc242.span||1)*Math.PI/2;
-          const steps=Math.max(ARC_SAMPLES,Math.ceil(l.length/(s.arc242.transition264?.035:.065)),Math.ceil((s.arc242.degrees||90)*ARC_SAMPLES/90));
+          const steps=s.arc242.auto281?Math.max(12,Math.ceil(l.length/.10)):Math.max(ARC_SAMPLES,Math.ceil(l.length/(s.arc242.transition264?.035:.065)),Math.ceil((s.arc242.degrees||90)*ARC_SAMPLES/90));
           l.sample=t=>circular(s,t);
           l.pts=ribbon274(s,steps);
           for(const q of l.pts)q.d=q.t*l.length;
@@ -3867,7 +3867,7 @@
             const a=Math.acos(Math.max(-1,Math.min(1,dot(unit(q.dir),unit(o.dir)))));
             if(a>1e-5)cap=Math.min(cap,.88*dist(q.p,o.p)/a);
           }
-          q.offsetCap244=cap;
+          q.offsetCap244=l.s.arc242?.auto281?Math.max(0,Math.min(cap,dist(l.s.arc242.center,l.s.from)-.15)):cap;
           if(l.s.h0===l.s.h1)q.h=l.s.h0;
         }
       }
@@ -4583,10 +4583,10 @@
           const right=Math.min(viewW-8,money?money.left-10:viewW-8,wallet?wallet.left-10:viewW-8);
           const gap=right-left,folded=hud.classList.contains('dockFold282');
           const advanced=hud.classList.contains('advanced245');
-          const needed=folded?132:advanced?620:370;
+          const needed=folded?132:advanced?620:430;
           const fits=gap>=needed;
-          const width=Math.max(1,Math.min(fits?gap:viewW-16,folded?160:advanced?690:540));
-          const bottom=fits?10:Math.max(10,bottomClearance252());
+          const width=Math.max(1,Math.min(fits?gap:viewW-16,folded?160:advanced?690:580));
+          const bottom=fits?10:Math.max(10,...[speed,money,wallet].filter(r=>r&&r.bottom>=viewH-64).map(r=>viewH-r.top+6));
           const center=fits?(left+right)/2:viewW/2;
           hud.classList.toggle('dockNarrow282',!fits);
           const set=(name,value)=>{if(hud.style.getPropertyValue(name)!==value||hud.style.getPropertyPriority(name)!=='important')hud.style.setProperty(name,value,'important');};
@@ -4598,7 +4598,7 @@
           set('max-width',width+'px');
           set('max-height',folded?'none':Math.max(1,viewH-bottom-8)+'px');
           set('overflow-y',folded?'visible':'auto');
-           set('overflow-x',folded?'visible':'auto');
+           set('overflow-x',folded?'visible':'hidden');
         }
       }
       if(menu&&!menu.hidden){
@@ -4711,7 +4711,7 @@
       const arc242={axis,origin:pen.p,turn,radius,degrees,lo:0,hi:1,fit244:true};
       return {from:pen.p,to:spiral(arc242,1).p,arc242,h0:pen.h,h1:nextHeight246(pen.h,spiral(arc242,0).length),laneCount,oneWay:true,roadClass:'highway'};
     }
-    function quarter(turn){if(follow266){toast('Tắt Bám mép để tự bo góc');return;}dir=null;ghostTurn=0;accept(snapEdge283(arcDraft(turn)));}
+    function quarter(turn){if(follow266){toast('Tắt Bám mép để tự bo góc');return;}dir=null;ghostTurn=0;accept(arcDraft(turn),true);}
     // Keep the shoulder magnet independent of how the older road was split.
     // A short stroke may straddle two source spans; never pull it onto their centerline.
     function parallelTarget254(list,from,raw,h0,h1,laneCount){
@@ -5196,12 +5196,20 @@
     }
     // V281: hard D-pad turns grow a true circular arc from the current
     // endpoint instead of trimming a short or already saved straight.
-    const ARC_PRESETS300=[1.8,2.8,4.0];
-    let autoArcRadius281=ARC_PRESETS300[0],arcMemo281=null;
+    // V301: fine nonlinear radius control; only the next stroke is changed.
+    let roundSlider301=.35,arcMemo281=null;
+    function radiusBounds301(n=laneCount){
+      return [n===2?Math.max(1.2,width({laneCount:n})/2+.35):Math.max(.85,width({laneCount:n})/2+.15),n===2?5:4.5];
+    }
+    function radius301(n=laneCount,t=roundSlider301){
+      const [lo,hi]=radiusBounds301(n);
+      return lo+(hi-lo)*Math.pow(clamp247(t),2);
+    }
+    let manualMerge301=null;
     function arcDraft281(run){
       const axis=exitDirection();
       if(!axis||dot(axis,run)>1-1e-8)return null;
-      const from=pen.p,h0=pen.h,R=autoArcRadius281;
+      const from=pen.p,h0=pen.h,R=radius301();
       const cross=dot(normal(axis),run),cos=Math.max(-1,Math.min(1,dot(axis,run)));
       const angle=Math.acos(cos);
       const prev=Math.abs(cross)<=1e-8?(stack.at(-1)?.s||pen.s||state.lanes237.find(e=>e.h1===h0&&close245(e.to,from))):null;
@@ -5209,12 +5217,8 @@
       const key=[...from,h0,...axis,...run,R,turn,pendingSlope,laneCount].join(':');
       if(arcMemo281?.list===state.lanes237&&arcMemo281.key===key)return arcMemo281.s;
       const center=add(from,normal(axis),turn*R);
-      let to=add(center,normal(run),-turn*R);
+      const to=add(center,normal(run),-turn*R);
       const h1=nextHeight246(h0,R*angle);
-      for(const e of state.lanes237){
-        if(e.h0===h1&&dist(to,e.from)<1e-7){to=e.from;break;}
-        if(e.h1===h1&&dist(to,e.to)<1e-7){to=e.to;break;}
-      }
       const s={from,to,h0,h1,laneCount,oneWay:true,roadClass:'highway',axis244:true,
         arc242:{center,turn,span:angle/(Math.PI/2),auto281:true}};
       arcMemo281={list:state.lanes237,key,s};return s;
@@ -5601,7 +5605,8 @@
         for(const start of [.75,1.35,2,2.7,3.3]){
           const entry=route.at(start,true);
           if(!entry)continue;
-          for(const [straight,taper] of [[1.6,3.2],[1.5,2.5],[2,3],[1,2.5]]){
+          for(const [straight,nominalTaper] of [[1.6,3.2],[1.5,2.5],[2,3],[1,2.5]]){
+            const taper=Math.max(nominalTaper,1.875*(width(entry.lane.s)/count(entry.lane.s)-.009)/Math.tan(12*radians244));
             if(entry.station+straight+taper>route.total-.04)continue;
             const goal=route.at(entry.station+straight+taper,true);
             if(goal&&Math.abs(goal.station-entry.station-straight-taper)<.06)
@@ -5717,24 +5722,11 @@
       }
       return {error:'Chưa tạo được hình nối hợp lệ',detail298:error};
     }
-    function snapEdge283(s){
-      if(!s||follow266||s.edgeTo283||!state.lanes237.length)return s;
-      const list=state.lanes237,key=laneKey250(s);
-      if(edgeMemo283?.list===list&&edgeMemo283.key===key)return edgeMemo283.value;
-      const value=taper293(s)?.candidate||s;
-      edgeMemo283={list,key,value};
-      return value;
-    }
+    // No implicit geometry changes while building: only Nối can solve a merge.
+    function snapEdge283(s){return s;}
     let penMergeMemo287=null;
     function penMerge287(){
-      const terminal=mergeHead288(),list=state.lanes237;
-      if(!terminal||terminal.edgeTo283)return null;
-      if(penMergeMemo287?.list===list&&penMergeMemo287.terminal===terminal)return penMergeMemo287.plan;
-      const detection=detectMerge288(terminal);
-      const result=detection?solveMerge288(detection):null;
-      const plan=result?.candidate?result:null;
-      penMergeMemo287={list,terminal,plan};
-      return plan;
+      return detectMerge288(mergeHead288());
     }
     function applyPenMerge287(plan){
       if(!plan)return false;
@@ -5742,7 +5734,7 @@
       const s=plan.candidate;
       stack.push({s,before:state.lanes237,pen,autoBefore:auto245,resultBefore:autoResult245,after:plan.list});
       pen={p:s.to,h:s.h1,tangent:canonical244(endDir244(s))};
-      pendingSlope='flat';dir=null;ghostTurn=0;follow266=false;connectMode247=false;
+      pendingSlope='flat';dir=null;ghostTurn=0;follow266=false;connectMode247=false;manualMerge301=null;
       connectA247=connectPreview247=auto245=autoResult245=aim=null;clearPicker252();
       commit(plan.list,stack.at(-1));setTool('select');toast('Đã nhập làn '+fmt(s.h1));return true;
     }
@@ -5792,8 +5784,6 @@
     }
     function solveMerge288(detection){
       if(detection.error)return {error:detection.error};
-      if(!detection.reverse289&&penMergeMemo287?.list===state.lanes237&&
-         penMergeMemo287.terminal===detection.terminal&&penMergeMemo287.plan)return penMergeMemo287.plan;
       // Commit the exact source shown in the panel, even when several
       // dangling branches are close enough to fit the selection radius.
       return taper293(detection.terminal,true,detection.receiver294,detection.targets)||
@@ -5802,8 +5792,9 @@
     function refreshMerge288(panel){
       if(!panel)return;
       const row=panel.querySelector('[data-mergerow288]');if(!row)return;
+      if(panel===hud){row.hidden=true;return;}
       const detection=resolveMerge289();
-      row.hidden=!detection||panel===hud;
+      row.hidden=!detection;
       if(!detection)return;
       const button=row.querySelector('button'),note=row.querySelector('span');
       button.disabled=false;
@@ -5811,13 +5802,10 @@
       note.textContent=detection.error||(detection.reverse289?'Tự chọn nhánh · ':'')+fmt(detection.terminal.h1)+' → '+fmt(target.q.h)+' · Làn tăng tốc';
       note.style.color=detection.error?'#ffb879':'#a7f3d0';
     }
-    function clickMerge288(panel){
-      const detection=resolveMerge289();if(!detection)return false;
+    function executeMerge301(detection){
       const plan=solveMerge288(detection);
-      if(!plan.candidate){
-        toast(plan.error);return false;
-      }
-      selectionMemo288=null;
+      if(!plan.candidate){toast(plan.error);return true;}
+      selectionMemo288=null;manualMerge301=null;connectMode247=false;
       if(state.tool==='lane237')return applyPenMerge287(plan);
       const s=plan.candidate;
       clearPicker252();aim=null;aimMode=false;
@@ -5825,53 +5813,34 @@
       commit(plan.list);
       editor(edit);toast('Đã nhập làn '+fmt(s.h1));return true;
     }
-    const mergeRow288='<div data-mergerow288 hidden><button type="button" data-merge288>↗ Nhập làn</button><span role="status"></span></div>';
+    function clickMerge288(panel){
+      const detection=panel===hud?detectMerge288(mergeHead288()):resolveMerge289();
+      if(!detection)return false;
+      if(panel===hud&&new Set(detection.targets.map(t=>t.target)).size>1){
+        manualMerge301=detection.terminal;connectMode247=true;
+        connectA247=connectPreview247=null;clearPicker252();sync();return true;
+      }
+      return executeMerge301(detection);
+    }
+    function manualTarget301(world,chosen=null){
+      const terminal=manualMerge301;
+      if(!terminal||!state.lanes237.includes(terminal)){manualMerge301=null;connectMode247=false;sync();return;}
+      const targets=targets293(terminal,true,null,true);
+      const hits=chosen?[chosen]:pick(world,false,true);
+      const target=hits.find(hit=>targets.some(t=>t.target===hit.s||t.lane.group?.has(hit.s)));
+      if(!target){toast('Chạm tuyến đích đang ở gần đầu nhánh');return;}
+      const resolved=targets.filter(t=>t.target===target.s||t.lane.group?.has(target.s));
+      executeMerge301({terminal,targets:resolved,error:resolved[0]?.error});
+    }
+    const mergeRow288='<div data-mergerow288 hidden><button type="button" data-merge288>Nối</button><span role="status"></span></div>';
     // Never auto-build a new acceleration lane while opening an old save.
     function draft(){
       if(!pen||dir===null)return null;
       if(follow266)return locked273()?plan273(lock273).pieces?.[0]:null;
       const {p:from,h:h0}=pen,raw=add(from,unit(step(dir)),dpadLength300());
-      const h1=nextHeight246(h0,dist(from,raw));
-      const run=unit(delta(from,raw)),list=state.lanes237;
-      const base={from,to:raw,h0,h1,laneCount,oneWay:true,roadClass:'highway',axis244:axisLock244};
-      const turn281=arcDraft281(run);if(turn281)return snapEdge283(turn281);
-      const edge283=snapEdge283(base);if(edge283!==base)return edge283;
-      if(pen.head276)return {...base,axis244:true};
-      const exit=offsetTail275();
-      if(exit&&dot(endDir244(exit),run)<ALIGN274)return base;
-      // Resolve raw parallel overlap BEFORE endpoint/centerline magnets.
-      if(parallelBlocked256(base,list)){
-        if(!stack.length&&!auto245){
-          const shifted=parallelOffset256(base,list,pen.finger256);
-          if(shifted)return shifted;
-        }
-        // Moving one already connected step would tear the route apart.
-        // Keep its real geometry for validation instead of stacking or snapping away.
-        return base;
-      }
-      if(!stack.length&&!auto245&&!pen.s&&!pen.source251){
-        const near=nearParallel258(base,list);if(near)return near;
-      }
-      const profile=parallelProfile265(base,list);
-      if(profile&&spanLength246(profile)<=DPAD_NORMAL300+1e-7&&!parallelBlocked256(profile,list))return profile;
-      const parallel=parallelTarget254(list,from,raw,h0,h1,laneCount);
-      if(parallel){
-        const q={...base,to:parallel.q,h1:parallel.h};
-        if(!parallelBlocked256(q,list))return q;
-      }
-      const gradeJoin=gradeJoin267(base,run,list);
-      if(gradeJoin&&spanLength246(gradeJoin)<=DPAD_NORMAL300+1e-7)return gradeJoin;
-      const target=snap247(from,raw,h1,run);
-      if(target){
-        const q={...base,to:target.p,h1:target.h};
-        if(!parallelBlocked256(q,list))return q;
-        return base;
-      }
-      const candidate=snap(raw,h1,.9+twoLaneAsphaltWidth()/2,true);
-      // A snap must not silently change the target level or exceed the fixed grade.
-      const to=Math.abs(dist(from,candidate)-dist(from,raw))<.08&&dist(from,candidate)<=DPAD_NORMAL300+1e-7?candidate:raw;
-      const q={...base,to};
-      return parallelBlocked256(q,list)?base:q;
+      const h1=nextHeight246(h0,dist(from,raw)),run=unit(delta(from,raw));
+      // Exact short step or shortest tangent circular arc; no magnet, no lead-in/out.
+      return arcDraft281(run)||{from,to:raw,h0,h1,laneCount,oneWay:true,roadClass:'highway',axis244:true};
     }
     // V249: true XY intersection with independently interpolated Z.
     function intersection249(a,b,c,d){
@@ -6286,7 +6255,7 @@
       const sx=(x-cam.x)*z+vw/2,sy=(y-cam.y)*z+vh/2;
       const dx=sx<vw*.15?sx-vw*.20:sx>vw*.85?sx-vw*.80:0;
       const dy=sy<vh*.15?sy-vh*.20:sy>vh*.85?sy-vh*.80:0;
-      if(dx||dy){cam.x+=dx/z;cam.y+=dy/z;clampCamera();}
+      if(dx||dy){cam.x+=dx/z*.65;cam.y+=dy/z*.65;clampCamera();}
     }
     function commit(list,step=null,revise=false){
       const started278=performance.now();
@@ -6593,17 +6562,17 @@
         pressEdge269(run);return;
       }
       dir=i;lastRun249=step(i);const s=draft();dir=null;
-      if(s?.arc242?.auto281||s?.edgeTo283)accept(s);else if(s)acceptAuto245(s);else sync();
+      if(s)accept(s,true);else sync();
       }finally{perfPlace278=performance.now()-start278;}
     }
-    function accept(s){
-      const plan=plans293.get(s);
+    function accept(s,manualStroke=false){
+      const plan=manualStroke?null:plans293.get(s);
       if(plan){
         if(plan.before!==state.lanes237){sync();return;}
         return applyPenMerge287(plan);
       }
       if(!s){sync();return;}
-      const parts=splitAtEnds(s),error=invalid(s,parts);
+      const parts=manualStroke?splitPoints247(state.lanes237,[{p:s.from,h:s.h0}]):splitAtEnds(s),error=invalid(s,parts);
       if(error){fail249(s,error,parts);return;}
       // A snapped tap may split two spans. Undo restores both in the same operation.
       aim=null;ghostTurn=0;stack.push({s,before:state.lanes237,pen,autoBefore:auto245,resultBefore:autoResult245});auto245=autoResult245=null;pen={p:s.to,h:s.h1,tangent:canonical244(endDir244(s))};
@@ -7573,6 +7542,7 @@
       const hit=closest247(q.s,q.p);return {...hit,h:quant248(hit.h)};
     }
     function connectTap247(world,chosen=null){
+      if(manualMerge301)return manualTarget301(world,chosen);
       const start278=performance.now();try{
       const hit=chosen?connectCandidate252(chosen):connectHit247(world);
       if(!hit){toast('Chạm đầu hoặc thân cao tốc');return;}
@@ -7659,13 +7629,12 @@
         return;
       }
       if(state.tool!=='lane237'||!pen)return;
-      const merge287=dir===null&&!ghostTurn?penMerge287():null;
+      const merge287=!follow266&&dir===null&&!ghostTurn?penMerge287():null;
       if(merge287){
-        const {q,mouth}=merge287,axis=q.tangent,color=merge287.candidate?'#65ffad':'#ffe37a';
-        ctx.save();ctx.beginPath();ctx.moveTo(...project(add(mouth,axis,-.38),q.h));ctx.lineTo(...project(add(mouth,axis,.38),q.h));
-        ctx.lineCap='round';ctx.lineWidth=6/state.cam.zoom;ctx.strokeStyle='#183c38';ctx.stroke();ctx.lineWidth=3/state.cam.zoom;ctx.strokeStyle=color;ctx.stroke();
-        ctx.beginPath();ctx.arc(...project(mouth,q.h),5/state.cam.zoom,0,Math.PI*2);ctx.stroke();ctx.restore();
-        if(merge287.candidate)badge(ctx,{p:mouth,h:q.h},'Nhập làn · '+fmt(q.h),-40,color);
+        const target=merge287.targets[0],{q,mouth}=target;
+        ctx.save();ctx.beginPath();ctx.moveTo(...project(pen.p,pen.h));ctx.lineTo(...project(mouth,q.h));
+        ctx.setLineDash([3/state.cam.zoom,5/state.cam.zoom]);ctx.lineWidth=1.25/state.cam.zoom;
+        ctx.strokeStyle='#a7f3d0';ctx.stroke();ctx.restore();
       }
       if(follow266&&locked273()){
         const edge=lock273.preview;
@@ -7866,11 +7835,7 @@
       if(state.undergroundView){clearPicker252();return false;}
       if(state.tool==='lane237'){
         if(follow266){clearPicker252();edgeStart266(world);return true;}
-        if(!connectMode247&&pen){
-          const merge=penMerge287();
-          if(merge&&Math.min(dist(project(merge.q.p,merge.q.h),[world.x,world.y]),dist(project(merge.mouth,merge.q.h),[world.x,world.y]))*state.cam.zoom<=38&&
-             pick(world,false,true).some(hit=>hit.s===merge.target))return applyPenMerge287(merge);
-        }
+        if(manualMerge301){manualTarget301(world);return true;}
         const list=headHits276(world,pick(world,false,true).filter(q=>!connectMode247||q.s));
         if(!connectMode247&&pen?.head276&&!list[0]?.head276){
           clearPicker252();
@@ -7906,7 +7871,7 @@
     function reset(){
       clearPicker252();
       edit=aim=null;aimMode=false;ghostTurn=0;pen=null;pendingSlope='flat';dir=null;laneCount=2;shortStep=true;stack=[];selected=null;auto245=autoResult245=drag245=null;clearHandles245();
-      lock273=null;follow266=false;connectMode247=false;connectA247=connectPreview247=null;failed249=ahead249=lastRun249=null;
+      lock273=null;follow266=false;connectMode247=false;manualMerge301=null;connectA247=connectPreview247=null;failed249=ahead249=lastRun249=null;
       if(menu)menu.hidden=true;
       sync();
     }
@@ -7917,7 +7882,7 @@
       network();updateGlass277();
       hud.hidden=state.tool!=='lane237';
       const output=hud.querySelector('output'),d=exitDirection();
-      const next=pen&&(dir!==null?draft():ghostTurn?snapEdge283(arcDraft(ghostTurn)):null), nominalLen=dpadLength300();
+      const next=pen&&(dir!==null?draft():ghostTurn?arcDraft(ghostTurn):null), nominalLen=dpadLength300();
       if(next&&state.tool==='lane237'){
         const key=laneKey250(next);
         if(ordinaryPreview278?.list===state.lanes237&&ordinaryPreview278.key===key)preview=ordinaryPreview278.preview;
@@ -7925,7 +7890,7 @@
           const plan=plans293.get(next);
           if(plan)preview={list:state.lanes237,l:plan.ramp,pieces:plan.preview,error:''};
           else{
-            const parts=splitPoints247(localSources278(next),joinPoints283(next)),net=build([...parts,next]);
+            const parts=splitPoints247(localSources278(next),follow266?joinPoints283(next):[{p:next.from,h:next.h0}]),net=build([...parts,next]);
             const l=net.lanes.find(l=>l.source===next);
             if(l)preview={list:state.lanes237,l,error:invalid(next,parts,net.lanes)};
           }
@@ -7958,7 +7923,7 @@
       }
       hud.classList.toggle('following273',follow266);
       const nextEdge=hud.querySelector('[data-nextedge268]');nextEdge.hidden=!follow266;nextEdge.disabled=false;hud.querySelector('[data-stopedge269]').hidden=!follow266;
-      if(connectMode247)output.textContent=connectA247?fmt(connectA247.h)+' · Chạm đường B':(pen?fmt(pen.h)+' · ':'')+'Chạm đường A';
+      if(connectMode247)output.textContent=manualMerge301?'Chạm tuyến muốn nhập làn':connectA247?fmt(connectA247.h)+' · Chạm đường B':(pen?fmt(pen.h)+' · ':'')+'Chạm đường A';
       const follow=hud.querySelector('[data-follow266]');follow.setAttribute('aria-pressed',String(follow266));follow.textContent=follow266?'Bám tiếp ➜':'Bám mép';follow.hidden=follow266;
       const join=hud.querySelector('[data-connect247]');join.setAttribute('aria-pressed',String(connectMode247));join.textContent=connectMode247?'Hủy nối':'Nối';
       hud.classList.toggle('advanced245',advanced245);
@@ -7966,10 +7931,9 @@
       advanced.textContent=advanced245?'Nâng cao ▾':'Nâng cao ▸';
       advanced.setAttribute('aria-expanded',String(advanced245));
       if(state.tool!=='lane237')clearHandles245();
-      const merge287=!connectMode247&&dir===null&&!ghostTurn?penMerge287():null;
+      const merge287=!connectMode247&&!follow266&&dir===null&&!ghostTurn?penMerge287():null;
       if(preview?.error)output.textContent=preview.error;
-      else if(next?.edgeTo283)output.textContent='Tự nhập làn · '+fmt(next.h1);
-      else if(merge287)output.textContent=merge287.error||'Nhập làn '+fmt(merge287.q.h)+' · Bấm Nối / chạm sườn';
+      else if(merge287)output.textContent='Gần sườn cầu · Bấm Nối';
       output.style.color=preview?.error||merge287?.error||steep?'#ffb879':'#8BFFB0';
       refreshMerge288(hud);
       layout252();
@@ -7984,7 +7948,8 @@
       }
       for(const b of hud.querySelectorAll('[data-arc]'))b.disabled=!ready||follow266;
       for(const b of hud.querySelectorAll('[data-radius]'))b.setAttribute('aria-pressed',String(+b.dataset.radius===radius));
-      for(const b of hud.querySelectorAll('[data-round300]'))b.setAttribute('aria-pressed',String(ARC_PRESETS300[+b.dataset.round300]===autoArcRadius281));
+      hud.querySelector('[data-round301]').value=String(Math.round(roundSlider301*1000));
+      hud.querySelector('[data-radiuslabel301]').textContent='R='+radius301().toFixed(2)+' ô';
       for(const b of hud.querySelectorAll('[data-step]'))
         b.setAttribute('aria-pressed',String((b.dataset.step==='short')===shortStep));
       for(const b of hud.querySelectorAll('[data-count]'))
@@ -8005,7 +7970,7 @@
         '<button data-count="2">2 làn</button><button data-count="1">1 làn</button></div>'+
         '<div><button data-grade="up">Đẩy lên</button><button data-grade="flat">Giữ ngang</button><button data-grade="down">Hạ thấp</button></div><button data-raise249 hidden>Nâng vượt</button>'+
         '<div><button data-undo>Lùi 1 đốt</button><button data-axis244 aria-pressed="true">Khóa trục ✓</button><button data-connect247>Nối</button><button data-follow266 aria-pressed="false">Bám mép</button><button data-done>Xong</button></div>'+
-        mergeRow288+'<div class="edge273"><button data-nextedge268 hidden>Bám tiếp →</button><button data-stopedge269 hidden>Thoát bám mép</button></div><div class="round245" role="group" aria-label="Độ bo góc"><button type="button" data-round300="0">Gọn</button><button type="button" data-round300="1">Vừa</button><button type="button" data-round300="2">Rộng</button></div>'+
+        mergeRow288+'<div class="edge273"><button data-nextedge268 hidden>Bám tiếp →</button><button data-stopedge269 hidden>Thoát bám mép</button></div><div class="round245"><label for="round301">Bo gấp</label><input id="round301" data-round301 type="range" min="0" max="1000" step="1" value="350" aria-label="Bán kính bo góc"><span data-radiuslabel301></span></div>'+
         '<button data-advanced245 aria-expanded="false">Nâng cao ▸</button></div>'+
         '<div class="arcs242"><button data-autoraise253>Tự động nâng cầu trên: Tắt</button><div><button data-arc="-1" aria-label="Rẽ trái tròn 90 độ">↺ 90°</button><button data-arc="1" aria-label="Rẽ phải tròn 90 độ">↻ 90°</button></div>'+
         '<div>'+BENDS243.map(v=>'<button data-angle="'+v+'">'+v+'°</button>').join('')+'</div>'+
@@ -8016,11 +7981,11 @@
       hud.querySelector('[data-stopedge269]').onclick=()=>{lock273=null;follow266=false;dir=null;ghostTurn=0;sync();};
       hud.querySelector('[data-autoraise253]').onclick=()=>{autoRaise253=!autoRaise253;sync();};
       hud.querySelector('[data-advanced245]').onclick=()=>{advanced245=!advanced245;ghostTurn=0;sync();};
-      for(const b of hud.querySelectorAll('[data-round300]'))b.onclick=()=>{
-        autoArcRadius281=ARC_PRESETS300[+b.dataset.round300];
-        autoRadius245=autoArcRadius281;arcMemo281=null;
-        // Radius changes apply to the next stroke; do not rewrite saved arcs.
-        dir=null;ghostTurn=0;sync();
+      hud.querySelector('[data-round301]').oninput=e=>{
+        roundSlider301=Number(e.currentTarget.value)/1000;
+        autoRadius245=radius301();arcMemo281=null;
+        hud.querySelector('[data-radiuslabel301]').textContent='R='+radius301().toFixed(2)+' ô';
+        dir=null;ghostTurn=0;
       };
       handleLayer245=document.createElement('div');handleLayer245.id='cornerLayer245';handleLayer245.hidden=true;
       document.body.append(handleLayer245);
@@ -8079,6 +8044,7 @@
       css245.textContent+=' #lane237 [data-mergerow288][hidden],#laneActions237 [data-mergerow288][hidden]{display:none!important} #lane237 [data-mergerow288],#laneActions237 [data-mergerow288]{display:flex!important;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%;padding:3px 0} #laneActions237 [data-mergerow288]{flex:1 0 100%} #lane237 [data-merge288],#laneActions237 [data-merge288]{background:#9de5cd;color:#123e37;border:1px solid #c8ffe4;border-radius:8px;font-weight:900;min-height:36px;padding:5px 9px;touch-action:manipulation} #lane237 [data-merge288]:disabled,#laneActions237 [data-merge288]:disabled{opacity:.65} [data-mergerow288] span{flex:1;min-width:65px;font:700 11px/1.35 system-ui;white-space:normal;overflow-wrap:anywhere}';
       css245.textContent+='#lane237:not(.dockFold282) .round245{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;white-space:normal}#lane237 .round245 button{min-height:26px;padding:2px 5px}#lane237:not(.dockFold282) .controls{min-width:0}'+
         '@media(orientation:landscape){#lane237:not(.dockFold282){padding:4px 31px 4px 4px!important;gap:4px;flex-wrap:nowrap;align-items:center}#lane237:not(.dockFold282) .controls{flex:1 1 auto;gap:2px}#lane237:not(.dockFold282) .controls>div{gap:2px;flex-wrap:nowrap}#lane237:not(.dockFold282) .controls button{min-height:23px;padding:2px 4px;font-size:10px;white-space:nowrap}#lane237:not(.dockFold282) .lane-width{display:flex;flex-wrap:nowrap}#lane237:not(.dockFold282) .lane-width output{flex:1 1 auto;min-width:0;margin:0;padding:0;font-size:10px}#lane237:not(.dockFold282) .compass{flex-shrink:0;grid-template:32px 6px 32px/34px 6px 34px}#lane237:not(.dockFold282) .compass button{width:34px;height:32px;min-height:0}#lane237.advanced245:not(.dockFold282){flex-wrap:wrap}#lane237.advanced245 .arcs242{width:100%;gap:3px}#lane237.advanced245 .arcs242 button{min-height:24px;font-size:10px}}';
+      css245.textContent+='#lane237:not(.dockFold282) .round245{display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}#lane237:not(.dockFold282) .round245 input{flex:1 1 100px;min-width:45px;width:100px;margin:0;touch-action:none}#lane237 [data-radiuslabel301]{font-variant-numeric:tabular-nums;flex:none;min-width:56px;text-align:right}#lane237:not(.dockFold282) .controls>div{flex-wrap:wrap}#lane237:not(.dockFold282) .controls button{flex:0 0 auto;white-space:nowrap;min-width:max-content;padding-inline:7px;overflow:visible;text-overflow:clip}#lane237:not(.dockFold282) .lane-width output{flex:1 0 100%;min-width:0}#lane237.dockNarrow282:not(.dockFold282){padding:4px 30px 4px 5px!important;gap:4px}#lane237.dockNarrow282:not(.dockFold282) .controls{flex:1 1 190px}';
       document.head.append(css245);
       for(const b of hud.querySelectorAll('[data-arc]')){
         b.onpointerenter=b.onpointerdown=()=>{ghostTurn=+b.dataset.arc;sync();};
@@ -8098,7 +8064,7 @@
         shortStep=b.dataset.step==='short';failed249=null;sync();
       };
       for(const b of hud.querySelectorAll('[data-count]'))b.onclick=()=>{
-        laneCount=Number(b.dataset.count);
+        laneCount=Number(b.dataset.count);autoRadius245=radius301();arcMemo281=null;
         if(pen?.anchor){
           const p=pen.anchor,q=snap(p,0,.25);
           pen.p=q===p?p.map(v=>Math.round(v*4)/4):q;
@@ -8108,7 +8074,7 @@
       for(const b of hud.querySelectorAll('[data-grade]'))b.onclick=()=>{dir=null;ghostTurn=0;if(b.dataset.grade!=='flat')follow266=false;pendingSlope=b.dataset.grade;failed249=null;sync();};
       hud.querySelector('[data-axis244]').onclick=()=>{axisLock244=!axisLock244;sync();};
       hud.querySelector('[data-follow266]').onclick=pressEdge269;
-      hud.querySelector('[data-connect247]').onclick=()=>{follow266=false;dir=null;ghostTurn=0;if(!connectMode247&&clickMerge288(hud))return;connectMode247=!connectMode247;connectA247=connectPreview247=null;failed249=null;sync();};
+      hud.querySelector('[data-connect247]').onclick=()=>{follow266=false;dir=null;ghostTurn=0;if(!connectMode247&&clickMerge288(hud))return;manualMerge301=null;connectMode247=!connectMode247;connectA247=connectPreview247=null;failed249=null;clearPicker252();sync();};
       hud.querySelector('[data-done]').onclick=()=>setTool('select');
       hud.querySelector('[data-undo]').onclick=undoRoadStep250;
       menu=document.createElement('section');menu.id='laneActions237';
@@ -8138,7 +8104,7 @@
         if(e.pointerType==='touch'||e.buttons||e.timeStamp-lastAim<90)return;lastAim=e.timeStamp;
         if(state.tool!=='lane237'||state.undergroundView)return;
         const box=canvas.getBoundingClientRect(),w=screenToWorld(e.clientX-box.left,e.clientY-box.top);
-        if(connectMode247){if(!picker252&&connectA247){const hit=connectHit247(w);connectPreview247=hit?route247(connectA247,hit,true):null;}return;}
+        if(connectMode247){if(manualMerge301)return;if(!picker252&&connectA247){const hit=connectHit247(w);connectPreview247=hit?route247(connectA247,hit,true):null;}return;}
         if(!pen||!advanced245||follow266)return;
         aim=pick(w);if(!pen.head276&&!follow266&&advanced245&&aim&&exitDirection()&&!ghostTurn&&dir===null){ghostTurn=1;sync();}
       });
