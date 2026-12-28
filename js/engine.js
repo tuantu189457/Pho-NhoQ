@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v320-blueprint-pier-blocks';
+    badge.id='build-version307';badge.textContent='v321-pier-3d-frame-cage';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -8210,28 +8210,39 @@
       return h<.25?'#dceaf4':h<1.5?'#00e5ff':h<2.5?'#ff9800':'#e040fb';
     }
 
-    // V320: real supports and grade transitions cached with blueprint geometry.
-    const pierColors320=['#80deea','#00e5ff','#ffb74d','#ff9800','#e040fb'];
-    function pierBlocks320(net,roads){
+    // V321: cache projected 3D pier cages with blueprint geometry only.
+    function pierCage321(p,h,roadWidth){
+      const half=roadWidth*.165;
+      const corners=[[-half,-half],[half,-half],[half,half],[-half,half]].map(d=>[p[0]+d[0],p[1]+d[1]]);
+      const levels=[0];
+      for(let k=1;k*.5<h-1e-7;k++)levels.push(k*.5);
+      levels.push(h);
+      const rings=levels.map(level=>({
+        points:corners.map(c=>project(c,level)),
+        color:level===0?'#dceaf4':level<=1?'#00e5ff':level<=2?'#ff9800':'#e040fb'
+      }));
+      return {corners,rings,base:project(p,0),top:project(p,h)};
+    }
+    function pierCages321(net,roads){
       const piers=[],ends=[],cells=new Map(),endKeys=new Set(),candidates=[],seenNodes=new Set();
       const valid=q=>q&&validPoint307(q.p)&&Number.isFinite(q.h);
-      const offer=(q,priority)=>{if(valid(q)&&q.h>.1)candidates.push({p:q.p.slice(),h:q.h,priority});};
+      const offer=(q,priority,w)=>{if(valid(q)&&q.h>.1&&Number.isFinite(w)&&w>0)candidates.push({p:q.p.slice(),h:q.h,priority,w});};
       const mark=q=>{if(!valid(q))return;const k=node(q.p,q.h);if(!endKeys.has(k)){endKeys.add(k);ends.push({p:project(q.p,q.h),h:q.h});}};
       for(const l of net.lanes){
-        for(const q of l.pillars||[])offer(q,q.terminal246?2:1);
+        for(const q of l.pillars||[])offer(q,q.terminal246?2:1,width(l.s));
         for(const [n,q] of [[l.a,l.pts[0]],[l.b,l.pts.at(-1)]]){
           if(!n||!valid(q)||seenNodes.has(n))continue;seenNodes.add(n);
           const incoming=n.ins||[],outgoing=n.outs||[];
           if(incoming.length!==1||outgoing.length!==1)mark(q);
           const slope=e=>(e.pts.at(-1).h-e.pts[0].h)/Math.max(.001,e.length);
-          if(incoming.length===1&&outgoing.length===1&&Math.abs(slope(incoming[0])-slope(outgoing[0]))>.025)offer(q,3);
-          else if(incoming.length+outgoing.length>2&&[...incoming,...outgoing].some(e=>Math.abs(slope(e))>.025))offer(q,3);
+          if(incoming.length===1&&outgoing.length===1&&Math.abs(slope(incoming[0])-slope(outgoing[0]))>.025)offer(q,3,width(l.s));
+          else if(incoming.length+outgoing.length>2&&[...incoming,...outgoing].some(e=>Math.abs(slope(e))>.025))offer(q,3,width(l.s));
         }
       }
       for(const road of roads)if(!road.directed){
         const points=road.points;if(!points.length)continue;
         if(road.kind==='ramp'){mark(points[0]);mark(points.at(-1));}
-        for(const q of points)offer(q,0);
+        for(const q of points)offer(q,0,road.r*2);
       }
       candidates.sort((a,b)=>b.priority-a.priority);
       for(const q of candidates){
@@ -8241,30 +8252,32 @@
           for(const p of cells.get(i+':'+j)||[])if(dist(p.p,q.p)<min){close=true;break;}
         if(close)continue;
         const k=x+':'+y;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(q);
-        const base=project(q.p,0),top=project(q.p,q.h),blocks=[];
-        for(let i=0;i<Math.ceil(q.h*2-1e-7);i++){
-          const lo=i*.5,hi=Math.min(q.h,lo+.5);if(hi<=lo)continue;
-          blocks.push({a:project(q.p,lo),b:project(q.p,hi),color:pierColors320[Math.min(i,4)]});
-        }
-        piers.push({base,top,blocks});
+        piers.push(pierCage321(q.p,q.h,q.w));
       }
       return {piers,ends};
     }
-    function paintPiers320(ctx,piers,z){
+    function paintPierCages321(ctx,piers,z){
       const u=1/Math.max(.001,z);
+      const line=(a,b)=>{ctx.moveTo(...a);ctx.lineTo(...b);};
       ctx.save();try{
-        ctx.setLineDash([]);ctx.lineJoin='miter';ctx.lineWidth=.65*u;
-        for(const {base,top,blocks} of piers){
-          const [x,y]=base,r=4*u;
-          ctx.globalAlpha=.75;ctx.strokeStyle='#b9d1dd';ctx.beginPath();
-          ctx.moveTo(x-r,y);ctx.lineTo(x,y-r*.55);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r*.55);ctx.closePath();ctx.stroke();
-          ctx.globalAlpha=.35;ctx.strokeStyle='#c5d4df';ctx.beginPath();ctx.moveTo(...base);ctx.lineTo(...top);ctx.stroke();
-          for(const {a,b,color} of blocks){
-            const height=Math.abs(a[1]-b[1]),gap=Math.min(.55*u,height*.16),size=Math.min(8*u,height-gap*2);
-            if(size<=0)continue;
-            const cy=(a[1]+b[1])/2,xx=a[0]-size/2,yy=cy-size/2;
-            ctx.globalAlpha=.98;ctx.fillStyle=color;ctx.fillRect(xx,yy,size,size);
-            ctx.strokeStyle='#172a38';ctx.lineWidth=.55*u;ctx.beginPath();ctx.rect(xx,yy,size,size);ctx.stroke();
+        ctx.lineJoin='miter';ctx.lineCap='round';ctx.lineWidth=.85*u;
+        for(const {base,top,rings} of piers){
+          const low=rings[0].points,high=rings.at(-1).points;
+          // Draw the far corner and rear halves first; the core and front
+          // edges then sit in front of them in the isometric depth order.
+          ctx.globalAlpha=.35;ctx.strokeStyle='#c5d4df';
+          ctx.setLineDash([2.4*u,2.4*u]);ctx.beginPath();line(low[0],high[0]);ctx.stroke();
+          for(const {points:p,color} of rings){
+            ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(...p[1]);ctx.lineTo(...p[0]);ctx.lineTo(...p[3]);ctx.stroke();
+          }
+          ctx.setLineDash([]);
+          ctx.globalAlpha=.62;ctx.strokeStyle='#c5d4df';ctx.lineWidth=1.1*u;
+          ctx.beginPath();line(base,top);ctx.stroke();
+          ctx.globalAlpha=.9;ctx.lineWidth=.85*u;ctx.strokeStyle='#dceaf4';
+          ctx.beginPath();for(const k of [1,2,3])line(low[k],high[k]);ctx.stroke();
+          for(const {points:p,color} of rings){
+            ctx.globalAlpha=color==='#dceaf4'?.55:.9;ctx.strokeStyle=color;
+            ctx.beginPath();ctx.moveTo(...p[1]);ctx.lineTo(...p[2]);ctx.lineTo(...p[3]);ctx.stroke();
           }
         }
       }finally{ctx.setLineDash([]);ctx.restore();}
@@ -8366,7 +8379,7 @@
       }
       roads.sort((a,b)=>a.h-b.h);
       bp317.net=net;bp317.grid=state.grid;bp317.curves=state.curveRoads;bp317.rev=rev;bp317.key='';
-      const {piers,ends}=pierBlocks320(net,roads);
+      const {piers,ends}=pierCages321(net,roads);
       for(const {x,y} of occupiedCells56()){const c=state.grid[y]?.[x];if(!c||!isRoadType(c.type))continue;const m=roadMask(x,y);if(m&&!(m&(m-1)))ends.push({p:project([x,y],gridHeight(x,y)),h:gridHeight(x,y)});}
       return bp317.paths={roads,water,buildings,grid,nodes,piers,ends};
     }
@@ -8399,7 +8412,7 @@
           g.globalAlpha=.38;g.lineWidth=1/z;g.setLineDash([6/z,5/z]);g.beginPath();g.stroke(road.ink.dash);g.beginPath();g.stroke(road.ink.hiddenEdges);g.setLineDash([]);
           g.globalAlpha=1;
         }
-        paintPiers320(g,paths.piers,z);
+        paintPierCages321(g,paths.piers,z);
         g.restore();bp317.key=key;
       }
       ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(cv,0,0,vw,vh);
