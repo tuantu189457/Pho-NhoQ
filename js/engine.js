@@ -4192,8 +4192,8 @@
         if(q.h<.19||span.merge)return;
         const safe=p=>!pierBlocked244(p)&&clearBelow(span,p,q.h,.24)&&!supports.some(o=>dist(o,p)<1.35);
         const center=[q.gx,q.gy],n=normal(unit([q.hx,q.hy])),r=width(span.s)/2;
-        const meta=span.s.rampConnector334,station=closest247(span.source,center).t;
-        const band=meta?profileAt334(meta.rows,station):[-r,r];
+        const meta=span.s.rampConnector334;
+        const band=meta?profileAt334(meta.rows,closest247(span.source,center).t):[-r,r];
         if(!band||band[1]-band[0]<.18)return;
         const candidates=[0,(band[0]+band[1])/2,-r*.45,r*.45].filter(k=>k>=band[0]+.07&&k<=band[1]-.07);
         const p=candidates.map(k=>add(center,n,k)).find(safe);
