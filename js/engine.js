@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v341-fix-merge-ray-mirror';
+    badge.id='build-version307';badge.textContent='v342-fix-merge-button-action';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -5158,9 +5158,14 @@
       const join=hud.querySelector('[data-connect247]'),match=hud.querySelector('[data-match314]');
       if(!join||!match)return;
       const active=!!g?.trim&&!connectMode247&&!follow266;
+      const result=active?getMergeCandidate342(g):null;
+      shownMerge342=active?g:null;
+      join.dataset.merge342=active?'1':'0';
       join.textContent=active?'Nhập làn':connectMode247?'Hủy nối':'Nối';
-      join.style.background=active?'#a7f3d0':'';
+      join.style.background=result?.plan?'#a7f3d0':active?'#fbbf24':'';
       join.style.color=active?'#173f35':'';
+      join.title=result?.error||'';
+      if(result?.plan)previewUntil305=Infinity;
       match.hidden=!active||Math.abs(g.trim.q.h-g.stroke.h1)<=.500001;
     }
     function missingGhostTarget332(g){
@@ -5168,16 +5173,61 @@
       const gap=g.feedback.gap?.gap;
       return Number.isFinite(gap)?'Chưa chạm tuyến đích (còn '+gap.toFixed(1)+' ô)':'Chưa chạm tuyến đích · Chạm hướng để chốt cung tự do';
     }
-    function executeTrim314(g){
-      if(!g?.trim)return false;
-      const s=g.stroke,h=g.trim;
-      if(Math.abs(s.h1-h.q.h)>.500001){toast('Khớp cao độ hoặc chỉnh dốc trước khi nhập làn');return true;}
-      const targets=targets293(s,true,h.target,true).filter(t=>t.target===h.target);
-      if(!targets.length){toast('Không tìm được làn ngoài cùng phù hợp');return true;}
-      const plan=taper293(s,true,h.target,targets);
-      if(!plan?.candidate){toast(plan?.error||'Không đủ chỗ vuốt nhập làn');return true;}
-      matchTrim314=null;previewUntil305=0;lastTurnDir305=preTurnDir305=null;ghostMemo305=null;
-      return applyPenMerge287(plan);
+    // V342: green means a fully validated, executable plan, not just a height match.
+    let shownMerge342=null;
+    function getMergeCandidate342(g){
+      if(!g?.trim)return null;
+      if(g.merge342?.list===state.lanes237&&g.merge342.pen===pen)return g.merge342;
+      const s=g.stroke,h=g.trim,list=state.lanes237;
+      const result={list,pen,plan:null,error:'',delta:h.q.h-s.h1};
+      try{
+        if(!list.includes(h.target))result.error='Tuyến đích đã thay đổi';
+        else if(!Number.isFinite(result.delta)||Math.abs(result.delta)>.500001)result.error='Khớp cao độ hoặc chỉnh dốc trước khi nhập làn';
+        else{
+          const targets=targets293(s,true,h.target,true).filter(t=>t.target===h.target);
+          if(!targets.length)result.error='Không tìm được làn ngoài cùng phù hợp';
+          else{
+            const plan=taper293(s,true,h.target,targets,true);
+            if(!plan?.candidate)result.error=plan?.detail298||plan?.error||'Không đủ chỗ vuốt nhập làn';
+            else if(plan.before!==list||!plan.list.includes(plan.candidate)||!plan.ramp?.b?.edgeJoin283)result.error='Thiếu liên kết làn đích';
+            else{result.plan=plan;result.delta=plan.candidate.h1-s.h1;}
+          }
+        }
+      }catch(error){result.error=error?.message||String(error);console.error('[v342] validate merge',error);}
+      g.merge342=result;return result;
+    }
+    function mergeToast342(message){
+      const area=document.getElementById('toast-area');
+      if(area){const bottom=Math.max(48,...['tt-tl-toprow','corner-tl','corner-tr','btn-undo','btn-redo','build-version307'].map(id=>document.getElementById(id)?.getBoundingClientRect().bottom||0));area.style.setProperty('top',Math.ceil(bottom+8)+'px','important');}
+      toast(message);
+    }
+    function executeTrim314(g,expected=false){
+      if(!g?.trim){if(expected){mergeToast342('Chưa nhập được: Điểm nhập đã thay đổi · dựng lại cung');return true;}return false;}
+      try{
+        const result=getMergeCandidate342(g);
+        if(!result?.plan){mergeToast342('Chưa nhập được: '+(result?.error||'Không có phương án nhập làn'));return true;}
+        matchTrim314=null;previewUntil305=0;lastTurnDir305=preTurnDir305=null;ghostMemo305=null;shownMerge342=null;
+        if(!applyPenMerge287(result.plan,true))mergeToast342('Chưa nhập được: Không ghi được đốt nối');
+      }catch(error){console.error('[v342] merge click',error);mergeToast342('Chưa nhập được: '+(error?.message||String(error)));}
+      return true;
+    }
+    function connectAction342(event){
+      const expected=event?.currentTarget?.dataset?.merge342==='1';
+      try{
+        if(mirrorPreview315){mergeToast342('Chưa nhập được: Chốt hoặc hủy mẫu trước');return;}
+        if(connectMode247&&picker252?.mode==='connect'){
+          const p=picker252,q=p.list[p.index];clearPicker252();
+          if(live252(q))connectTap247(p.world,q);else mergeToast342('Chưa nhập được: Tuyến đích không còn tồn tại');return;
+        }
+        let g=pen&&ghostGeometry305(pen,target303(pen));
+        if(expected&&!g?.trim&&shownMerge342?.merge342?.list===state.lanes237&&shownMerge342.merge342.pen===pen)g=shownMerge342;
+        if(executeTrim314(g,expected))return;
+        const missing=missingGhostTarget332(g);
+        if(missing&&!connectMode247){toast(missing);return;}
+        follow266=false;dir=null;ghostTurn=0;
+        if(!connectMode247&&clickMerge288(hud))return;
+        manualMerge301=null;connectMode247=!connectMode247;connectA247=connectPreview247=null;failed249=null;clearPicker252();sync();
+      }catch(error){console.error('[v342] connect button',error);mergeToast342('Chưa nhập được: '+(error?.message||String(error)));}
     }
     // V305: an independent, lightweight preview path (never writes the road graph).
     let preTurnDir305=null,lastTurnDir305=null,sliderActive305=false,previewUntil305=0,ghostMemo305=null,guideMemo305=null;
@@ -5226,6 +5276,15 @@
           feedback={...feedback,kind:'merge341',text:mergeText341(hit341.h-end.h),color:'#4ade80',bad:new Set()};
         }
         geometry={path,end,rows,h:best.h1,stroke:best,feedback,tail,trim:join341};
+        if(join341){
+          const result=getMergeCandidate342(geometry);
+          if(result?.plan){
+            geometry.feedback={...feedback,kind:'merge341',color:'#4ade80',text:mergeText341(result.delta),bad:new Set(),
+              hit:{...feedback.hit,edge:feedback.hit?.edge||join341.q.p,h:result.plan.candidate.h1,s:join341.target}};
+          }else{
+            geometry.feedback={...feedback,kind:'mergeBlocked342',color:'#fbbf24',text:'Chưa nhập được: '+(result?.error||'Không có phương án nối')};
+          }
+        }
       }
       ghostMemo305={list:state.lanes237,key,geometry};return geometry;
     }
@@ -5964,8 +6023,21 @@
       if(!guide335.tip){ctx.save();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(...project(q.start,q.hStart),4*u,0,Math.PI*2);ctx.fill();ctx.restore();}
       const label=(match?'KHỚP':'Mẫu')+' · R '+(Number.isFinite(q.R)?q.R.toFixed(2):'—')+' · L '+g.total.toFixed(2)+' · '+g.pieces.length+' đốt';
       ctx.save();ctx.font='bold '+11*u+'px system-ui';ctx.textBaseline='middle';ctx.textAlign='center';
-      const w=ctx.measureText(label).width+14*u,x=state.cam.x+(hud.getBoundingClientRect().left<vw/2?1:-1)*(vw*u/2-w/2-12*u),y=state.cam.y+(62-vh/2)*u;
-      ctx.fillStyle='#132535';ctx.fillRect(x-w/2,y-10*u,w,20*u);ctx.fillStyle=match?'#4ade80':'#00e5ff';ctx.fillText(label,x,y);ctx.restore();
+      const w=ctx.measureText(label).width+14*u,px=w/u,side=hud.getBoundingClientRect().left<vw/2?1:-1;
+      const minY=Math.max(12,(document.getElementById('build-version307')?.getBoundingClientRect().bottom||52)+8)+10;
+      const obstacles=hudBounds306().slice(),a=ray341?.a,b=ray341?.b;
+      const screen=p=>[(p[0]-state.cam.x)/u+vw/2,(p[1]-state.cam.y)/u+vh/2];
+      if(validFocus307(a)){
+        const p=screen(project(a.p,a.h));obstacles.push({left:p[0]-45,right:p[0]+45,top:p[1]-66,bottom:p[1]-25});
+        if(validFocus307(b)){const m=screen(mix(project(a.p,a.h),project(b.p,b.h),.5)),mw=ctx.measureText(mergeText341(b.h-a.h)).width/u+20;obstacles.push({left:m[0]-mw/2-10,right:m[0]+mw/2+10,top:m[1]-36,bottom:m[1]+4});}
+      }
+      let at=null;
+      for(let y=minY;y<=vh-14&&!at;y+=24)for(const sign of [side,-side,0]){
+        const x=vw/2+sign*Math.max(0,vw/2-px/2-12);
+        if(!obstacles.some(r=>x+px/2+4>r.left&&x-px/2-4<r.right&&y+14>r.top&&y-14<r.bottom)){at=[x,y];break;}
+      }
+      if(at){const x=state.cam.x+(at[0]-vw/2)*u,y=state.cam.y+(at[1]-vh/2)*u;ctx.fillStyle='#132535';ctx.fillRect(x-w/2,y-10*u,w,20*u);ctx.fillStyle=match?'#4ade80':'#00e5ff';ctx.fillText(label,x,y);}
+      ctx.restore();
     }
 
     function drawRampPreview315(ctx){
@@ -6937,7 +7009,7 @@
       const meta={rows,guide,join,straight,taper,side,lw,smooth300:true,radius:Math.min(10000,radius)};
       return {axis:run,origin:start,lo:0,hi:1,turn:1,degrees:90,radius:1,accel299:meta};
     }
-    function taper293(original,manual=false,preferred=null,resolved=null){
+    function taper293(original,manual=false,preferred=null,resolved=null,projection342=false){
       const list=state.lanes237,placed=list.includes(original);
       const targets=resolved||targets293(original,manual,preferred);
       if(!targets.length)return null;
@@ -6979,10 +7051,11 @@
           }
         }
         const span299=spanLength246(original);
-        const retreats=[span299*.30,span299*.25,span299*.35].filter(d=>d<span299-.12);
+        const retreats=(projection342?[.30,.25,.35,.45,.60,.75,.90]:[.30,.25,.35]).map(f=>span299*f).filter(d=>d<span299-.12);
+        const exact=projection342?route.at(0,true):null;
         // First exhaust proper acceleration lanes; retain the old one-tap
         // merge only for genuinely short receiving decks or impossible geometry.
-        for(const pass of [accelGoals,goals])for(const retreat of retreats){
+        for(const pass of (projection342?(exact?[[exact]]:[]):[accelGoals,goals]))for(const retreat of retreats){
           const s=prefix295(original,retreat);
           if(!s)break;
           const run=endDir244(s);
@@ -7093,7 +7166,7 @@
     function penMerge287(){
       return mergeTargets310(detectMerge288(mergeHead288()));
     }
-    function applyPenMerge287(plan){
+    function applyPenMerge287(plan,explicit342=false){
       if(!plan)return false;
       if(!plan.candidate)return false;
       const s=plan.candidate;
@@ -7101,7 +7174,10 @@
       pen={p:s.to,h:s.h1,tangent:canonical244(endDir244(s))};
       pendingSlope='flat';dir=null;ghostTurn=0;follow266=false;connectMode247=false;manualMerge301=null;
       connectA247=connectPreview247=auto245=autoResult245=aim=null;clearPicker252();
-      commit(plan.list,stack.at(-1));setTool('select');toast(Math.abs(plan.delta341)<=.500001?mergeText341(plan.delta341):'Đã nhập làn '+fmt(s.h1));return true;
+      commit(plan.list,stack.at(-1),false,explicit342);setTool('select');
+      if(explicit342){const d=plan.delta341;mergeToast342('Đã nhập làn vào '+fmt(s.h1)+' (Δh '+(d>=0?'+':'')+d.toFixed(2)+')');}
+      else toast(Math.abs(plan.delta341)<=.500001?mergeText341(plan.delta341):'Đã nhập làn '+fmt(s.h1));
+      return true;
     }
     // V288: explicit one-tap merge, independent of construction slope and Nối mode.
     const LIMITS288={radius:1.8,dh:1.5*MIN_OVERPASS_CLEARANCE};
@@ -7501,7 +7577,7 @@
           return 'Trùng đốt đường · '+label+' · d='+d.toFixed(3)+' ≤ 0.020 ô';
         }
         const overlap255=parallelSpan255(s,e);
-        if(overlap255&&!(spanLength246(s)<=2&&(joint341(s,e,link).origin||joint341(s,e,link).merge))&&!(s.approach293&&link?.receivers?.has(e))&&overlap255.side<spacing(s,e)-.025&&overlap255.gap<MIN_OVERPASS_CLEARANCE-1e-7)
+        if(overlap255&&!(spanLength246(s)<=2&&(joint341(s,e,link).origin||joint341(s,e,link).merge))&&!(s.approach293&&link?.receivers?.has(e))&&!(link?.tail&&link.receivers?.has(e)&&joint341(s,e,link).merge)&&overlap255.side<spacing(s,e)-.025&&overlap255.gap<MIN_OVERPASS_CLEARANCE-1e-7)
           return overlap255.gap>.15?clearanceMessage249():'Hai mặt đường chồng nhau · Đặt khít mép đường';
         if(!s.arc242&&!e.arc242&&e.h1===s.h0&&dist(e.to,s.from)<.001&&dot(heading(e),heading(s))<-.98)return 'Không thể quay đầu';
       }
@@ -7547,9 +7623,11 @@
           const joined=l.a===o.a||l.a===o.b||l.b===o.a||l.b===o.b;
           const limit=spacing(l.s,o.s),crossings=[];
           const zone=joint341(s,o.source,link);
-          const mouth341=(ld,gap)=>gap<=.500001&&(
-            zone.origin&&dist(l.s.from,s.from)+ld<=2.00001||
-            zone.merge&&dist(l.s.to,s.to)+l.length-ld<=2.00001);
+          // Scope the body exemption to the selected receiver and last two tiles.
+          const explicitReceiver342=!!(link?.receivers?.has(o.source)&&(link.tail||s.taper293));
+          const mouth341=(ld,gap)=>(
+            gap<=.500001&&zone.origin&&dist(l.s.from,s.from)+ld<=2.00001||
+            zone.merge&&(gap<=.500001||explicitReceiver342&&gap<MIN_OVERPASS_CLEARANCE)&&dist(l.s.to,s.to)+l.length-ld<=2.00001);
           const offset281=feeders281.get(o),reach281=offset281===undefined?0:tangentReach281(l.s,o.s);
           const auto282=!!(l.s.arc242?.auto281||o.s.arc242?.auto281||l.s.edgeTo283||o.s.edgeTo283||l.s.edgeFrom283||o.s.edgeFrom283);
           const mergeApproach283=(ad,bd,gap)=>{
@@ -8331,7 +8409,7 @@
       }
       for(const e of list)if(!!e.isTunnel!==isBore340(e))e.isTunnel=isBore340(e);
       const changed=laneDelta250(before,list);
-      state.lanes237=list;refresh338(snapshot?.list===list?snapshot:null);
+      state.lanes237=list;if(skipOverlap334){try{refresh338(snapshot?.list===list?snapshot:null);}catch(error){scan338=null;console.warn('[v342] overlap refresh',error);}}else refresh338(snapshot?.list===list?snapshot:null);
       if(changed.added.concat(changed.removed.map(q=>q.e)).some(e=>Math.min(e.h0,e.h1)<=.25)){
         markRoadYardDirty();layer65.key='';
       }
@@ -10857,7 +10935,7 @@
       hud.querySelector('[data-follow266]').onclick=pressEdge269;
       hud.querySelector('[data-force314]').onclick=()=>{forceTrim314=!forceTrim314;matchTrim314=null;const b=hud.querySelector('[data-force314]');b.setAttribute('aria-pressed',String(forceTrim314));b.textContent='Cắt lố tự động'+(forceTrim314?' ✓':'');ghostMemo305=null;previewUntil305=Infinity;dirty313=true;sync();};
       hud.querySelector('[data-match314]').onclick=()=>{const g=pen&&ghostGeometry305(pen,target303(pen));if(!g?.trim)return;matchTrim314=g.trim.target;ghostMemo305=null;dirty313=true;sync();};
-      hud.querySelector('[data-connect247]').onclick=()=>{if(mirrorPreview315){toast('Chốt hoặc hủy mẫu trước');return;}if(connectMode247&&picker252?.mode==='connect'){const p=picker252,q=p.list[p.index];clearPicker252();if(live252(q))connectTap247(p.world,q);return;}const g=pen&&ghostGeometry305(pen,target303(pen));if(executeTrim314(g))return;const missing=missingGhostTarget332(g);if(missing&&!connectMode247){toast(missing);return;}follow266=false;dir=null;ghostTurn=0;if(!connectMode247&&clickMerge288(hud))return;manualMerge301=null;connectMode247=!connectMode247;connectA247=connectPreview247=null;failed249=null;clearPicker252();sync();};
+      hud.querySelector('[data-connect247]').onclick=connectAction342;
       hud.querySelector('[data-done]').onclick=()=>{if(mirrorPreview315&&!confirmRamp315())return;clearCompare319();setTool('select');};
       hud.querySelector('[data-undo]').onclick=undoRoadStep250;
       menu=document.createElement('section');menu.id='laneActions237';
