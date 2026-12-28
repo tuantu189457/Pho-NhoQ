@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v346-arc-width-compare-and-aim-ray';
+    badge.id='build-version307';badge.textContent='v346-ref-loop-pier-labels-ray';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -4655,39 +4655,85 @@
     let ray341=null;
     // V346: read-only geometry measurements and cached world-space tangent ray.
     let compareRD346=true,aimMemo346=null,arcMemo346=new WeakMap(),labels346=[];
+    // Measure in world tiles. A circular segment stores its center and radius
+    // directly; transition pieces are fitted as a whole, never divided by two.
+    function fitLoop346(rows){
+      const n=rows.length;if(n<3)return null;
+      const origin=rows.reduce((a,q)=>add(a,q.p,1/n),[0,0]);
+      let xx=0,xy=0,yy=0,xz=0,yz=0;
+      for(const q of rows){const [x,y]=delta(origin,q.p),z=x*x+y*y;xx+=x*x;xy+=x*y;yy+=y*y;xz+=x*z;yz+=y*z;}
+      const d=xx*yy-xy*xy;if(d<=1e-10*Math.max(1,xx*yy))return null;
+      const center=add(origin,[(yy*xz-xy*yz)/(2*d),(xx*yz-xy*xz)/(2*d)],1);
+      const R=rows.reduce((a,q)=>a+dist(center,q.p)/n,0);
+      return Number.isFinite(R)&&R>.001?{center,R}:null;
+    }
+    function chainMetrics346(pieces){
+      if(!pieces?.length)return null;
+      const rows=[];let L=0,sweep=0;
+      for(const {source:e,rows:r} of pieces){
+        if(!e?.arc242||!r?.length)continue;
+        L+=spanLength246(e);
+        for(let i=1;i<r.length;i++)sweep+=Math.atan2(cross335(r[i-1].tangent,r[i].tangent),dot(r[i-1].tangent,r[i].tangent));
+        rows.push(...r);
+      }
+      if(rows.length<3||L<=.025)return null;
+      const q=rows[Math.floor(rows.length/2)],fit=fitLoop346(rows);
+      const exact=pieces.every(p=>p.source.arc242.center&&!p.source.arc242.axis&&!p.source.arc242.accel299);
+      let R=fit?.R,center=fit?.center;
+      if(exact){
+        const radii=pieces.map(p=>dist(p.source.from,p.source.arc242.center));
+        if(radii.every(r=>Math.abs(r-radii[0])<1e-6)){
+          R=radii[0];
+          center=add(q.p,normal(unit(q.tangent)),Math.sign(sweep||1)*R);
+        }
+      }
+      if(!Number.isFinite(R)||!center||R<=.001)return null;
+      const circular=rows.every(r=>Math.abs(dist(r.p,center)-R)<.025);
+      return {R,D:2*R,L,q,center,sweep,exact:circular};
+    }
     function arcMetrics346(e){
       if(!e?.arc242)return null;
       if(arcMemo346.has(e))return arcMemo346.get(e);
-      const L=spanLength246(e);
+      const L=spanLength246(e),N=Math.max(12,Math.min(128,Math.ceil(L/.12)));
       if(!Number.isFinite(L)||L<=.025)return null;
-      const N=Math.max(12,Math.min(128,Math.ceil(L/.12)));
-      let a=sourcePoint247(e,0),sweep=0;
-      for(let i=1;i<=N;i++){
-        const b=sourcePoint247(e,i/N);
-        sweep+=Math.atan2(cross335(a.tangent,b.tangent),dot(a.tangent,b.tangent));a=b;
-      }
-      const exact=e.arc242.center&&!e.arc242.axis&&!e.arc242.accel299;
-      const R=exact?dist(e.from,e.arc242.center):Math.abs(sweep)>.01?L/Math.abs(sweep):Infinity;
-      if(!Number.isFinite(R)||R<=.001)return null;
-      const q=sourcePoint247(e,.5),t=unit(q.tangent),center=exact?e.arc242.center:add(q.p,[-t[1],t[0]],Math.sign(sweep)*R);
-      const out={R,D:2*R,L,q,center,exact:!!exact};
-      arcMemo346.set(e,out);return out;
+      const rows=Array.from({length:N+1},(_,i)=>sourcePoint247(e,i/N));
+      const m=chainMetrics346([{source:e,rows}]);
+      if(m)arcMemo346.set(e,m);
+      return m;
     }
-    function pairMetrics346(a,b){
-      const A=arcMetrics346(a),B=arcMetrics346(b);
+    let chainMemo346=new WeakMap(),chainList346=null;
+    function builtLoop346(e){
+      if(!e?.arc242)return null;
+      if(chainList346!==state.lanes237){chainList346=state.lanes237;chainMemo346=new WeakMap();}
+      if(chainMemo346.has(e))return chainMemo346.get(e);
+      if(!state.lanes237.includes(e))return arcMetrics346(e);
+      const chain=guideChain335(e,guideNear335(e.from)),pieces=chain.map(c=>guideRows335(c.e,c.reverse,{point:p=>p,vector:v=>v})).filter(Boolean);
+      const m=chainMetrics346(pieces)||arcMetrics346(e);
+      for(const p of pieces)chainMemo346.set(p.source,m);
+      return m;
+    }
+    function pairMetrics346(A,B){
       if(!A||!B)return null;
-      const dR=A.R-B.R,dD=A.D-B.D,dL=A.L-B.L;
-      return {A,B,dR,dD,dL,ok:Math.abs(dR)<=.050000001};
+      const dR=A.R-B.R;
+      return {A,B,dR,ok:Math.abs(dR)<=.050000001};
     }
     function arcPair346(){
       if(!compareRD346)return null;
       if(compare319.on){
         const a=compare319.a?.source,b=compare319.b?.source;
-        return a&&b&&a!==b?pairMetrics346(a,b):null;
+        if(!a||!b||a===b)return null;
+        const A=builtLoop346(a),B=builtLoop346(b);
+        return A!==B?pairMetrics346(A,B):null;
       }
-      if(!guideActive335()||!guide335.cache?.next)return null;
-      const a=ray341?.a?.s||pen?.s||stack.at(-1)?.s,b=guide335.cache.next.source;
-      return a&&b&&a!==b?pairMetrics346(a,b):null;
+      if(!guideActive335()||!guide335.cache?.pieces.length)return null;
+      const g=guide335.cache,b=g.reference346;
+      const clone=mirrorPreview315?.reference346&&mirrorPreview315.anchor===pen?mirrorPreview315.pieces:null;
+      if(clone){
+        if(!mirrorPreview315.metrics346)mirrorPreview315.metrics346=chainMetrics346(clone.map(source=>({source,rows:Array.from({length:33},(_,i)=>sourcePoint247(source,i/32))})));
+        return pairMetrics346(mirrorPreview315.metrics346,b);
+      }
+      const a=ray341?.a?.s||pen?.s||stack.at(-1)?.s;
+      return a&&!g.pieces.some(p=>p.source===a)?pairMetrics346(builtLoop346(a),b):null;
     }
     function screen346(p){const z=state.cam.zoom;return [(p[0]-state.cam.x)*z+vw/2,(p[1]-state.cam.y)*z+vh/2];}
     function label346(ctx,lines,color,preferred){
@@ -4715,7 +4761,7 @@
       }finally{ctx.restore();}
     }
     function drawArcCompare346(ctx,pair){
-      const {A,B,dR,dD,dL,ok}=pair,u=1/state.cam.zoom,color=ok?'#4ade80':'#e040fb';
+      const {A,B,dR,ok}=pair,u=1/state.cam.zoom,color=ok?'#4ade80':'#e040fb';
       ctx.save();
       try{
         ctx.strokeStyle=ctx.fillStyle=color;ctx.globalAlpha=1;ctx.lineWidth=1.5*u;ctx.setLineDash([]);
@@ -4726,15 +4772,8 @@
           ctx.stroke();ctx.beginPath();ctx.arc(...a,2.5*u,0,Math.PI*2);ctx.fill();
         }
       }finally{ctx.setLineDash([]);ctx.restore();}
-      const f=x=>x.toFixed(2),sg=x=>(x>=0?'+':'')+f(x);
-      const p=screen346(mix(project(A.q.p,A.q.h),project(B.q.p,B.q.h),.5));
-      label346(ctx,[
-        'R₁ '+f(A.R)+' | R₂ '+f(B.R)+' · ΔR '+sg(dR),
-        'D₁ '+f(A.D)+' | D₂ '+f(B.D)+' · ΔD '+sg(dD),
-        'L₁ '+f(A.L)+' | L₂ '+f(B.L)+' · ΔL '+sg(dL),
-        ...(ok?['BẰNG ĐỘ RỘNG']:[]),
-        ...(!A.exact||!B.exact?['R hiệu dụng (cung chuyển tiếp)']:[])
-      ],color,[p[0],p[1]-48]);
+      const f=x=>x.toFixed(2),p=screen346(mix(project(A.q.p,A.q.h),project(B.q.p,B.q.h),.5));
+      label346(ctx,[(A.exact&&B.exact?'':'≈ ')+'R₁/R₂ '+f(A.R)+'/'+f(B.R)+' · D₁/D₂ '+f(A.D)+'/'+f(B.D)+' · ΔR '+(dR>=0?'+':'')+f(dR)],color,p);
     }
     function raySegment346(p,v,a,b){
       const w=delta(a,b),q=delta(p,a),d=cross335(v,w);
@@ -4762,7 +4801,7 @@
             const h=q.h+(b.h-q.h)*j.k,p=add(a.p,v,j.t),dh=h-a.h;
             if(lid340||h>ROOF340){
               const direction=norm(delta(q.p,b.p))>1e-8?unit(delta(q.p,b.p)):v;
-              const ok=Math.abs(dh)<=.150000001&&(!e.oneWay||dot(direction,v)>=Math.cos(135*Math.PI/180));
+              const ok=true; // Geometric aim hit, not a merge/clearance verdict.
               const m={p,h,d:j.t,dh,ok};
               if(!near||m.d<near.d)near=m;
               if(ok&&(!hit||m.d<hit.d))hit=m;
@@ -4771,11 +4810,11 @@
           q=b;
         }
       }
-      const result=hit||near;aimMemo346={list,key,source:a.s,pen,hit:result};return result;
+      const result=near;aimMemo346={list,key,source:a.s,pen,hit:result};return result;
     }
     function drawAim346(ctx,a){
       if(!validFocus307(a))return;
-      const raw=a===pen?exitDirection():a.tangent;
+      const raw=a===pen?(exitDirection()||a.tangent):a.tangent;
       if(!validPoint307(raw)||norm(raw)<1e-8)return;
       const v=unit(raw),hit=aimHit346(a,v),u=1/state.cam.zoom;
       const p=project(a.p,a.h),q=project(hit?.p||add(a.p,v,14),a.h),color=hit?.ok?'#4ade80':'#00e5ff';
@@ -4788,28 +4827,54 @@
           if(Math.abs(hit.dh)>.001){ctx.setLineDash([3*u,4*u]);ctx.beginPath();ctx.moveTo(...q);ctx.lineTo(...target);ctx.stroke();ctx.setLineDash([]);}
           ctx.beginPath();ctx.arc(...target,3.5*u,0,Math.PI*2);ctx.fill();
           const at=screen346(target);
-          label346(ctx,['Còn '+hit.d.toFixed(2)+' ô · '+fmt303(hit.h)+(Math.abs(hit.dh)>.005?' · Δh '+(hit.dh>=0?'+':'')+hit.dh.toFixed(2):'')],color,[at[0],at[1]-20]);
+          label346(ctx,['Còn '+hit.d.toFixed(1)+' ô'],color,[at[0],at[1]-20]);
         }
       }finally{ctx.setLineDash([]);ctx.restore();}
     }
 
     function drawRay341(ctx){
-      if(cityView173||state.undergroundView||compare319.on||state.tool!=='lane237'||!pen)return;
-      const a=ray341?.a||pen,b=connectPreview247?.b||ray341?.b||adjacentFor333(pen,null);
+      if(cityView173||state.undergroundView||state.tool!=='lane237'||!pen)return;
+      const clone=mirrorPreview315?.pieces?.at(-1);
+      const draft=preview?.list===state.lanes237&&preview.l?.s&&dir!==null?preview.l.s:null;
+      const a=clone?sourcePoint247(clone,1):ray341?.a||(draft?sourcePoint247(draft,1):connectA247||pen);
+      if(!validFocus307(a))return;
+      const b=connectPreview247?.b||ray341?.b||adjacentFor333(pen,null);
       const u=1/state.cam.zoom,top=project(a.p,a.h),ground=project(a.p,0),pair=arcPair346();
       ctx.save();try{
         ctx.setLineDash([]);ctx.beginPath();ctx.globalAlpha=1;
-        ctx.strokeStyle='#5deaff';ctx.lineWidth=1.6*u;
-        ctx.moveTo(...top);ctx.lineTo(...ground);
-        for(let i=0;i<=Math.abs(a.h)*4;i++){
-          const [x,y]=project(a.p,Math.sign(a.h)*i/4),w=(i%2?3:5)*u;
-          ctx.moveTo(x-w,y);ctx.lineTo(x+w,y);
+        if(!compare319.on){
+          ctx.strokeStyle='#5deaff';ctx.lineWidth=1.6*u;ctx.moveTo(...top);ctx.lineTo(...ground);
+          for(let i=0;i<=Math.abs(a.h)*4;i++){const [x,y]=project(a.p,Math.sign(a.h)*i/4),w=(i%2?3:5)*u;ctx.moveTo(x-w,y);ctx.lineTo(x+w,y);}
+          ctx.stroke();
+          if(pair)drawArcCompare346(ctx,pair);
+          else if(!guideActive335()&&validFocus307(b))drawAdjacent333(ctx,a,b);
         }
-        ctx.stroke();
-        if(pair)drawArcCompare346(ctx,pair);
-        else if(validFocus307(b))drawAdjacent333(ctx,a,b);
         drawAim346(ctx,a);
       }finally{ctx.setLineDash([]);ctx.restore();ctx.beginPath();}
+    }
+    // Actual rendered supports, including portals and curved ramps. Overlay
+    // follows the deck soffit and uses small local labels only.
+    function drawPierElevation346(ctx){
+      if(state.undergroundView)return;
+      const u=1/state.cam.zoom,ui=hudBounds306(),seen=new Set();
+      ctx.save();try{
+        ctx.globalAlpha=1;ctx.setLineDash([]);ctx.font='600 '+10*u+'px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+        for(const l of network().lanes)for(const {p,h} of l.pillars||[]){
+          const key=p.join(':')+'@'+h;if(seen.has(key))continue;seen.add(key);
+          const base=project(p,0),top=project(p,deckSoffit322(h)),at=screen346(base);
+          if(base[1]-top[1]<1||at[0]<-16||at[0]>vw+16||at[1]<-20||at[1]>vh+20)continue;
+          const t='T'+h.toFixed(Math.abs(h*10-Math.round(h*10))<1e-6?1:2),w=ctx.measureText(t).width/u+8,hh=14;
+          let box=null;
+          for(const [dx,dy] of [[0,9],[0,24],[0,39],[-24,9],[24,9],[-24,24],[24,24],[0,-10]]){
+            const x=at[0]+dx,y=at[1]+dy,r={left:x-w/2,right:x+w/2,top:y-hh/2,bottom:y+hh/2};
+            if(r.left<2||r.right>vw-2||r.top<2||r.bottom>vh-2||ui.some(o=>r.left<o.right+2&&r.right>o.left-2&&r.top<o.bottom+2&&r.bottom>o.top-2)||labels346.some(o=>r.left<o.right+2&&r.right>o.left-2&&r.top<o.bottom+2&&r.bottom>o.top-2))continue;
+            box={r,x:base[0]+dx*u,y:base[1]+dy*u};break;
+          }
+          ctx.strokeStyle='#cbd5e1';ctx.lineWidth=.75*u;ctx.beginPath();ctx.moveTo(top[0]+3*u,top[1]);ctx.lineTo(base[0]+3*u,base[1]);ctx.stroke();
+          if(!box)continue;
+          labels346.push(box.r);ctx.fillStyle='#14212b';ctx.fillRect(box.x-w*u/2,box.y-hh*u/2,w*u,hh*u);ctx.fillStyle='#e2e8f0';ctx.fillText(t,box.x,box.y);
+        }
+      }finally{ctx.setLineDash([]);ctx.restore();}
     }
     function drawAdjacent333(ctx,a,b){
       const p=project(a.p,a.h),q=project(b.p,b.h),u=1/state.cam.zoom,info=compareLabel333(a,b);
@@ -6211,7 +6276,7 @@
         rows.push({p:tr.point(q.p),h:q.h,tangent:tr.vector(reverse?q.tangent.map(x=>-x):q.tangent)});
       }
       let sweep=0;for(let i=1;i<rows.length;i++)sweep+=Math.atan2(cross335(rows[i-1].tangent,rows[i].tangent),dot(rows[i-1].tangent,rows[i].tangent));
-      const R=e.arc242?.center&&!e.arc242.axis&&!e.arc242.accel299?dist(e.from,e.arc242.center):Math.abs(sweep)>.01?L/Math.abs(sweep):Infinity;
+      const R=arcMetrics346(e)?.R??Infinity;
       const a=rows[0],b=rows.at(-1);
       return {source:e,reverse345:reverse,start:a.p,end:b.p,R,L,turnSign:Math.sign(sweep),hStart:a.h,hEnd:b.h,rows};
     }
@@ -6313,6 +6378,7 @@
         const v=delta(a.p,b.p);if(norm(v)>.001)ticks.push({p:mix(a.p,b.p,t),n:normal(unit(v))});
       }
       cache.pieces=pieces;cache.next=next;cache.paths=paths;cache.markers=markers;cache.ticks=ticks;cache.total=length;
+      cache.reference346=chainMetrics346(pieces.map(q=>guideRows335(q.source,q.reverse345,{point:p=>p,vector:v=>v})).filter(Boolean));
       const middle=samples.reduce((a,b)=>Math.abs(a.d-length/2)<Math.abs(b.d-length/2)?a:b);
       cache.label={p:middle.q.p,h:middle.q.h};
     }
@@ -6331,22 +6397,17 @@
       if(which==='L'&&Math.abs(dpadLength300()-q.L)<=.25&&q.L>=.5&&q.L<=maxLength315())setLength309(q.L);
     }
     function applyGuide335(){
-      const q=guideActive335()&&guide335.cache?.next,axis=exitDirection();if(!q||!axis)return;
-      const [lo,hi]=radiusBounds301();
-      if(q.R<lo-.001||q.R>hi+.001||q.L<.5||q.L>maxLength315()||q.L/q.R>Math.PI*1.5+.001)return toast('Đốt mẫu ngoài giới hạn Ghost Arc');
-      mirrorPreview315=null;quickSweep315=0;roundSlider301=Math.sqrt(clamp247((q.R-lo)/(hi-lo)));segmentLength309=q.L;autoRadius245=radius301();
-      axisFlip316=dot(axis,q.rows[0].tangent)<0?-1:1;
-      let best=-1,score=-Infinity;
-      for(const i of [1,3,5,7]){
-        const v=unit(step(i));if(straight309(axis,v))continue;
-        const d=Math.abs(dot(normal(axis),v));if(d>score){score=d;best=i;}
+      const g=guideActive335()&&guide335.cache;
+      if(!g?.pieces.length||g.list!==state.lanes237)return;
+      const tr=guideTransform335(guide335.axis,guide335.mode);if(!tr)return;
+      const pieces=stampPieces345(g,tr,guide335.mode==='180'?1:-1),path=new Path2D();
+      for(const e of pieces){
+        const n=Math.max(12,Math.ceil(spanLength246(e)/.12));
+        for(let i=0;i<=n;i++){const q=sourcePoint247(e,i/n),p=project(q.p,q.h);if(i)path.lineTo(...p);else path.moveTo(...p);}
       }
-      if(best<0)return;
-      lastTurnDir305=best;arcFlip316=q.turnSign*turnGeometry315(axis,unit(step(best)),radius301(),dpadLength300()).turn;
-      grade341={pen,R:radius301(),L:q.L,dh:q.hEnd-q.hStart};
-      pendingSlope=q.hEnd>q.hStart+.025?'up':q.hEnd<q.hStart-.025?'down':'flat';
-      dir=null;ghostTurn=0;preTurnDir305=null;equal333=null;matchTrim314=null;arcMemo281=ghostMemo305=feedbackMemo311=null;
-      failed249=rejectedArc310=null;previewUntil305=Infinity;dirty313=true;sync();
+      const plan=stampPlan345(pieces,state.lanes237);
+      mirrorPreview315={base:state.lanes237,anchor:pen,pieces,path,error:plan.error||'',mirror:true,reference346:true};
+      dir=null;ghostTurn=0;preTurnDir305=null;dirty313=true;sync();
     }
     // Rigid world transform, never resample/reconstruct a reference arc.
     function stampPieces345(g,tr,sign){
@@ -6407,7 +6468,7 @@
         const before=state.lanes237,last=pieces.at(-1);
         const action={s:last,before,pen,after:plan.list,autoBefore:auto245,resultBefore:autoResult245};
         stack.push(action);mirrorPreview315=null;auto245=autoResult245=null;aim=null;ghostTurn=0;
-        pen={p:last.to,h:last.h1,tangent:endDir244(last)};
+        pen={p:last.to,h:last.h1,tangent:endDir244(last),s:last};
         commit(plan.list,action,false,true);
         toast('Đã đúc giống mẫu '+pieces.length+' đốt · L '+pieces.reduce((n,p)=>n+spanLength246(p),0).toFixed(2)+' ô');
       }catch(error){console.error('[v345] stamp',error);toast('Chưa đúc được: '+(error?.message||String(error)));}
@@ -6455,9 +6516,7 @@
         for(const {p,n} of g.ticks){ctx.beginPath();ctx.moveTo(p[0]-n[0]*6*u,p[1]-n[1]*6*u);ctx.lineTo(p[0]+n[0]*6*u,p[1]+n[1]*6*u);ctx.stroke();}
       }finally{ctx.setLineDash([]);ctx.restore();}
       if(!guide335.tip){ctx.save();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(...project(q.start,q.hStart),4*u,0,Math.PI*2);ctx.fill();ctx.restore();}
-      const label=(match?'KHỚP':'Mẫu')+' · R '+(Number.isFinite(q.R)?q.R.toFixed(2):'—')+' · L '+g.total.toFixed(2)+' · '+g.pieces.length+' đốt';
-      const minY=Math.max(24,(document.getElementById('build-version307')?.getBoundingClientRect().bottom||52)+18);
-      label346(ctx,[label],match?'#4ade80':'#00e5ff',[vw-12-ctx.measureText(label).width*state.cam.zoom/2,minY]);
+
     }
 
     function drawRampPreview315(ctx){
@@ -6467,6 +6526,12 @@
     function confirmRamp315(){
       const g=mirrorPreview315;if(!g)return false;
       if(g.base!==state.lanes237||g.anchor!==pen){mirrorPreview315=null;sync();toast('Đầu nối đã đổi · tạo lại mẫu');return false;}
+      if(g.reference346){
+        const plan=stampPlan345(g.pieces,state.lanes237);
+        if(plan.error){g.error=plan.error;dirty313=true;sync();toast(plan.error);return false;}
+        const before=state.lanes237,last=g.pieces.at(-1),action={s:last,before,pen,after:plan.list,autoBefore:auto245,resultBefore:autoResult245};
+        stack.push(action);mirrorPreview315=null;auto245=autoResult245=null;aim=null;ghostTurn=0;pen={p:last.to,h:last.h1,tangent:endDir244(last),s:last};commit(plan.list,action,false,true);toast('Đã chốt '+g.pieces.length+' đốt mẫu');return true;
+      }
       const error=validateRamp315(g.pieces);
       if(error){g.error=error;dirty313=true;sync();toast(error);return false;}
       const before=state.lanes237,first=g.pieces[0],last=g.pieces.at(-1),parts=splitPoints247(before,[{p:first.from,h:first.h0}]);
@@ -10570,7 +10635,7 @@
       const {a,b,m}=compare319;if(!a)return;
       const u=1/state.cam.zoom;
       if(b){
-        const pair=arcPair346();if(pair)drawArcCompare346(ctx,pair);else drawAdjacent333(ctx,a,b);
+        const pair=arcPair346();if(pair)drawArcCompare346(ctx,pair);else if(!(compareRD346&&a.source?.arc242&&b.source?.arc242))drawAdjacent333(ctx,a,b);
         const el=(state.tool==='lane237'?hud:menu)?.querySelector('[data-compare-result319]');
         if(el){
           const info=compareLabel333(a,b),label=m?'d₁ '+m.d1.toFixed(2)+' | d₂ '+m.d2.toFixed(2)+' · '+(Math.abs(m.d2-m.d1)<=.050000001?'= BẰNG NHAU':'Lệch '+signed316(m.d2-m.d1)+' ô')+(Math.abs(m.lateral)>.05?' · Ngang '+signed316(m.lateral):''):'';
@@ -11673,7 +11738,7 @@
       if(hover)badge(ctx,hit,'Xóa: '+count(hit.s)+' làn · h = '+fmt(hit.h),-26,'#ff9b97');
     }
     const matches=(edge,end,s)=>Math.abs(dot(delta(edge.p,end.p),normal(edge.dir)))<width(s)*.72;
-    return {drawRay341,priority340,bridge339,serviceCompare331,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost:(ctx,night)=>{ctx.save();try{ghost(ctx,night);drawOverlap334(ctx);if(compare319.on)drawCompare319(ctx);else drawGaugeWorld303(ctx);}catch(error){hideLaser304();if(!drawGaugeWorld303.reported307){drawGaugeWorld303.reported307=true;console.error('CAD overlay',error);}}finally{ctx.setLineDash([]);ctx.restore();}},drawGuide335,rise,normalize,separate257,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
+    return {drawRay341,drawPierElevation346,priority340,bridge339,serviceCompare331,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost:(ctx,night)=>{ctx.save();try{ghost(ctx,night);drawOverlap334(ctx);if(compare319.on)drawCompare319(ctx);else drawGaugeWorld303(ctx);}catch(error){hideLaser304();if(!drawGaugeWorld303.reported307){drawGaugeWorld303.reported307=true;console.error('CAD overlay',error);}}finally{ctx.setLineDash([]);ctx.restore();}},drawGuide335,rise,normalize,separate257,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
   })();
 
   function curveDrawer215(grid){
@@ -34981,7 +35046,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(stroke201)previewWater201(ctx);
     drawUtilitySlots(ctx,isVis);
     drawPreviewOverlay(ctx, isNight);
-    curvePreview215(ctx,isNight);lanes237.ghost(ctx,isNight);paintErase250(ctx);lanes237.drawGuide335(ctx);lanes237.drawRay341(ctx);
+    curvePreview215(ctx,isNight);lanes237.ghost(ctx,isNight);paintErase250(ctx);lanes237.drawGuide335(ctx);lanes237.drawRay341(ctx);lanes237.drawPierElevation346(ctx);
 
     ctx.restore(); // end world transform
 
