@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v346-ref-loop-pier-labels-ray';
+    badge.id='build-version307';badge.textContent='v347-selected-force-merge';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -5388,8 +5388,11 @@
         rows.push([add(p,n,-r),p,add(p,n,r)]);
       }
       // Check non-neighboring center and shoulder segments for crossing.
-      for(let i=1;i<rows.length;i++)for(let j=i+2;j<rows.length;j++)for(let a=0;a<3;a++)for(let b=0;b<3;b++){
-        if(intersection249(rows[i-1][a],rows[i][a],rows[j-1][b],rows[j][b]))return false;
+      const bounds=rows.slice(1).map((row,i)=>{const p=rows[i].concat(row);return [Math.min(...p.map(v=>v[0])),Math.min(...p.map(v=>v[1])),Math.max(...p.map(v=>v[0])),Math.max(...p.map(v=>v[1]))];});
+      for(let i=1;i<rows.length;i++)for(let j=i+2;j<rows.length;j++){
+        const aabb=bounds[i-1],other=bounds[j-1];
+        if(aabb[2]<other[0]-1e-8||other[2]<aabb[0]-1e-8||aabb[3]<other[1]-1e-8||other[3]<aabb[1]-1e-8)continue;
+        for(let a=0;a<3;a++)for(let b=0;b<3;b++)if(intersection249(rows[i-1][a],rows[i][a],rows[j-1][b],rows[j][b]))return false;
       }
       return true;
     }
@@ -7757,7 +7760,13 @@
       note.style.color=detection.error?'#ffb879':'#a7f3d0';
     }
     function executeMerge301(detection){
-      const plan=solveMerge288(detection);
+      let plan;
+      if(detection.terminal?.arc242){
+        const preferred=detection.targets[0]?.target;
+        const result=forceSnapPlan345(detection.terminal,null,preferred);
+        plan=result.plan;
+      }
+      if(!plan)plan=solveMerge288(detection);
       if(!plan.candidate){toast(plan.error);return true;}
       selectionMemo288=null;manualMerge301=null;connectMode247=false;
       if(state.tool==='lane237')return applyPenMerge287(plan);
