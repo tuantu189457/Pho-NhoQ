@@ -8,9 +8,9 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v314-auto-trim-merge';
+    badge.id='build-version307';badge.textContent='v314-clean-ui-mirror-ramp';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
-    const versionHost=document.getElementById('corner-tr');if(versionHost)versionHost.appendChild(badge);else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
+    const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
 
   // =========================================================================
@@ -3336,9 +3336,10 @@
     }
 
     const SHORT_STEP_LEN=.5, DPAD_SHORT300=1.25, DPAD_NORMAL300=1.5;
-    let segmentLength309=DPAD_NORMAL300;
-    const setLength309=v=>segmentLength309=Math.max(.5,Math.min(6,Math.round((Number.isFinite(v)?v:DPAD_NORMAL300)*20)/20));
-    const dpadLength300=()=>segmentLength309;
+    let segmentLength309=DPAD_NORMAL300,quickSweep315=0;
+    const maxLength315=()=>Math.max(6,Math.ceil(radius301()*Math.PI*1.5*20)/20);
+    const setLength309=v=>{quickSweep315=0;return segmentLength309=Math.max(.5,Math.min(maxLength315(),Math.round((Number.isFinite(v)?v:DPAD_NORMAL300)*20)/20));};
+    const dpadLength300=()=>quickSweep315?radius301()*quickSweep315*Math.PI/180:segmentLength309;
     let cache,pen=null,pendingSlope='flat',dir=null,laneCount=2,shortStep=false,stack=[],hud,menu,selected;
     let follow266=false;
     // Split the circular fillet at the shared node. Both halves use the same
@@ -4953,7 +4954,11 @@
       if(!s)return {};
       const net=network(),excluded=new Set([...sourceSet306(pen,net),...parentDeck310(net)]);
       const lanes=localSources278(s).flatMap(e=>net.bySource296.get(e)||[]);
-      return trimContact314(s,rows||Array.from({length:25},(_,i)=>sourcePoint247(s,i/24)),lanes,excluded,forceTrim314);
+      const result=trimContact314(s,rows||Array.from({length:25},(_,i)=>sourcePoint247(s,i/24)),lanes,excluded,forceTrim314);
+      // Tiny initial shoulder contacts are not automatic merge targets.
+      // Actual overlaps still undergo full collision validation at placement.
+      if(!forceTrim314&&s.arc242&&!stack.length&&pen?.s&&result.hit&&result.hit.t*spanLength246(s)<.35)result.hit=null;
+      return result;
     }
     function trimmed314(s,h){
       const p=prefix295(s,h.cut);
@@ -4987,7 +4992,7 @@
     // V305: an independent, lightweight preview path (never writes the road graph).
     let preTurnDir305=null,lastTurnDir305=null,sliderActive305=false,previewUntil305=0,ghostMemo305=null,guideMemo305=null;
     function ghostGeometry305(f,q){
-      if(state.tool!=='lane237'||!pen||follow266||connectMode247||f!==pen)return null;
+      if(state.tool!=='lane237'||!pen||follow266||connectMode247||f!==pen||mirrorPreview315)return null;
       const rejected=rejectedArc310?.pen===pen&&rejectedArc310.list===state.lanes237&&rejectedArc310.R===radius301()&&rejectedArc310.L===dpadLength300()&&rejectedArc310.slope===pendingSlope&&rejectedArc310.count===laneCount?rejectedArc310.s:null;
       if(!rejected&&preTurnDir305===null&&!sliderActive305&&performance.now()>previewUntil305)return null;
       const axis=exitDirection();if(!axis)return null;
@@ -4996,7 +5001,7 @@
       let best=null,score=Infinity;
       const choices=preTurnDir305!==null?[preTurnDir305]:lastTurnDir305!==null?[lastTurnDir305]:directions.map((_,i)=>i);
       for(const i of choices){
-        const run=unit(step(i)),arc=arcDraft281(run)||(choices.length===1?{from:f.p,to:add(f.p,axis,dpadLength300()),h0:f.h,h1:nextHeight246(f.h,dpadLength300()),laneCount,oneWay:true,roadClass:'highway',axis244:true}:null);
+        const run=unit(step(i)),arc=arcDraft281(run)||(choices.length===1?{from:f.p,to:add(f.p,axis,Math.min(6,dpadLength300())),h0:f.h,h1:nextHeight246(f.h,Math.min(6,dpadLength300())),laneCount,oneWay:true,roadClass:'highway',axis244:true}:null);
         if(!arc)continue;
         const end=sourcePoint247(arc,1);
         let rank=1-dot(axis,run);
@@ -5016,6 +5021,7 @@
         const rows=[];
         for(let i=0;i<=N;i++){const a=sourcePoint247(best,i/N);if(!validFocus307(a))return null;rows.push(a);const p=project(a.p,a.h);if(i)path.lineTo(...p);else path.moveTo(...p);}
         let feedback=trim?trimFeedback314(hit,best):feedbackForArc310(f,best,rows),tail=null;
+        if(!forceTrim314&&!stack.length&&pen?.s&&raw.arc242&&!hit&&!under&&feedback.kind==='gap')feedback={...feedback,text:'Cung tự do',gap:null,color:'#79e69b'};
         if(trim){tail=new Path2D();tail.moveTo(...project(end.p,end.h));for(let i=1;i<=12;i++){const a=sourcePoint247(raw,hit.t+(1-hit.t)*i/12);tail.lineTo(...project(a.p,a.h));}}
         else if(under&&feedback.kind!=='overlap'){feedback={kind:'level',color:'#60a5fa',text:(under.dh>=0?'Chui gầm':'Vượt trên')+' · Δh '+(under.dh>=0?'+':'')+under.dh.toFixed(2),mark:under.a,bad:new Set()};}
         geometry={path,end,rows,h:best.h1,stroke:best,feedback,tail,trim:trim?hit:null};
@@ -5051,7 +5057,7 @@
       const now=performance.now();
       if(now-uiBounds306.at<100)return uiBounds306.rects;
       const rects=[];
-      for(const id of ['lane237','laneActions237','smartPicker252','tt-tl-toprow','left-strip','corner-bl','corner-br','corner-tl','corner-tr','tr-level-wrap','build-version307','bl-time-bar','money-pill','personal-wallet108','overlay-menu','globe-menu','inspector']){
+      for(const id of ['lane237','laneActions237','tt-tl-toprow','left-strip','corner-bl','corner-br','corner-tl','corner-tr','tr-level-wrap','build-version307','bl-time-bar','money-pill','personal-wallet108','overlay-menu','globe-menu','inspector']){
         const e=document.getElementById(id);
         if(!e||e.hidden||!e.getClientRects().length||getComputedStyle(e).visibility==='hidden')continue;
         const r=e.getBoundingClientRect();if(r.width&&r.height)rects.push(r);
@@ -5059,8 +5065,8 @@
       uiBounds306={at:now,rects};return rects;
     }
     function drawGaugeWorld303(ctx){
-      const rawFocus=focus277(),f=validFocus307(rawFocus)?rawFocus:null,picks=picker252&&pickerUI252&&!pickerUI252.hidden&&Array.isArray(picker252.list)?picker252:null;
-      if(cityView173||state.undergroundView||(!f&&!picks)){hideLaser304();return;}
+      const rawFocus=focus277(),f=validFocus307(rawFocus)?rawFocus:null;
+      if(cityView173||state.undergroundView||!f){hideLaser304();return;}
       const u=1/state.cam.zoom,net=network();
       const sx=p=>(p[0]-state.cam.x)/u+vw/2,sy=p=>(p[1]-state.cam.y)/u+vh/2;
       const occupied=[],ui=hudBounds306();
@@ -5134,18 +5140,6 @@
           }
           const info=label(dest,(ok?'KHỚP · '+fmt303(t.h):fmt303(t.h)+' · Δh '+deltaText),color);
           if(i===0&&info&&!follow266&&t.h<=MAX_ELEVATION)hitLaser304(1,info.p,Math.max(42,info.w+8),30);
-        }
-      }
-      if(picks){
-        for(const [i,t] of picks.list.entries()){
-          if(!validFocus307(t)||!live252(t))continue;
-          const actual=f?targetForPicker307(t,f):null;
-          const point=actual||t,top=project(point.p,point.h);if(!visible306(top,24))continue;
-          const active=i===picks.index,color=active?'#ffe37a':tierTint302(t.h);
-          const same=f&&(t.s&&sourceSet306(f,net).has(t.s)||dist(f.p,t.p)<.035&&Math.abs(f.h-t.h)<.025);
-          if(active&&!same&&!actual){const d=dim(t,1);label(d,fmt303(t.h),color);}
-          const d={x:top[0],top,base:top,offset:i%2?1:-1};
-          label(d,'#'+(i+1),color,true);
         }
       }
       if(ghost?.feedback){refreshTrim314(ghost);const a=ghost.feedback.mark,top=project(a.p,a.h),d={x:top[0],top,base:top,offset:1};label(d,ghost.feedback.text,ghost.feedback.color);if(sliderActive305&&sliderOutput311){if(sliderOutput311.textContent!==ghost.feedback.text)sliderOutput311.textContent=ghost.feedback.text;if(sliderOutput311.style.color!==ghost.feedback.color)sliderOutput311.style.color=ghost.feedback.color;}}
@@ -5278,7 +5272,7 @@
     // v252: screen-space picker. Keep the identity of each actual source span;
     // never use the rendered merged carriageway as an undo or erase identity.
     const HIT_RADIUS_PX=32, CYCLE_RADIUS_PX=18;
-    let picker252=null,pickerUI252=null,highlightCache252=null,routeOutline252=null;
+    let picker252=null,highlightCache252=null,routeOutline252=null;
     const identity252=q=>q.s||q.curve||q.c||q.cell;
     function live252(q){
       if(!validFocus307(q))return false;
@@ -5288,69 +5282,19 @@
     }
     function clearPicker252(){
       picker252=null;
-      if(pickerUI252)pickerUI252.hidden=true;
     }
-    function rank252(a,b){return Number(b.inside)-Number(a.inside)||a.d-b.d||b.h-a.h;}
-    function targetForPicker307(q,f){
-      if(!q?.s||!validFocus307(f))return null;
-      return visibleTargets306(f).find(t=>t.s===q.s||t.lane?.group?.has(q.s))||null;
-    }
-    function label252(q,i){
-      const type=q.s?(q.h>0?'Cầu':'Cao tốc')+' '+count(q.s)+'L':q.curve||q.c?'Đường cong':'Đường lưới';
-      const v=q.s?(q.tangent||heading(q.s)):null;
-      const arrow=v?['→','↘','↓','↙','←','↖','↑','↗'][(Math.round(Math.atan2(v[0]+v[1],v[0]-v[1])*4/Math.PI)+8)%8]:'';
-      const f=focus277(),actual=targetForPicker307(q,f),h=actual?.h??q.h;
-      const own=validFocus307(f)&&(q.s?sourceSet306(f,network()).has(q.s):identity252(q)===identity252(f));
-      const dh=validFocus307(f)&&!own?heightDelta307(f.h,h):null;
-      const at=actual?.p||q.p;
-      return '#'+(i+1)+' · '+fmt303(h)+(own?' (Tuyến nguồn)':dh?' ('+(dh.ok?'Khớp':'Δh '+dh.text)+')':'')+' · '+type+' '+arrow+' · '+at.map(x=>x.toFixed(1)).join(',');
-    }
-    function updatePickerPosition252(){
-      if(!pickerUI252||pickerUI252.hidden)return;
-      let bottom=bottomClearance252();
-      for(const el of [hud,menu,document.getElementById('mode-banner')]){
-        if(el&&!el.hidden&&el.getClientRects().length)bottom=Math.max(bottom,innerHeight-el.getBoundingClientRect().top+6);
-      }
-      pickerUI252.style.bottom=Math.min(bottom,Math.max(8,innerHeight-pickerUI252.offsetHeight-40))+'px';
-    }
-    function showPicker252(){
-      if(!picker252||!pickerUI252)return;
-      const p=picker252,grip=pickerUI252.querySelector('[data-grip302]');pickerUI252.replaceChildren();if(grip)pickerUI252.append(grip);
-      const caption=document.createElement('div');
-      caption.textContent='Chọn tuyến '+(p.index+1)+'/'+p.list.length+' · chạm lại để đổi';
-      pickerUI252.append(caption);
-      const row=document.createElement('div');row.className='choices252';
-      const first=Math.floor(p.index/4)*4;
-      p.list.slice(first,first+4).forEach((q,j)=>{
-        const i=first+j,b=document.createElement('button');
-        b.type='button';b.textContent=label252(q,i);b.setAttribute('aria-pressed',String(i===p.index));
-        b.onclick=()=>{if(picker252!==p)return;p.index=i;activatePicker252();};
-        row.append(b);
-      });
-      pickerUI252.append(row);
-      if(p.mode==='erase'||p.mode==='connect'){
-        const b=document.createElement('button');b.type='button';b.className='confirm252';
-        b.textContent=p.mode==='erase'?'Đánh dấu / bỏ dấu tuyến này':connectA247?'Xác nhận nối B':'Chọn điểm A';
-        b.onclick=()=>{
-          const q=p.list[p.index];if(picker252!==p||!live252(q)){clearPicker252();return;}
-          clearPicker252();
-          if(p.mode==='erase'){infrastructureQueue250(q);eraseHover250=q;playSfx('click');}
-          else connectTap247(p.world,q);
-        };pickerUI252.append(b);
-      }
-      pickerUI252.hidden=false;updatePickerPosition252();
-    }
+    function rank252(a,b){return a.d-b.d||Number(b.inside)-Number(a.inside)||b.h-a.h;}
     function activatePicker252(){
       const p=picker252,q=p?.list?.[p.index];
       if(!q||!live252(q)){clearPicker252();return;}
       if(p.mode==='build')start(p.world,q);
       else if(p.mode==='select')selectHit252(q);
-      else if(p.mode==='erase')eraseHover250=q;
-      else if(p.mode==='connect'&&connectA247)connectPreview247=route247(connectA247,connectCandidate252(q),true);
-      showPicker252();
+      else if(p.mode==='erase'){if(p.erasePrevious)infrastructureQueue250(p.erasePrevious);infrastructureQueue250(q);p.erasePrevious=q;eraseHover250=q;playSfx('click');}
+      else if(p.mode==='connect'){if(connectA247)connectPreview247=route247(connectA247,connectCandidate252(q),true);sync();}
+      dirty313=true;
     }
     function choose252(world,mode,list){
-      list=list.filter(live252).sort(rank252).filter((q,i,a)=>a.findIndex(r=>identity252(r)===identity252(q)||q.s&&r.s&&Math.abs(q.h-r.h)<.05&&dist(q.p,r.p)<.10&&[q.s.from,q.s.to].some(p=>[r.s.from,r.s.to].some(z=>validPoint307(p)&&validPoint307(z)&&dist(p,z)<.025)))===i);
+      list=list.filter(live252).sort(rank252).filter((q,i,a)=>a.findIndex(r=>identity252(r)===identity252(q))===i);
       const previous=picker252;
       if(previous?.mode===mode&&Boolean(previous.list[0]?.head276)===Boolean(list[0]?.head276)&&dist([world.x,world.y],[previous.world.x,previous.world.y])*state.cam.zoom<=CYCLE_RADIUS_PX&&
          previous.list.every(q=>live252(q))&&previous.list.some(x=>list.some(q=>identity252(x)===identity252(q)))){
@@ -5438,8 +5382,7 @@
         menu.style.maxHeight=Math.max(72,innerHeight-bottom-72)+'px';
         menu.style.overflowY='auto';
       }
-      updatePickerPosition252();
-      for(const p of [hud,menu,document.getElementById('smartPicker252')])if(p){draggable302(p);clampPanel302(p);}
+      for(const p of [hud,menu])if(p){draggable302(p);clampPanel302(p);}
       layoutGauge303();
     }
     // Use saved nodes, not derived carriageway cuts or reversed display lanes.
@@ -5476,16 +5419,111 @@
         if(d*z>(curved?Math.min(26,Math.max(14,ISO_HH*z*.85)):Math.min(22,Math.max(10,ISO_HH*z*.72))))continue;
         if(!hits.has(q.s)||hits.get(q.s).d>d)hits.set(q.s,{...q,d,inside:curved?3:2});
       }
-      if(hits.size&&!connectMode247)return [...hits.values()].sort(rank252);
       return [...hits.values(),...list.filter(q=>!hits.has(q.s))].sort(rank252);
     }
+    // Ramp templates are transient and never change the save schema.
+    let templateSource315=null,mirrorPreview315=null;
+    function rampChain315(seed){
+      const roads=state.lanes237,chain=[seed],seen=new Set(chain);
+      const ramp=e=>!!(e.arc242||e.approach293||e.exit275||e.isOffsetCurve);
+      const same=(p,h,q,k)=>Math.abs(h-k)<.025&&dist(p,q)<.025;
+      for(const forward of [false,true]){
+        for(let j=0;j<15&&chain.length<16;j++){
+          const e=forward?chain.at(-1):chain[0],p=forward?e.to:e.from,h=forward?e.h1:e.h0;
+          const ins=roads.filter(o=>same(o.to,o.h1,p,h)),outs=roads.filter(o=>same(o.from,o.h0,p,h));
+          if(ins.length!==1||outs.length!==1)break;
+          const next=(forward?outs:ins)[0];
+          if(seen.has(next)||count(next)!==count(seed))break;
+          if(!ramp(next)){
+            const end=forward?next.to:next.from,eh=forward?next.h1:next.h0;
+            const beyond=roads.filter(o=>o!==next&&(forward?same(o.from,o.h0,end,eh):same(o.to,o.h1,end,eh)));
+            if(beyond.length!==1||!ramp(beyond[0])||seen.has(beyond[0]))break;
+          }
+          seen.add(next);if(forward)chain.push(next);else chain.unshift(next);
+        }
+      }
+      return chain;
+    }
+    function transformRamp315(e,point,vector,sign,dh){
+      const out={from:point(e.from),to:point(e.to),h0:e.h0+dh,h1:e.h1+dh,laneCount:count(e),oneWay:true,roadClass:'highway',axis244:!!e.axis244,exactHeight287:true};
+      if(e.follow266)out.follow266=true;
+      if(e.isOffsetCurve)out.isOffsetCurve=true;
+      if(e.arc242){
+        const a={...e.arc242};
+        if(a.center)a.center=point(a.center);
+        if(a.origin)a.origin=point(a.origin);
+        if(a.axis)a.axis=vector(a.axis);
+        if(Number.isFinite(a.turn))a.turn*=sign;
+        if(Number.isFinite(a.offset266))a.offset266*=sign;
+        if(a.loop278)a.loop278=a.loop278.map(vector);
+        if(a.accel299)a.accel299={...a.accel299,rows:a.accel299.rows.map(q=>({...q,p:point(q.p),dir:vector(q.dir),h:q.h+dh}))};
+        out.arc242=a;
+      }
+      return out;
+    }
+    function validateRamp315(pieces){
+      if(!pieces.length||pieces.some(p=>!normalize([p]).length))return 'Ngoài bản đồ hoặc cao độ vượt giới hạn';
+      const near=new Set();
+      for(const p of pieces)for(const e of localSources278(p))near.add(e);
+      const first=pieces[0],parts=splitPoints247([...near],[{p:first.from,h:first.h0}]),all=parts.concat(pieces),lanes=build(all).lanes;
+      for(const p of pieces){const error=invalid(p,all.filter(e=>e!==p),lanes);if(error)return error;}
+      return '';
+    }
+    function makeRampPreview315(mirror){
+      if(!pen||follow266||connectMode247)return toast('Chọn đầu mút đường trước');
+      const roads=state.lanes237;
+      let seed=roads.includes(templateSource315)&&templateSource315?.arc242?templateSource315:null;
+      if(!seed){
+        let best=8;
+        for(const e of roads){if(!e.arc242)continue;const b=sourceBounds278(e);
+          if(pen.p[0]<b[0]-8||pen.p[0]>b[2]+8||pen.p[1]<b[1]-8||pen.p[1]>b[3]+8)continue;
+          const q=closest247(e,pen.p),d=dist(q.p,pen.p)+Math.abs(q.h-pen.h)*.5;
+          if(d<best){best=d;seed=e;}
+        }
+      }
+      if(!seed)return toast('Chọn nhánh cong mẫu hoặc đặt đầu bút gần nhánh');
+      const chain=rampChain315(seed),first=chain[0],axis=unit(pen.s?.arc242?startDir244(first):exitDirection()||startDir244(first)),origin=pen.s?.arc242?first.from:pen.p;
+      const vector=v=>mirror?add(v,normal(axis),-2*dot(v,normal(axis))):v.slice();
+      const point=p=>mirror?add(origin,vector(delta(origin,p)),1):add(pen.p,delta(first.from,p),1);
+      const pieces=chain.map(e=>transformRamp315(e,point,vector,mirror?-1:1,pen.h-first.h0));
+      const error=validateRamp315(pieces),path=new Path2D();
+      for(const p of pieces){const n=Math.max(4,Math.min(128,Math.ceil(spanLength246(p)/.10)));for(let j=0;j<=n;j++){const q=sourcePoint247(p,j/n);if(j)path.lineTo(...project(q.p,q.h));else path.moveTo(...project(q.p,q.h));}}
+      mirrorPreview315={base:roads,anchor:pen,pieces,path,error,mirror};
+      ghostMemo305=null;previewUntil305=0;failed249=null;dirty313=true;sync();
+    }
+    function drawRampPreview315(ctx){
+      const g=mirrorPreview315;if(!g||g.base!==state.lanes237||g.anchor!==pen)return;
+      ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=g.error?'#ff525d':'#68e8bf';ctx.globalAlpha=.45;ctx.lineWidth=6/state.cam.zoom;ctx.stroke(g.path);ctx.globalAlpha=.95;ctx.lineWidth=2/state.cam.zoom;ctx.setLineDash([5/state.cam.zoom,3/state.cam.zoom]);ctx.stroke(g.path);ctx.restore();
+    }
+    function confirmRamp315(){
+      const g=mirrorPreview315;if(!g)return false;
+      if(g.base!==state.lanes237||g.anchor!==pen){mirrorPreview315=null;sync();toast('Đầu nối đã đổi · tạo lại mẫu');return false;}
+      const error=validateRamp315(g.pieces);
+      if(error){g.error=error;dirty313=true;sync();toast(error);return false;}
+      const before=state.lanes237,first=g.pieces[0],last=g.pieces.at(-1),parts=splitPoints247(before,[{p:first.from,h:first.h0}]);
+      const action={s:last,before,pen,after:parts.concat(g.pieces),autoBefore:auto245,resultBefore:autoResult245};
+      stack.push(action);mirrorPreview315=null;auto245=autoResult245=null;aim=null;ghostTurn=0;
+      pen={p:last.to,h:last.h1,tangent:endDir244(last)};commit(action.after,action);toast('Đã chốt '+g.pieces.length+' đốt mẫu');return true;
+    }
+    function presetSweep315(value){
+      if(!pen||follow266||connectMode247||!exitDirection())return toast('Chọn đầu nối có hướng trước');
+      mirrorPreview315=null;quickSweep315=value;
+      const axis=exitDirection();
+      if(lastTurnDir305===null||straight309(axis,unit(step(lastTurnDir305)))){
+        let best=-Infinity;
+        for(let i=0;i<directions.length;i++){const score=dot(normal(axis),unit(step(i)));if(score>best){best=score;lastTurnDir305=i;}}
+      }
+      arcMemo281=ghostMemo305=null;failed249=rejectedArc310=null;previewUntil305=Infinity;dirty313=true;sync();
+    }
     function lockHead276(q){
+      mirrorPreview315=null;quickSweep315=0;if(q.s?.arc242)templateSource315=q.s;
       pen={...q,p:q.p.slice(),tangent:q.tangent.slice(),source251:laneKey250(q.s)};
       laneCount=count(q.s);pendingSlope='flat';dir=null;ghostTurn=0;
       stack=[];aim=failed249=lastRun249=auto245=autoResult245=null;
       sync();
     }
     function start(world,chosen=null){
+      mirrorPreview315=null;quickSweep315=0;if(chosen?.s?.arc242)templateSource315=chosen.s;
       if(chosen?.head276){lockHead276(chosen);return;}
       failed249=null;lastRun249=null;
       const finger=[world.x,world.y];
@@ -6042,15 +6080,20 @@
     // V309: the arrow selects the turning side, L sets the swept arc length.
     const straight309=(axis,run)=>!!axis&&dot(axis,run)>=Math.cos(Math.PI/8)-1e-8;
     const sweep309=(L,R)=>Math.min(L/R,Math.PI*1.5);
+    // Signed world-space bearing; never inherit the previous arc at 180 degrees.
+    // Free D-pad directions use L as a maximum; exact angle presets use R*theta.
+    function turnGeometry315(axis,run,R,L,preset=0){
+      const cross=dot(normal(axis),run),bearing=Math.atan2(cross,dot(axis,run));
+      const turn=Math.abs(cross)>1e-8?Math.sign(cross):(run[0]-run[1]>=0?1:-1);
+      const angle=preset?preset*Math.PI/180:sweep309(L,R)*(.65+.35*Math.abs(bearing)/Math.PI);
+      return {turn,angle};
+    }
     function arcDraft281(run){
       const axis=exitDirection();
       if(!axis||straight309(axis,run))return null;
       const from=pen.p,h0=pen.h,R=radius301(),L=dpadLength300();
-      const cross=dot(normal(axis),run);
-      const angle=sweep309(L,R);
-      const prev=Math.abs(cross)<=1e-8?(stack.at(-1)?.s||pen.s||state.lanes237.find(e=>e.h1===h0&&close245(e.to,from))):null;
-      const turn=Math.abs(cross)>1e-8?Math.sign(cross):(prev?.arc242?.auto281?prev.arc242.turn:1);
-      const key=[...from,h0,...axis,...run,R,L,turn,pendingSlope,laneCount].join(':');
+      const {turn,angle}=turnGeometry315(axis,run,R,L,quickSweep315);
+      const key=[...from,h0,...axis,...run,R,L,turn,angle,pendingSlope,laneCount].join(':');
       if(arcMemo281?.list===state.lanes237&&arcMemo281.key===key)return arcMemo281.s;
       const center=add(from,normal(axis),turn*R);
       const theta=turn*angle,c=Math.cos(theta),v=Math.sin(theta);
@@ -6676,8 +6719,8 @@
       if(!pen||dir===null)return null;
       if(follow266)return locked273()?plan273(lock273).pieces?.[0]:null;
       const {p:from,h:h0}=pen,L=dpadLength300(),requested=unit(step(dir)),axis=exitDirection();
-      const run=straight309(axis,requested)?axis:requested,raw=add(from,run,L);
-      const h1=nextHeight246(h0,L);
+      const run=straight309(axis,requested)?axis:requested,len=Math.min(6,L),raw=add(from,run,len);
+      const h1=nextHeight246(h0,len);
       // No automatic join: preview and commit use the same exact length and tangent.
       return arcDraft281(requested)||{from,to:raw,h0,h1,laneCount,oneWay:true,roadClass:'highway',axis244:true};
     }
@@ -7453,6 +7496,7 @@
       commit(result.list,stack.at(-1));
     }
     function place(i){
+      mirrorPreview315=null;
       rejectedArc310=null;ghostMemo305=null;
       const start278=performance.now();try{
       if(follow266){
@@ -8494,30 +8538,12 @@
         if(item)curvePoly215(ctx,curveRibbon215(item.g,-item.g.outer,item.g.outer),SIDEWALK_ELEV+q.h*rise,'rgba(255,224,120,.14)','#ffe37a');
       }
       if(!source||!state.lanes237.includes(source))return;
-      // Outline the complete unambiguous directed branch; stop at forks.
-      // The brighter span remains the exact context for Lùi 1 đốt.
-      if(routeOutline252?.list!==state.lanes237||routeOutline252.source!==source){
-        const net=network().lanes,byFrom=new Map(),byTo=new Map(),seen=new Set([source]);
-        const node=(p,h)=>p.map(v=>Math.round(v*10000)).join(',')+'@'+Math.round(h*4);
-        const add=(m,k,e)=>{if(!m.has(k))m.set(k,[]);m.get(k).push(e);};
-        for(const e of state.lanes237){add(byFrom,node(e.from,e.h0),e);add(byTo,node(e.to,e.h1),e);}
-        for(const forward of [true,false]){
-          let e=source;
-          while(e){
-            const k=forward?node(e.to,e.h1):node(e.from,e.h0),a=byFrom.get(k)||[],b=byTo.get(k)||[];
-            if(a.length!==1||b.length!==1)break;
-            const next=(forward?a:b)[0];
-            if(seen.has(next)||count(next)!==count(source))break;
-            seen.add(next);e=next;
-          }
-        }
-        routeOutline252={list:state.lanes237,source,lanes:net.filter(l=>seen.has(l.source))};
-      }
+      if(routeOutline252?.list!==state.lanes237||routeOutline252.source!==source)routeOutline252={list:state.lanes237,source,lanes:network().lanes.filter(l=>l.source===source)};
       ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
       for(const l of routeOutline252.lanes){
         const r=width(l.s)/2+.03,poly=l.pts.map(p=>project(section(l,p,-r),p.h)).concat(l.pts.slice().reverse().map(p=>project(section(l,p,r),p.h)));
         ctx.beginPath();poly.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();
-        ctx.fillStyle='rgba(255,221,110,.15)';ctx.fill();
+        ctx.fillStyle='rgba(255,221,110,.12)';ctx.fill();
         ctx.beginPath();
         for(const k of [-r,r]){
           l.pts.forEach((q,i)=>{
@@ -8525,8 +8551,7 @@
             if(i)ctx.lineTo(...p);else ctx.moveTo(...p);
           });
         }
-        ctx.strokeStyle='#27363e';ctx.lineWidth=4/state.cam.zoom;ctx.stroke();
-        ctx.strokeStyle=l.source===source?'#ffe37a':'#ffdba0';ctx.lineWidth=(l.source===source?2.8:1.5)/state.cam.zoom;ctx.stroke();
+        ctx.strokeStyle='rgba(255,227,122,.65)';ctx.lineWidth=1.3/state.cam.zoom;ctx.stroke();
       }
       ctx.restore();
     }
@@ -8551,6 +8576,7 @@
         return;
       }
       if(state.tool!=='lane237'||!pen)return;
+      if(mirrorPreview315){drawRampPreview315(ctx);return;}
       const merge287=!follow266&&dir===null&&!ghostTurn?penMerge287():null;
       if(merge287){
         const target=merge287.targets[0],{q,mouth}=target;
@@ -8740,6 +8766,7 @@
       edit.h=h;info();
     }
     function editor(hit){
+      if(hit.s?.arc242)templateSource315=hit.s;
       edit=hit;aim=null;aimMode=false;selected=hit.s;
       if(selected){
         for(const k of ['from','to'])if(dist(hit.p,selected[k])<.14){
@@ -8760,14 +8787,9 @@
         if(follow266){clearPicker252();edgeStart266(world);return true;}
         if(manualMerge301){manualTarget301(world);return true;}
         const list=headHits276(world,pick(world,false,true).filter(q=>!connectMode247||q.s));
-        if(!connectMode247&&pen?.head276&&!list[0]?.head276){
-          clearPicker252();
-          if(!list.some(q=>q.inside||q.d*state.cam.zoom<6))start(world);
-          return true;
-        }
         if((connectMode247||list.some(q=>q.s||q.curve||q.h>0))&&choose252(world,connectMode247?'connect':'build',list))return true;
         clearPicker252();
-        if(connectMode247)connectTap247(world,list[0]);else start(world,list[0]?.head276?list[0]:null);
+        if(connectMode247)connectTap247(world,list[0]);else start(world,list[0]||null);
         return true;
       }
       if(state.tool!=='select')return false;
@@ -8779,7 +8801,7 @@
       }
       const list=preferExit296(world,pick(world,false,true));
       if(choose252(world,'select',list))return true;
-      return selectHit252(list[0]?.free296?list[0]:hit||list[0]);
+      return selectHit252(list[0]||hit);
     }
     function selectHit252(hit){
       selected=edit=aim=null;menu.hidden=true;
@@ -8792,6 +8814,7 @@
       closeInspector();editor(hit);return true;
     }
     function reset(){
+      mirrorPreview315=null;quickSweep315=0;
       clearPicker252();
       matchTrim314=null;preTurnDir305=lastTurnDir305=null;sliderActive305=false;sliderDirty311=sliderRadiusDirty311=false;feedbackMemo311=null;previewUntil305=0;ghostMemo305=guideMemo305=targetMemo305=sourceMemo306=null;
       edit=aim=null;aimMode=false;ghostTurn=0;pen=null;pendingSlope='flat';dir=null;laneCount=2;shortStep=false;setLength309(DPAD_NORMAL300);stack=[];selected=null;auto245=autoResult245=drag245=null;clearHandles245();
@@ -8877,6 +8900,12 @@
       if(measured?.arc242?.auto281&&spanLength246(measured)<nominalLen-1e-6)output.textContent+=' · L thực '+spanLength246(measured).toFixed(2)+' ô';
       output.style.color=ghost310?.feedback?.color||(preview?.error||merge287?.error||steep?'#ffb879':'#8BFFB0');
       refreshMerge288(hud);refreshTrim314(ghost310);
+      if(picker252?.mode==='connect'&&connectMode247)output.textContent='Nối · Xác nhận tuyến đang sáng';
+      if(mirrorPreview315){output.textContent=mirrorPreview315.error||((mirrorPreview315.mirror?'Lật đối xứng':'Sao chép mẫu')+' · '+mirrorPreview315.pieces.length+' đốt · Bấm Chốt mẫu');output.style.color=mirrorPreview315.error?'#ff525d':'#8BFFB0';}
+      for(const b of hud.querySelectorAll('[data-ramp315]'))b.disabled=!pen||follow266||connectMode247;
+      hud.querySelector('[data-commit315]').hidden=!mirrorPreview315;hud.querySelector('[data-commit315]').disabled=!!mirrorPreview315?.error;
+      hud.querySelector('[data-cancel315]').hidden=!mirrorPreview315;
+      for(const b of hud.querySelectorAll('[data-sweep315]')){b.disabled=!pen||follow266||connectMode247||!d;b.setAttribute('aria-pressed',String(+b.dataset.sweep315===quickSweep315));}
       layout252();
       const axisButton=hud.querySelector('[data-axis244]');
       if(axisButton){axisButton.setAttribute('aria-pressed',String(axisLock244));axisButton.textContent=axisLock244?'Khóa trục ✓':'Khóa trục';}
@@ -8891,6 +8920,7 @@
       for(const b of hud.querySelectorAll('[data-radius]'))b.setAttribute('aria-pressed',String(+b.dataset.radius===radius));
       hud.querySelector('[data-round301]').value=String(Math.round(roundSlider301*1000));
       hud.querySelector('[data-radiuslabel301]').textContent='R='+radius301().toFixed(2)+' ô';
+      hud.querySelector('[data-length309]').max=String(Math.max(maxLength315(),Math.ceil(dpadLength300()*20)/20));
       hud.querySelector('[data-length309]').value=String(dpadLength300());
       hud.querySelector('[data-lengthlabel309]').textContent='L='+dpadLength300().toFixed(2)+' ô';
       for(const b of hud.querySelectorAll('[data-step]'))
@@ -8913,11 +8943,15 @@
         '<button data-count="2">2 làn</button><button data-count="1">1 làn</button></div>'+
         '<div><button data-grade="up">Đẩy lên</button><button data-grade="flat">Giữ ngang</button><button data-grade="down">Hạ thấp</button></div><button data-raise249 hidden>Nâng vượt</button>'+
         '<div><button data-undo>Lùi 1 đốt</button><button data-axis244 aria-pressed="true">Khóa trục ✓</button><button data-connect247>Nối</button><button data-force314 aria-pressed="false">Cắt lố & Dính mép</button><button data-match314 hidden>Khớp cao độ</button><button data-follow266 aria-pressed="false">Bám mép</button><button data-done>Xong</button></div>'+
-        mergeRow288+'<div class="edge273"><button data-nextedge268 hidden>Bám tiếp →</button><button data-stopedge269 hidden>Thoát bám mép</button></div><div class="round245"><label for="round301">Bo gấp</label><input id="round301" data-round301 type="range" min="0" max="1000" step="1" value="350" aria-label="Bán kính bo góc"><span data-radiuslabel301></span></div><div class="round245 length309"><label for="length309">Chiều dài</label><input id="length309" data-length309 type="range" min="0.5" max="6" step="0.05" value="1.5" aria-label="Chiều dài đoạn đường"><span data-lengthlabel309>L=1.50 ô</span></div>'+
+        mergeRow288+'<div class="edge273"><button data-nextedge268 hidden>Bám tiếp →</button><button data-stopedge269 hidden>Thoát bám mép</button></div><div class="round245"><label for="round301">Bo gấp</label><input id="round301" data-round301 type="range" min="0" max="1000" step="1" value="350" aria-label="Bán kính bo góc"><span data-radiuslabel301></span></div><div class="round245 length309"><label for="length309">Chiều dài</label><input id="length309" data-length309 type="range" min="0.5" max="6" step="0.05" value="1.5" aria-label="Chiều dài đoạn đường"><span data-lengthlabel309>L=1.50 ô</span></div><div class="sweep315"><button data-sweep315="90">90°</button><button data-sweep315="180">180°</button><button data-sweep315="270">270°</button></div><div class="ramp315"><button data-ramp315="copy">Sao chép mẫu</button><button data-ramp315="mirror">Lật đối xứng</button><button data-commit315 hidden>Chốt mẫu</button><button data-cancel315 hidden>Hủy mẫu</button></div>'+
         '<button data-advanced245 aria-expanded="false">Nâng cao ▸</button></div>'+
         '<div class="arcs242"><button data-median312 aria-pressed="true">Tự gộp 8↔4 & bỏ dải</button><button data-autoraise253>Tự động nâng cầu trên: Tắt</button><div><button data-arc="-1" aria-label="Rẽ trái tròn 90 độ">↺ 90°</button><button data-arc="1" aria-label="Rẽ phải tròn 90 độ">↻ 90°</button></div>'+
         '<div>'+BENDS243.map(v=>'<button data-angle="'+v+'">'+v+'°</button>').join('')+'</div>'+
         '<div><b>R</b>'+CLOVER_RADII.map(v=>'<button data-radius="'+v+'">'+v.toFixed(1)+'</button>').join('')+'</div></div>';
+      for(const b of hud.querySelectorAll('[data-sweep315]'))b.onclick=()=>presetSweep315(+b.dataset.sweep315);
+      for(const b of hud.querySelectorAll('[data-ramp315]'))b.onclick=()=>makeRampPreview315(b.dataset.ramp315==='mirror');
+      hud.querySelector('[data-commit315]').onclick=confirmRamp315;
+      hud.querySelector('[data-cancel315]').onclick=()=>{mirrorPreview315=null;dirty313=true;sync();};
       hud.querySelector('[data-raise249]').onclick=raise249;
       hud.querySelector('[data-merge288]').onclick=()=>clickMerge288(hud);
       hud.querySelector('[data-nextedge268]').onclick=continueEdge268;
@@ -8941,12 +8975,13 @@
          for(const event of ['pointerup','pointercancel','lostpointercapture','touchend','touchcancel','change','blur'])slider.addEventListener(event,finish311);
        }
        slider305.oninput=e=>{
-         roundSlider301=Number(e.currentTarget.value)/1000;
+         mirrorPreview315=null;roundSlider301=Number(e.currentTarget.value)/1000;
          radiusLabel311.textContent='R='+radius301().toFixed(2)+' ô';
+          if(quickSweep315)lengthLabel311.textContent='L='+dpadLength300().toFixed(2)+' ô';
          sliderActive305=true;sliderRadiusDirty311=true;sliderDirty311=true;
        };
        lengthSlider309.oninput=e=>{
-         setLength309(Number(e.currentTarget.value));
+         mirrorPreview315=null;setLength309(Number(e.currentTarget.value));
          lengthLabel311.textContent='L='+dpadLength300().toFixed(2)+' ô';
          sliderActive305=true;sliderDirty311=true;
        };
@@ -9009,9 +9044,10 @@
       css245.textContent+='#lane237:not(.dockFold282) .round245{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;white-space:normal}#lane237 .round245 button{min-height:26px;padding:2px 5px}#lane237:not(.dockFold282) .controls{min-width:0}'+
         '@media(orientation:landscape){#lane237:not(.dockFold282){padding:4px 31px 4px 4px!important;gap:4px;flex-wrap:nowrap;align-items:center}#lane237:not(.dockFold282) .controls{flex:1 1 auto;gap:2px}#lane237:not(.dockFold282) .controls>div{gap:2px;flex-wrap:nowrap}#lane237:not(.dockFold282) .controls button{min-height:23px;padding:2px 4px;font-size:10px;white-space:nowrap}#lane237:not(.dockFold282) .lane-width{display:flex;flex-wrap:nowrap}#lane237:not(.dockFold282) .lane-width output{flex:1 1 auto;min-width:0;margin:0;padding:0;font-size:10px}#lane237:not(.dockFold282) .compass{flex-shrink:0;grid-template:32px 6px 32px/34px 6px 34px}#lane237:not(.dockFold282) .compass button{width:34px;height:32px;min-height:0}#lane237.advanced245:not(.dockFold282){flex-wrap:wrap}#lane237.advanced245 .arcs242{width:100%;gap:3px}#lane237.advanced245 .arcs242 button{min-height:24px;font-size:10px}}';
       css245.textContent+='#lane237:not(.dockFold282) .round245{display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}#lane237:not(.dockFold282) .round245 input{flex:1 1 100px;min-width:45px;width:100px;margin:0;touch-action:none}#lane237 [data-radiuslabel301]{font-variant-numeric:tabular-nums;flex:none;min-width:56px;text-align:right}#lane237:not(.dockFold282) .controls>div{flex-wrap:wrap}#lane237:not(.dockFold282) .controls button{flex:0 0 auto;white-space:nowrap;min-width:max-content;padding-inline:7px;overflow:visible;text-overflow:clip}#lane237:not(.dockFold282) .lane-width output{flex:1 0 100%;min-width:0}#lane237.dockNarrow282:not(.dockFold282){padding:4px 30px 4px 5px!important;gap:4px}#lane237.dockNarrow282:not(.dockFold282) .controls{flex:1 1 190px}';
-      css245.textContent+='#lane237:not(.dockFold282),#laneActions237,#smartPicker252{padding-top:19px!important;max-width:calc(100vw - 12px)!important} [data-grip302]{position:absolute;left:50%;top:0;transform:translateX(-50%);width:68px;height:17px;text-align:center;line-height:16px;letter-spacing:4px;cursor:grab;touch-action:none;user-select:none;color:#cbd5e1;z-index:5} #lane237.dockFold282 [data-grip302]{display:none!important} #lane237[data-drag302]{top:auto}';
+      css245.textContent+='#lane237:not(.dockFold282),#laneActions237{padding-top:19px!important;max-width:calc(100vw - 12px)!important} [data-grip302]{position:absolute;left:50%;top:0;transform:translateX(-50%);width:68px;height:17px;text-align:center;line-height:16px;letter-spacing:4px;cursor:grab;touch-action:none;user-select:none;color:#cbd5e1;z-index:5} #lane237.dockFold282 [data-grip302]{display:none!important} #lane237[data-drag302]{top:auto}';
       css245.textContent+='@media(orientation:portrait){#lane237:not(.dockFold282){width:calc(100vw - 12px);padding:19px 5px 5px!important;gap:3px;box-sizing:border-box}#lane237:not(.dockFold282) .controls{flex:1 1 190px;min-width:0;max-width:100%}#lane237:not(.dockFold282) .controls>div{max-width:100%;flex-wrap:wrap}#lane237:not(.dockFold282) .controls button{min-width:0;max-width:100%;padding-inline:5px;white-space:normal;overflow-wrap:anywhere}#lane237:not(.dockFold282) .round245{gap:3px;flex-wrap:wrap}#lane237:not(.dockFold282) .round245 input{min-width:35px;flex:1 1 50px}#lane237:not(.dockFold282) [data-radiuslabel301]{min-width:48px}#laneActions237{box-sizing:border-box;max-width:calc(100vw - 12px)!important}}';
-      css245.textContent+='#lane237:not(.dockFold282) .round245.length309{display:flex;flex-wrap:nowrap;gap:3px;min-height:18px}#lane237 [data-lengthlabel309]{font-variant-numeric:tabular-nums;flex:none;min-width:58px;text-align:right}#lane237 .length309 label{flex:none}#lane237 .length309 input{min-width:35px;pointer-events:auto}#lane237.following273 .round245.length309{display:none!important}';
+      css245.textContent+='#lane237 .sweep315,#lane237 .ramp315{display:flex;gap:3px;flex-wrap:wrap}#lane237 .sweep315 button,#lane237 .ramp315 button{min-height:23px;padding:2px 5px;font-size:10px;flex:1 0 auto}#lane237 .ramp315 [hidden],#lane237.following273 .sweep315,#lane237.following273 .ramp315{display:none!important}';
+       css245.textContent+='#lane237:not(.dockFold282) .round245.length309{display:flex;flex-wrap:nowrap;gap:3px;min-height:18px}#lane237 [data-lengthlabel309]{font-variant-numeric:tabular-nums;flex:none;min-width:58px;text-align:right}#lane237 .length309 label{flex:none}#lane237 .length309 input{min-width:35px;pointer-events:auto}#lane237.following273 .round245.length309{display:none!important}';
       css245.textContent+='#lane237{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(23,35,45,.96)!important;touch-action:manipulation}#lane237:not(.dockFold282) .round245 input[type=range]{touch-action:pan-x!important;min-height:32px;pointer-events:auto}';
        document.head.append(css245);
       for(const b of hud.querySelectorAll('[data-arc]')){
@@ -9028,7 +9064,7 @@
         let down305=0,held305=false,pointer305=null;
         b.title='Chạm để xây · Giữ để xem trước';
         b.onpointerdown=e=>{
-          if(b.disabled)return;down305=performance.now();held305=false;pointer305=e.pointerId;
+          if(b.disabled)return;mirrorPreview315=null;down305=performance.now();held305=false;pointer305=e.pointerId;
           sliderActive305=false;sliderDirty311=sliderRadiusDirty311=false;feedbackMemo311=null;arcMemo281=ghostMemo305=null;dirty313=true;
           preTurnDir305=i;lastTurnDir305=i;failed249=rejectedArc310=null;sync();
           try{b.setPointerCapture(e.pointerId);}catch(_){}
@@ -9061,8 +9097,8 @@
       hud.querySelector('[data-follow266]').onclick=pressEdge269;
       hud.querySelector('[data-force314]').onclick=()=>{forceTrim314=!forceTrim314;matchTrim314=null;const b=hud.querySelector('[data-force314]');b.setAttribute('aria-pressed',String(forceTrim314));b.textContent='Cắt lố & Dính mép'+(forceTrim314?' ✓':'');ghostMemo305=null;previewUntil305=Infinity;dirty313=true;sync();};
       hud.querySelector('[data-match314]').onclick=()=>{const g=pen&&ghostGeometry305(pen,target303(pen));if(!g?.trim)return;matchTrim314=g.trim.target;ghostMemo305=null;dirty313=true;sync();};
-      hud.querySelector('[data-connect247]').onclick=()=>{const g=pen&&ghostGeometry305(pen,target303(pen));if(executeTrim314(g))return;follow266=false;dir=null;ghostTurn=0;if(!connectMode247&&clickMerge288(hud))return;manualMerge301=null;connectMode247=!connectMode247;connectA247=connectPreview247=null;failed249=null;clearPicker252();sync();};
-      hud.querySelector('[data-done]').onclick=()=>setTool('select');
+      hud.querySelector('[data-connect247]').onclick=()=>{if(mirrorPreview315){toast('Chốt hoặc hủy mẫu trước');return;}if(connectMode247&&picker252?.mode==='connect'){const p=picker252,q=p.list[p.index];clearPicker252();if(live252(q))connectTap247(p.world,q);return;}const g=pen&&ghostGeometry305(pen,target303(pen));if(executeTrim314(g))return;follow266=false;dir=null;ghostTurn=0;if(!connectMode247&&clickMerge288(hud))return;manualMerge301=null;connectMode247=!connectMode247;connectA247=connectPreview247=null;failed249=null;clearPicker252();sync();};
+      hud.querySelector('[data-done]').onclick=()=>{if(mirrorPreview315&&!confirmRamp315())return;setTool('select');};
       hud.querySelector('[data-undo]').onclick=undoRoadStep250;
       menu=document.createElement('section');menu.id='laneActions237';
       menu.innerHTML='<output></output><button>Thao tác ▸</button><div hidden><button>Đảo chiều</button><button>Xóa đốt</button><button data-flow hidden>4 làn cùng chiều</button></div>'+
@@ -9120,13 +9156,9 @@
       };
       remove.onclick=()=>{if(state.lanes237.includes(selected))commit(state.lanes237.filter(e=>e!==selected));reset();};
       close.onclick=reset;
-      pickerUI252=document.createElement('section');pickerUI252.id='smartPicker252';pickerUI252.hidden=true;
-      const css252=document.createElement('style');
-      css252.textContent='#smartPicker252{position:fixed;left:50%;transform:translateX(-50%);bottom:8px;z-index:1450;box-sizing:border-box;width:max-content;max-width:calc(100vw - 12px);padding:6px;border-radius:12px;background:#24363df5;color:#fff;font:700 11px system-ui;text-align:center;box-shadow:0 3px 12px #0005;touch-action:manipulation}#smartPicker252[hidden]{display:none!important}#smartPicker252 .choices252{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:4px}#smartPicker252 button{border:0;border-radius:8px;padding:6px;min-height:35px;background:#526a74;color:#fff;font:inherit;cursor:pointer}#smartPicker252 button[aria-pressed=true]{background:#ffda83;color:#382b18;box-shadow:inset 0 0 0 2px #fff4c8}#smartPicker252 .confirm252{width:100%;margin-top:4px;background:#9de5cd;color:#123e37}';
-      document.head.append(css252);
-      document.body.append(hud,menu,pickerUI252);initLaser304();
+      document.body.append(hud,menu);initLaser304();
       document.addEventListener('pointerdown',e=>{
-        if(picker252&&!pickerUI252?.contains(e.target)&&e.target!==canvas&&!e.target.closest?.('.drag-handle'))clearPicker252();
+        if(picker252&&e.target!==canvas&&!e.target.closest?.('.drag-handle,[data-connect247]'))clearPicker252();
       },{capture:true,passive:true});
       document.addEventListener('click',e=>{if(picker252&&e.target.closest?.('#tt-tl button,#corner-bl button,#corner-br button,#corner-tr button,#overlay-menu button,#globe-menu button,#height243,[data-dock282]'))clearPicker252();},{capture:true,passive:true});
       window.addEventListener('resize',layout252);
