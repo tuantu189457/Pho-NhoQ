@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v337-auto-split-overlap';
+    badge.id='build-version307';badge.textContent='v338-edge-overlap-split';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -4100,7 +4100,9 @@
       // Terminal piers take priority over the regular station grid.
       for(const span of lanes)for(const [n,t] of [[span.a,0],[span.b,1]]){
         if(n.ins.length+n.outs.length!==1)continue;
-        const q=span.sample(t),p=[q.gx,q.gy];
+        const q=span.sample(t),profile=span.s.rampConnector334||span.s.flare337;
+        const offset=profile?profileAt334(profile.rows,t).reduce((a,b)=>(a+b)/2):-(span.s.overlapMain334?.[0]||0)*width(span.s)*.18;
+        const p=add([q.gx,q.gy],normal(unit([q.hx,q.hy])),offset);
         const curved=!!span.s.arc242;
         if(q.h<(curved?.001:.5))continue;
         const safe=pos=>!pierBlocked244(pos)&&clearBelow(span,pos,q.h,.24);
@@ -4192,10 +4194,11 @@
         if(q.h<.19||span.merge)return;
         const safe=p=>!pierBlocked244(p)&&clearBelow(span,p,q.h,.24)&&!supports.some(o=>dist(o,p)<1.35);
         const center=[q.gx,q.gy],n=normal(unit([q.hx,q.hy])),r=width(span.s)/2;
-        const meta=span.s.rampConnector334;
+        const meta=span.s.rampConnector334||span.s.flare337;
         const band=meta?profileAt334(meta.rows,closest247(span.source,center).t):[-r,r];
         if(!band||band[1]-band[0]<.18)return;
-        const candidates=[0,(band[0]+band[1])/2,-r*.45,r*.45].filter(k=>k>=band[0]+.07&&k<=band[1]-.07);
+        const open=span.s.overlapMain334?.[0]||0;
+        const candidates=[-open*r*.4,0,(band[0]+band[1])/2,-r*.45,r*.45].filter(k=>k>=band[0]+.07&&k<=band[1]-.07);
         const p=candidates.map(k=>add(center,n,k)).find(safe);
         if(p){supports.push(p);(span.pillars??=[]).push({p,h:q.h});}
       }
@@ -4484,7 +4487,7 @@
           if(a.exact287||b.exact287)part.exactHeight287=true;
           if(i>0)delete part.edgeFrom283;
           if(i<path.length-2)delete part.edgeTo283;
-          if(arc?.axis)part.arc242={...arc,lo:arc.lo+(arc.hi-arc.lo)*a.t,hi:arc.lo+(arc.hi-arc.lo)*b.t};
+          if(arc?.axis||arc?.accel299)part.arc242={...arc,lo:arc.lo+(arc.hi-arc.lo)*a.t,hi:arc.lo+(arc.hi-arc.lo)*b.t};
           else if(arc)part.arc242={...arc,span:(arc.span||1)*(b.t-a.t)};
           if(arc?.grade297){
             const [lo,hi]=arc.grade297;
@@ -7211,11 +7214,21 @@
         }
         groups.push(group);
       }
+      // The old migration moved whole ramp groups before the player could
+      // inspect them. Protect both sides and any already repaired seams.
+      const frozen=new Set();
+      if(preferred<0){
+        const snapshot=scan338?.list===input?scan338:detect338(input);
+        const touched=new Set(snapshot.pairs.flatMap(p=>[p.s,p.m]));
+        input.forEach((e,i)=>{
+          if(touched.has(e)||e.rampConnector334||e.overlapMain334||e.flare337)frozen.add(groupOf[i]);
+        });
+      }
       const attempted=new Set();
       for(let pass=0;pass<Math.min(24,groups.length*2);pass++){
         let conflict=null;
         outer:for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
-          if(groupOf[i]===groupOf[j]||attempted.has(i+':'+j))continue;
+          if(frozen.has(groupOf[i])||frozen.has(groupOf[j])||groupOf[i]===groupOf[j]||attempted.has(i+':'+j))continue;
           if(deckConflict257(list[i],list[j])){conflict=[i,j];break outer;}
         }
         if(!conflict)break;
@@ -7251,7 +7264,7 @@
       for(let pass=0;pass<Math.min(12,groups.length*2);pass++){
         let pair=null;
         outer260:for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
-          if(groupOf[i]===groupOf[j]||tried260.has(i+':'+j)||count(list[i])!==2||count(list[j])!==2)continue;
+          if(frozen.has(groupOf[i])||frozen.has(groupOf[j])||groupOf[i]===groupOf[j]||tried260.has(i+':'+j)||count(list[i])!==2||count(list[j])!==2)continue;
           const q=parallelSpan255(list[i],list[j]),w=spacing(list[i],list[j]);
           if(q&&q.maxGap<.025&&q.side>w+.003&&q.maxSide<=w+SHOULDER_SNAP260&&q.maxSide-q.side<.003){
             pair=[i,j];break outer260;
@@ -7537,7 +7550,6 @@
           }
           // Validation sees one candidate pair, never starts a network scan.
           // Center-line intersections have already gone through clearance checks.
-          let lip337;
           for(const [a,b] of contacts282()){
             const d=dist(a.p,b.p),gap=Math.abs(a.h-b.h);
             if(auto282&&gap>=MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)continue;
@@ -7545,9 +7557,9 @@
             if(gap<=.25&&!crossings.length&&l.s.arc242&&!o.s.arc242&&
                !l.s.arc242.accel299&&!l.s.follow266&&!l.s.isOffsetCurve&&!l.s.taper293&&!l.s.approach293&&
                !o.s.taper293&&!o.s.approach293&&!o.s.follow266&&!o.s.isOffsetCurve&&d<limit-.035){
-              lip337??=overlapPair334(l.s,o.s,overlapBounds334(l.s))||false;
-              const t=a.d/l.length;
-              if(lip337&&lip337.runs.some(z=>t>=z.lo-.001&&t<=z.hi+.001))continue;
+              const v=delta(b.p,a.p);
+              if(Math.abs(dot(a.dir,b.dir))>.8&&Math.abs(dot(v,normal(b.dir)))>=width(o.s)/2-.015&&
+                 Math.abs(dot(v,b.dir))<.12&&d<limit*.92)continue;
             }
             const aligned=Math.abs(dot(a.dir,b.dir))>.98,offset=delta(a.p,b.p),side=dot(offset,normal(a.dir));
             const flank=aligned&&Math.abs(dot(offset,a.dir))<.15;
@@ -7634,121 +7646,6 @@
       if(dx||dy){cam.x+=dx/z*.65;cam.y+=dy/z*.65;clampCamera();}
     }
 
-    // V334: persisted source-space edge repair. Run only on a road transaction.
-    // Narrow scope intentionally excludes perpendicular intersections and existing
-    // engineered merges. The straight receiver owns the shared asphalt.
-    function overlapBounds334(s){
-      const N=Math.min(256,Math.max(12,Math.ceil(spanLength246(s)/.075))),r=width(s)/2,rows=[];
-      let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
-      for(let i=0;i<=N;i++){
-        const q=sourcePoint247(s,i/N),n=normal(q.tangent);
-        for(const k of [-1,1]){
-          const p=add(q.p,n,k*r);
-          x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);
-        }
-        rows.push(q);
-      }
-      return {rows,x0:x0-.01,x1:x1+.01,y0:y0-.01,y1:y1+.01};
-    }
-    // Clip each asphalt quad in receiver coordinates (distance, lateral offset,
-    // height difference). Only positive area counts. Keep both projected limits.
-    function asphalt337(rows,m,r){
-      const axis=heading(m),n=normal(axis),L=dist(m.from,m.to),w=width(m)/2;
-      function edge(q,k){
-        const v=delta(m.from,add(q.p,normal(q.tangent),k*r)),x=dot(v,axis);
-        return [x,dot(v,n),q.h-m.h0-(m.h1-m.h0)*x/L,q.t];
-      }
-      const hits=[];
-      let prev=[edge(rows[0],-1),edge(rows[0],1)];
-      for(const row of rows.slice(1)){
-        const next=[edge(row,-1),edge(row,1)];
-        let poly=[...prev,next[1],next[0]];prev=next;
-        for(const plane of [q=>q[0],q=>L-q[0],q=>w-q[1],q=>w+q[1],q=>.25-q[2],q=>.25+q[2]]){
-          if(!poly.length)break;
-          let a=poly.at(-1),x=plane(a);
-          const out=[];
-          for(const b of poly){
-            const y=plane(b);
-            if((x<0)!==(y<0))out.push(a.map((v,i)=>v+(b[i]-v)*x/(x-y)));
-            if(y>=0)out.push(b);
-            a=b;x=y;
-          }
-          poly=out;
-        }
-        const area=poly.reduce((sum,a,i)=>{const b=poly[(i+1)%poly.length];return sum+a[0]*b[1]-a[1]*b[0];},0);
-        if(Math.abs(area)>1e-9)hits.push(...poly);
-      }
-      return hits;
-    }
-    function overlapSection334(q,m,r,side){
-      const a=heading(m),n=normal(a),v=normal(q.tangent),d=delta(m.from,q.p),L=dist(m.from,m.to),w=width(m)/2;
-      if(L<.05)return null;
-      let lo=-r,hi=r;
-      const clip=(x,k,min,max)=>{
-        if(Math.abs(k)<1e-9)return x>=min-1e-9&&x<=max+1e-9;
-        const u=(min-x)/k,z=(max-x)/k;
-        lo=Math.max(lo,Math.min(u,z));hi=Math.min(hi,Math.max(u,z));return hi>lo+1e-7;
-      };
-      const longitudinal=dot(d,a),along=dot(v,a);
-      if(!clip(longitudinal,along,0,L)||!clip(dot(d,n),dot(v,n),-w,w))return null;
-      const slope=(m.h1-m.h0)/L;
-      if(!clip(m.h0+slope*longitudinal-q.h,slope*along,-.25,.25))return null;
-      if(hi-lo<.004)return null;
-      const middle=side*dot(v,n);
-      if(Math.abs(middle)<.35)return {unsafe:true};
-      const k=middle>0?1:-1;
-      if(k>0&&lo>-r+.015||k<0&&hi<r-.015)return {unsafe:true};
-      const u0=clamp247((longitudinal+along*lo)/L),u1=clamp247((longitudinal+along*hi)/L);
-      return {bound:k>0?hi:lo,k,u0:Math.min(u0,u1),u1:Math.max(u0,u1),side,depth:hi-lo};
-    }
-    function overlapPair334(s,m,b){
-      const r=width(s)/2,a=heading(m),n=normal(a),w=width(m)/2;
-      const polygon=asphalt337(b.rows,m,r);
-      if(!polygon.length)return null;
-      const signed=q=>dot(delta(m.from,q.p),n);
-      const side=Math.sign(signed(sourcePoint247(s,.5)))||Math.sign(signed(b.rows.find(q=>Math.abs(signed(q))>.04)||b.rows[0]));
-      if(!side)return null;
-      const same=(p,h,e,z)=>dist(p,e)<1e-5&&Math.abs(h-z)<1e-6;
-      const linked=[0,1].some(t=>{
-        const q=sourcePoint247(s,t);
-        return same(q.p,q.h,m.from,m.h0)||same(q.p,q.h,m.to,m.h1)||
-          [s.edgeFrom283,s.edgeTo283].some(j=>j&&(same(j.p,j.h,m.from,m.h0)||same(j.p,j.h,m.to,m.h1)));
-      });
-      const at=t=>{
-        const q=sourcePoint247(s,t),hit=overlapSection334(q,m,r,side);
-        if(hit&&!hit.unsafe&&(side*signed(q)<-.035||Math.abs(signed(q))<w-.035&&!linked||Math.abs(dot(q.tangent,a))<.35))return {unsafe:true};
-        return hit;
-      };
-      const runs=[];let run=null,k=0,maxDepth=0;
-      const boundary=(a,b,inside)=>{
-        for(let i=0;i<18;i++){const c=(a+b)/2;const hit=at(c);if(!!(hit&&!hit.unsafe)===inside)b=c;else a=c;}
-        return (a+b)/2;
-      };
-      for(let i=0;i<b.rows.length;i++){
-        const t=b.rows[i].t,h=at(t);
-        if(h?.unsafe){
-          if(run){run.hi=boundary(b.rows[i-1].t,t,false);run=null;}
-          continue;
-        }
-        if(h){
-          if(k&&k!==h.k)return null;k=h.k;maxDepth=Math.max(maxDepth,h.depth);
-          if(!run){run={lo:i?boundary(b.rows[i-1].t,t,true):0,hi:t,u0:h.u0,u1:h.u1};runs.push(run);}
-          run.hi=t;run.u0=Math.min(run.u0,h.u0);run.u1=Math.max(run.u1,h.u1);
-        }else if(run){run.hi=boundary(b.rows[i-1].t,t,false);run=null;}
-      }
-      if(!runs.length||maxDepth<.002)return null;
-      for(const z of runs){
-        const pts=polygon.filter(q=>q[3]>=z.lo-1e-5&&q[3]<=z.hi+1e-5);
-        if(pts.length){
-          z.u0=clamp247(Math.min(...pts.map(q=>q[0]))/dist(m.from,m.to));
-          z.u1=clamp247(Math.max(...pts.map(q=>q[0]))/dist(m.from,m.to));
-        }
-      }
-      const len=spanLength246(s),mainLen=dist(m.from,m.to);
-      const useful=runs.filter(z=>(z.hi-z.lo)*len>=.075&&(z.u1-z.u0)*mainLen>=.035);
-      if(!useful.length||useful.some(z=>z.lo<.001&&z.hi>.999)&&maxDepth>r*1.6)return null;
-      return {s,m,k,side,runs:useful,at,r};
-    }
     function profileAt334(rows,t){
       if(!Array.isArray(rows)||!rows.length)return null;
       t=clamp247(t);let lo=0,hi=rows.length-1;
@@ -7774,7 +7671,7 @@
         const part={...s,from:a.p,to:b.p,h0:a.h,h1:b.h,exactHeight287:true},arc=s.arc242;
         if(i>0)delete part.edgeFrom283;
         if(i<ts.length-2)delete part.edgeTo283;
-        if(arc?.axis)part.arc242={...arc,lo:arc.lo+(arc.hi-arc.lo)*lo,hi:arc.lo+(arc.hi-arc.lo)*hi};
+        if(arc?.axis||arc?.accel299)part.arc242={...arc,lo:arc.lo+(arc.hi-arc.lo)*lo,hi:arc.lo+(arc.hi-arc.lo)*hi};
         else if(arc)part.arc242={...arc,span:(arc.span||1)*(hi-lo)};
         if(arc?.grade297||arc?.ease294){
           const [x,y]=arc.grade297||[arc.lo,arc.hi];
@@ -7786,41 +7683,132 @@
         return {part,lo,hi};
       });
     }
-    function repairOverlap334(list,changed=null){
-      const bins=new Map(),branches=[],pairs=[],size=4;
-      const cells=b=>{
-        const keys=[];
-        for(let x=Math.floor(b.x0/size);x<=Math.floor(b.x1/size);x++)
-          for(let y=Math.floor(b.y0/size);y<=Math.floor(b.y1/size);y++)keys.push(x+','+y);
-        return keys;
+    // A transaction owns this index. Rendering only replays its projected path.
+    let auto338=true,scan338=null;
+    function ribbon338(s,index){
+      const length=spanLength246(s),n=Math.min(1024,Math.max(1,Math.ceil(length/.3))),r=width(s)/2;
+      const rows=Array.from({length:n+1},(_,i)=>sourcePoint247(s,i/n));
+      const box=[Infinity,Infinity,-Infinity,-Infinity];
+      for(const {p} of rows)for(let i=0;i<2;i++){
+        box[i]=Math.min(box[i],p[i]-r-.03);box[i+2]=Math.max(box[i+2],p[i]+r+.03);
+      }
+      return {s,index,length,rows,box};
+    }
+    function foot338(b,q){
+      if(!b.s.arc242)return closest247(b.s,q.p);
+      let best=Infinity,t=0;
+      for(let i=1;i<b.rows.length;i++){
+        const a=b.rows[i-1],v=delta(a.p,b.rows[i].p);
+        const f=clamp247(dot(delta(a.p,q.p),v)/(dot(v,v)||1));
+        const gap=dist(add(a.p,v,f),q.p);
+        if(gap<best){best=gap;t=(i-1+f)/(b.rows.length-1);}
+      }
+      // Refine on the saved curve, not the chord used by the broad phase.
+      for(let i=0;i<4;i++){
+        const a=sourcePoint247(b.s,t);
+        t=clamp247(t+dot(delta(a.p,q.p),a.tangent)/b.length);
+      }
+      return sourcePoint247(b.s,t);
+    }
+    function bands338(a,b){
+      const s=a.s,m=b.s,r=width(s)/2,w=width(m)/2,limit=r+w;
+      const slope=s.h0!==s.h1||m.h0!==m.h1;
+      const linked=slope&&[a,b].some((u,i)=>[u.rows[0],u.rows.at(-1)].some(q=>{
+        const v=foot338(i?a:b,q);
+        return dist(q.p,v.p)<limit&&Math.abs(q.h-v.h)<=.25;
+      }));
+      const maxH=linked ? .65:.25;
+      function sample(t){
+        const q=sourcePoint247(s,t),v=foot338(b,q),d=delta(v.p,q.p);
+        const cross=dot(d,normal(v.tangent)),align=dot(q.tangent,v.tangent);
+        const gap=norm(d),dh=Math.abs(v.h-q.h);
+        // A flat end cap has no asphalt beyond its longitudinal extent.
+        const x=dot(d,v.tangent),extent=r*Math.abs(dot(normal(q.tangent),v.tangent));
+        const cap=v.t===0?x>=-extent-1e-7:v.t===1?x<=extent+1e-7:true;
+        return {q,v,gap,dh,cross,align,inside:cap&&gap<limit&&dh<=maxH&&dh<1.2&&Math.abs(align)>.32};
+      }
+      const n=Math.min(4096,Math.max(6,Math.ceil(a.length/Math.min(.06,limit*.3))));
+      const runs=[];
+      const refine=(lo,hi,enter)=>{
+        for(let j=0;j<16;j++){const mid=(lo+hi)/2;if(sample(mid).inside===enter)hi=mid;else lo=mid;}
+        return (lo+hi)/2;
       };
-      const ends=new Map();
-      for(const s of list){
-        for(const [p,h] of [[s.from,s.h0],[s.to,s.h1]]){const id=node(p,h);ends.set(id,(ends.get(id)||0)+1);}
-        if(s.rampConnector334||s.taper293||s.approach293||s.isOffsetCurve||s.follow266||s.arc242?.accel299)continue;
-        if(s.arc242){branches.push(s);continue;}
-        // AABB of a straight strip: only the two end cross-sections are needed.
-        const n=normal(heading(s)),r=width(s)/2,pts=[s.from,s.to].flatMap(p=>[-1,1].map(k=>add(p,n,k*r)));
-        const b={x0:Math.min(...pts.map(p=>p[0]))-.01,x1:Math.max(...pts.map(p=>p[0]))+.01,y0:Math.min(...pts.map(p=>p[1]))-.01,y1:Math.max(...pts.map(p=>p[1]))+.01};
-        const row={s,b};
-        for(const key of cells(b)){if(!bins.has(key))bins.set(key,[]);bins.get(key).push(row);}
-      }
-      if(!bins.size||!branches.length)return {list,count:0};
-      const overlaps=(a,b)=>a.x0<b.x1&&a.x1>b.x0&&a.y0<b.y1&&a.y1>b.y0;
-      let checks=0,otherTier=false;
-      for(const s of branches){
-        const b=overlapBounds334(s),seen=new Set(),local=[];
-        for(const key of cells(b))for(const m of bins.get(key)||[]){
-          if(seen.has(m))continue;seen.add(m);
-          if(changed&&!changed.has(s)&&!changed.has(m.s))continue;
-          if(!overlaps(b,m.b))continue;
-          if(Math.min(s.h0,s.h1)>Math.max(m.s.h0,m.s.h1)+.25||Math.min(m.s.h0,m.s.h1)>Math.max(s.h0,s.h1)+.25){otherTier=true;continue;}
-          if(++checks>12000)return {list,count:0,limited:true};
-          const p=overlapPair334(s,m.s,b);if(p)local.push(p);
+      let current;
+      for(let i=0;i<=n;i++){
+        const t=i/n,h=sample(t);
+        if(h.inside){
+          if(!current)current={lo:i?refine((i-1)/n,t,true):0,hits:[]};
+          current.hits.push(h);
         }
-        if(local.length&&local.every(p=>p.k===local[0].k))pairs.push(...local);
+        if(current&&(!h.inside||i===n)){
+          const {lo,hits}=current,hi=h.inside?1:refine((i-1)/n,t,false);current=null;
+          if((hi-lo)*a.length<.028||!hits.some(v=>v.gap<limit*.92))continue;
+          hits.push(sample(lo),sample(hi));
+          const far=hits.reduce((x,y)=>Math.abs(x.cross)>Math.abs(y.cross)?x:y);
+          const side=Math.sign(far.cross)||1,k=side*Math.sign(far.align);
+          // Reject a center crossing, but retain a shared tip with diverging edges.
+          if(hits.some(x=>x.cross*side<-.002))continue;
+          const us=hits.flatMap(h=>{
+            const extent=r*Math.abs(dot(normal(h.q.tangent),h.v.tangent))/b.length;
+            return [h.v.t-extent,h.v.t+extent];
+          });
+          const u0=clamp247(Math.min(...us)),u1=clamp247(Math.max(...us));
+          if((u1-u0)*b.length<.027)continue;
+          const at=t=>{
+            const h=sample(t);
+            if(h.dh>maxH+1e-5||Math.abs(h.align)<.3)return null;
+            let offset=k*(w-side*h.cross)/Math.abs(h.align);
+            if(m.arc242){
+              const axis=normal(h.q.tangent);
+              for(let i=0;i<3;i++){
+                const edge=add(h.q.p,axis,offset),v=foot338(b,{p:edge});
+                const denom=dot(axis,normal(v.tangent));
+                if(Math.abs(denom)<.3)break;
+                offset+=(side*w-dot(delta(v.p,edge),normal(v.tangent)))/denom;
+              }
+            }
+            return {bound:offset};
+          };
+          const ambiguous=Math.abs(far.cross)<.001;
+          runs.push({s,m,k,side,at,r,runs:[{lo,hi,u0,u1}],ambiguous});
+        }
       }
-      if(!pairs.length)return {list,count:0,otherTier};
+      return runs;
+    }
+    function detect338(list){
+      const bins=new Map(),pairs=[],ends=new Map(),size=3;
+      for(const [i,s] of list.entries()){
+        for(const [p,h] of [[s.from,s.h0],[s.to,s.h1]]){const id=node(p,h);ends.set(id,(ends.get(id)||0)+1);}
+        if(s.rampConnector334)continue;
+        const a=ribbon338(s,i),[x,y,X,Y]=a.box,seen=new Set();
+        for(let u=Math.floor(x/size);u<=Math.floor(X/size);u++)for(let v=Math.floor(y/size);v<=Math.floor(Y/size);v++){
+          const key=u+','+v;
+          if(!bins.has(key))bins.set(key,[]);
+          const bin=bins.get(key);
+          for(const b of bin){
+            if(seen.has(b))continue;seen.add(b);
+            const [l,t,R,B]=b.box,m=b.s;
+            if(l>X||t>Y||R<x||B<y||Math.min(s.h0,s.h1)>Math.max(m.h0,m.h1)+.65||Math.min(m.h0,m.h1)>Math.max(s.h0,s.h1)+.65)continue;
+            const score=e=>Number(!!e.s.arc242)*8+Number(e.s.h0!==e.s.h1)*4-count(e.s)*2-Math.min(1,e.length/15);
+            const [branch,main]=score(a)>=score(b)?[a,b]:[b,a];
+            pairs.push(...bands338(branch,main));
+          }
+          bin.push(a);
+        }
+      }
+      return {list,pairs,ends};
+    }
+    function repairOverlap334(list,changed=null,scan=detect338(list)){
+      const {ends}=scan,all=scan.pairs.filter(p=>!changed||changed.has(p.s)||changed.has(p.m));
+      const pairs=[],used=new Map(),reasons=new Set(),total=all.length;
+      for(const p of all){
+        if(p.ambiguous){reasons.add('trùng tim, chưa rõ bên tách');continue;}
+        const z=p.runs[0];
+        if(used.get(p.s)?.some(v=>v.k!==p.k&&v.lo<z.hi&&v.hi>z.lo)){reasons.add('cấn cả hai mép');continue;}
+        if(!used.has(p.s))used.set(p.s,[]);
+        used.get(p.s).push({...z,k:p.k});pairs.push(p);
+      }
+      if(!pairs.length)return {list,count:0,total,reasons};
       const plans=new Map(),plan=s=>{if(!plans.has(s))plans.set(s,{cuts:[],branch:[],main:[],anchors:{}});return plans.get(s);};
       for(const p of pairs)for(const z of p.runs){
         const a=plan(p.s),b=plan(p.m);
@@ -7831,12 +7819,12 @@
         for(const t of [0,1]){
           if(t===0&&z.lo>.001||t===1&&z.hi<.999)continue;
           const q=sourcePoint247(p.s,t),key=t?'edgeTo283':'edgeFrom283';
-          if(p.s[key]||ends.get(node(q.p,q.h))!==1||p.m.h0!==q.h||p.m.h1!==q.h||dot(q.tangent,heading(p.m))<.8)continue;
+          if(p.m.arc242||p.s[key]||ends.get(node(q.p,q.h))!==1||p.m.h0!==q.h||p.m.h1!==q.h||dot(q.tangent,heading(p.m))<.8)continue;
           const v=delta(p.m.from,p.m.to),u=clamp247(dot(delta(p.m.from,q.p),v)/(dot(v,v)||1));
           const anchor=mix(p.m.from,p.m.to,u);
           if(u*dist(p.m.from,p.m.to)<.05||(1-u)*dist(p.m.from,p.m.to)<.05)continue;
           const gap=dist(q.p,anchor),prev=a.anchors[key];
-          if(gap<width(p.m)/2-.015||prev&&prev.gap<=gap)continue;
+          if(prev&&prev.gap<=gap)continue;
           a.anchors[key]={p:anchor,h:q.h,side:p.side,gap,m:p.m,u};
         }
       }
@@ -7849,8 +7837,8 @@
         for(const {part,lo,hi} of pieces){
           const active=p.branch.filter(z=>z.lo<hi-1e-6&&z.hi>lo+1e-6);
           const length=spanLength246(s);
-          const start=p.branch.find(z=>z.lo<.001&&(p.anchors.edgeFrom283||s.edgeFrom283||ends.get(node(s.from,s.h0))>1));
-          const end=p.branch.find(z=>z.hi>.999&&(p.anchors.edgeTo283||s.edgeTo283||ends.get(node(s.to,s.h1))>1));
+          const start=p.branch.find(z=>z.lo<.001&&(p.anchors.edgeFrom283||s.edgeFrom283||ends.get(node(s.from,s.h0))>1||z.hi<.999));
+          const end=p.branch.find(z=>z.hi>.999&&(p.anchors.edgeTo283||s.edgeTo283||ends.get(node(s.to,s.h1))>1||z.lo>.001));
           const mouth=start?0:end?1:null,reach=Math.min(1.6,length);
           const transition=start&&lo*length<reach?start:end&&(1-hi)*length<reach?end:null;
           if(active.length||transition){
@@ -7866,12 +7854,13 @@
               }
               const d=Math.abs(t-mouth)*length;
               const factor=transition ? .28+.72*ease300(Math.min(1,d/reach)):1;
-              const outer=bound+(k*r-bound)*factor;
+              // Preserve the full auxiliary width outside the common shoulder.
+              const outer=bound+k*2*r*factor;
               rows.push([i/N,Math.min(bound,outer),Math.max(bound,outer)]);
             }
             const profile={side:k,rows,mouth};
             if(active.length){
-              part.rampConnector334={kind:'ramp_connector',...profile};
+              delete part.flare337;part.rampConnector334={kind:'ramp_connector',...profile};
               // Interior grazes keep the original branch nodes. Add optional
               // directed links at the two split stations without welding them.
               for(const z of active){
@@ -7887,7 +7876,7 @@
             else part.flare337=profile;
             // Store the receiver only on the diverging lip. The cached drawing
             // pass builds a wedge between actual shoulders, never across traffic.
-            if(!active.length&&transition&&Math.abs((mouth?hi:lo)-(mouth?transition.lo:transition.hi))<1e-5){
+            if(!active.length&&transition&&!transition.p.m.arc242&&Math.abs((mouth?hi:lo)-(mouth?transition.lo:transition.hi))<1e-5){
               const {m,side}=transition.p;
               profile.nose={from:m.from,to:m.to,h0:m.h0,h1:m.h1,laneCount:count(m),side};
             }
@@ -7902,13 +7891,13 @@
         }
       }
       const originals=new Set(list);
-      if(out.some(e=>!originals.has(e)&&normalize([e]).length!==1))return {list,count:0,invalid:true};
+      if(out.some(e=>!originals.has(e)&&normalize([e]).length!==1))return {list,count:0,total,invalid:true};
       // If a tiny split was suppressed, never retain a dangling edge node.
       const nodes=new Set(out.flatMap(e=>[node(e.from,e.h0),node(e.to,e.h1)]));
       for(const e of out)if(!originals.has(e))for(const key of ['edgeFrom283','edgeTo283']){
         if(e[key]&&!nodes.has(node(e[key].p,e[key].h))&&!list.some(s=>s[key]===e[key]))delete e[key];
       }
-      return {list:out,count:pairs.reduce((n,p)=>n+p.runs.length,0)};
+      return {list:out,count:pairs.length,total,reasons};
     }
     function markOverlap334(lanes){
       for(const l of lanes){
@@ -7921,10 +7910,10 @@
           const t=clamp247(q.t??q.d/l.length);
           if(meta){
             const band=profileAt334(meta.rows,t);
-            if(band&&band.every(Number.isFinite)&&(band[0]>-r+.000001||band[1]<r-.000001)){
+            if(band&&band.every(Number.isFinite)&&(l.s.rampConnector334||band[0]>-r+.000001||band[1]<r-.000001)){
               q.connector334=band;
               const k=-meta.side;
-              if(!l.s.flare337){(q.edgeOpen283??={})[k]=true;delete q.contact259?.[k];}
+              if(l.s.rampConnector334){(q.edgeOpen283??={})[k]=true;delete q.contact259?.[k];}
               if(band[0]>-.012||band[1]<.012)q.mouth292=true;
             }
           }
@@ -7932,36 +7921,64 @@
         }
       }
     }
-    function drawOverlap334(ctx){
-      if(state.tool!=='lane237')return;
-      const net=network();
-      if(!net.overlapPath334){
-        const path=new Path2D();
-        for(const l of net.lanes){
-          if(!l.s.rampConnector334)continue;
-          const r=width(l.s)/2,k=l.s.rampConnector334.side;
-          let run=[];
-          const flush=()=>{
-            if(run.length<2){run=[];return;}
-            const points=run.map(q=>project(add(q.p,normal(q.dir),-k*r),q.h)).concat(run.slice().reverse().map(q=>project(add(q.p,normal(q.dir),k>0?q.connector334[0]:q.connector334[1]),q.h)));
-            path.moveTo(...points[0]);for(const p of points.slice(1))path.lineTo(...p);path.closePath();run=[];
-          };
-          for(const q of l.pts){if(q.connector334)run.push(q);else flush();}flush();
-        }
-        net.overlapPath334=path;
+    function buttons338(){
+      for(const panel of [hud,menu]){
+        const button=panel?.querySelector('[data-overlap334]'),toggle=panel?.querySelector('[data-auto338]');
+        if(button)button.textContent='Tách chồng lấn ('+(scan338?.pairs.length||0)+')';
+        if(toggle){toggle.textContent='Tự tách: '+(auto338?'Bật':'Tắt');toggle.setAttribute('aria-pressed',String(auto338));}
       }
-      ctx.save();ctx.strokeStyle='rgba(121,230,155,.75)';ctx.lineWidth=1/Math.max(.15,state.cam.zoom);ctx.setLineDash([]);ctx.stroke(net.overlapPath334);ctx.restore();
     }
+    function refresh338(scan){
+      if(scan)scan338=scan;
+      else if(scan338?.list!==state.lanes237)scan338=detect338(state.lanes237);
+      buttons338();
+    }
+    function drawOverlap334(ctx){
+      if(!scan338?.pairs.length||scan338.list!==state.lanes237||state.tool!=='lane237'&&!(state.tool==='select'&&edit&&!menu.hidden))return;
+      const origin=project([0,0]),axis=project([1,0]),key=origin.concat(axis).join(',');
+      if(!scan338.path||scan338.key!==key){
+        scan338.key=key;
+        const path=new Path2D();
+        for(const p of scan338.pairs)for(const z of p.runs){
+          const n=Math.max(3,Math.ceil(spanLength246(p.s)*(z.hi-z.lo)/.08)),points=[];
+          for(let i=0;i<=n;i++){
+            const t=z.lo+(z.hi-z.lo)*i/n,q=sourcePoint247(p.s,t),v=normal(q.tangent);
+            const hit=p.at(t),bound=Math.max(-p.r,Math.min(p.r,hit?.bound??-p.k*p.r));
+            const edge=d=>project(add(q.p,v,d),q.h);
+            const a=edge(-p.k*p.r),b=edge(bound);
+            if(i)path.lineTo(...a);else path.moveTo(...a);
+            points.push(b);
+          }
+          for(const v of points.reverse())path.lineTo(...v);
+          path.closePath();
+        }
+        scan338.path=path;
+      }
+      ctx.save();ctx.setLineDash([]);ctx.lineWidth=1.65/Math.max(.15,state.cam.zoom);
+      ctx.fillStyle='rgba(255,74,16,.38)';ctx.strokeStyle='rgba(255,83,22,.92)';
+      ctx.fill(scan338.path);ctx.stroke(scan338.path);ctx.restore();
+    }
+    let timer338;
     function report337(f){
-      toast(f.count?'Đã tách '+f.count+' chỗ chồng chéo':f.limited?'Mạng quá dày · chưa thay đổi':
-        f.invalid?'Đốt sau tách không hợp lệ':f.otherTier?'Tìm thấy 0 vùng cùng tầng · |Δh| > 0.25':'Tìm thấy 0 vùng chồng cùng tầng đủ điều kiện');
+      const total=f.total??0,left=total-f.count;
+      let msg='Đã tách '+f.count+' / '+total+' vùng chồng';
+      if(!total)msg+=' · Không có mép lấn đủ ngưỡng';
+      if(scan338?.pairs.length&&f.count)msg+=' · Còn '+scan338.pairs.length+' trên bản đồ';
+      if(left)msg+=' · Bỏ qua '+left+' vùng: '+(f.invalid?'đốt sau cắt không hợp lệ':[...f.reasons].join(', '));
+      console.info('[v338]',msg);
+      const el=document.getElementById('notice338')||document.createElement('output');
+      el.id='notice338';el.setAttribute('role','status');el.textContent=msg;
+      el.style.cssText='position:fixed;top:calc(7px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:2147483646;background:#162735f5;color:#fff;font:600 12px/1.35 system-ui;padding:7px 12px;border-radius:10px;width:max-content;max-width:85vw;text-align:center;pointer-events:none';
+      document.body.append(el);clearTimeout(timer338);timer338=setTimeout(()=>el.remove(),3500);
     }
     function manualOverlap334(){
-      if(connectMode247){toast('Kết thúc Nối trước khi tách chồng lấn');return;}
-      const fixed=repairOverlap334(state.lanes237);
+      if(connectMode247){report337({count:0,total:scan338?.pairs.length||0,reasons:['đang Nối']});return;}
+      refresh338(detect338(state.lanes237));
+      const fixed=repairOverlap334(state.lanes237,null,scan338);
       if(!fixed.count){report337(fixed);return;}
       const prior=penHistory250();
       commit(fixed.list,null,false,true);
+      if(edit){edit=selected=null;menu.hidden=true;}
       if(prior){
         const end=state.lanes237.find(e=>dist(e.to,prior.p)<1e-5&&Math.abs(e.h1-prior.h)<1e-6);
         if(end)restorePen250({...prior,source251:laneKey250(end),step251:undefined,head276:false});
@@ -7974,10 +7991,10 @@
       const started278=performance.now();
       failed249=null;
       const before=state.lanes237,prior=step?penHistory250(step.pen):penHistory250();
-      let repaired;
-      if(!skipOverlap334&&(step||revise||joining337)){
+      let repaired,snapshot;
+      if(auto338&&!skipOverlap334&&(step||revise||joining337)){
         const old=new Set(before),fresh=new Set(list.filter(e=>!old.has(e)));
-        repaired=repairOverlap334(list,fresh);
+        snapshot=detect338(list);repaired=repairOverlap334(list,fresh,snapshot);
         if(repaired.count){list=repaired.list;if(step)step.after=list;}
       }
       pushRoadUndo278(before,list,prior);
@@ -7991,7 +8008,7 @@
         reviseRoadStep250(before,list,penHistory250());
       }
       const changed=laneDelta250(before,list);
-      state.lanes237=list;
+      state.lanes237=list;refresh338(snapshot?.list===list?snapshot:null);
       if(changed.added.concat(changed.removed.map(q=>q.e)).some(e=>Math.min(e.h0,e.h1)<=.25)){
         markRoadYardDirty();layer65.key='';
       }
@@ -8455,7 +8472,10 @@
     }
     function section(l,q,k){
       const r=width(l.s)/2,t=q.d/l.length;
-      if(q.connector334){const [lo,hi]=q.connector334;let offset=k;if(lo>-r+.002)offset=Math.max(lo,offset);if(hi<r-.002)offset=Math.min(hi,offset);return add(q.p,normal(unit(q.dir)),offset);}
+      if(q.connector334){
+        const [lo,hi]=q.connector334;
+        return add(q.p,normal(unit(q.dir)),lo+(hi-lo)*clamp247((k+r)/(2*r)));
+      }
       if(l.taper313&&q.d>l.length-l.taper313.reach){
         const {side,reach}=l.taper313,f=taperFactor313(q.d,l.length,reach);
         const seam=q.contact259?.[side]?.extension||0,edge=side*(r+seam);
@@ -8812,7 +8832,7 @@
           const span=rows.filter(q=>q.x>=lead-1e-6);
           if(span.length>1)band(span.map(q=>project(q.inner,q.h)),span.map(q=>project(q.outer,q.h)),color);
         }
-        if(l.merge||l.s.rampConnector334)return;
+        if(l.merge||l.s.rampConnector334||l.s.overlapMain334)return;
         for(const [n,p,h] of [[l.a,l.s.from,l.s.h0],[l.b,l.s.to,l.s.h1]]){
           if(l.slice277||n.loopJoin278||!junction(n)&&n.ins.length+n.outs.length!==1)continue;
           const radius=Math.max(...n.ins.concat(n.outs).map(o=>width(o.s)))/2;if(!junction(n)&&deck)continue;
@@ -8866,7 +8886,7 @@
         return;
       }
       const lanes=count(l.s),halfLane=r/lanes;
-      if(!l.arrows||l.s.taper293||l.taper313||l.s.rampConnector334)return;
+      if(!l.arrows||l.s.taper293||l.taper313||l.s.rampConnector334||l.s.flare337)return;
       // Follow the same centerline and height interpolation on ramps and curves.
       for(const [a,q,b] of l.arrows)for(let i=0;i<lanes;i++){
         const offset=(2*i+1-lanes)*halfLane;
@@ -8903,7 +8923,7 @@
               const r=width(l.s)/2;
               const trim=Math.min(l.length*.49,r+.10);
               const k=i===0?-r+.012:0;
-              if(q.connector334&&(k<q.connector334[0]+.015||k>q.connector334[1]-.015)||l.taper313&&q.d>l.length-l.taper313.reach|| (i===0?(q.edgeOpen283?.[-1]||q.contact259?.[-1]?.open312):q.mouth292||l.s.arc242?.accel299&&q.d>=l.s.arc242.accel299.join-.08)){started=false;continue;}
+              if(l.s.rampConnector334||q.connector334&&(k<q.connector334[0]+.015||k>q.connector334[1]-.015)||l.taper313&&q.d>l.length-l.taper313.reach|| (i===0?(q.edgeOpen283?.[-1]||q.contact259?.[-1]?.open312):q.mouth292||l.s.arc242?.accel299&&q.d>=l.s.arc242.accel299.join-.08)){started=false;continue;}
               const inside=l.merge&&(l.merge.side>0||i>0);
               const cutStart=l.a.sharp244||l.a.ins.length+l.a.outs.length>2&&!l.a.openSide||!l.a.loopJoin278&&l.a.openSide===-1&&i===0||inside&&!l.merge.incoming;
               const cutEnd=l.b.sharp244||l.b.ins.length+l.b.outs.length>2&&!l.b.openSide||!l.b.loopJoin278&&l.b.openSide===-1&&i===0||inside&&l.merge.incoming;
@@ -9780,6 +9800,7 @@
       ctx.restore();
     }
     function ghost(ctx,night){
+      if(!state.undergroundView)drawOverlap334(ctx);
       updateHandles245();updateGauge303();
       if(state.undergroundView)return;
       if(!compare319.on){updateGlass277();if(glass277)drawGlass277(ctx,glass277);sight302(ctx);}else hideLaser304();
@@ -10040,6 +10061,7 @@
       closeInspector();editor(hit);return true;
     }
     function reset(){
+      refresh338();
       guide335.cache=guide335.axis=null;guide335.picking=false;if(state.tool!=='lane237')guide335.locked=null;
       clearCompare319();
       arcFlip316=axisFlip316=1;alignmentMemo316=null;ruler316.enabled=false;ruler316.a=ruler316.b=ruler316.pending=null;ruler316.id=null;rulerButton316();
@@ -10178,7 +10200,7 @@
         '<div class="guideRow335"><button type="button" data-guide335 aria-pressed="true">Bật</button><button type="button" data-guidepick335>Chọn mẫu</button><button type="button" data-guideapply335>Áp mẫu</button></div>'+
         '<div class="guideRow335"><button type="button" data-guidemode335="T0">Qua trục</button><button type="button" data-guidemode335="180">180°</button></div>'+
         '<div class="ramp315 confirm315"><button data-commit315 hidden>Chốt mẫu</button><button data-cancel315 hidden>Hủy mẫu</button></div>'+
-        '<div class="lane-width bottomRow331"><button data-advanced245 aria-expanded="false">Nâng cao ▸</button><button data-compare319 type="button" aria-pressed="false">So 2 điểm</button><button data-overlap334 type="button">Tách chồng lấn</button></div></div>'+
+        '<div class="lane-width bottomRow331"><button data-advanced245 aria-expanded="false">Nâng cao ▸</button><button data-compare319 type="button" aria-pressed="false">So 2 điểm</button><button data-overlap334 type="button">Tách chồng lấn (0)</button><button type="button" data-auto338></button></div></div>'+
         '<div class="arcs242"><button data-equal333 type="button" disabled title="Khớp cao độ mũi cung với nhánh lân cận">Bằng</button><button data-ruler316 aria-pressed="false">Thước</button><button data-sym315 aria-pressed="false">Thước tâm · Auto</button><button data-symequal315 aria-pressed="false">Chia đều 2 bên</button><button data-axis244 aria-pressed="true">Khóa trục ✓</button><button data-follow266 aria-pressed="false">Bám mép</button><button data-force314 aria-pressed="false">Cắt lố tự động</button><button data-median312 aria-pressed="true">Tự gộp 8↔4</button><button data-autoraise253>Tự động nâng cầu trên: Tắt</button>'+
         
         
@@ -10191,8 +10213,7 @@
       for(const b of hud.querySelectorAll('[data-flip316]'))b.onclick=()=>flipArc316(b.dataset.flip316);
       hud.querySelector('[data-ruler316]').onclick=toggleRuler316;
       hud.querySelector('[data-equal333]').onclick=matchAdjacent333;
-      hud.querySelector('[data-overlap334]').onclick=manualOverlap334;
-      hud.querySelector('.bottomRow331').style.setProperty('grid-template-columns','1fr 1fr 1.35fr','important');
+      hud.querySelector('.bottomRow331').style.setProperty('grid-template-columns','1fr 1fr 1.55fr 1.05fr','important');
       for(const b of hud.querySelectorAll('[data-sweep315]'))b.onclick=()=>presetSweep315(+b.dataset.sweep315);
       for(const b of hud.querySelectorAll('[data-ramp315]'))b.onclick=()=>makeRampPreview315(b.dataset.ramp315==='mirror');
       hud.querySelector('[data-commit315]').onclick=confirmRamp315;
@@ -10303,6 +10324,14 @@
         mergeRow288+'<aside>'+[-.5,-.25,.25,.5].map(d=>'<button data-dh="'+d+'">'+(d>0?'+':'')+d+'</button>').join('')+
         '<button data-match>Nhắm đích</button><button data-lock>Khóa theo tầng</button><button data-sym315 aria-pressed="false">Thước tâm · Auto</button><button data-symequal315 aria-pressed="false">Chia đều 2 bên</button></aside><button aria-label="Đóng">×</button>';
       const [toggle,reverse,remove]=menu.querySelectorAll('button');
+      menu.querySelector('div').insertAdjacentHTML('afterend','<button type="button" data-overlap334></button><button type="button" data-auto338></button>');
+      for(const panel of [hud,menu]){
+        const action=panel.querySelector('[data-overlap334]'),toggleAuto=panel.querySelector('[data-auto338]');
+        action.onclick=manualOverlap334;
+        toggleAuto.onclick=()=>{auto338=!auto338;buttons338();};
+        for(const btn of [action,toggleAuto])btn.style.cssText='font-size:10px!important;white-space:normal;min-width:0;padding:3px;line-height:1.15;min-height:25px';
+      }
+      refresh338();
       for(const panel of [hud,menu]){
         const c=panel===hud?hud.querySelector('[data-compare319]'):document.createElement('button');
         c.type='button';c.dataset.compare319='';c.textContent='So 2 điểm';c.setAttribute('aria-pressed','false');c.onclick=toggleCompare319;
@@ -10429,7 +10458,7 @@
       }
       const receivers337=new Map();
       for(const [l,parts] of tracks){
-        if(l.s.arc242)continue;
+        if(l.s.rampConnector334)continue;
         for(const [key,lane] of [['feed337',parts.at(-1)],['drain337',parts[0]]]){
           const id=key+node(key==="feed337"?l.s.to:l.s.from,key==="feed337"?l.s.h1:l.s.h0);
           if(!receivers337.has(id))receivers337.set(id,[]);
@@ -10440,7 +10469,7 @@
         const first=parts[0],a=parts.at(-1);
         for(const key of ['feed337','drain337']){
           const ref=l.s.rampConnector334?.[key],feed=key==='feed337';
-          if(!ref||l.s.edgeFrom283||l.s.edgeTo283)continue;
+          if(!ref||(feed?l.s.edgeFrom283:l.s.edgeTo283))continue;
           const other=receivers337.get(key+node(ref.p,ref.h))?.find(v=>v.deck259.inner!==ref.side&&
             dot(feed?v.end.dir:v.start.dir,feed?first.start.dir:a.end.dir)>.8);
           if(other)connect(feed?other:a,feed?first:other,{limit:spacing(l.s,other.s)+.055});
