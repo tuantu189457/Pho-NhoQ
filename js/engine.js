@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v333-ramp-glitch-and-elev-line';
+    badge.id='build-version307';badge.textContent='v334-compare-adjacent-ramp';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -4563,29 +4563,56 @@
     function applyEqual333(s){
       return s&&equal333&&equal333.pen===pen&&equal333.list===state.lanes237&&dist(s.from,pen.p)<.035&&dist(s.to,equal333.p)<.035?{...s,h1:equal333.h,exactHeight287:true}:s;
     }
-    function adjacent333(f,end){
+    // V334: lateral comparison, separate from forward merge probing.
+    function highApproach334(e,end,q,half){
+      if(!validPoint307(end.tangent)||norm(end.tangent)<1e-8)return false;
+      const p=end.p,v=unit(end.tangent),d=dist(p,q.p);
+      if(d<=half+.035)return true;
+      if(d-half>2.000001||dot(delta(p,q.p),v)<=0)return false;
+      for(let i=1;i<=8;i++){
+        const probe=add(p,v,i*.25),hit=closest247(e,probe);
+        if(validFocus307(hit)&&dist(probe,hit.p)<=half+.035)return true;
+      }
+      return false;
+    }
+    function adjacent333(f,end,ghost=false){
       if(!validFocus307(f)||!validFocus307(end))return null;
-      const net=network(),source=sourceSet306(f,net),parent=state.tool==='lane237'?parentDeck310(net):null;
-      const key=[...end.p,end.h,...f.p,f.h].join(':');
-      if(adjacentMemo333?.net===net&&adjacentMemo333.key===key&&adjacentMemo333.source===source&&adjacentMemo333.parent===parent)return adjacentMemo333.value;
-      const p=end.p,R=6;
-      let best=null,rank=Infinity;
+      const net=network(),list=state.lanes237,raw=end.tangent||f.tangent;
+      const v=validPoint307(raw)&&norm(raw)>1e-8?unit(raw):null;
+      const key=[...end.p,end.h,...f.p,f.h,...(v||[]),ghost,state.tool].join(':');
+      if(adjacentMemo333?.net===net&&adjacentMemo333.list===list&&adjacentMemo333.key===key&&adjacentMemo333.own===f.s)return adjacentMemo333.value;
+      const source=sourceSet306(f,net),parent=state.tool==='lane237'?parentDeck310(net):null,p=end.p,R=6;
+      let best=null,priority=Infinity,rank=Infinity;
       for(const e of localSources278({from:add(p,[-1,-1],1),to:add(p,[1,1],1)})){
         if(!e||source.has(e)||parent?.has(e))continue;
         const b=sourceBounds278(e);
         if(p[0]<b[0]-R||p[0]>b[2]+R||p[1]<b[1]-R||p[1]>b[3]+R)continue;
         const q=closest247(e,p);
         if(!validFocus307(q))continue;
-        const d=dist(q.p,p);
-        if(d>R+1e-8||d<.035&&Math.abs(q.h-end.h)<.05)continue;
-        const ramp=Math.abs(e.h1-e.h0)>.05;
-        const score=d+(ramp?0:.6)+(d<.25&&Math.abs(q.h-end.h)>.05?1.5:0);
-        if(score<rank){best={...q,s:e,d};rank=score;}
+        const off=delta(p,q.p),d=norm(off),dh=Math.abs(q.h-end.h),half=width(e)/2;
+        if(d>R+1e-8||d<.035&&dh<=.05)continue;
+        const high=dh>=1.5-1e-8,ramp=!!e.arc242||Math.abs(e.h1-e.h0)>.05;
+        const across=v?Math.abs(dot(off,normal(v))):d,along=v?Math.abs(dot(off,v)):0;
+        const lateral=!v||across>=.20&&along<=Math.max(.85,across*1.5);
+        if(high){if(!ghost||!highApproach334(e,end,q,half))continue;}
+        else if(!lateral)continue;
+        const parallel=!v||validPoint307(q.tangent)&&Math.abs(dot(unit(q.tangent),v))>=.72;
+        if(!high&&!ramp&&!parallel)continue;
+        const kind=high?2:ramp?0:1;
+        let hit=q.p;
+        if(!ramp&&validPoint307(q.tangent)){
+          const n=normal(unit(q.tangent)),side=dot(delta(q.p,p),n);
+          hit=add(q.p,n,Math.max(-half,Math.min(half,side)));
+        }
+        const score=dist(p,hit)+.015*along;
+        if(kind<priority||kind===priority&&score<rank){
+          best={...q,p:hit.slice(),s:e,d:dist(p,hit)};priority=kind;rank=score;
+        }
       }
-      adjacentMemo333={net,key,source,parent,value:best};return best;
+      adjacentMemo333={net,list,key,own:f.s,value:best};return best;
     }
     function adjacentFor333(f,g){
-      return validFocus307(f)&&(g||f.s?.arc242||f.h>.05)?adjacent333(f,g?.end||f):null;
+      return validFocus307(f)?adjacent333(f,g?.end||f,!!g):null;
     }
     function matchAdjacent333(){
       if(state.tool!=='lane237'||!pen||follow266||connectMode247||compare319.on)return;
@@ -4604,12 +4631,8 @@
       const line=(x,y)=>{ctx.beginPath();ctx.moveTo(...x);ctx.lineTo(...y);ctx.stroke();};
       ctx.save();ctx.globalAlpha=1;ctx.lineWidth=1.55*u;ctx.strokeStyle=info.color;ctx.setLineDash([]);
       line(p,q);
-      for(const v of [p,q])line([v[0],v[1]-5*u],[v[0],v[1]+5*u]);
-      if(!info.ok){
-        const low=a.h<b.h?a:b,high=a.h<b.h?b:a,from=project(low.p,low.h),to=project(low.p,high.h);
-        ctx.setLineDash([3*u,3*u]);ctx.globalAlpha=.8;line(from,to);ctx.setLineDash([]);ctx.globalAlpha=1;
-        line([to[0]-3*u,to[1]],[to[0]+3*u,to[1]]);
-      }
+      const chord=delta(p,q),n=norm(chord)>1e-8?normal(unit(chord)):[0,1];
+      for(const v of [p,q])line(add(v,n,-5*u),add(v,n,5*u));
       ctx.font='700 '+11*u+'px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
       const w=ctx.measureText(info.text).width+12*u,h=19*u,mid=mix(p,q,.5);
       const x=Math.max(state.cam.x-vw*u/2+w/2+4*u,Math.min(state.cam.x+vw*u/2-w/2-4*u,mid[0]));
@@ -4855,7 +4878,8 @@
         for(const i of f.bad){if(!g.rows[i-1]||!g.rows[i])continue;const a=g.rows[i-1],b=g.rows[i];ctx.moveTo(...project(a.p,a.h));ctx.lineTo(...project(b.p,b.h));}
         ctx.stroke();ctx.setLineDash([]);
       }
-      if(f.gap){
+      const adjacent=adjacentFor333(pen,g);
+      if(f.gap&&adjacent&&f.gap.s===adjacent.s&&f.gap.gap<=2.0){
         ctx.strokeStyle=f.color;ctx.globalAlpha=.65;ctx.lineWidth=1.2*u;ctx.setLineDash([2*u,4*u]);
         ctx.beginPath();ctx.moveTo(...tip);ctx.lineTo(...project(f.gap.edge,g.end.h));ctx.stroke();ctx.setLineDash([]);
       }
@@ -4925,7 +4949,7 @@
       const active=!state.undergroundView&&(state.tool==='lane237'||(state.tool==='select'&&edit&&menu&&!menu.hidden&&!!(edit.s||edit.curve||isRoadType(edit.cell?.type))));
       if(!active){if(!gauge303.hidden)gauge303.hidden=true;gaugeDrag303=null;gaugeUIKey303='';return;}
       const f=focus277(),g=f&&state.tool==='lane237'&&!follow266&&!connectMode247?ghostGeometry305(f,target303(f)):null,near=adjacentFor333(f,g);
-      const q=g||near?near:target303(f),h=g?g.end.h:gaugeDrag303?.focus===f?gaugeDrag303.h:f?.h;
+      const q=near,h=g?g.end.h:gaugeDrag303?.focus===f?gaugeDrag303.h:f?.h;
       const key=[h,q?.h,f?.h,pendingSlope,!!f,!!g,!!connectMode247,!!follow266].join(':');
       const equalButton=hud?.querySelector('[data-equal333]');if(equalButton)equalButton.disabled=!g||!near||compare319.on;
       const wasHidden=gauge303.hidden;gauge303.hidden=false;
@@ -4994,7 +5018,7 @@
       input.addEventListener('input',()=>{const f=focus277();if(!f)return;gaugeDrag303={focus:f,h:quant248(Number(input.value))};gaugeUIKey303='';updateGauge303();});
       input.addEventListener('change',()=>{const h=gaugeDrag303?.h??Number(input.value);gaugeDrag303=null;setGauge303(h);gaugeUIKey303='';updateGauge303();});
       input.addEventListener('pointercancel',()=>{gaugeDrag303=null;gaugeUIKey303='';updateGauge303();});
-      gauge303.querySelector('[data-match303]').onclick=()=>{const f=focus277(),g=f&&state.tool==='lane237'?ghostGeometry305(f,target303(f)):null;if(g){matchAdjacent333();return;}const q=adjacentFor333(f,null)||target303(f);if(q)setGauge303(q.h,true);};
+      gauge303.querySelector('[data-match303]').onclick=()=>{const f=focus277(),g=f&&state.tool==='lane237'?ghostGeometry305(f,target303(f)):null;if(g){matchAdjacent333();return;}const q=adjacentFor333(f,null);if(q)setGauge303(q.h,true);};
       for(const type of ['pointerdown','pointerup','click'])gauge303.addEventListener(type,e=>e.stopPropagation());
       draggable302(gauge303);
     }
@@ -5006,7 +5030,7 @@
         b.setAttribute('aria-label',name);b.title=name;b.dataset.laser304='';
         b.style.cssText='position:fixed;z-index:29;background:transparent;border:0;padding:0;min-width:0;min-height:0;touch-action:manipulation;cursor:pointer;box-shadow:none;transform:translate(-50%,-50%);';
         for(const type of ['pointerdown','pointerup','pointercancel'])b.addEventListener(type,e=>e.stopPropagation());
-        b.onclick=e=>{e.preventDefault();e.stopPropagation();const f=focus277(),q=target303(f);if(f&&q&&!follow266&&q.h>=0&&q.h<=MAX_ELEVATION)setGauge303(q.h,true);};
+        b.onclick=e=>{e.preventDefault();e.stopPropagation();const f=focus277(),q=adjacentFor333(f,null);if(f&&q&&!follow266&&q.h>=0&&q.h<=MAX_ELEVATION)setGauge303(q.h,true);};
         document.body.append(b);laserHits304.push(b);
       }
       const css=document.createElement('style');css.textContent='[data-laser304][hidden]{display:none!important}[data-laser304]:focus-visible{outline:2px solid #86efac;border-radius:6px}';document.head.append(css);
@@ -5157,7 +5181,8 @@
     function drawGuide305(ctx,f,q){
       const u=1/state.cam.zoom,ghost=ghostGeometry305(f,q);
       ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
-      if((!ghost||!adjacentFor333(f,ghost)||ghost.trim)&&validFocus307(q)&&q.gap<=14&&q.lane&&typeof q.lane.sample==='function'&&validPoint307(q.tangent)&&Number.isFinite(q.d)&&Number.isFinite(q.lane.length)){
+      const adjacent=adjacentFor333(f,ghost);
+      if(adjacent&&q&&(adjacent.s===q.s||q.lane?.group?.has(adjacent.s))&&validFocus307(q)&&q.gap<=14&&q.lane&&typeof q.lane.sample==='function'&&validPoint307(q.tangent)&&Number.isFinite(q.d)&&Number.isFinite(q.lane.length)){
         if(guideMemo305?.target!==q){
           const l=q.lane,r=width(l.s)/2,path=new Path2D();
           const a=Math.max(0,q.d-5),b=Math.min(l.length,q.d+7);
@@ -5257,25 +5282,8 @@
         if(ghost?.feedback){refreshTrim314(ghost);if(sliderOutput311){const value=heightPath333(ghost.stroke.h0,ghost.stroke.h1)+' · '+compactStatus315(ghost.feedback.text,ghost);if(sliderOutput311.textContent!==value)sliderOutput311.textContent=value;sliderOutput311.title=value;sliderOutput311.style.color=ghost.feedback.color;}}
         ctx.restore();return;
       }
-      if(f&&f.p&&Number.isFinite(f.h)){
-        const h=Math.max(0,f.h),a=project(f.p,h),side=q&&project(q.p,q.h)[0]<a[0]?-1:1;
-        const own=dim(f,-side);label(own,fmt303(f.h),own.color);
-        for(const [i,t] of targets.entries()){
-          if(sliderActive305&&i>0)break;
-          const dest=dim(t,project(t.p,t.h)[0]<a[0]?-1:1),{d:diff,ok,text:deltaText}=heightDelta307(h,t.h),color=ok?'#72ff9f':'#fb923c';
-          if(i===0){
-            const impact=project(t.p,h);
-            ctx.strokeStyle=color;ctx.globalAlpha=.22;ctx.lineWidth=4*u;line(a[0],a[1],impact[0],impact[1]);
-            ctx.globalAlpha=.95;ctx.lineWidth=1.5*u;line(a[0],a[1],impact[0],impact[1]);line(impact[0],impact[1],dest.x,impact[1]);
-            if(!ok){ctx.setLineDash([4*u,3*u]);ctx.lineWidth=2*u;line(dest.x,dest.top[1],dest.x,impact[1]);ctx.setLineDash([]);}
-            ctx.fillStyle=color;ctx.beginPath();ctx.arc(...impact,3*u,0,Math.PI*2);ctx.fill();
-            if(!follow266&&t.h<=MAX_ELEVATION)hitLaser304(0,impact,34,34);
-          }
-          const info=label(dest,(ok?'KHỚP · '+fmt303(t.h):fmt303(t.h)+' · Δh '+deltaText),color);
-          if(i===0&&info&&!follow266&&t.h<=MAX_ELEVATION)hitLaser304(1,info.p,Math.max(42,info.w+8),30);
-        }
-      }
-      if(ghost?.feedback){refreshTrim314(ghost);const a=ghost.feedback.mark,top=project(a.p,a.h),d={x:top[0],top,base:top,offset:1};label(d,ghost.feedback.text,ghost.feedback.color);if(sliderActive305&&sliderOutput311){const short315=compactStatus315(ghost.feedback.text,ghost);if(sliderOutput311.textContent!==short315)sliderOutput311.textContent=short315;if(sliderOutput311.style.color!==ghost.feedback.color)sliderOutput311.style.color=ghost.feedback.color;}}
+      // No local target: show active height only, never the old forward ray.
+      const own=dim(f,-1);label(own,fmt303(f.h),own.color);
       ctx.restore();
     }
     const tierColor279=k=>tierColors279[Math.min(6,Math.max(0,k))];
@@ -8820,11 +8828,21 @@
       const x=w.x/ISO_HW,y=(w.y+ROAD_Z)/ISO_HH,ground=[(y+x)/2,(y-x)/2],high=add(ground,[1,1],MAX_ELEVATION*rise/(2*ISO_HH));
       const f=[w.x,w.y];let best=null,score=16/state.cam.zoom;
       const test=(q,source=null)=>{
+        if(!validFocus307(q))return;
         const d=dist(project(q.p,q.h),f);
         if(d<score){score=d;best={p:q.p.slice(),h:q.h,tangent:q.tangent,source};}
       };
-      for(const e of localSources278({from:ground,to:high}))for(const t of [0,1])test(sourcePoint247(e,t),e);
-      // Grid road ends are also valid; ignore arbitrary points on the deck.
+      // Bounded screen-space projection of the road body, including curved ramps.
+      for(const e of localSources278({from:ground,to:high})){
+        const N=e.arc242?Math.max(16,Math.min(128,Math.ceil(spanLength246(e)/.18))):1;
+        const a=sourcePoint247(e,0);let A=project(a.p,a.h);
+        for(let i=1;i<=N;i++){
+          const b=sourcePoint247(e,i/N),B=project(b.p,b.h),v=delta(A,B);
+          const t=clamp247(dot(delta(A,f),v)/(dot(v,v)||1));
+          test(sourcePoint247(e,(i-1+t)/N),e);A=B;
+        }
+      }
+      // Grid road ends remain valid.
       for(const p of [ground,high]){
         for(let y=Math.max(0,Math.floor(p[1])-2);y<=Math.min(MAP_SIZE-1,Math.ceil(p[1])+2);y++)
           for(let x=Math.max(0,Math.floor(p[0])-2);x<=Math.min(MAP_SIZE-1,Math.ceil(p[0])+2);x++){
@@ -8858,21 +8876,17 @@
     function drawCompare319(ctx){
       const {a,b,m}=compare319;if(!a)return;
       const u=1/state.cam.zoom;
-      ctx.save();ctx.setLineDash([]);ctx.lineWidth=1.4*u;ctx.lineCap='butt';
-      const line=(p,q,col)=>{ctx.strokeStyle=col;ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...q);ctx.stroke();};
-      const dotAt=(q,col,label)=>{const p=project(q.p,q.h);ctx.fillStyle=col;ctx.beginPath();ctx.arc(...p,3.5*u,0,Math.PI*2);ctx.fill();if(label){ctx.font='bold '+10*u+'px sans-serif';ctx.fillText(label,p[0]+5*u,p[1]-5*u);}};
-      if(b&&m){
-        const o=project(m.o.p,m.o.h),p=project(a.p,a.h),q=project(b.p,b.h);
-        line(p,o,'#00e5ff');line(o,q,'#ff5252');
-        const n=normal(unit(delta(p,q)));line(add(o,n,-5*u),add(o,n,5*u),'#ffffff');
-        dotAt(m.mark,'#4ade80','');dotAt(m.o,'#ffffff','O');
-        const diff=m.d2-m.d1,ok=Math.abs(diff)<=.050000001;
-        const label='d₁ '+m.d1.toFixed(2)+' | d₂ '+m.d2.toFixed(2)+' · '+(ok?'= BẰNG NHAU':'Lệch '+signed316(diff)+' ô')+' · Δh '+signed316(m.dh)+(Math.abs(m.lateral)>.05?' · Ngang '+signed316(m.lateral):'')+(m.found?'':' · Trung điểm');
-        const panel=state.tool==='lane237'?hud:menu,el=panel?.querySelector('[data-compare-result319]');
-        if(el){if(el.textContent!==label)el.textContent=label;el.style.color=ok?'#4ade80':'#facc15';el.hidden=false;}
-        dotAt(b,'#ff5252','B');
+      if(b){
+        drawAdjacent333(ctx,a,b);
+        const el=(state.tool==='lane237'?hud:menu)?.querySelector('[data-compare-result319]');
+        if(el){
+          const info=compareLabel333(a,b),label=m?'d₁ '+m.d1.toFixed(2)+' | d₂ '+m.d2.toFixed(2)+' · '+(Math.abs(m.d2-m.d1)<=.050000001?'= BẰNG NHAU':'Lệch '+signed316(m.d2-m.d1)+' ô')+(Math.abs(m.lateral)>.05?' · Ngang '+signed316(m.lateral):''):'';
+          if(el.textContent!==label)el.textContent=label;el.style.color=info.color;el.hidden=!label;
+        }
+        return;
       }
-      dotAt(a,'#00e5ff','A');ctx.restore();
+      const p=project(a.p,a.h);
+      ctx.save();ctx.fillStyle='#00e5ff';ctx.beginPath();ctx.arc(...p,3.5*u,0,Math.PI*2);ctx.fill();ctx.restore();
     }
     function bindCompare319(){
       const stop=e=>{if(e.cancelable)e.preventDefault();e.stopImmediatePropagation();};
@@ -8881,8 +8895,19 @@
         stop(e);compare319.id=e.pointerId;
         const r=canvas.getBoundingClientRect(),q=pickCompare319(screenToWorld(e.clientX-r.left,e.clientY-r.top));
         if(q){
-          if(!compare319.a||compare319.b){compare319.a=q;compare319.b=compare319.m=null;for(const panel of [hud,menu]){const el=panel?.querySelector('[data-compare-result319]');if(el)el.hidden=true;}}
-          else if(dist(q.p,compare319.a.p)>.001||Math.abs(q.h-compare319.a.h)>.001){const m=compareMetrics319(compare319.a,q,compareRoadSamples331(network()));if(m){compare319.b=q;compare319.m=m;}}
+          const active=state.tool==='lane237'?focus277():null;
+          if(validFocus307(active)){
+            const g=ghostGeometry305(active,target303(active)),a=g?.end||active;
+            if(dist(q.p,a.p)>.001||Math.abs(q.h-a.h)>.001){
+              compare319.a={p:a.p.slice(),h:a.h,tangent:a.tangent,source:a.s||null};
+              compare319.b=q;compare319.m=null;
+            }
+          }else if(!compare319.a||compare319.b){
+            compare319.a=q;compare319.b=compare319.m=null;
+            for(const panel of [hud,menu]){const el=panel?.querySelector('[data-compare-result319]');if(el)el.hidden=true;}
+          }else if(dist(q.p,compare319.a.p)>.001||Math.abs(q.h-compare319.a.h)>.001){
+            compare319.b=q;compare319.m=compareMetrics319(compare319.a,q,compareRoadSamples331(network()));
+          }
         }
         dirty313=true;try{canvas.setPointerCapture(e.pointerId);}catch(_){}
       },{capture:true,passive:false});
@@ -9595,7 +9620,7 @@
       hud.append(dockToggle282);
       css245.textContent="\n#lane237{box-sizing:border-box;width:356px;min-width:0;top:auto!important;right:auto!important;overscroll-behavior:contain;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(23,35,45,.96)!important;touch-action:manipulation;gap:5px;padding:5px;border-radius:12px}\n#lane237[hidden],#lane237 [hidden],#laneActions237 [hidden]{display:none!important}\n#lane237:not(.dockFold282){display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;justify-content:stretch;overflow-wrap:anywhere}\n#lane237 .dpadHeader315{grid-column:1/-1;box-sizing:border-box;width:100%;min-width:0;min-height:26px;padding:3px 30px 3px 31px;display:flex;align-items:center;justify-content:center;text-align:center}\n#lane237 .dpadHeader315 output{white-space:normal;overflow-wrap:anywhere;line-height:1.25;font-size:10px;min-width:0;color:#8bffb0}\n#lane237:not(.dockFold282) .compass{display:grid;grid-template:36px 36px/36px 36px;gap:4px;place-items:center;align-self:center;min-width:0}\n#lane237:not(.dockFold282) .compass button{width:36px;height:36px;min-height:0;padding:0;font:800 22px/1 sans-serif;border-radius:8px}\n#lane237:not(.dockFold282) .controls{display:grid;gap:4px;min-width:0;max-width:100%;width:100%;box-sizing:border-box}\n#lane237:not(.dockFold282) .controls>.lane-width,#lane237:not(.dockFold282) .controls>.mainRow315{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;min-width:0;width:100%;box-sizing:border-box}\n#lane237:not(.dockFold282) .controls>.mainRow315{grid-template-columns:repeat(3,minmax(0,1fr))}\n#lane237:not(.dockFold282) .controls button,#lane237:not(.dockFold282) .arcs242 button{box-sizing:border-box;min-width:0;max-width:100%;margin:0;min-height:28px;padding:3px 4px;white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip;font-size:10px;line-height:1.2;border-radius:7px}\n#lane237 .controls .lane-width button{width:100%}\n#lane237 .controls>.round245{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px;width:100%;min-width:0;box-sizing:border-box;font-size:10px;white-space:normal}\n#lane237 .round245 label{white-space:normal;line-height:1.15}\n#lane237 .round245 input[type=range]{width:100%;min-width:0;margin:0;min-height:28px;accent-color:#a7e8cf;touch-action:pan-x!important;pointer-events:auto}\n#lane237 [data-radiuslabel301],#lane237 [data-lengthlabel309]{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;font-size:10px}\n#lane237 [data-advanced245]{min-height:24px!important;padding:2px 6px!important;background:transparent;color:#fff;border:1px solid #ffffff50}\n#lane237:not(.advanced245) .arcs242,#lane237:not(.following273) .edge273,#lane237.following273 .round245,#lane237.following273 .sweep315,#lane237.following273 .arcs242 .ramp315{display:none!important}\n#lane237.advanced245:not(.dockFold282) .arcs242{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;width:100%;min-width:0;max-width:100%;box-sizing:border-box;align-items:stretch;justify-content:flex-start;padding-top:5px;border-top:1px solid #ffffff30}\n#lane237 .arcs242>button{flex:1 1 95px;min-width:0}\n#lane237 .arcs242>div,#lane237 .confirm315,#lane237 .edge273{display:flex;flex-wrap:wrap;gap:6px;width:100%;min-width:0;max-width:100%;box-sizing:border-box}\n#lane237 .arcs242>div>button,#lane237 .confirm315>button,#lane237 .edge273>button{flex:1 1 0}\n#lane237 .confirm315:not(:has(button:not([hidden]))){display:none}\n#lane237 [data-nextedge268]{background:#9ce6c7;color:#173f35;font-weight:800;touch-action:manipulation}\n#lane237 [data-raise249]{background:#f5ca84;color:#392c1b;border:1px solid #fff0c2;font-weight:800}\n#lane237 [data-dock282]{position:absolute;top:5px;right:5px;width:26px;min-height:25px;padding:0;border:1px solid #ffffff60;background:#526a74;color:#fff;font:800 16px/1 system-ui;z-index:2;touch-action:manipulation}\n#lane237.dockFold282{display:flex;width:max-content;padding:3px!important;gap:0!important;border-radius:999px;overflow:visible!important;min-height:0!important;justify-content:center}\n#lane237.dockFold282>:not([data-dock282]){display:none!important}\n#lane237.dockFold282 [data-dock282]{position:static;width:auto;min-height:32px;padding:4px 12px;border-radius:999px;font:700 11px system-ui;background:#9de5cd;color:#123e37;border:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}\n[data-grip302]{position:absolute;left:50%;top:0;transform:translateX(-50%);width:68px;height:17px;text-align:center;line-height:16px;letter-spacing:4px;cursor:grab;touch-action:none;user-select:none;color:#cbd5e1;z-index:5}\n#lane237 [data-grip302]{left:5px;top:5px;transform:none;width:26px;height:25px;line-height:25px;letter-spacing:1px}\n#lane237.dockFold282 [data-grip302]{display:none!important}\n#laneActions237{padding-block:4px;padding-top:19px!important;max-width:calc(100vw - 12px)!important;box-sizing:border-box}\n#laneActions237 aside{gap:3px}\n#lane237 [data-mergerow288],#laneActions237 [data-mergerow288]{display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%;padding:3px 0}\n#laneActions237 [data-mergerow288]{flex:1 0 100%}\n#lane237 [data-merge288],#laneActions237 [data-merge288]{background:#9de5cd;color:#123e37;border:1px solid #c8ffe4;border-radius:8px;font-weight:900;min-height:36px;padding:5px 9px;touch-action:manipulation}\n#lane237 [data-merge288]:disabled,#laneActions237 [data-merge288]:disabled{opacity:.65}\n[data-mergerow288] span{flex:1;min-width:65px;font:700 11px/1.35 system-ui;white-space:normal;overflow-wrap:anywhere}\n#cornerLayer245{position:fixed;inset:0;z-index:1350;pointer-events:none}#cornerLayer245[hidden]{display:none}\n#cornerLayer245 .corner245{position:absolute;width:30px;height:30px;padding:0;transform:translate(-50%,-50%);border:0;background:transparent;pointer-events:auto;touch-action:none;cursor:grab}\n#cornerLayer245 .corner245:after{content:\"\";position:absolute;inset:7px;background:#ffdc8a;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 5px #253b43bb}\n@media(max-width:330px){#lane237:not(.dockFold282){grid-template-columns:60px minmax(0,1fr);gap:3px;padding:4px}#lane237:not(.dockFold282) .compass{grid-template:28px 28px/28px 28px;gap:3px}#lane237:not(.dockFold282) .compass button{width:28px;height:28px;font-size:19px}#lane237 .controls>.round245{grid-template-columns:minmax(0,1fr) auto}#lane237 .round245 input{grid-row:2;grid-column:1/-1}}\n@media(max-height:420px) and (orientation:landscape){#lane237:not(.dockFold282) .controls{gap:3px}#lane237:not(.dockFold282) .controls button{min-height:24px}#lane237 .round245 input[type=range]{min-height:22px}}\n";
        document.head.append(css245);
-      css245.textContent+="\n@media (max-height:520px) and (orientation:landscape){\n#lane237:not(.dockFold282){grid-template-columns:60px minmax(0,1fr);gap:2px;padding:3px;border-radius:8px;align-items:center;overflow-y:auto!important}\n#lane237 .dpadHeader315{min-height:22px;padding:2px 28px;font-size:9px}\n#lane237:not(.dockFold282) .compass{grid-template:28px 28px/28px 28px;gap:2px}\n#lane237:not(.dockFold282) .compass button{width:28px;height:28px;font-size:18px;min-height:0}\n#lane237:not(.dockFold282) .controls{grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}\n#lane237:not(.dockFold282) .controls>*{grid-column:1/-1}\n#lane237:not(.dockFold282) .controls>.lane-width,#lane237:not(.dockFold282) .controls>.round245{grid-column:span 3;gap:2px}\n#lane237:not(.dockFold282) .controls>.mainRow315{gap:2px}\n#lane237:not(.dockFold282) .controls button,#lane237:not(.dockFold282) .arcs242 button{min-height:22px;padding:2px 3px;font-size:9px;line-height:1.1}\n#lane237:not(.dockFold282) .controls>.round245{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;font-size:9px}\n#lane237 .round245 label{grid-row:1;grid-column:1}\n#lane237 .round245 span{grid-row:1;grid-column:2;font-size:9px!important}\n#lane237 .round245 input[type=range]{grid-row:2;grid-column:1/-1;min-height:19px;height:19px;touch-action:pan-x!important}\n#lane237:not(.dockFold282) .controls>.bottomRow331{grid-column:1/-1}#lane237:not(.dockFold282) .bottomRow331>button{min-height:22px!important;padding:2px!important}\n#lane237 [data-grip302],#lane237 [data-dock282]{top:2px;height:20px;min-height:20px;width:24px;line-height:20px}\n#lane237.advanced245:not(.dockFold282) .arcs242{gap:2px;padding-top:2px}\n#lane237 .arcs242>div,#lane237 .confirm315,#lane237 .edge273{gap:2px}\n#lane237 [data-mergerow288]{padding:1px 0;gap:2px}\n#lane237 [data-mergerow288] button{min-height:22px!important}\n#lane237 [data-mergerow288] span{font-size:9px;line-height:1.1}\n#lane237 [data-compare-result319]{padding:1px!important;font-size:9px!important}\n}";
+      css245.textContent+="\n@media (max-height:520px) and (orientation:landscape){\n#lane237:not(.dockFold282){grid-template-columns:60px minmax(0,1fr);gap:2px;padding:3px;border-radius:8px;align-items:center;overflow-y:auto!important}\n#lane237 .dpadHeader315{min-height:22px;padding:2px 28px;font-size:9px}\n#lane237:not(.dockFold282) .compass{grid-template:28px 28px/28px 28px;gap:2px}\n#lane237:not(.dockFold282) .compass button{width:28px;height:28px;font-size:18px;min-height:0}\n#lane237:not(.dockFold282) .controls{grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}\n#lane237:not(.dockFold282) .controls>*{grid-column:1/-1}\n#lane237:not(.dockFold282) .controls>.lane-width,#lane237:not(.dockFold282) .controls>.round245{grid-column:span 3;gap:2px}\n#lane237:not(.dockFold282) .controls>.mainRow315{gap:2px}\n#lane237:not(.dockFold282) .controls button,#lane237:not(.dockFold282) .arcs242 button{min-height:22px;padding:2px 3px;font-size:9px;line-height:1.1}\n#lane237:not(.dockFold282) .controls>.round245{grid-column:1/-1;grid-template-columns:auto minmax(0,1fr) max-content;grid-template-rows:auto;align-items:center;font-size:9px;min-width:0;max-width:100%;padding-inline:2px;gap:4px}\n#lane237 .round245 label{grid-row:1;grid-column:1;min-width:0}\n#lane237 .round245 span{grid-row:1;grid-column:3;font-size:9px!important;min-width:max-content;max-width:none;overflow:visible;text-overflow:clip;white-space:nowrap}\n#lane237 .round245 input[type=range]{grid-row:1;grid-column:2;min-width:0;min-height:19px;height:19px;touch-action:pan-x!important}\n#lane237:not(.dockFold282) .controls>.bottomRow331{grid-column:1/-1}#lane237:not(.dockFold282) .bottomRow331>button{min-height:22px!important;padding:2px!important}\n#lane237 [data-grip302],#lane237 [data-dock282]{top:2px;height:20px;min-height:20px;width:24px;line-height:20px}\n#lane237.advanced245:not(.dockFold282) .arcs242{gap:2px;padding-top:2px}\n#lane237 .arcs242>div,#lane237 .confirm315,#lane237 .edge273{gap:2px}\n#lane237 [data-mergerow288]{padding:1px 0;gap:2px}\n#lane237 [data-mergerow288] button{min-height:22px!important}\n#lane237 [data-mergerow288] span{font-size:9px;line-height:1.1}\n#lane237 [data-compare-result319]{padding:1px!important;font-size:9px!important}\n}";
       directions.forEach(([x,y],i)=>{
         if(i%2===0)return;
         const b=document.createElement('button');b.textContent='↑↗→↘↓↙←↖'[i];b.dataset.dir=i;
