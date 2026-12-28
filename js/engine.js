@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v346-ref-loop-pier-labels-ray';
+    badge.id='build-version307';badge.textContent='v347-segment-join-and-perf-fix';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -4741,7 +4741,7 @@
       ctx.save();
       try{
         ctx.font='700 '+11*u+'px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-        const w=Math.max(...lines.map(t=>ctx.measureText(t).width/u))+14,hh=lines.length*15+7;
+        const w=Math.max(...lines.map(t=>labelWidth347(ctx,t)/u))+14,hh=lines.length*15+7;
         if(w>vw-8||hh>vh-8)return false;
         const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
         const p=preferred||[vw-12-w/2,24],xs=[p[0],vw-w/2-8,w/2+8,vw/2],ys=[p[1]];
@@ -4854,6 +4854,13 @@
     }
     // Actual rendered supports, including portals and curved ramps. Overlay
     // follows the deck soffit and uses small local labels only.
+    const pierLabelCache347=new Map();
+    function labelWidth347(ctx,t){
+      const key=ctx.font+'|'+t;
+      if(pierLabelCache347.has(key))return pierLabelCache347.get(key);
+      const w=ctx.measureText(t).width;if(pierLabelCache347.size>=1024)pierLabelCache347.clear();
+      pierLabelCache347.set(key,w);return w;
+    }
     function drawPierElevation346(ctx){
       if(state.undergroundView)return;
       const u=1/state.cam.zoom,ui=hudBounds306(),seen=new Set();
@@ -4863,7 +4870,7 @@
           const key=p.join(':')+'@'+h;if(seen.has(key))continue;seen.add(key);
           const base=project(p,0),top=project(p,deckSoffit322(h)),at=screen346(base);
           if(base[1]-top[1]<1||at[0]<-16||at[0]>vw+16||at[1]<-20||at[1]>vh+20)continue;
-          const t='T'+h.toFixed(Math.abs(h*10-Math.round(h*10))<1e-6?1:2),w=ctx.measureText(t).width/u+8,hh=14;
+          const t='T'+h.toFixed(Math.abs(h*10-Math.round(h*10))<1e-6?1:2),w=labelWidth347(ctx,t)/u+8,hh=14;
           let box=null;
           for(const [dx,dy] of [[0,9],[0,24],[0,39],[-24,9],[24,9],[-24,24],[24,24],[0,-10]]){
             const x=at[0]+dx,y=at[1]+dy,r={left:x-w/2,right:x+w/2,top:y-hh/2,bottom:y+hh/2};
@@ -7743,18 +7750,56 @@
       return taper293(detection.terminal,true,detection.receiver294,detection.targets)||
         {error:'Không đủ chỗ tạo đoạn nối R='+radius301().toFixed(2)};
     }
+    let segmentJoinCache347=null;
+    function segmentTargets347(head){
+      if(!head||!state.lanes237.includes(head)||head.edgeTo283||!network().free296.has(head))return [];
+      return targets293(head,true,null,true).filter(t=>t.gap<=1.200001&&Math.abs(t.dh)<=.500001&&
+        (!tierLocked279||Math.abs(t.dh)<=.250001||tier277(head.h1)===tier277(t.q.h))&&!t.flip298);
+    }
+    function resolveSegmentJoin347(){
+      const head=edit?.s,list=state.lanes237,lock=tierLocked279;
+      if(segmentJoinCache347?.list===list&&segmentJoinCache347.head===head&&segmentJoinCache347.lock===lock)return segmentJoinCache347.value;
+      const targets=segmentTargets347(head),value=targets.length?{terminal:head,targets}:null;
+      segmentJoinCache347={list,head,lock,value};return value;
+    }
+    function segmentJoinPlan347(head,targets){
+      for(const t of targets){
+        const plan=commitRawMerge344({stroke:head,trim:{target:t.target,q:t.q,side:t.side},snap345:t});
+        if(plan&&snapGraph345(plan))return plan;
+      }
+      return null;
+    }
+    function profile347(label,fn){
+      const key='[v347] '+label;console.time?.(key);try{return fn();}finally{console.timeEnd?.(key);}
+    }
+    function joinSelected347(){
+      return profile347('Nối / Nhập làn',()=>{
+        const detection=resolveSegmentJoin347();
+        if(!detection){mergeToast342('Chưa có đầu mút phù hợp để nhập làn');return false;}
+        try{
+          const plan=segmentJoinPlan347(detection.terminal,detection.targets);
+          if(!plan){mergeToast342('Chưa nhập được: Không tìm được node thông làn');return false;}
+          const s=plan.candidate,d=s.h1-detection.terminal.h1;
+          selectionMemo288=receivingMemo289=segmentJoinCache347=null;
+          clearPicker252();aim=null;aimMode=false;selected=s;edit={s,p:s.to,h:s.h1,t:1,end:'to',tangent:endDir244(s)};
+          commit(plan.list,null,false,true);
+          lastFair343=s;editor(edit);dirty313=true;
+          mergeToast342('Đã nhập làn vào T'+Math.round(s.h1)+' (Δh '+(d>=0?'+':'')+d.toFixed(2)+')');return true;
+        }catch(error){console.error('[v347] segment merge',error);mergeToast342('Chưa nhập được: '+(error?.message||String(error)));return false;}
+      });
+    }
     function refreshMerge288(panel){
       if(!panel)return;
       const row=panel.querySelector('[data-mergerow288]');if(!row)return;
       if(panel===hud){row.hidden=true;return;}
-      const detection=resolveMerge289();
-      row.hidden=!detection;
-      if(!detection)return;
+      const detection=resolveSegmentJoin347();
+      row.hidden=!edit?.s;
       const button=row.querySelector('button'),note=row.querySelector('span');
-      button.disabled=false;
-      const target=detection.targets[0];
-      note.textContent=detection.error||(detection.reverse289?'Tự chọn nhánh · ':'')+fmt(detection.terminal.h1)+' → '+fmt(target.q.h)+' · Làn tăng tốc';
-      note.style.color=detection.error?'#ffb879':'#a7f3d0';
+      button.textContent='Nối / Nhập làn';button.disabled=!detection;
+      if(!detection){note.textContent='';return;}
+      const target=detection.targets[0],dh=target.q.h-detection.terminal.h1;
+      note.textContent=fmt(detection.terminal.h1)+' → '+fmt(target.q.h)+' · Δh '+(dh>=0?'+':'')+dh.toFixed(2);
+      note.style.color='#a7f3d0';
     }
     function executeMerge301(detection){
       const plan=solveMerge288(detection);
@@ -8359,14 +8404,16 @@
     }
     // A transaction owns this index. Rendering only replays its projected path.
     let auto338=true,scan338=null;
+    const aabbCache347=new WeakMap();
     function ribbon338(s,index){
+      const prior=aabbCache347.get(s);if(prior)return {...prior,index};
       const length=spanLength246(s),n=Math.min(1024,Math.max(1,Math.ceil(length/.3))),r=width(s)/2;
       const rows=Array.from({length:n+1},(_,i)=>sourcePoint247(s,i/n));
       const box=[Infinity,Infinity,-Infinity,-Infinity];
       for(const {p} of rows)for(let i=0;i<2;i++){
         box[i]=Math.min(box[i],p[i]-r-.045);box[i+2]=Math.max(box[i+2],p[i]+r+.045);
       }
-      return {s,index,length,rows,box};
+      const result={s,length,rows,box};aabbCache347.set(s,result);return {...result,index};
     }
     function foot338(b,q){
       if(!b.s.arc242)return closest247(b.s,q.p);
@@ -8457,7 +8504,9 @@
       }
       return runs;
     }
+    const overlapsCache347=new WeakMap();
     function detect338(list){
+      const prior=overlapsCache347.get(list);if(prior)return prior;
       const bins=new Map(),pairs=[],ends=new Map(),size=3;
       for(const [i,s] of list.entries()){
         for(const [p,h] of [[s.from,s.h0],[s.to,s.h1]]){const id=node(p,h);ends.set(id,(ends.get(id)||0)+1);}
@@ -8512,7 +8561,7 @@
         const extended=bands338(ribbon338(p.s),ribbon338(main)).find(q=>q.k===p.k&&q.runs[0].lo<=p.runs[0].hi&&q.runs[0].hi>=p.runs[0].lo);
         if(extended){p.at=extended.at;p.runs=extended.runs;p.m=main;}
       }
-      return {list,pairs:regions,ends};
+      const result={list,pairs:regions,ends};overlapsCache347.set(list,result);return result;
     }
     function repairOverlap334(list,changed=null,scan=detect338(list)){
       const {ends}=scan,all=scan.pairs.filter(p=>!changed||changed.has(p.s)||p.receivers.some(v=>changed.has(v.m)));
@@ -8834,9 +8883,35 @@
         if(toggle){toggle.textContent='Tự tách: '+(auto338?'Bật':'Tắt');toggle.setAttribute('aria-pressed',String(auto338));}
       }
     }
+    let overlapTimer347=null,overlapPending347=null;
+    function scheduleOverlap347(list,job=null){
+      if(overlapPending347?.list===list&&!job)return;
+      clearTimeout(overlapTimer347);overlapPending347={list,job};
+      overlapTimer347=setTimeout(()=>{
+        const pending=overlapPending347;overlapPending347=null;overlapTimer347=null;
+        if(!pending||state.lanes237!==pending.list)return;
+        try{
+          scan338=detect338(list);const j=pending.job;
+          if(j&&auto338&&undoStack.at(-1)===j.entry){
+            const fixed=repairOverlap334(list,j.fresh,scan338);
+            if(fixed.count){
+              const prior=penHistory250(),oldSelected=edit?.s;
+              if(prior?.step251)reviseRoadStep250(list,fixed.list,prior);
+              commit(fixed.list,null,false,true,false,{entry:j.entry,before:j.before});
+              if(oldSelected&&!state.lanes237.includes(oldSelected)){edit=selected=null;if(menu)menu.hidden=true;}
+              scan338=detect338(state.lanes237);report337(fixed);
+            }
+          }
+          buttons338();dirty313=true;
+        }catch(error){console.warn('[v347] deferred overlap',error);}
+      },150);
+    }
     function refresh338(scan){
       if(scan)scan338=scan;
-      else if(scan338?.list!==state.lanes237)scan338=detect338(state.lanes237);
+      else if(scan338?.list!==state.lanes237){
+        scan338=overlapsCache347.get(state.lanes237)||null;
+        if(!scan338)scheduleOverlap347(state.lanes237);
+      }
       buttons338();
     }
     function drawOverlap334(ctx){
@@ -8904,12 +8979,9 @@
       const started278=performance.now();
       failed249=null;
       const before=state.lanes237,prior=step?penHistory250(step.pen):penHistory250();
-      let repaired,snapshot;
-      if(auto338&&!skipOverlap334&&(step||revise||joining337)){
-        const old=new Set(before),fresh=new Set(list.filter(e=>!old.has(e)));
-        snapshot=detect338(list);repaired=repairOverlap334(list,fresh,snapshot);
-        if(repaired.count){list=repaired.list;if(step)step.after=list;}
-      }
+      const oldSet347=new Set(before);
+      const autoJob347=auto338&&!skipOverlap334&&(step||revise||joining337)
+        ?{before,fresh:new Set(list.filter(e=>!oldSet347.has(e)))}:null;
       if(coalesce344?.entry&&undoStack.at(-1)===coalesce344.entry)coalesce344.entry.road278=laneDelta250(coalesce344.before,list);
       else pushRoadUndo278(before,list,prior);
       if(step){
@@ -8923,12 +8995,13 @@
       }
       for(const e of list)if(!!e.isTunnel!==isBore340(e))e.isTunnel=isBore340(e);
       const changed=laneDelta250(before,list);
-      state.lanes237=list;if(skipOverlap334){try{refresh338(snapshot?.list===list?snapshot:null);}catch(error){scan338=null;console.warn('[v342] overlap refresh',error);}}else refresh338(snapshot?.list===list?snapshot:null);
+      state.lanes237=list;dirty313=true;refresh338();
+      if(autoJob347){autoJob347.entry=undoStack.at(-1);scheduleOverlap347(list,autoJob347);}
       if(changed.added.concat(changed.removed.map(q=>q.e)).some(e=>Math.min(e.h0,e.h1)<=.25)){
         markRoadYardDirty();layer65.key='';
       }
       if(step)nudgePen300();
-      updateUndoRedoUI();updateHUD();queueAutosave56();sync();if(repaired)report337(repaired);perfPlace278=performance.now()-started278;
+      updateUndoRedoUI();updateHUD();queueAutosave56();sync();perfPlace278=performance.now()-started278;
     }
 
     // V245: raw polyline only lives during the stroke; actual trimmed spans
@@ -9925,7 +9998,7 @@
         b.setAttribute('aria-pressed',String(lid340));
       };
       b.onclick=e=>{
-        e.stopPropagation();lid340=!lid340;clearPicker252();syncLid();dirty313=true;
+        profile347('Mở/Đóng nắp hầm',()=>{e.stopPropagation();lid340=!lid340;clearPicker252();syncLid();dirty313=true;});
       };
       syncLid();document.getElementById('left-strip').prepend(b);
     }
@@ -11048,7 +11121,7 @@
       }
     }
     function info(){
-      updateGlass277();
+      dirty313=true;updateGlass277();
       updateGauge303();
       const type=edit.s?('Cao tốc '+(network().lanes.some(l=>l.source===edit.s&&l.group)?4:count(edit.s))+' làn · '+(edit.end?'Nút':'Đoạn')):edit.curve||isRoadType(edit.cell?.type)?'Đường':'Bệ';
       const steep=!!edit.s&&state.lanes237.some(s=>grade246(s)>GRADE_WARN246+1e-9&&(s===edit.s||[s.from,s.to].some(p=>dist(p,edit.p)<1e-5)));
@@ -11178,7 +11251,7 @@
         const [tx,ty]=hit.p;state.selectedTile={tx,ty};openInspector(tx,ty);
         return true;
       }
-      closeInspector();editor(hit);return true;
+      closeInspector();profile347('chọn đoạn',()=>editor(hit));return true;
     }
     function reset(){
       refresh338();
@@ -11212,8 +11285,9 @@
       return text.replace(' · Bấm Nhập làn',' · Nhập làn').replace('Gần sườn cầu · Bấm Nối','Gần mép · Nối').replace('Chạm tuyến muốn nhập làn','Chạm tuyến nhập làn').replace('Bám mép · Tự tìm đường gần nhất','Chọn mép đường');
     }
     function sync(){
-      const started278=performance.now();preview=null;
+      const started278=performance.now();preview=null;dirty313=true;
       if(!hud)return;
+      if(state.tool!=='lane237'){hud.hidden=true;updateGlass277();updateGauge303();clearHandles245();return;}
       network();updateGlass277();refreshGuide335();
       const wasHidden315=hud.hidden;hud.hidden=state.tool!=='lane237';if(wasHidden315&&!hud.hidden)advanced245=false;updateGauge303();
       const output=hud.querySelector('output'),d=exitDirection();
@@ -11477,16 +11551,16 @@
         if(panel===menu){c.style.cssText='font-size:10px;min-height:25px;max-width:100%;white-space:normal';menu.append(c);}
         const result=document.createElement('div');result.dataset.compareResult319='';result.hidden=true;result.style.cssText='font:600 10px/1.3 monospace;white-space:normal;overflow-wrap:anywhere;padding:3px;grid-column:1/-1;flex:1 0 100%;background:#14212b;border-radius:5px';panel.append(result);
       }
-      menu.querySelector('[data-merge288]').onclick=()=>clickMerge288(menu);
+      menu.querySelector('[data-merge288]').onclick=joinSelected347;
       for(const b of menu.querySelectorAll('[data-dh]'))b.onclick=()=>{
         if(!edit)return;
         const d=Number(b.dataset.dh);
-        adjust(tierLocked279?(tier277(edit.h)+Math.sign(d))*MIN_OVERPASS_CLEARANCE:edit.h+d);
+        profile347('cao độ '+d,()=>adjust(tierLocked279?(tier277(edit.h)+Math.sign(d))*MIN_OVERPASS_CLEARANCE:edit.h+d));
       };
-      menu.querySelector('[data-match]').onclick=()=>{
+      menu.querySelector('[data-match]').onclick=()=>profile347('Nhắm đích',()=>{
         if(aim){adjust(aim.h);aim=null;}else aimMode=!aimMode;
         info();
-      };
+      });
       menu.querySelector('[data-lock]').onclick=()=>{tierLocked279=!tierLocked279;info();};
       const open=document.getElementById('height243');
       open.onclick=()=>{
@@ -35749,7 +35823,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
      10. ACTIONS (BUILD, MOVE, DEMOLISH, EXPAND)
      ===================================================================== */
   // Lightweight Undo/Redo history (max 28 steps; includes grid, terrain and sparse shoreline corners, NEVER canvas/sprites)
-  const MAX_UNDO_STEPS = 28;
+  const MAX_UNDO_STEPS = 25;
   const undoStack = [];
   const redoStack = [];
   let roadSteps250=[],roadStepCache250=null,roadStepSerial251=0;
