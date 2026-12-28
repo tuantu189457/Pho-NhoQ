@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v307-fix-dead-toolbar';
+    badge.id='build-version307';badge.textContent='v308-ramp-split-clearance';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('corner-tr');if(versionHost)versionHost.appendChild(badge);else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -4508,8 +4508,8 @@
             if(l.mate&&l.inner&&side===l.inner)continue;
             const gap=Math.max(0,dist(x,q)-half);if(gap>1.8)continue;
             const h=a.h+(c.h-a.h)*k,angle=Math.acos(Math.max(-1,Math.min(1,dot(v,t))))*180/Math.PI;
-            const dh=h-end.h,rank=gap+.06*Math.max(0,dot(delta(p,x),v))+.005*angle;
-            if(!best||rank<best.rank)best={p:q,h,dh,angle,rank,ok:Math.abs(dh)<=.10000001&&angle<=15.000001};
+            const {d:dh,ok:heightOK}=heightDelta307(f.h,h),rank=gap+.06*Math.max(0,dot(delta(p,x),v))+.005*angle;
+            if(!best||rank<best.rank)best={p:q,h,dh,angle,rank,s:l.source,lane:l,ok:heightOK&&angle<=15.000001};
           }
         }
       }
@@ -4783,9 +4783,9 @@
           label(d,'#'+(i+1),color,true);
         }
       }
-      if(validFocus307(ghost)&&!ghost.ok&&Number.isFinite(ghost.dh)&&Number.isFinite(ghost.angle)&&!targets.some(t=>dist(t.p,ghost.p)<1.1&&Math.abs(t.h-ghost.h)<.1)&&visible306(project(ghost.p,ghost.h),24)){
+      if(validFocus307(ghost)&&!ghost.ok&&Number.isFinite(ghost.dh)&&Number.isFinite(ghost.angle)&&!targets.some(t=>(t.s===ghost.s||t.lane?.group&&t.lane.group===ghost.lane?.group||dist(t.p,ghost.p)<1.1)&&Math.abs(t.h-ghost.h)<.005)&&visible306(project(ghost.p,ghost.h),24)){
         const top=project(ghost.p,ghost.h),d={x:top[0],top,base:top,offset:1};
-        label(d,'Δh '+(ghost.dh>=0?'+':'')+ghost.dh.toFixed(2)+' · Lệch '+Math.round(ghost.angle)+'°','#fb923c');
+        label(d,fmt303(ghost.h)+' · Δh '+heightDelta307(f.h,ghost.h).text+' · Lệch '+Math.round(ghost.angle)+'°','#fb923c');
       }
       ctx.restore();
     }
@@ -6476,6 +6476,61 @@
       }
       return distances;
     }
+    // V308: only the diverging mouth of a connected parent is exempt.
+    const SPLIT_REACH308=2;
+    function splitMouth308(l,s){
+      if(!s.arc242||!l.pts?.length||!l.a||dist(l.pts[0].p,s.from)>.20)return null;
+      const axis=unit(startDir244(s)),parents=new Map(),queue=[];
+      const edges=n=>[...new Set([...n.ins,...n.outs])].filter(o=>o!==l&&o.source!==s&&o.pts?.length>1);
+      const put=(o,n,offset)=>{
+        if(parents.has(o)||offset>SPLIT_REACH308)return;
+        const start=o.a===n;
+        parents.set(o,{start,offset});queue.push({o,n:start?o.b:o.a,offset:offset+o.length});
+      };
+      for(const o of edges(l.a)){
+        const p=o.a===l.a?o.pts[0]:o.pts.at(-1);
+        if(Math.abs(p.h-s.h0)<.025&&Math.abs(dot(axis,p.dir))>=.85)put(o,l.a,0);
+      }
+      for(let i=0;i<queue.length;i++){
+        const {o,n,offset}=queue[i];if(offset>=SPLIT_REACH308)continue;
+        const next=edges(n).filter(e=>e!==o);if(next.length!==1)continue;
+        const a=o.a===n?o.pts[0]:o.pts.at(-1),b=next[0].a===n?next[0].pts[0]:next[0].pts.at(-1);
+        if(Math.abs(a.h-b.h)<.025&&Math.abs(dot(a.dir,b.dir))>.94)put(next[0],n,offset);
+      }
+      if(!parents.size)return null;
+      const spans=[];
+      for(const [o,m] of parents)for(let i=1;i<o.pts.length;i++){
+        const a=o.pts[i-1],b=o.pts[i],near=m.offset+(m.start?a.d:o.length-b.d);
+        if(near<=SPLIT_REACH308+.15)spans.push([a,b]);
+      }
+      function separation(p){
+        let best=Infinity,signed=0;
+        for(const [a,b] of spans){
+          const v=delta(a.p,b.p),len=dot(v,v);if(len<1e-10)continue;
+          const t=clamp247(dot(delta(a.p,p),v)/len),q=mix(a.p,b.p,t),d=dist(q,p);
+          if(d<best){const dir=unit(v),n=normal(dot(dir,axis)<0?dir.map(x=>-x):dir);best=d;signed=dot(delta(q,p),n);}
+        }
+        return {d:best,side:signed};
+      }
+      let prev=separation(l.pts[0].p),base=prev.d,last=0,side=0,diverged=false;
+      if(!Number.isFinite(base)||base>.20)return null;
+      const originSide=prev.side;
+      for(let i=1;i<l.pts.length;i++){
+        const p=l.pts[i];if(p.d>SPLIT_REACH308+.12)break;
+        const q=separation(p.p),sign=Math.abs(q.side-originSide)>.012?Math.sign(q.side-originSide):0;
+        if(q.d+.012<prev.d||side&&sign&&side!==sign)break;
+        if(sign)side=sign;
+        if(q.d-base>.035&&Math.abs(q.side-originSide)>.025)diverged=true;
+        prev=q;last=Math.min(SPLIT_REACH308,p.d);
+      }
+      if(!diverged||last<=0)return null;
+      return (o,ad,bd,gap,crossing=false)=>{
+        const m=parents.get(o);if(!m||ad>last+1e-7||m.offset+(m.start?bd:o.length-bd)>SPLIT_REACH308+.025)return false;
+        // A real transverse crossing is never a shoulder exemption.
+        if(crossing)return ad<.045&&gap<.025&&m.offset+(m.start?bd:o.length-bd)<.045;
+        return true;
+      };
+    }
     function invalid(s,parts=splitAtEnds(s),built248=null,link=null){
       // Only the exact traversed span can be a mate here. Other arms,
       // crossings and older pieces of the stroke still undergo all checks.
@@ -6534,7 +6589,7 @@
       // Sampled ribbons: center intersections take precedence over proximity.
       // A legal crossing is not a duplicate simply because the decks overlap in XY.
       for(const l of segments){
-        const local=localNodes249(l,width(l.s)+.75);
+        const local=localNodes249(l,width(l.s)+.75),splitMouth=splitMouth308(l,s);
         // A circle returning to its own start has a tangent merge with
         // the straight feeder. Limit the exception to that connected,
         // same-grade straight approach and its physical overlap length.
@@ -6585,6 +6640,7 @@
             const {t,k}=hit,ends=(i===1&&t<1e-5||i===l.pts.length-1&&t>.99999)&&(j===1&&k<1e-5||j===o.pts.length-1&&k>.99999);
             const h=a.h+t*(b.h-a.h),z=c.h+k*(d.h-c.h),gap=Math.abs(h-z);
             const ld=a.d+(b.d-a.d)*t,od=c.d+(d.d-c.d)*k;
+            if(splitMouth?.(o,ld,od,gap,true))continue;
             if(taper281(ld,od,gap)||mergeApproach283(ld,od,gap)){crossings.push(mix(a.p,b.p,t));continue;}
             if(joined&&gap<.025){
               const localJoin=Math.min(l.a===o.a?ld+od:Infinity,l.a===o.b?ld+o.length-od:Infinity,
@@ -6600,6 +6656,7 @@
             // Centerline crossings still go through the overpass checks above.
             if(link?.receivers?.has(o.source)&&(s.taper293||link.tail&&(s.approach293||l.length-a.d<.55))&&
                dot(a.dir,b.dir)>=-1e-6)return true;
+            if(splitMouth?.(o,a.d,b.d,Math.abs(a.h-b.h)))return true;
             if(taper281(a.d,b.d,Math.abs(a.h-b.h))||mergeApproach283(a.d,b.d,Math.abs(a.h-b.h)))return true;
             // Permit overlap of the two actual Y arms only within their
             // taper, not unrelated crossings or distant parallel decks.
