@@ -23,6 +23,17 @@ body.city-view173 #city-view-exit173:not([hidden]){display:grid!important;place-
   #lane237,#laneActions237,#smartPicker252 {background:rgba(31,49,57,.96)!important}
 }
 </style>
+<style>
+/* V302 edge docking: only real controls intercept the map. */
+html body #corner-tl{top:calc(4px + env(safe-area-inset-top,0px))!important;left:calc(4px + env(safe-area-inset-left,0px))!important;gap:4px!important;pointer-events:none!important}
+html body #corner-tr{top:calc(4px + env(safe-area-inset-top,0px))!important;right:calc(4px + env(safe-area-inset-right,0px))!important;pointer-events:none!important}
+html body #corner-bl{bottom:calc(4px + env(safe-area-inset-bottom,0px))!important;left:calc(4px + env(safe-area-inset-left,0px))!important;pointer-events:none!important}
+html body #corner-br{bottom:calc(4px + env(safe-area-inset-bottom,0px))!important;right:calc(4px + env(safe-area-inset-right,0px))!important;pointer-events:none!important}
+html body :is(#left-strip,#bl-btns,#tr-alerts,.tt-ur-group){gap:3px!important;pointer-events:none!important;margin:0!important}
+html body :is(#corner-tl,#corner-tr,#corner-bl,#corner-br) :is(button,.tt-pill,#money-pill,#tr-level-wrap){pointer-events:auto!important}
+html body #toast-area{top:calc(56px + env(safe-area-inset-top,0px))!important;bottom:auto!important;max-width:min(420px,calc(100vw - 96px))!important;pointer-events:none!important}
+html body #toast-area .toast{white-space:normal!important;overflow-wrap:anywhere!important}
+</style>
 </head>
 <body class="is-loading">
 <div id="boot-error151" hidden role="alert" style="position:fixed;inset:0;z-index:100000;background:#f7f1e4;color:#493e34;display:none;place-items:center;padding:20px;text-align:center;font:600 15px/1.5 system-ui,sans-serif;">
@@ -625,7 +636,7 @@ body.city-view173 #city-view-exit173:not([hidden]){display:grid!important;place-
 </div>
 
 <link rel="stylesheet" href="css/themes-and-stock.css">
-<script defer src="js/engine.js?v=v301-manual-merge-tight-slider"></script>
+<script defer src="js/engine.js?v=v302-tier-sync-sightline"></script>
 
   <!-- Cozy NPC Story & Commercial Quests Modal -->
   <div id="quest-backdrop" style="display:none;position:fixed;inset:0;background:rgba(90,74,63,0.36);backdrop-filter:none;-webkit-backdrop-filter:none;z-index:80;align-items:center;justify-content:center;padding:12px;">
