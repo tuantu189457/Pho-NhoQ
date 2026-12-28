@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.id='build-version304';badge.textContent='v304-laser-pier-dim';
+    badge.id='build-version305';badge.textContent='v305-always-pier-dim-guide';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('corner-tr');if(versionHost)versionHost.appendChild(badge);else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -4403,52 +4403,47 @@
     // V303: a cached, read-only corridor probe, with height edits through existing validation.
     let gauge303=null,gaugeMemo303=null,gaugeOwn303=null,gaugeUIKey303='',gaugeDrag303=null,gaugeWorld303=null;
     const fmt303=h=>Number.isFinite(h)?'T'+Number(h.toFixed(2)):'—';
+    // V305: project onto the visible carriageway itself, never a remote saved node.
+    let targetMemo305=null;
     function target303(f){
-      if(!f)return null;
-      const list=state.lanes237;
-      if(gaugeOwn303?.list!==list||gaugeOwn303?.s!==f.s||gaugeOwn303?.key!==f.source251){gaugeOwn303={list,s:f.s,key:f.source251,own:f.s||(f.source251?list.find(e=>laneKey250(e)===f.source251):null)||null};}
-      const own=gaugeOwn303.own,picked=picker252?.list?.[picker252.index];
-      for(const q of [connectMode247?connectPreview247?.b:null,aim,picked]){
-        if(q&&Number.isFinite(q.h)&&q.p&&q!==f&&(dist(q.p,f.p)>.025||Math.abs(q.h-f.h)>.1)&&(q===aim||q.s!==own))return q;
-      }
-      const raw=f.tangent||(state.tool==='lane237'?exitDirection():null);
-      const v=raw&&norm(raw)>1e-8?unit(raw):null,n=v?normal(v):null,r=width(own||{laneCount})/2;
-      const net=network(),key=[...f.p,f.h,...(v||[]),r].join(':');
-      if(gaugeMemo303?.net===net&&gaugeMemo303.key===key&&gaugeMemo303.own===own)return gaugeMemo303.target;
+      if(!f||!f.p||!Number.isFinite(f.h))return null;
+      const net=network(),list=state.lanes237,own=f.s||(f.source251?list.find(e=>laneKey250(e)===f.source251):null);
+      const chosen=[connectMode247?connectPreview247?.b:null,aim,picker252?.list?.[picker252.index]].find(q=>q?.s&&q.s!==own&&q!==f);
+      const raw=f.tangent||(state.tool==='lane237'?exitDirection():null),v=raw&&norm(raw)>1e-8?unit(raw):null;
+      const key=[...f.p,f.h,...(v||[])].join(':');
+      if(targetMemo305?.net===net&&targetMemo305.key===key&&targetMemo305.own===own&&targetMemo305.chosen===chosen?.s)return targetMemo305.target;
       let best=null,score=Infinity;
       for(const l of net.lanes){
-        if(l.source===own)continue;
-        // Do not treat an already joined neighbour at this very node as a target.
-        if([['from','h0'],['to','h1']].some(([p,h])=>dist(l.source[p],f.p)<.035&&Math.abs(l.source[h]-f.h)<1e-6))continue;
+        if(l.source===own||l.s===own)continue;
+        if(!l.source||!l.pts||l.pts.length<2)continue;
+        if([['from','h0'],['to','h1']].some(([p,z])=>dist(l.source[p],f.p)<.035&&Math.abs(l.source[z]-f.h)<.025))continue;
+        const selected=!!chosen&&(chosen.s===l.source||l.group?.has(chosen.s));
+        if(chosen&&!selected)continue;
+        const half=width(l.s)/2;
+        if(l.mid&&Number.isFinite(l.length)&&dist(l.mid,f.p)>l.length+half+8)continue;
         for(let i=1;i<l.pts.length;i++){
-          const a=l.pts[i-1],b=l.pts[i],u=delta(a.p,b.p);
-          let t;
-          if(v){
-            const A=delta(f.p,a.p),B=delta(f.p,b.p),x=dot(A,v),y=dot(B,v),m=dot(A,n),k=dot(B,n);
-            // Clip each sampled segment against the actual corridor rectangle.
-            const w=r+width(l.s)/2;let lo=0,hi=1;
-            const clip=(p,q,min,max)=>{
-              const d=q-p;if(Math.abs(d)<1e-9)return p>=min&&p<=max;
-              const z=(min-p)/d,j=(max-p)/d;
-              lo=Math.max(lo,Math.min(z,j));hi=Math.min(hi,Math.max(z,j));return hi>=lo;
-            };
-            if(!clip(x,y,.3,60)||!clip(m,k,-w,w))continue;
-            t=Math.abs(k-m)>1e-8?Math.max(lo,Math.min(hi,-m/(k-m))):(y>=x?lo:hi);
-            const d=x+(y-x)*t,side=Math.abs(m+(k-m)*t),rank=d+.15*side;
-            if(rank>=score)continue;score=rank;
-          }else{
-            t=clamp247(dot(delta(a.p,f.p),u)/(dot(u,u)||1));
-            const d=dist(mix(a.p,b.p,t),f.p);
-            if(d>1.8+width(l.s)/2||d>=score)continue;score=d;
-          }
-          best={p:mix(a.p,b.p,t),h:a.h+(b.h-a.h)*t,s:l.source,t};
+          const a=l.pts[i-1],b=l.pts[i],d=delta(a.p,b.p),len=norm(d);
+          if(len<1e-8)continue;
+          const t=clamp247(dot(delta(a.p,f.p),d)/(len*len)),p=mix(a.p,b.p,t);
+          const tangent=unit(d),n=normal(tangent),side0=dot(delta(p,f.p),n);
+          const side=Math.sign(side0)||(l.mate&&l.inner?-l.inner:1);
+          if(l.mate&&l.inner&&side===l.inner)continue;
+          const gap=Math.max(0,dist(p,f.p)-half);
+          // A nearby shoulder or explicitly chosen deck is useful; no 60-tile remote labels.
+          if(gap>8)continue;
+          const forward=v?dot(delta(f.p,p),v):0;
+          if(!selected&&v&&forward<-.65&&gap>2)continue;
+          const height=a.h+(b.h-a.h)*t,rank=gap+.08*Math.abs(height-f.h)+.12*Math.max(0,-forward);
+          if(rank>=score)continue;
+          score=rank;best={p,h:height,s:l.source,lane:l,tangent,side,gap,d:a.d+(b.d-a.d)*t};
         }
       }
-      gaugeMemo303={net,key,own,target:best};return best;
+      targetMemo305={net,key,own,chosen:chosen?.s,target:best};
+      return best;
     }
     function layoutGauge303(){
       if(!gauge303||gauge303.hidden)return;
-      const badge=document.getElementById('build-version304'),level=document.getElementById('corner-tr');
+      const badge=document.getElementById('build-version305'),level=document.getElementById('corner-tr');
       if(!dragPositions302.has(gauge303.id)){
         const top=Math.max(8,Math.ceil((badge||level)?.getBoundingClientRect().bottom||52)+6);
         gauge303.style.top=Math.min(top,Math.max(4,innerHeight-gauge303.offsetHeight-4))+'px';
@@ -4560,64 +4555,133 @@
       const actual=net.lanes.some(l=>(l.pillars||[]).some(p=>dist(p.p,q.p)<.04&&Math.abs(p.h-q.h)<.05));
       if(entry.size>128)entry.clear();entry.set(key,actual);return actual;
     }
+    // V305: an independent, lightweight preview path (never writes the road graph).
+    let preTurnDir305=null,lastTurnDir305=null,sliderActive305=false,previewUntil305=0,ghostMemo305=null,guideMemo305=null;
+    function ghostGeometry305(f,q){
+      if(state.tool!=='lane237'||!pen||follow266||connectMode247||f!==pen)return null;
+      if(preTurnDir305===null&&!sliderActive305&&performance.now()>previewUntil305)return null;
+      const axis=exitDirection();if(!axis)return null;
+      const key=[...f.p,f.h,...axis,radius301(),laneCount,pendingSlope,preTurnDir305,lastTurnDir305,...(q?.p||[]),q?.side].join(':');
+      if(ghostMemo305?.list===state.lanes237&&ghostMemo305.key===key)return ghostMemo305.geometry;
+      let best=null,score=Infinity;
+      const choices=preTurnDir305!==null?[preTurnDir305]:lastTurnDir305!==null&&dot(axis,unit(step(lastTurnDir305)))<.999?[lastTurnDir305]:directions.map((_,i)=>i);
+      for(const i of choices){
+        const run=unit(step(i)),arc=arcDraft281(run);
+        if(!arc)continue;
+        const end=sourcePoint247(arc,1);
+        let rank=1-dot(axis,run);
+        if(q){
+          const edge=add(q.p,normal(q.tangent),q.side*width(q.lane.s)/2);
+          rank=dist(end.p,edge)+2*(1-Math.abs(dot(end.tangent,q.tangent)));
+        }else rank=Math.abs(Math.acos(Math.max(-1,Math.min(1,dot(axis,run))))-Math.PI/2)+i*.0001;
+        if(rank<score){best=arc;score=rank;}
+      }
+      let geometry=null;
+      if(best){
+        const path=new Path2D(),ray=new Path2D(),end=sourcePoint247(best,1);
+        for(let i=0;i<=32;i++){const a=sourcePoint247(best,i/32),p=project(a.p,a.h);if(i)path.lineTo(...p);else path.moveTo(...p);}
+        ray.moveTo(...project(end.p,end.h));ray.lineTo(...project(add(end.p,end.tangent,7),end.h));
+        geometry={path,ray,h:best.h1};
+      }
+      ghostMemo305={list:state.lanes237,key,geometry};return geometry;
+    }
+    function drawGuide305(ctx,f,q){
+      const u=1/state.cam.zoom,ghost=ghostGeometry305(f,q);
+      ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+      if(q&&q.gap<=8&&q.lane&&Number.isFinite(q.d)){
+        if(guideMemo305?.target!==q){
+          const l=q.lane,r=width(l.s)/2,path=new Path2D();
+          const a=Math.max(0,q.d-5),b=Math.min(l.length,q.d+7);
+          let mark=project(add(q.p,normal(q.tangent),q.side*r),q.h);
+          for(let i=0;i<=24;i++){
+            const v=l.sample((a+(b-a)*i/24)/Math.max(.0001,l.length));
+            const p=project(add([v.gx,v.gy],normal(unit([v.hx,v.hy])),q.side*r),v.h);
+            if(i)path.lineTo(...p);else path.moveTo(...p);
+          }
+          guideMemo305={target:q,path,mark};
+        }
+        ctx.strokeStyle=tierTint302(q.h);ctx.globalAlpha=.70;ctx.lineWidth=1.5*u;
+        ctx.setLineDash([3*u,5*u]);ctx.stroke(guideMemo305.path);ctx.setLineDash([]);
+        ctx.fillStyle='#e2e8f0';ctx.globalAlpha=.9;ctx.beginPath();ctx.arc(...guideMemo305.mark,3*u,0,Math.PI*2);ctx.fill();
+      }
+      if(ghost){
+        ctx.strokeStyle=tierTint302(ghost.h);ctx.globalAlpha=.72;ctx.lineWidth=2*u;ctx.stroke(ghost.path);
+        ctx.setLineDash([6*u,5*u]);ctx.globalAlpha=.60;ctx.lineWidth=1.4*u;ctx.stroke(ghost.ray);ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
     function drawGaugeWorld303(ctx){
       const f=focus277();
       if(!f||!f.p||!Number.isFinite(f.h)||cityView173){hideLaser304();return;}
       const q=target303(f),u=1/state.cam.zoom,net=network(),h=Math.max(0,f.h);
-      const a=project(f.p,h),valid=q&&q.p&&Number.isFinite(q.h)&&q.h>=0;
+      const a=project(f.p,h),sx=p=>(p[0]-state.cam.x)/u+vw/2,sy=p=>(p[1]-state.cam.y)/u+vh/2;
+      const visible=p=>sx(p)>=-18&&sx(p)<=vw+18&&sy(p)>=-24&&sy(p)<=vh+24;
+      const valid=!!(q&&q.p&&Number.isFinite(q.h)&&q.h>=0&&visible(project(q.p,q.h)));
       const target=valid?project(q.p,q.h):null,side=target&&target[0]<a[0]?-1:1;
       const line=(x1,y1,x2,y2)=>{ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();};
-      function label(p,value,color){
+      const occupied=[];
+      function label(d,value,color){
         ctx.font='700 '+11*u+'px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-        const w=ctx.measureText(value).width+10*u,hh=17*u,x=p[0]-w/2,y=p[1]-hh/2;
-        ctx.fillStyle='#101b24';ctx.strokeStyle=color;ctx.lineWidth=u;ctx.globalAlpha=.96;
-        ctx.fillRect(x,y,w,hh);ctx.strokeRect(x,y,w,hh);ctx.globalAlpha=1;ctx.fillStyle='#f8fafc';ctx.fillText(value,p[0],p[1]);
-        return w/u;
+        const w=ctx.measureText(value).width+10*u,hh=17*u;
+        const mid=(d.base[1]+d.top[1])/2;
+        let rect=null;
+        for(const sign of [d.offset,-d.offset]){
+          for(const off of [0,-19,19,-38,38]){
+            const p=[d.x+sign*(14*u+w/2),mid+off*u];
+            const box={x:p[0]-w/2,y:p[1]-hh/2,w,h:hh,p};
+            if(sx([box.x,0])<3||sx([box.x+w,0])>vw-3||sy([0,box.y])<3||sy([0,box.y+hh])>vh-3)continue;
+            if(occupied.some(b=>box.x<b.x+b.w+3*u&&box.x+box.w>b.x-3*u&&box.y<b.y+b.h+3*u&&box.y+box.h>b.y-3*u))continue;
+            rect=box;break;
+          }
+          if(rect)break;
+        }
+        if(!rect)return null;
+        occupied.push(rect);
+        ctx.strokeStyle=color;ctx.globalAlpha=.75;ctx.lineWidth=u;line(d.x,mid,rect.p[0]+(rect.p[0]<d.x?w/2:-w/2),rect.p[1]);
+        ctx.fillStyle='#101b24';ctx.strokeStyle=color;ctx.globalAlpha=.96;
+        ctx.fillRect(rect.x,rect.y,w,hh);ctx.strokeRect(rect.x,rect.y,w,hh);
+        ctx.globalAlpha=1;ctx.fillStyle='#f8fafc';ctx.fillText(value,...rect.p);
+        return {p:rect.p,w:w/u};
       }
       function dim(point,offset){
-        const color=tierTint302(point.h),base=project(point.p,0),top=project(point.p,point.h),x=base[0]+offset*12*u;
+        const color=tierTint302(point.h),base=project(point.p,0),top=project(point.p,point.h),x=top[0]+offset*13*u;
         ctx.setLineDash([]);ctx.lineWidth=u;ctx.strokeStyle='#e2e8f0';ctx.globalAlpha=.95;
         if(point.h>0&&!hasPier304(point,net)){
           ctx.setLineDash([3*u,4*u]);ctx.globalAlpha=.48;line(base[0],base[1],top[0],top[1]);ctx.setLineDash([]);ctx.globalAlpha=.95;
         }
-        line(x,base[1],x,top[1]);line(base[0],base[1],x+offset*5*u,base[1]);line(top[0],top[1],x+offset*5*u,top[1]);
+        line(x,base[1],x,top[1]);line(base[0],base[1],x+offset*5*u,base[1]);
+        if(point.h>0)line(top[0],top[1],x+offset*5*u,top[1]);
         for(let j=0;j<=Math.floor(point.h*2+1e-7);j++){
           const y=project(point.p,j/2)[1],d=(j%2===0?5:3)*u;line(x-d,y,x+d,y);
         }
-        for(const y of [base[1],top[1]])line(x-4*u,y+4*u,x+4*u,y-4*u);
+        line(x-4*u,base[1]+4*u,x+4*u,base[1]-4*u);
+        if(point.h>0)line(x-4*u,top[1]+4*u,x+4*u,top[1]-4*u);
         return {x,base,top,color,offset};
       }
+      drawGuide305(ctx,f,q);
       ctx.save();ctx.lineCap='butt';ctx.lineJoin='miter';ctx.setLineDash([]);
       const own=dim(f,-side);
-      let dest=null,impact=null,deltaP=null,deltaText='',deltaColor='';
+      label(own,fmt303(f.h),own.color);
       if(valid){
-        dest=dim(q,side);
-        const delta=q.h-h,ok=Math.abs(delta)<=.10000001,color=ok?'#72ff9f':'#facc55';
-        const level=project(q.p,h);impact=[dest.x,level[1]];
-        // The long ray is entirely horizontal in world Z; only the final short
-        // extension reaches the CAD dimension's 12px screen offset.
-        ctx.strokeStyle=color;ctx.globalAlpha=.22;ctx.lineWidth=5*u;line(a[0],a[1],level[0],level[1]);line(level[0],level[1],impact[0],impact[1]);
-        ctx.globalAlpha=.95;ctx.lineWidth=1.5*u;line(a[0],a[1],level[0],level[1]);line(level[0],level[1],impact[0],impact[1]);
-        if(h>q.h){ctx.setLineDash([4*u,3*u]);ctx.lineWidth=2*u;line(dest.x,dest.top[1],dest.x,impact[1]);ctx.setLineDash([]);}
-        else if(!ok){ctx.globalAlpha=.85;ctx.lineWidth=3*u;line(dest.x,dest.top[1],dest.x,impact[1]);}
-        if(ok){ctx.globalAlpha=1;ctx.lineWidth=2.5*u;line(dest.x-6*u,dest.top[1],dest.x+6*u,dest.top[1]);line(dest.x,dest.top[1],dest.x,Math.min(dest.base[1],dest.top[1]+7*u));}
-        ctx.globalAlpha=.22;ctx.fillStyle=color;ctx.beginPath();ctx.arc(...impact,7*u,0,Math.PI*2);ctx.fill();
-        ctx.globalAlpha=1;ctx.strokeStyle=color;ctx.lineWidth=2*u;line(impact[0]-7*u,impact[1],impact[0]+7*u,impact[1]);ctx.beginPath();ctx.arc(...impact,3*u,0,Math.PI*2);ctx.fill();
-        deltaText=ok?'KHỚP':(delta>0?'+':'')+delta.toFixed(2);
-        deltaColor=color;
-        const yy=(dest.top[1]+impact[1])/2;
-        deltaP=[dest.x+side*30*u,yy];
-      }
-      // Dark horizontal CAD labels interrupt their dimension line.
-      label([own.x,(own.base[1]+own.top[1])/2],fmt303(f.h),own.color);
-      if(dest){
-        let y=(dest.base[1]+dest.top[1])/2;
-        if(Math.abs(y-impact[1])<12*u)y=dest.top[1]-12*u;
-        label([dest.x,y],fmt303(q.h),dest.color);
-        // Keep the laser hit in front of any height label.
-        ctx.fillStyle=deltaColor;ctx.globalAlpha=1;ctx.beginPath();ctx.arc(...impact,3*u,0,Math.PI*2);ctx.fill();
-        const w=label(deltaP,deltaText,deltaColor);
-        if(!follow266&&q.h<=MAX_ELEVATION){hitLaser304(0,impact,34,34);hitLaser304(1,deltaP,Math.max(42,w+12),34);}else hideLaser304();
+        const same=dist(f.p,q.p)<.035&&Math.abs(q.h-h)<.1;
+        if(same){hideLaser304();ctx.restore();return;}
+        const dest=dim(q,side),diff=q.h-h,ok=Math.abs(diff)<=.10000001,color=ok?'#72ff9f':'#facc55';
+        // Laser stops at the projected point on the target pier/plumb line itself.
+        const impact=project(q.p,h);
+        ctx.strokeStyle=color;ctx.globalAlpha=.22;ctx.lineWidth=4*u;line(a[0],a[1],impact[0],impact[1]);
+        ctx.globalAlpha=.95;ctx.lineWidth=1.5*u;line(a[0],a[1],impact[0],impact[1]);
+        line(impact[0],impact[1],dest.x,impact[1]);
+        if(!ok){
+          ctx.setLineDash([4*u,3*u]);ctx.lineWidth=2*u;line(dest.x,dest.top[1],dest.x,impact[1]);ctx.setLineDash([]);
+        }else{ctx.lineWidth=2*u;line(dest.x-6*u,dest.top[1],dest.x+6*u,dest.top[1]);}
+        ctx.globalAlpha=.25;ctx.fillStyle=color;ctx.beginPath();ctx.arc(...impact,6*u,0,Math.PI*2);ctx.fill();
+        ctx.globalAlpha=1;ctx.beginPath();ctx.arc(...impact,3*u,0,Math.PI*2);ctx.fill();
+        const labelText=(ok?'Khớp · ':(diff>=0?'+':'')+diff.toFixed(2)+' · ')+fmt303(q.h);
+        const info=label(dest,labelText,color);
+        if(!follow266&&q.h<=MAX_ELEVATION){
+          hitLaser304(0,impact,34,34);
+          if(info)hitLaser304(1,info.p,Math.max(42,info.w+8),30);else if(laserHits304[1])laserHits304[1].hidden=true;
+        }else hideLaser304();
       }else hideLaser304();
       ctx.restore();
     }
@@ -4868,14 +4932,14 @@
           const needed=folded?132:advanced?620:430;
           const fits=gap>=needed;
           const width=Math.max(1,Math.min(fits?gap:viewW-12,folded?160:advanced?690:580));
-          const bottom=fits?10:Math.max(10,...[speed,money,wallet].filter(r=>r&&r.bottom>=viewH-64).map(r=>viewH-r.top+6));
+          const bottom=Math.max(12,...[speed,money,wallet].filter(r=>r&&r.top>=0&&r.top<viewH).map(r=>viewH-r.top+10));
           const center=fits?(left+right)/2:viewW/2;
           hud.classList.toggle('dockNarrow282',!fits);
           const set=(name,value)=>{if(hud.style.getPropertyValue(name)!==value||hud.style.getPropertyPriority(name)!=='important')hud.style.setProperty(name,value,'important');};
           set('top','auto');
           set('left',center+'px');
           set('right','auto');
-          set('bottom',fits?'max(10px, env(safe-area-inset-bottom))':bottom+'px');
+          set('bottom','max('+bottom+'px, env(safe-area-inset-bottom))');
           set('transform','translateX(-50%)');
           set('max-width','min('+width+'px, calc(100vw - 12px))');
           set('max-height',folded?'none':Math.max(1,viewH-bottom-8)+'px');
@@ -7898,13 +7962,12 @@
       if(state.undergroundView)return;
       updateGlass277();if(glass277)drawGlass277(ctx,glass277);sight302(ctx);
       if(state.tool==='select'&&edit&&!menu.hidden){
-        badge(ctx,edit,fmt(edit.h),-26,tierTint302(edit.h));
-        if(aim)badge(ctx,aim,'Đích '+fmt(aim.h),12);
+        // CAD owns the active elevation labels (no duplicate tier badges).
       }
       activeOutline252(ctx);
 
       if(state.tool==='lane237'&&connectMode247){
-        if(connectA247)badge(ctx,connectA247,'A · '+fmt(connectA247.h),-26,tierTint302(connectA247.h));
+        // The active A height is rendered by the CAD dimension.
         const plan=connectPreview247;
         if(plan?.b)badge(ctx,plan.b,plan.error?'⚠ '+plan.error:'B · Chạm để kiểm tra & nối',14,plan.error?'#ff977d':'#79e69b');
         if(plan?.pieces){
@@ -7945,7 +8008,7 @@
       const direction=pen.tangent;
       const label=fmt(pen.h);
       if(dir===null&&(!ghostTurn||!preview)){
-        badge(ctx,pen,label,-26,tierTint302(pen.h));
+        // The CAD dimension owns the tip label.
         ctx.save();ctx.beginPath();ctx.arc(...project(pen.p,pen.h),4.8/state.cam.zoom,0,Math.PI*2);
         ctx.fillStyle=tierTint302(pen.h);ctx.fill();ctx.restore();return;
       }
@@ -7969,8 +8032,8 @@
       }
       ctx.beginPath();ctx.arc(...project(pen.p,pen.h),4.8/state.cam.zoom,0,Math.PI*2);
       ctx.fillStyle=tierTint302(pen.h);ctx.fill();ctx.restore();
-      badge(ctx,pen,label,-26,tierTint302(pen.h));
-      if(!error)badge(ctx,{p:l.s.to,h:l.s.h1},'Đích '+fmt(l.s.h1),16,axisColor244(endDir244(l.s)));
+      // The CAD dimension owns the tip label.
+      // Preview elevation is indicated by the tier tint, not a second label.
     }
 
     function podium(ctx,x,y,cell,sz){
@@ -8157,6 +8220,7 @@
     }
     function reset(){
       clearPicker252();
+      preTurnDir305=lastTurnDir305=null;sliderActive305=false;previewUntil305=0;ghostMemo305=guideMemo305=targetMemo305=null;
       edit=aim=null;aimMode=false;ghostTurn=0;pen=null;pendingSlope='flat';dir=null;laneCount=2;shortStep=true;stack=[];selected=null;auto245=autoResult245=drag245=null;clearHandles245();
       lock273=null;follow266=false;connectMode247=false;manualMerge301=null;connectA247=connectPreview247=null;failed249=ahead249=lastRun249=null;
       if(menu)menu.hidden=true;
@@ -8268,9 +8332,13 @@
       hud.querySelector('[data-stopedge269]').onclick=()=>{lock273=null;follow266=false;dir=null;ghostTurn=0;sync();};
       hud.querySelector('[data-autoraise253]').onclick=()=>{autoRaise253=!autoRaise253;sync();};
       hud.querySelector('[data-advanced245]').onclick=()=>{advanced245=!advanced245;ghostTurn=0;sync();};
-      hud.querySelector('[data-round301]').oninput=e=>{
+      const slider305=hud.querySelector('[data-round301]');
+      slider305.addEventListener('pointerdown',()=>{sliderActive305=true;previewUntil305=performance.now()+1600;});
+      const endSlider305=()=>{sliderActive305=false;previewUntil305=performance.now()+1600;};
+      for(const event of ['pointerup','pointercancel','lostpointercapture','change','blur'])slider305.addEventListener(event,endSlider305);
+      slider305.oninput=e=>{
         roundSlider301=Number(e.currentTarget.value)/1000;
-        autoRadius245=radius301();arcMemo281=null;
+        autoRadius245=radius301();arcMemo281=null;ghostMemo305=null;previewUntil305=performance.now()+1600;
         hud.querySelector('[data-radiuslabel301]').textContent='R='+radius301().toFixed(2)+' ô';
         dir=null;ghostTurn=0;
       };
@@ -8345,9 +8413,25 @@
         const b=document.createElement('button');b.textContent='↑↗→↘↓↙←↖'[i];b.dataset.dir=i;
         b.style.gridArea=(y+2)+' / '+(x+2);
         b.className=i%2?'grid-axis':'aux-axis';
-        b.onpointerdown=()=>{dir=i;lastRun249=step(i);failed249=null;sync();};
-        b.onpointercancel=b.onpointerleave=()=>{dir=null;sync();};
-        b.onclick=()=>place(i);hud.firstChild.append(b);
+        // Tap places exactly one stroke; hold 150 ms previews without placing on release.
+        let down305=0,held305=false,pointer305=null;
+        b.title='Chạm để xây · Giữ để xem trước';
+        b.onpointerdown=e=>{
+          if(b.disabled)return;down305=performance.now();held305=false;pointer305=e.pointerId;
+          preTurnDir305=i;lastTurnDir305=i;failed249=null;
+          try{b.setPointerCapture(e.pointerId);}catch(_){}
+        };
+        b.onpointerup=e=>{
+          if(pointer305!==e.pointerId)return;
+          held305=performance.now()-down305>=150;pointer305=null;preTurnDir305=null;
+          previewUntil305=held305?performance.now()+1600:0;
+        };
+        b.onpointercancel=()=>{pointer305=null;held305=false;preTurnDir305=null;previewUntil305=0;};
+        b.onpointerleave=()=>{if(pointer305===null)preTurnDir305=null;};
+        b.onclick=e=>{
+          if(held305&&e.detail!==0){held305=false;return;}
+          held305=false;preTurnDir305=null;previewUntil305=0;place(i);
+        };hud.firstChild.append(b);
       });
       for(const b of hud.querySelectorAll('[data-step]'))b.onclick=()=>{
         shortStep=b.dataset.step==='short';failed249=null;sync();
