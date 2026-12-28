@@ -3176,6 +3176,20 @@
     const theta244=d=>d?((Math.round(angle244(d)*100)/100)%360).toFixed(2)+'°':'—';
     const startDir244=s=>s.arc242?circular(s,0).dir:heading(s);
     const endDir244=s=>s.arc242?circular(s,1).dir:heading(s);
+    // v331 temporary join diagnostics: display only; preserve all validation thresholds.
+    function joinAngleDebug331(a,b,incoming,outgoing,zeroTurn=false){
+      const angle=Math.acos(Math.max(-1,Math.min(1,dot(incoming,outgoing))))/radians244;
+      const limit=Math.acos(TURN_LIMIT244)/radians244;
+      const pitch=(s,end)=>{
+        const dt=1e-4,p=sourcePoint247(s,end?1-dt:0),q=sourcePoint247(s,end?1:dt);
+        const run=dist(p.p,q.p);
+        return run>1e-9?Math.atan2((q.h-p.h)*TIER_TO_TILE246,run)/radians244:NaN;
+      };
+      const dp=Math.abs(pitch(a,true)-pitch(b,false));
+      const slope=Number.isFinite(dp)?dp.toFixed(2)+'°':'—';
+      const reason=zeroTurn?' | không có hướng rẽ (!turn)':'';
+      return 'Góc nối quá gắt (góc lệch '+angle.toFixed(2)+'° '+(angle>limit?'>':'≤')+' ngưỡng '+limit.toFixed(0)+'° | Δdốc '+slope+reason+')';
+    }
     const node = (p,h) => p.map(x=>Math.round(1e5*x)).join(',')+'@'+h;
     const project = (p,h=0) => {
       const q=gridToIso(...p);
@@ -7008,7 +7022,7 @@
       if(!normalize([s]).length)return 'Ngoài bản đồ';
       if(s.arc242?.axis&&spiral(s.arc242,0).radius<width(s)/2+.10)return 'R quá nhỏ cho bề rộng đường';
       for(const e of parts){
-        if(e.h1===s.h0&&dist(e.to,s.from)<AXIS_EPS244&&dot(endDir244(e),startDir244(s))<TURN_LIMIT244)return 'Góc nối quá gắt';
+        if(e.h1===s.h0&&dist(e.to,s.from)<AXIS_EPS244&&dot(endDir244(e),startDir244(s))<TURN_LIMIT244)return joinAngleDebug331(e,s,endDir244(e),startDir244(s));
         if(s.h1===e.h0&&dist(s.to,e.from)<AXIS_EPS244&&dot(endDir244(s),startDir244(e))<TURN_LIMIT244)return 'Góc khép vòng quá gắt';
       }
       for(const e of parts){
@@ -7446,7 +7460,7 @@
     }
     function offsetExit275(tail,s){
       const run=heading(s),incoming=endDir244(tail),turn=Math.sign(dot(normal(incoming),run));
-      if(!turn||dot(incoming,run)<TURN_LIMIT244-1e-8){toast('Góc nối quá gắt');return;}
+      if(!turn||dot(incoming,run)<TURN_LIMIT244-1e-8){toast(joinAngleDebug331(tail,s,incoming,run,!turn));return;}
       const R=MIN_FILLET_RADIUS,roads=state.lanes237,removed=new Set();
       // The centre is R along the normal of the cut tangent. Solve for
       // tangency to the outgoing line, even if the cut falls inside a spiral.
