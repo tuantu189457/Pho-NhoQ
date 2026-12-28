@@ -3790,21 +3790,25 @@
     try{autoMedian312=localStorage.getItem('pho-auto-median312')!=='keep';}catch(_){}
     let lastBuilt277;
     function nearestRibbon312(l,p){
+      if(!l?.pts?.length)return null;
       let best=null,score=Infinity;
       for(let i=1;i<l.pts.length;i++){
         const a=l.pts[i-1],b=l.pts[i],v=delta(a.p,b.p),u=Math.max(0,Math.min(1,dot(delta(a.p,p),v)/(dot(v,v)||1)));
         const pos=mix(a.p,b.p,u),gap=dist(pos,p);
         if(gap>=score)continue;
-        score=gap;best={p:pos,h:a.h+(b.h-a.h)*u,dir:unit(mix(a.dir,b.dir,u)),q:u<.5?a:b,gap};
+        score=gap;best={p:pos,h:a.h+(b.h-a.h)*u,dir:unit(mix(a.dir,b.dir,u)),d:a.d+(b.d-a.d)*u,q:u<.5?a:b,gap};
       }
       return best;
     }
     // Committed network only; the preview and saved coordinates stay intact.
     function committedRelane312(lanes){
+      const bySegment=new Map(lanes.map(l=>[l.s,l]));
       for(const l of lanes)for(const q of l.pts)for(const side of [-1,1]){
         const c=q.contact259?.[side];if(!c?.other)continue;
-        const o=nearestRibbon312(c.other,q.p);
+        const other=c.other.pts?c.other:bySegment.get(c.other.s);
+        const o=nearestRibbon312(other,q.p);
         if(!o||Math.abs(o.h-q.h)>=.15-1e-9){delete q.contact259[side];continue;}
+        c.other=other;c.h=(q.h+o.h)/2;
         c.open312=autoMedian312&&!q.edgeOpen283?.[side]&&dot(unit(q.dir),o.dir)>.96&&!l.merge&&!c.other.merge;
         if(c.open312)(l.relane312??=new Set()).add(c.other);
       }
@@ -3813,10 +3817,40 @@
       const q=nearestRibbon312(l,p)?.q;
       return !!q&&[-1,1].some(k=>q.contact259?.[k]?.open312&&q.contact259[k].other===other&&!q.edgeOpen283?.[k]);
     }
-    function relaneRoad312(l,p){
-      const q=nearestRibbon312(l,p);if(!q)return false;
+    function relaneRoad312(l,p,q=nearestRibbon312(l,p)){
+      if(!q)return false;
       const k=Math.sign(dot(delta(q.p,p),normal(q.dir)));
       return q.gap<=width(l.s)/2+(q.q.contact259?.[k]?.extension||0)+.012;
+    }
+    function relaneCorridor312(a,b,p){
+      const x=nearestRibbon312(a,p),y=nearestRibbon312(b,p);
+      if(!x||!y||Math.abs(x.h-y.h)>=.15-1e-9||dot(x.dir,y.dir)<.96)return false;
+      const open=(q,other)=>[-1,1].some(k=>q.q.contact259?.[k]?.open312&&q.q.contact259[k].other===other);
+      return open(x,b)&&open(y,a)&&(relaneRoad312(a,p,x)||relaneRoad312(b,p,y));
+    }
+    function continuation312(l,d,sign,step){
+      const at=(lane,t)=>{const q=lane.sample(Math.max(0,Math.min(1,t)));return {p:[q.gx,q.gy],dir:unit([q.hx,q.hy]),h:q.h,lane};};
+      let target=d+sign*step;
+      if(target>=0&&target<=l.length)return at(l,target/l.length);
+      const end=sign>0?l.b:l.a,tip=at(l,sign>0?1:0);
+      const choices=(sign>0?end.outs:end.ins).filter(o=>o!==l&&!o.merge);
+      let best=null,score=.5;
+      for(const o of choices){const q=at(o,sign>0?0:1),v=dot(q.dir,tip.dir);if(v>score){score=v;best=o;}}
+      if(!best)return null;
+      const rest=sign>0?target-l.length:-target;
+      if(rest>best.length)return null;
+      return at(best,sign>0?rest/best.length:1-rest/best.length);
+    }
+    function splitGore312(l,q,c,sign){
+      if(!autoMedian312||!c?.other||l.merge||c.other.merge)return null;
+      const other=c.other,o=nearestRibbon312(other,q.p);if(!o)return null;
+      const dirSign=dot(unit(q.dir),o.dir)>=0?1:-1;
+      const a=continuation312(l,q.d,sign,.48),b=continuation312(other,o.d,sign*dirSign,.48);
+      if(!a||!b||Math.abs(a.h-b.h)>=.15-1e-9)return null;
+      const gap=dist(a.p,b.p)-spacing(a.lane.s,b.lane.s);
+      if(gap<.07||gap>.8)return null;
+      const n=unit(delta(a.p,b.p)),ap=add(a.p,n,Math.max(0,width(a.lane.s)/2-.035)),bp=add(b.p,n,-Math.max(0,width(b.lane.s)/2-.035));
+      return [project(ap,a.h),project(c.p,c.h),project(bp,b.h)];
     }
 
     function build(list){
@@ -5247,7 +5281,9 @@
           const width=Math.max(1,Math.min(fits?gap:viewW-12,folded?160:advanced?690:580));
           const bottom=Math.max(bottomClearance252(),52,...[speed,money,wallet].filter(r=>r&&r.top>=0&&r.top<viewH).map(r=>viewH-r.top+10));
           const center=fits?(left+right)/2:viewW/2;
-           const foldLeft=Math.max(8,...['tt-tl','left-strip'].map(id=>rect(id)?.right||0))+10;
+           const strip=document.getElementById('left-strip');
+           const buttons=strip?[...strip.querySelectorAll('button')].filter(b=>b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden'):[];
+           const foldLeft=Math.max(8,...buttons.map(b=>b.getBoundingClientRect().right),buttons.length?0:(rect('left-strip')?.right||0))+10;
           hud.classList.toggle('dockNarrow282',!fits);
           const set=(name,value)=>{if(hud.style.getPropertyValue(name)!==value||hud.style.getPropertyPriority(name)!=='important')hud.style.setProperty(name,value,'important');};
           set('top','auto');
@@ -7536,13 +7572,22 @@
             if(!primary){run=null;continue;}
             const dashed=!!c.open312;
             if(!run||run.dashed!==dashed){
-              run={pts:[],level:l.paintZ,deck:!!l.floor,dashed};
+              run={pts:[],level:l.paintZ,deck:!!l.floor,dashed,l,first:{q,c}};
               runs.push(run);
             }
             run.level=Math.max(run.level,other?.paintZ??l.paintZ);
             run.deck ||= !!other?.floor;
-            run.pts.push({p:c.p,h:c.h});
+            run.pts.push({p:c.p,h:c.h});run.last={q,c};
           }
+        }
+      }
+      // Mark a genuine diverging continuation, never a terminal cap or a height step.
+      for(const run of runs)if(run.pts.length>1){
+        const level=run.deck?run.level:0;
+        for(const [edge,sign] of [[run.first,-1],[run.last,1]]){
+          const points=splitGore312(run.l,edge.q,edge.c,sign);if(!points)continue;
+          if(!groups.has(level))groups.set(level,[]);
+          (groups.get(level).gore312??=[]).push(points);
         }
       }
       const bins=new Map(),key=(x,y)=>x+','+y;
@@ -7661,7 +7706,7 @@
       ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
     }
     function paintMedian261(ctx,segments,night){
-      if(!segments||(!segments.length&&!segments.dash312?.length))return;
+      if(!segments||(!segments.length&&!segments.dash312?.length&&!segments.gore312?.length))return;
       ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.setLineDash([]);
       if(!segments.path277){
         const path=segments.path277=new Path2D();
@@ -7680,6 +7725,10 @@
       if(segments.dash312?.length){
         if(!segments.dashPath312){const path=segments.dashPath312=new Path2D();for(const pts of segments.dash312){path.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)path.lineTo(pts[i][0],pts[i][1]);}}
         ctx.setLineDash([3,4]);ctx.strokeStyle=HIGHWAY_LANE_LINE_COLOR;ctx.lineWidth=.75;ctx.stroke(segments.dashPath312);
+      }
+      if(segments.gore312?.length){
+        if(!segments.gorePath312){const path=segments.gorePath312=new Path2D();for(const pts of segments.gore312){path.moveTo(...pts[0]);path.lineTo(...pts[1]);path.lineTo(...pts[2]);}}
+        ctx.setLineDash([]);ctx.strokeStyle=HIGHWAY_LANE_LINE_COLOR;ctx.lineWidth=.85;ctx.stroke(segments.gorePath312);
       }
       ctx.restore();
     }
@@ -8818,7 +8867,7 @@
         '#lane237.dockNarrow282:not(.dockFold282) .controls{flex-basis:195px}'+
         '#lane237.dockFold282{padding:3px!important;gap:0!important;border-radius:999px;overflow:visible!important;min-height:0!important;justify-content:center}'+
         '#lane237.dockFold282>:not([data-dock282]){display:none!important}'+
-        '#lane237.dockFold282 [data-dock282]{position:static;width:auto;min-height:32px;padding:4px 12px;border-radius:999px;font:700 11px system-ui;background:#9de5cd;color:#123e37;border:0}'+
+        '#lane237.dockFold282 [data-dock282]{position:static;width:auto;min-height:32px;padding:4px 12px;border-radius:999px;font:700 11px system-ui;background:#9de5cd;color:#123e37;border:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}'+
         '#lane237[hidden]{display:none!important}';
       css245.textContent+=' #lane237 [data-mergerow288][hidden],#laneActions237 [data-mergerow288][hidden]{display:none!important} #lane237 [data-mergerow288],#laneActions237 [data-mergerow288]{display:flex!important;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%;padding:3px 0} #laneActions237 [data-mergerow288]{flex:1 0 100%} #lane237 [data-merge288],#laneActions237 [data-merge288]{background:#9de5cd;color:#123e37;border:1px solid #c8ffe4;border-radius:8px;font-weight:900;min-height:36px;padding:5px 9px;touch-action:manipulation} #lane237 [data-merge288]:disabled,#laneActions237 [data-merge288]:disabled{opacity:.65} [data-mergerow288] span{flex:1;min-width:65px;font:700 11px/1.35 system-ui;white-space:normal;overflow-wrap:anywhere}';
       css245.textContent+='#lane237:not(.dockFold282) .round245{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;white-space:normal}#lane237 .round245 button{min-height:26px;padding:2px 5px}#lane237:not(.dockFold282) .controls{min-width:0}'+
@@ -8945,7 +8994,7 @@
       window.visualViewport?.addEventListener('resize',layout252);
       if(typeof ResizeObserver==='function'){
         const resize252=new ResizeObserver(layout252);
-        for(const e of [hud,document.getElementById('corner-bl'),document.getElementById('corner-br'),document.getElementById('bl-time-bar'),document.getElementById('money-pill'),document.getElementById('personal-wallet108')])if(e)resize252.observe(e);
+        for(const e of [hud,document.getElementById('corner-bl'),document.getElementById('corner-br'),document.getElementById('bl-time-bar'),document.getElementById('money-pill'),document.getElementById('personal-wallet108'),document.getElementById('left-strip')])if(e)resize252.observe(e);
       }
       reset();
     }
@@ -9012,7 +9061,7 @@
               if(advance<.35||advance>1.8||gap>2.1||dot(from.end.dir,to.start.dir)<.96||Math.abs(from.end.h-to.start.h)>=.15-1e-9||!relaneAt312(other,to.start.p,l))continue;
               if(gap<score){best=to;score=gap;}
             }
-            if(best)connect(from,best,{limit:2.1,onRoad:(x,y)=>relaneRoad312(l,[x,y])||relaneRoad312(other,[x,y])});
+            if(best)connect(from,best,{limit:2.1,onRoad:(x,y)=>relaneCorridor312(l,other,[x,y])});
           }
         }
       }
