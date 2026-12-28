@@ -5204,7 +5204,7 @@
       ctx.restore();
     }
     function badge(ctx,q,label,dy=-26,color='#ffea9e'){
-      if(blueprintActive317()&&(/\bT\d|Δh|\bh\s*=/.test(label)))return;
+      if(compare319.on||blueprintActive317()&&(/\bT\d|Δh|\bh\s*=/.test(label)))return;
       const [x,y]=project(q.p,q.h),z=state.cam.zoom;
       ctx.save();ctx.translate(x,y);ctx.scale(1/z,1/z);
       ctx.font='bold 11px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
@@ -8264,7 +8264,7 @@
         if(!road.points.length)continue;
         const first=road.points[0],last=road.points.at(-1);
         const solid=new Path2D(),dash=new Path2D(),edges=new Path2D(),hiddenEdges=new Path2D(),core=new Path2D(),arrows=new Path2D();
-        let travel=0,nextArrow=.8,lastPath=null,lastEdgePath=null;
+        let travel=0,nextArrow=.8,lastPath=null;
         for(let i=1;i<road.points.length;i++){
           const a=road.points[i-1],b=road.points[i],len=dist(a.p,b.p),n=Math.max(1,Math.ceil(len/.12));
           for(let j=0;j<n;j++){
@@ -8273,7 +8273,8 @@
             const l0=mix(road.left[i-1],road.left[i],t),l1=mix(road.left[i-1],road.left[i],u),r0=mix(road.right[i-1],road.right[i],t),r1=mix(road.right[i-1],road.right[i],u);
             if(path!==lastPath)path.moveTo(...pt(mix(a.p,b.p,t),a.h+(b.h-a.h)*t));
             path.lineTo(...pt(mix(a.p,b.p,u),a.h+(b.h-a.h)*u));lastPath=path;
-            edge.moveTo(...l0);edge.lineTo(...l1);edge.moveTo(...r0);edge.lineTo(...r1);
+            if(!road.edgeRuns319)road.edgeRuns319=[];
+            const run=road.edgeRuns319.at(-1);if(run&&run.path===edge){run.left.push(l1);run.right.push(r1);}else road.edgeRuns319.push({path:edge,left:[l0,l1],right:[r0,r1]});
             if(!below){core.moveTo(...l0);core.lineTo(...l1);core.lineTo(...r1);core.lineTo(...r0);core.closePath();}
           }
           if(road.directed&&len>1e-8)while(nextArrow<=travel+len){
@@ -8283,6 +8284,7 @@
           }
           travel+=len;
         }
+        for(const run of road.edgeRuns319||[])for(const side of [run.left,run.right]){run.path.moveTo(...side[0]);for(let i=1;i<side.length;i++)run.path.lineTo(...side[i]);}delete road.edgeRuns319;
         road.ink={edges,hiddenEdges,solid,dash,core,arrows};road.h=(first.h+last.h)/2;
       }
       roads.sort((a,b)=>a.h-b.h);
@@ -8991,7 +8993,7 @@
         const r=Math.abs(t-.5);if(r<rank){rank=r;t0=t;found=true;}
       }
       const o={p:mix(a.p,b.p,t0),h:a.h+(b.h-a.h)*t0};
-      const d1=along*t0,d2=along*(1-t0),mark={p:add(o.p,axis,d1),h:b.h};
+      const d1=along*t0,d2=along*(1-t0),mark={p:add(add(o.p,axis,d1),n,lateral*(1-t0)),h:b.h};
       return {o,d1,d2,lateral,dh:b.h-a.h,mark,found};
     }
     function drawCompare319(ctx){
@@ -9277,12 +9279,11 @@
     function ghost(ctx,night){
       updateHandles245();updateGauge303();
       if(state.undergroundView)return;
-      if(compare319.on){drawCompare319(ctx);return;}
-      if(!blueprintActive317()){updateGlass277();if(glass277)drawGlass277(ctx,glass277);sight302(ctx);}else hideLaser304();
+      if(!compare319.on&&!blueprintActive317()){updateGlass277();if(glass277)drawGlass277(ctx,glass277);sight302(ctx);}else hideLaser304();
       if(state.tool==='select'&&edit&&!menu.hidden){
         // CAD owns the active elevation labels (no duplicate tier badges).
       }
-      activeOutline252(ctx);if(!blueprintActive317()||symMode315===true)drawSymmetry315(ctx);drawRuler316(ctx);traceDraw317(ctx);
+      if(!compare319.on){activeOutline252(ctx);if(!blueprintActive317()||symMode315===true)drawSymmetry315(ctx);drawRuler316(ctx);traceDraw317(ctx);}
 
       if(state.tool==='lane237'&&connectMode247){
         // The active A height is rendered by the CAD dimension.
@@ -10027,7 +10028,7 @@
       if(hover)badge(ctx,hit,'Xóa: '+count(hit.s)+' làn · h = '+fmt(hit.h),-26,'#ff9b97');
     }
     const matches=(edge,end,s)=>Math.abs(dot(delta(edge.p,end.p),normal(edge.dir)))<width(s)*.72;
-    return {traceRemoved317,blueprintActive317,blueprintRender317,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost:(ctx,night)=>{ghost(ctx,night);ctx.save();try{drawGaugeWorld303(ctx);}catch(error){hideLaser304();if(!drawGaugeWorld303.reported307){drawGaugeWorld303.reported307=true;console.error('CAD overlay v307',error);}}finally{ctx.restore();}},rise,normalize,separate257,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
+    return {traceRemoved317,blueprintActive317,blueprintRender317,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost:(ctx,night)=>{ghost(ctx,night);ctx.save();try{if(compare319.on)drawCompare319(ctx);else drawGaugeWorld303(ctx);}catch(error){hideLaser304();if(!drawGaugeWorld303.reported307){drawGaugeWorld303.reported307=true;console.error('CAD overlay v307',error);}}finally{ctx.restore();}},rise,normalize,separate257,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
   })();
 
   function curveDrawer215(grid){
