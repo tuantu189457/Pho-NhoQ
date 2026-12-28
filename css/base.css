@@ -3430,5 +3430,8 @@ button,[role=button]{touch-action:manipulation}
 #lane237.dockFold282 .controls,#lane237.dockFold282 .compass{display:none}
 #laneActions237{display:grid;grid-template-columns:minmax(0,1fr);width:max-content}
 #laneActions237 aside,#laneActions237 .selectedRow348{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+#laneActions237 .selectedRow348{grid-template-columns:1.2fr .8fr 1.4fr 1fr .9fr}
+#laneActions237 button[data-continue352]{background:#9de5cd;color:#123e37;font-weight:800}
+#laneActions237 .panelGrip350{pointer-events:auto;touch-action:none}
 @media(max-height:520px) and (orientation:landscape){#lane237{grid-template-columns:62px minmax(0,1fr);gap:3px;padding:3px;font-size:10px}#lane237 .compass{grid-template:29px 29px/29px 29px;gap:3px}#lane237 .compass button{width:29px;height:29px;font-size:19px}#lane237 button,#laneActions237 button{min-height:24px;padding:2px 4px}#lane237 input[type=range]{min-height:20px}#lane237 .controls{gap:2px}#lane237 [data-dock282]{min-height:22px}#lane237 output{line-height:1.15}#lane237 .round245{gap:2px}#lane237 .lane-width button{white-space:nowrap}}
 @media(max-width:340px){#lane237{grid-template-columns:62px minmax(0,1fr);font-size:10px}#lane237 .compass{grid-template:29px 29px/29px 29px}#lane237 .compass button{width:29px;height:29px;font-size:19px}}
