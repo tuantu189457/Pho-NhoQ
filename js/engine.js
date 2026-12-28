@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v299-auto-accel-lane';
+    badge.textContent='v300-smooth-merge-final';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3664,7 +3664,7 @@
         for(const q of ramp.pts){
           if(ramp.s.arc242?.accel299){
             const a=ramp.s.arc242,m=a.accel299,d=(a.lo+(a.hi-a.lo)*q.d/ramp.length)*accelProfile299(a).length;
-            const f=easeGrade297(clamp247(d/Math.max(.2,m.join+m.straight*.30)));
+            const u=clamp247(d/Math.max(.2,m.smooth300?m.join:m.join+m.straight*.30)),f=m.smooth300?ease300(u):easeGrade297(u);
             q.edgeTaper283=1+(m.lw/width(ramp.s)-1)*f;
             continue;
           }
@@ -5491,27 +5491,62 @@
       }
       return a;
     }
+    // V300: match the retained curve's curvature at entry and relax to
+    // zero curvature at the shoulder. Try only forward, one-sign turns.
+    const ease300=u=>u*u*u*(10+u*(-15+6*u));
+    function smoothSweep300(start,run,to,axis,side,lock,branch){
+      const v=delta(start,to),cross=(a,b)=>a[0]*b[1]-a[1]*b[0],d=dot(v,axis);
+      if(d<.04||dot(run,axis)<-1e-7)return null;
+      const before=sourcePoint247(branch,.96),span=spanLength246(branch);
+      const curvature=Math.atan2(cross(before.tangent,run),dot(before.tangent,run))/Math.max(.001,span*.04);
+      const turn=Math.sign(cross(run,axis));
+      const den=cross(run,axis),k=Math.abs(den)>.015?cross(v,axis)/den:norm(v)*.5;
+      const remain=dot(add(v,run,-k),axis);
+      let best=null,score=Infinity;
+      for(const fa of [.16,.24,.34,.45,.56])for(const fb of [.14,.23,.34,.44]){
+        const a=Math.max(.025,Math.min(norm(v)*fa,k>0?k*.65:norm(v)*fa));
+        const b=Math.max(.025,Math.min(d*fb,remain>0?remain*.48:d*fb));
+        const p1=add([0,0],run,a),p4=add(v,axis,-b),p3=add(v,axis,-2*b);
+        const p2=add(add([0,0],run,2*a),normal(run),1.25*a*a*curvature);
+        const cp=[[0,0],p1,p2,p3,p4,v];
+        if(lock&&cp.some(p=>lock.distance(add(start,p,1))<=0))continue;
+        const arc={axis:run,origin:start,lo:0,hi:1,turn:1,degrees:90,radius:1,loop278:cp};
+        const f=loopProfile278(arc);
+        if(!f.valid||f.minRadius<width(branch)/2+.10)continue;
+        let valid=true,prev=run,penalty=0;
+        for(let i=1;i<=f.n;i++){
+          const dir=unit(f.velocity(i/f.n)),z=cross(prev,dir);
+          if(dot(dir,axis)<-1e-7||dot(dir,run)<-1e-7||turn*z< -1e-6||(!turn&&Math.abs(z)>1e-5)){valid=false;break;}
+          penalty+=Math.abs(z);prev=dir;
+        }
+        if(!valid)continue;
+        const rank=f.length/norm(v)+.15/Math.max(.1,f.minRadius)+penalty*.04;
+        if(rank<score){best=arc;score=rank;}
+      }
+      // A monotone quadratic remains a safe fallback for constrained decks.
+      return best||accelSweep299(start,run,to,axis,side,lock);
+    }
     function accelPlan299(start,run,target,route,goal,branch){
       const {entry,straight,taper}=goal.accel299,side=target.side;
       const main=entry.lane.s,axis=entry.end.tangent,lw=width(main)/count(main);
       const offset=width(main)/2+lw/2-.009;
       const mouth=add(entry.end.p,normal(axis),side*offset);
-      const arc=accelSweep299(start,run,mouth,axis,side,target.lock);
+      const arc=smoothSweep300(start,run,mouth,axis,side,target.lock,branch);
       if(!arc||checkSweep297(arc,target,entry.walked,run))return null;
       const f=loopProfile278(arc);
       if(!f.valid||f.minRadius<width(branch)/2+.10)return null;
-      const rows=[],guide=[],n=Math.max(16,Math.ceil(f.length/.065));
+      const rows=[],guide=[],n=Math.max(12,Math.ceil(f.length/.15));
       for(let i=0;i<=n;i++){
         const q=loopPoint278(arc,i/n);
         rows.push({p:q.p,dir:q.dir,h:entry.end.h});
       }
-      const join=path240(rows).length,span=goal.station-entry.station,steps=Math.ceil(span/.06);
+      const join=path240(rows).length,span=goal.station-entry.station,steps=Math.ceil(span/.15);
       for(let i=0;i<=steps;i++){
         const d=span*i/steps,hit=i===steps?goal:route.at(entry.station+d);
         if(!hit)return null;
         const q=hit.end,r=width(hit.lane.s)/2,w=width(hit.lane.s)/count(hit.lane.s);
         if(Math.abs(w-lw)>.001||dot(q.tangent,axis)<.80||target.lock&&(!hit.lane.mate||hit.lane.inner!==-side))return null;
-        const u=clamp247((d-straight)/taper),z=easeGrade297(u);
+        const u=clamp247((d-straight)/taper),z=ease300(u);
         const off=(r+w/2-.009)*(1-z)+(r-w/2)*z;
         const p=add(q.p,normal(q.tangent),side*off);
         if(target.lock&&target.lock.distance(p)<=0)return null;
@@ -5527,7 +5562,7 @@
       }
       if(radius<width(branch)/2+.10)return null;
       // JSON-safe finite radius for completely straight approaches.
-      const meta={rows,guide,join,straight,taper,side,lw,radius:Math.min(10000,radius)};
+      const meta={rows,guide,join,straight,taper,side,lw,smooth300:true,radius:Math.min(10000,radius)};
       return {axis:run,origin:start,lo:0,hi:1,turn:1,degrees:90,radius:1,accel299:meta};
     }
     function taper293(original,manual=false,preferred=null,resolved=null){
@@ -5563,7 +5598,7 @@
         for(const start of [.75,1.35,2,2.7,3.3]){
           const entry=route.at(start,true);
           if(!entry)continue;
-          for(const [straight,taper] of [[3.2,2],[2.5,1.5],[4,2.5]]){
+          for(const [straight,taper] of [[1.6,3.2],[1.5,2.5],[2,3],[1,2.5]]){
             if(entry.station+straight+taper>route.total-.04)continue;
             const goal=route.at(entry.station+straight+taper,true);
             if(goal&&Math.abs(goal.station-entry.station-straight-taper)<.06)
@@ -5571,7 +5606,7 @@
           }
         }
         const span299=spanLength246(original);
-        const retreats=[span299*.28,span299*.35,span299*.20,0,.2,.35,.5,.65,.8,.84,.86,.95,1.1,1.25,1.4,1.55,1.7,1.85,2,2.2,2.4].filter(d=>d<span299-.12);
+        const retreats=[span299*.30,span299*.25,span299*.35].filter(d=>d<span299-.12);
         // First exhaust proper acceleration lanes; retain the old one-tap
         // merge only for genuinely short receiving decks or impossible geometry.
         for(const pass of [accelGoals,goals])for(const retreat of retreats){
@@ -5591,7 +5626,7 @@
             if(length<=0&&!retreat){rejected(1,'Hết đường tại điểm nhập','corridor295.total');continue;}
             const to=add(end.p,normal(axis),side*width(lane.s)*(count(lane.s)-1)/(2*count(lane.s)));
             const start=s.to;
-            const arc242=goal.accel299?accelPlan299(start,run,target,route,goal,s):sweep297(start,run,to,axis,side,target.lock);
+            const arc242=goal.accel299?accelPlan299(start,run,target,route,goal,s):smoothSweep300(start,run,to,axis,side,target.lock,s);
             if(!arc242)continue;
             const issue=arc242.accel299?'':checkSweep297(arc242,target,walked,run);
             if(issue){rejected(4,issue,'checkSweep297');continue;}
@@ -6592,7 +6627,8 @@
             }
             d+=main.length;main=through295(main,side,true,seenMain);
           }
-          for(const q of branch)if(q.d>=m.join+.05&&q.d<=ramp.length&&Math.abs(q.h-(m.guide[Math.min(m.guide.length-1,Math.max(0,Math.round((q.d-m.join)/.06)))]?.h??q.h))<.18){
+          const guide=path240(m.guide);
+          for(const q of branch)if(q.d>=m.join+.05&&q.d<=ramp.length&&Math.abs(q.h-guide.sample(clamp247((q.d-m.join)/Math.max(.001,guide.length))).h)<.18){
             open(q,-side);q.mouth292=true;
           }
           continue;
@@ -6712,6 +6748,9 @@
     }
     function section(l,q,k){
       const r=width(l.s)/2,t=q.d/l.length;
+      // The acceleration ribbon is already a complete smooth shoulder profile.
+      // Do not reapply generic seam extensions or junction shoulder offsets.
+      if(l.s.arc242?.accel299?.smooth300)return add(q.p,normal(unit(q.dir)),k*(q.edgeTaper283??1));
       function shoulder(n,f){
         if(n.ins.length!==1||n.outs.length!==1)return 0;
         return (spacing(n.ins[0].s,n.outs[0].s)/2-r)*Math.max(0,1-2*f);
@@ -6840,19 +6879,43 @@
       if(m){
         ctx.save();ctx.strokeStyle=HIGHWAY_LANE_LINE_COLOR;ctx.lineWidth=.75;ctx.lineJoin='round';ctx.lineCap='round';
         const draw=points=>{ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.stroke();};
-        const guide=path240(m.guide);
-        for(let d=.12;d<guide.length-.10;d+=.38){
-          const a=guide.sample(d/guide.length),b=guide.sample(Math.min(1,(d+.20)/guide.length));
+        const guide=path240(m.guide),endDash=Math.min(guide.length-.12,m.straight+m.taper*.22);
+        for(let d=.10;d<endDash-.08;d+=.38){
+          const a=guide.sample(d/guide.length),b=guide.sample(Math.min(endDash,d+.20)/guide.length);
           draw([project([a.gx,a.gy],a.h),project([b.gx,b.gy],b.h)]);
         }
-        for(let d=.12;d<.55;d+=.20){
-          const t=Math.max(0,(m.join-d)/l.length),q=l.sample(t),p=[q.gx,q.gy],v=[q.hx,q.hy],n=normal(v);
-          const a=add(p,n,-m.side*m.lw*.30),tip=add(a,v,.08);
-          draw([project(add(a,n,.035),q.h),project(tip,q.h),project(add(a,n,-.035),q.h)]);
+        // Paint only inside the actual gore gap, never on the running lane.
+        const joint=l.b.loopJoin278,mainRows=[],seen=new Set();
+        let main=joint?.through,walk=0;
+        while(main&&!seen.has(main)&&walk<l.length+1){
+          seen.add(main);
+          for(let i=1;i<main.pts.length;i++){
+            const a=main.pts[i-1],b=main.pts[i];
+            mainRows.push({a:section(main,a,m.side*width(main.s)/2),b:section(main,b,m.side*width(main.s)/2),h0:a.h,h1:b.h,dir:a.dir});
+          }
+          walk+=main.length;main=through295(main,m.side,true,seen);
         }
-        const q=l.sample(clamp247((m.join+m.straight*.52)/l.length)),p=[q.gx,q.gy],v=[q.hx,q.hy],n=normal(v);
-        const arrow=([x,y])=>project(add(add(p,v,x),n,y*m.lw),q.h);
-        draw([[.18,0],[.02,.27],[.02,.09],[-.16,.09],[-.16,-.09],[.02,-.09],[.02,-.27],[.18,0]].map(arrow));
+        let painted=0,last=Infinity;
+        for(let i=l.pts.length-1;i>=0&&painted<3;i--){
+          const q=l.pts[i];
+          if(q.d>m.join-.08||q.d<m.join-1.7||last-q.d<.19)continue;
+          const edge=section(l,q,-m.side*width(l.s)/2);
+          let best=null,score=Infinity;
+          for(const row of mainRows){
+            const v=delta(row.a,row.b),u=clamp247(dot(delta(row.a,edge),v)/(dot(v,v)||1));
+            const p=add(row.a,v,u),h=row.h0+(row.h1-row.h0)*u,gap=dist(p,edge);
+            if(Math.abs(h-q.h)>.24||dot(q.dir,row.dir)<.75||m.side*dot(delta(p,edge),normal(row.dir))<=0||gap>=score)continue;
+            best={p,h,dir:row.dir,gap};score=gap;
+          }
+          if(!best||best.gap<.12||best.gap>.70)continue;
+          const p=mix(best.p,edge,.5),v=unit(best.dir),n=normal(v),h=(q.h+best.h)*.5,w=Math.min(.045,best.gap*.22);
+          const base=add(p,v,-.035),tip=add(p,v,.075);
+          draw([project(add(base,n,w),h),project(tip,h),project(add(base,n,-w),h)]);
+          last=q.d;painted++;
+        }
+        // The outer stripe follows the same offset ribbon into the final shoulder.
+        const outer=l.pts.filter(q=>q.d>=m.join+m.straight-.08);
+        if(outer.length>1)draw(outer.map(q=>project(section(l,q,m.side*(width(l.s)/2-.012)),q.h)));
         ctx.restore();return;
       }
       // White chevrons at both acute Y noses follow the same 3D ribbon.
@@ -7092,7 +7155,7 @@
               const r=width(l.s)/2;
               const trim=Math.min(l.length*.49,r+.10);
               const k=i===0?-r+.012:0;
-              if(i===0?q.edgeOpen283?.[-1]:q.mouth292){started=false;continue;}
+              if(i===0?q.edgeOpen283?.[-1]:q.mouth292||l.s.arc242?.accel299&&q.d>=l.s.arc242.accel299.join-.08){started=false;continue;}
               const inside=l.merge&&(l.merge.side>0||i>0);
               const cutStart=l.a.sharp244||l.a.ins.length+l.a.outs.length>2&&!l.a.openSide||!l.a.loopJoin278&&l.a.openSide===-1&&i===0||inside&&!l.merge.incoming;
               const cutEnd=l.b.sharp244||l.b.ins.length+l.b.outs.length>2&&!l.b.openSide||!l.b.loopJoin278&&l.b.openSide===-1&&i===0||inside&&l.merge.incoming;
