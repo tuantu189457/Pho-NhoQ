@@ -8,9 +8,9 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v302-tier-sync-sightline';
-    badge.style.cssText='position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 4px);right:4px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
-    document.body.appendChild(badge);
+    badge.id='build-version303';badge.textContent='v303-dual-height-gauge';
+    badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
+    const versionHost=document.getElementById('corner-tr');if(versionHost)versionHost.appendChild(badge);else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
 
   // =========================================================================
@@ -4400,6 +4400,157 @@
       ctx.setLineDash([5*u,5*u]);ctx.stroke(g.center);ctx.globalAlpha=.3;ctx.stroke(g.drops);ctx.stroke(g.other);
       ctx.setLineDash([]);ctx.globalAlpha=.95;ctx.lineWidth=1.6*u;ctx.stroke(g.same);ctx.restore();
     }
+    // V303: a cached, read-only corridor probe, with height edits through existing validation.
+    let gauge303=null,gaugeMemo303=null,gaugeOwn303=null,gaugeUIKey303='',gaugeDrag303=null,gaugeWorld303=null;
+    const fmt303=h=>Number.isFinite(h)?'T'+Number(h.toFixed(2)):'—';
+    function target303(f){
+      if(!f)return null;
+      const list=state.lanes237;
+      if(gaugeOwn303?.list!==list||gaugeOwn303?.s!==f.s||gaugeOwn303?.key!==f.source251){gaugeOwn303={list,s:f.s,key:f.source251,own:f.s||(f.source251?list.find(e=>laneKey250(e)===f.source251):null)||null};}
+      const own=gaugeOwn303.own,picked=picker252?.list?.[picker252.index];
+      for(const q of [connectMode247?connectPreview247?.b:null,aim,picked]){
+        if(q&&Number.isFinite(q.h)&&q.p&&q!==f&&(dist(q.p,f.p)>.025||Math.abs(q.h-f.h)>.1)&&(q===aim||q.s!==own))return q;
+      }
+      const raw=f.tangent||(state.tool==='lane237'?exitDirection():null);
+      const v=raw&&norm(raw)>1e-8?unit(raw):null,n=v?normal(v):null,r=width(own||{laneCount})/2;
+      const net=network(),key=[...f.p,f.h,...(v||[]),r].join(':');
+      if(gaugeMemo303?.net===net&&gaugeMemo303.key===key&&gaugeMemo303.own===own)return gaugeMemo303.target;
+      let best=null,score=Infinity;
+      for(const l of net.lanes){
+        if(l.source===own)continue;
+        // Do not treat an already joined neighbour at this very node as a target.
+        if([['from','h0'],['to','h1']].some(([p,h])=>dist(l.source[p],f.p)<.035&&Math.abs(l.source[h]-f.h)<1e-6))continue;
+        for(let i=1;i<l.pts.length;i++){
+          const a=l.pts[i-1],b=l.pts[i],u=delta(a.p,b.p);
+          let t;
+          if(v){
+            const A=delta(f.p,a.p),B=delta(f.p,b.p),x=dot(A,v),y=dot(B,v),m=dot(A,n),k=dot(B,n);
+            // Clip each sampled segment against the actual corridor rectangle.
+            const w=r+width(l.s)/2;let lo=0,hi=1;
+            const clip=(p,q,min,max)=>{
+              const d=q-p;if(Math.abs(d)<1e-9)return p>=min&&p<=max;
+              const z=(min-p)/d,j=(max-p)/d;
+              lo=Math.max(lo,Math.min(z,j));hi=Math.min(hi,Math.max(z,j));return hi>=lo;
+            };
+            if(!clip(x,y,.3,60)||!clip(m,k,-w,w))continue;
+            t=Math.abs(k-m)>1e-8?Math.max(lo,Math.min(hi,-m/(k-m))):(y>=x?lo:hi);
+            const d=x+(y-x)*t,side=Math.abs(m+(k-m)*t),rank=d+.15*side;
+            if(rank>=score)continue;score=rank;
+          }else{
+            t=clamp247(dot(delta(a.p,f.p),u)/(dot(u,u)||1));
+            const d=dist(mix(a.p,b.p,t),f.p);
+            if(d>1.8+width(l.s)/2||d>=score)continue;score=d;
+          }
+          best={p:mix(a.p,b.p,t),h:a.h+(b.h-a.h)*t,s:l.source,t};
+        }
+      }
+      gaugeMemo303={net,key,own,target:best};return best;
+    }
+    function layoutGauge303(){
+      if(!gauge303||gauge303.hidden)return;
+      const badge=document.getElementById('build-version303'),level=document.getElementById('corner-tr');
+      if(!dragPositions302.has(gauge303.id)){
+        const top=Math.max(8,Math.ceil((badge||level)?.getBoundingClientRect().bottom||52)+6);
+        gauge303.style.top=Math.min(top,Math.max(4,innerHeight-gauge303.offsetHeight-4))+'px';
+      }
+      draggable302(gauge303);clampPanel302(gauge303);
+    }
+    function updateGauge303(){
+      if(!gauge303)return;
+      const active=!state.undergroundView&&(state.tool==='lane237'||(state.tool==='select'&&edit&&menu&&!menu.hidden&&!!(edit.s||edit.curve||isRoadType(edit.cell?.type))));
+      if(!active){if(!gauge303.hidden)gauge303.hidden=true;gaugeDrag303=null;gaugeUIKey303='';return;}
+      const f=focus277(),q=target303(f),h=gaugeDrag303?.focus===f?gaugeDrag303.h:f?.h;
+      const key=[h,q?.h,pendingSlope,!!f,!!connectMode247,!!follow266].join(':');
+      const wasHidden=gauge303.hidden;gauge303.hidden=false;
+      if(wasHidden)layoutGauge303();
+      if(key===gaugeUIKey303)return;gaugeUIKey303=key;
+      const a=gauge303.querySelector('[data-tip303]'),b=gauge303.querySelector('[data-target303]'),d=gauge303.querySelector('[data-delta303]'),input=gauge303.querySelector('input'),match=gauge303.querySelector('[data-match303]');
+      const c=Number.isFinite(h)?tierTint302(h):'#64748b',targetColor=q?tierTint302(q.h):'#64748b';
+      a.textContent=fmt303(h);a.style.color=c;b.textContent=fmt303(q?.h);b.style.color=targetColor;
+      input.disabled=!f||follow266;
+      if(!gaugeDrag303&&Number.isFinite(h)){input.step=Math.abs(h-quant248(h))>1e-8?'any':'.25';input.value=String(Math.min(5,Math.max(0,h)));}
+      input.style.accentColor=c;
+      const track=gauge303.querySelector('[data-bar303]'),fill=track.firstElementChild;
+      track.style.opacity=q?'1':'.28';fill.style.height=q?Math.min(100,Math.max(0,q.h/5*100))+'%':'0';fill.style.background=targetColor;
+      track.style.setProperty('--target303',targetColor);
+      const diff=q&&Number.isFinite(h)?q.h-h:null,ok=diff!==null&&Math.abs(diff)<=.10000001;
+      d.textContent=diff===null?'Δh —':(ok?'Khớp · ':'')+'Δh '+(diff>=0?'+':'')+diff.toFixed(2);
+      d.style.color=ok?'#86efac':'#e2e8f0';
+      match.disabled=!f||!q||q.h<0||q.h>5||follow266;
+      const note=gauge303.querySelector('[data-note303]');
+      note.textContent=!f?'Chạm đầu đường':h>5?'Đầu nối vượt T5':q&&q.h>5?'Đích vượt T5':state.tool==='lane237'&&pendingSlope!=='flat'&&pen?'Đốt tới '+fmt303(nextHeight246(pen.h,dpadLength300())):'';
+    }
+    function setGauge303(h,exact=false){
+      const f=focus277();
+      if(!f||follow266||!Number.isFinite(h))return;
+      h=Math.max(0,Math.min(5,exact?h:quant248(h)));
+      if(Math.abs(f.h-h)<1e-8){gaugeUIKey303='';updateGauge303();return;}
+      if(state.tool==='select'){
+        adjust(h,exact);gaugeUIKey303='';updateGauge303();return;
+      }
+      const list=state.lanes237;
+      // A saved endpoint must move with its shared nodes, never leave a floating tip.
+      const attached=list.find(e=>e===f.s&&[['from','h0'],['to','h1']].some(([p,z])=>dist(e[p],f.p)<.035&&Math.abs(e[z]-f.h)<1e-6))||
+        list.find(e=>[['from','h0'],['to','h1']].some(([p,z])=>dist(e[p],f.p)<.035&&Math.abs(e[z]-f.h)<1e-6));
+      if(attached){
+        const end=dist(attached.to,f.p)<.035&&Math.abs(attached.h1-f.h)<1e-6?'to':'from';
+        const savedEdit=edit,savedSelected=selected,oldH=f.h,oldP=f.p;
+        const temporary={...f,s:attached,end,p:attached[end],h:end==='to'?attached.h1:attached.h0};
+        edit=temporary;selected=attached;
+        try{adjust(h,exact);}finally{edit=savedEdit;selected=savedSelected;}
+        if(Math.abs(temporary.h-oldH)>1e-8){
+          const next={...f,s:temporary.s,p:temporary.p,h:temporary.h,t:temporary.t,source251:laneKey250(temporary.s)};
+          if(pen===f||pen&&dist(pen.p,oldP)<.035&&Math.abs(pen.h-oldH)<1e-6)pen=next;
+          if(connectA247===f)connectA247=next;
+          stack=[];auto245=autoResult245=null;connectPreview247=null;
+        }
+      }else{
+        // Interior attachments cannot be lifted without splitting their parent.
+        if(f.s&&list.includes(f.s)){toast('Chọn đầu cầu tự do để chỉnh cao độ');gaugeUIKey303='';updateGauge303();return;}
+        const next={...f,h};if(pen===f)pen=next;if(connectA247===f)connectA247=next;
+      }
+      pendingSlope='flat';dir=null;ghostTurn=0;failed249=null;gaugeUIKey303='';sync();
+    }
+    function initGauge303(){
+      gauge303=document.createElement('section');gauge303.id='dualHeight303';gauge303.hidden=true;gauge303.dataset.dock282='';
+      gauge303.innerHTML='<div class="title303">CAO ĐỘ</div><div class="labels303"><span>Đầu nối</span><span>Đích</span></div><div class="values303"><b data-tip303>—</b><b data-target303>—</b></div><div class="gauges303"><input type="range" min="0" max="5" step=".25" value="0" orient="vertical" aria-label="Cao độ đầu nối"><div class="ticks303"></div><div class="bar303" data-bar303><i></i></div></div><div data-delta303>Δh —</div><button type="button" data-match303 disabled>Khớp đích</button><div data-note303></div>';
+      const ticks=gauge303.querySelector('.ticks303');
+      for(let i=20;i>=0;i--){
+        const mark=document.createElement('span');mark.className=i%4===0?'major303':i%2===0?'half303':'minor303';
+        mark.style.top=(20-i)*5+'%';if(i%4===0)mark.textContent='T'+i/4;ticks.append(mark);
+      }
+      const css=document.createElement('style');css.textContent='#dualHeight303{position:fixed;right:max(5px,env(safe-area-inset-right));top:90px;width:126px;max-width:calc(100vw - 8px);box-sizing:border-box;z-index:1440;padding:19px 6px 6px;background:#24363df5;color:#f8fafc;border:1px solid #64748b;border-radius:10px;box-shadow:0 3px 12px #0005;font:700 10px system-ui;text-align:center;pointer-events:auto;touch-action:manipulation}#dualHeight303[hidden]{display:none!important}#dualHeight303 .title303{font-size:10px;letter-spacing:.08em;color:#cbd5e1}#dualHeight303 .labels303,#dualHeight303 .values303{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:2px 0}#dualHeight303 .values303{font-size:13px;font-variant-numeric:tabular-nums}#dualHeight303 .gauges303{display:grid;grid-template-columns:1fr 28px 1fr;align-items:stretch;justify-items:center;height:clamp(62px,25vh,145px);padding:7px 0;margin:4px 0}#dualHeight303 input{writing-mode:vertical-lr;direction:rtl;appearance:auto;width:28px;height:100%;margin:0;touch-action:none;cursor:ns-resize}#dualHeight303 .ticks303{position:relative;width:28px;height:100%;font-size:9px;color:#cbd5e1}#dualHeight303 .ticks303 span{position:absolute;left:0;right:0;transform:translateY(-50%);line-height:8px;text-align:center}#dualHeight303 .ticks303 span:before,#dualHeight303 .ticks303 span:after{content:"";position:absolute;top:50%;width:4px;border-top:1px solid #64748b}#dualHeight303 .ticks303 span:before{left:0}#dualHeight303 .ticks303 span:after{right:0}#dualHeight303 .ticks303 .half303:before,#dualHeight303 .ticks303 .half303:after{width:8px;border-color:#94a3b8}#dualHeight303 .ticks303 .major303:before,#dualHeight303 .ticks303 .major303:after{border-color:#e2e8f0}#dualHeight303 .bar303{position:relative;width:15px;height:100%;border:1px solid #94a3b8;border-radius:5px;background:#0f172a;box-sizing:border-box;overflow:hidden}#dualHeight303 .bar303 i{position:absolute;bottom:0;left:0;right:0;border-top:2px solid #fff;border-radius:2px;box-sizing:border-box}#dualHeight303 [data-delta303]{font-size:10px;white-space:nowrap;font-variant-numeric:tabular-nums;margin:3px 0}#dualHeight303 button{display:block;width:100%;border:0;border-radius:6px;background:#a7f3d0;color:#16362e;font:800 11px system-ui;padding:5px 2px;min-height:28px;cursor:pointer}#dualHeight303 button:disabled{opacity:.35;cursor:default}#dualHeight303 [data-note303]{font-size:9px;color:#cbd5e1;min-height:0}#dualHeight303 [data-note303]:empty{display:none}@media(max-height:340px){#dualHeight303 .gauges303{height:65px}#dualHeight303{padding-bottom:4px}}';
+      document.head.append(css);document.body.append(gauge303);
+      const input=gauge303.querySelector('input');
+      input.addEventListener('pointerdown',()=>{input.step='.25';});
+      input.addEventListener('input',()=>{const f=focus277();if(!f)return;gaugeDrag303={focus:f,h:quant248(Number(input.value))};gaugeUIKey303='';updateGauge303();});
+      input.addEventListener('change',()=>{const h=gaugeDrag303?.h??Number(input.value);gaugeDrag303=null;setGauge303(h);gaugeUIKey303='';updateGauge303();});
+      input.addEventListener('pointercancel',()=>{gaugeDrag303=null;gaugeUIKey303='';updateGauge303();});
+      gauge303.querySelector('[data-match303]').onclick=()=>{const q=target303(focus277());if(q)setGauge303(q.h,true);};
+      for(const type of ['pointerdown','pointerup','click'])gauge303.addEventListener(type,e=>e.stopPropagation());
+      draggable302(gauge303);
+    }
+    function drawGaugeWorld303(ctx){
+      if(!gauge303||gauge303.hidden)return;
+      const f=focus277();if(!f)return;
+      const h=Math.max(0,gaugeDrag303?.focus===f?gaugeDrag303.h:f.h),v=f.tangent||exitDirection()||[1,0],n=normal(unit(v)),r=width(f.s||{laneCount})/2+.09,z=state.cam.zoom,u=1/z;
+      const key=[...f.p,h,...n,r,z].join(':');
+      if(gaugeWorld303?.key!==key){
+        const axes=new Path2D(),minor=new Path2D(),major=new Path2D(),marks=[];
+        for(const side of [-1,1]){
+          const p=add(f.p,n,side*r),a=project(p,0),b=project(p,h);
+          axes.moveTo(...a);axes.lineTo(...b);
+          for(let i=0;i<=Math.floor(h*4+1e-7);i++){
+            const t=i/4,[x,y]=project(p,t),len=(i%4===0?4:i%2===0?3:2)*u,path=i%4===0?major:minor;
+            path.moveTo(x-len,y);path.lineTo(x+len,y);
+          }
+          major.moveTo(b[0]-5*u,b[1]);major.lineTo(b[0]+5*u,b[1]);marks.push(b);
+        }
+        gaugeWorld303={key,axes,minor,major,marks};
+      }
+      const g=gaugeWorld303,c=tierTint302(h);ctx.save();ctx.setLineDash([]);ctx.strokeStyle=c;ctx.fillStyle=c;ctx.lineWidth=u;ctx.globalAlpha=.8;ctx.stroke(g.axes);ctx.stroke(g.major);ctx.globalAlpha=.42;ctx.stroke(g.minor);ctx.globalAlpha=.98;ctx.font='bold '+10*u+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='bottom';
+      for(const [x,y] of g.marks)ctx.fillText(fmt303(h),x,y-4*u);ctx.restore();
+    }
     const tierColor279=k=>tierColors279[Math.min(6,Math.max(0,k))];
     let glass277=null,tierLocked279=false;
     function focus277(){
@@ -4682,6 +4833,7 @@
       }
       updatePickerPosition252();
       for(const p of [hud,menu,document.getElementById('smartPicker252')])if(p){draggable302(p);clampPanel302(p);}
+      layoutGauge303();
     }
     // Use saved nodes, not derived carriageway cuts or reversed display lanes.
     let headCache276;
@@ -4774,7 +4926,7 @@
     const slope246=mode=>mode==='up'?1:mode==='down'?-1:0;
     const nextHeight246=(h,len,mode=pendingSlope)=>{
       const dh=slope246(mode)*quant248(Math.min(.5,Math.max(0,len*MAX_TIER_RISE_PER_TILE)));
-      return quant248(h+dh);
+      return Math.max(0,Math.min(MAX_ELEVATION,Math.abs(h-quant248(h))>1e-8?h+dh:quant248(h+dh)));
     };
     function spanLength246(s){
       return s.arc242?(s.arc242.axis?spiral(s.arc242,0).length:dist(s.from,s.arc242.center)*(s.arc242.span||1)*Math.PI/2):dist(s.from,s.to);
@@ -6646,6 +6798,7 @@
         return applyPenMerge287(plan);
       }
       if(!s){sync();return;}
+      if([s.h0,s.h1].some(h=>Math.abs(h-quant248(h))>1e-8))s.exactHeight287=true;
       const parts=manualStroke?splitPoints247(state.lanes237,[{p:s.from,h:s.h0}]):splitAtEnds(s),error=invalid(s,parts);
       if(error){fail249(s,error,parts);return;}
       // A snapped tap may split two spans. Undo restores both in the same operation.
@@ -7683,9 +7836,9 @@
       ctx.restore();
     }
     function ghost(ctx,night){
-      updateHandles245();
+      updateHandles245();updateGauge303();
       if(state.undergroundView)return;
-      updateGlass277();if(glass277)drawGlass277(ctx,glass277);sight302(ctx);
+      updateGlass277();if(glass277)drawGlass277(ctx,glass277);sight302(ctx);drawGaugeWorld303(ctx);
       if(state.tool==='select'&&edit&&!menu.hidden){
         badge(ctx,edit,fmt(edit.h),-26,tierTint302(edit.h));
         if(aim)badge(ctx,aim,'Đích '+fmt(aim.h),12);
@@ -7811,6 +7964,7 @@
     }
     function info(){
       updateGlass277();
+      updateGauge303();
       const type=edit.s?('Cao tốc '+(network().lanes.some(l=>l.source===edit.s&&l.group)?4:count(edit.s))+' làn · '+(edit.end?'Nút':'Đoạn')):edit.curve||isRoadType(edit.cell?.type)?'Đường':'Bệ';
       const steep=!!edit.s&&state.lanes237.some(s=>grade246(s)>GRADE_WARN246+1e-9&&(s===edit.s||[s.from,s.to].some(p=>dist(p,edit.p)<1e-5)));
       const out=menu.querySelector('output');
@@ -7828,16 +7982,16 @@
         button.disabled=tierLocked279&&(tier277(edit.h)+Math.sign(d)<0||tier277(edit.h)+Math.sign(d)>tier277(MAX_ELEVATION));
       }
     }
-    function adjust(h){
+    function adjust(h,exact303=false){
       if(h<0||h>MAX_ELEVATION)return toast('Cao độ từ 0 đến 6');
       const pickedHeight=edit.h;
-      h=quant248(h);const shift=edit.s&&!edit.end?Math.round((h-pickedHeight)*4)/4:h-pickedHeight;
+      h=exact303?h:quant248(h);const shift=edit.s&&!edit.end&&!exact303?Math.round((h-pickedHeight)*4)/4:h-pickedHeight;
       if(edit.s){
         if(!state.lanes237.includes(edit.s))return reset();
         const s=edit.s,changes=new Map();
         for(const k of ['from','to']){
           if(edit.end&&edit.end!==k)continue;
-          const old=k==='from'?s.h0:s.h1,next=edit.end?h:quant248(old+shift);
+          const old=k==='from'?s.h0:s.h1,next=edit.end?h:exact303?old+shift:quant248(old+shift);
           if(next<0||next>MAX_ELEVATION)return toast('Cao độ từ 0 đến 6');
           changes.set(node(s[k],old),next);
         }
@@ -7849,12 +8003,12 @@
           for(const [p,old] of [[mate.from,mate.h0],[mate.to,mate.h1]]){
             const t=dot(delta(s.from,p),heading(s))/dist(s.from,s.to);
             if(edit.end?Math.abs(t-(edit.end==='from'?0:1))>.001:t<-.001||t>1.001)continue;
-            changes.set(node(p,old),quant248(old+shift));
+            changes.set(node(p,old),exact303?old+shift:quant248(old+shift));
           }
         }
         let list=state.lanes237.map(l=>{
           const h0=changes.get(node(l.from,l.h0))??l.h0,h1=changes.get(node(l.to,l.h1))??l.h1;
-          return h0===l.h0&&h1===l.h1?l:{...l,h0,h1};
+          return h0===l.h0&&h1===l.h1?l:{...l,h0,h1,...(exact303?{exactHeight287:true}:{})};
         });
         // A paired deck must not silently separate vertically at a cut span.
         // If a partial edit cannot retain its common grade, leave both unchanged.
@@ -7955,7 +8109,7 @@
       const started278=performance.now();preview=null;
       if(!hud)return;
       network();updateGlass277();
-      hud.hidden=state.tool!=='lane237';
+      hud.hidden=state.tool!=='lane237';updateGauge303();
       const output=hud.querySelector('output'),d=exitDirection();
       const next=pen&&(dir!==null?draft():ghostTurn?arcDraft(ghostTurn):null), nominalLen=dpadLength300();
       if(next&&state.tool==='lane237'){
@@ -8213,7 +8367,7 @@
       const css252=document.createElement('style');
       css252.textContent='#smartPicker252{position:fixed;left:50%;transform:translateX(-50%);bottom:8px;z-index:1450;box-sizing:border-box;width:max-content;max-width:calc(100vw - 12px);padding:6px;border-radius:12px;background:#24363df5;color:#fff;font:700 11px system-ui;text-align:center;box-shadow:0 3px 12px #0005;touch-action:manipulation}#smartPicker252[hidden]{display:none!important}#smartPicker252 .choices252{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:4px}#smartPicker252 button{border:0;border-radius:8px;padding:6px;min-height:35px;background:#526a74;color:#fff;font:inherit;cursor:pointer}#smartPicker252 button[aria-pressed=true]{background:#ffda83;color:#382b18;box-shadow:inset 0 0 0 2px #fff4c8}#smartPicker252 .confirm252{width:100%;margin-top:4px;background:#9de5cd;color:#123e37}';
       document.head.append(css252);
-      document.body.append(hud,menu,pickerUI252);
+      document.body.append(hud,menu,pickerUI252);initGauge303();
       document.addEventListener('pointerdown',e=>{
         if(picker252&&!pickerUI252.contains(e.target)&&e.target!==canvas&&!e.target.closest?.('[data-dock282]'))clearPicker252();
       },true);
