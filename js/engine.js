@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v330-clean-road-baseline';
+    badge.id='build-version307';badge.textContent='v331-no-wireframe';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -4515,7 +4515,7 @@
       }
       const g=sightMemo302,u=1/state.cam.zoom,c=tierTint302(h);
       ctx.save();ctx.fillStyle=ctx.strokeStyle=c;ctx.globalAlpha=.18;ctx.fill(g.fill);ctx.lineWidth=u;ctx.globalAlpha=.8;ctx.stroke(g.edges);
-      ctx.setLineDash([5*u,5*u]);ctx.stroke(g.center);ctx.globalAlpha=.3;if(!blueprintActive317())ctx.stroke(g.drops);ctx.stroke(g.other);
+      ctx.setLineDash([5*u,5*u]);ctx.stroke(g.center);ctx.globalAlpha=.3;ctx.stroke(g.drops);ctx.stroke(g.other);
       ctx.setLineDash([]);ctx.globalAlpha=.95;ctx.lineWidth=1.6*u;ctx.stroke(g.same);ctx.restore();
     }
     // V303: a cached, read-only corridor probe, with height edits through existing validation.
@@ -4806,7 +4806,7 @@
     }
     function updateGauge303(){
       if(!gauge303)return;
-      if(blueprintActive317()||compare319.on){gauge303.hidden=true;hideLaser304();return;}
+      if(compare319.on){gauge303.hidden=true;hideLaser304();return;}
       const active=!state.undergroundView&&(state.tool==='lane237'||(state.tool==='select'&&edit&&menu&&!menu.hidden&&!!(edit.s||edit.curve||isRoadType(edit.cell?.type))));
       if(!active){if(!gauge303.hidden)gauge303.hidden=true;gaugeDrag303=null;gaugeUIKey303='';return;}
       const f=focus277(),q=target303(f),h=gaugeDrag303?.focus===f?gaugeDrag303.h:f?.h;
@@ -5068,7 +5068,7 @@
     }
     function drawGaugeWorld303(ctx){
       const rawFocus=focus277(),f=validFocus307(rawFocus)?rawFocus:null;
-      if(blueprintActive317()||compare319.on||cityView173||state.undergroundView||!f){hideLaser304();return;}
+      if(compare319.on||cityView173||state.undergroundView||!f){hideLaser304();return;}
       const u=1/state.cam.zoom,net=network();
       const sx=p=>(p[0]-state.cam.x)/u+vw/2,sy=p=>(p[1]-state.cam.y)/u+vh/2;
       const occupied=[],ui=hudBounds306();
@@ -5204,14 +5204,9 @@
       }
       ctx.restore();
     }
-    let pill320=null,collectPill320=false;
     function badge(ctx,q,label,dy=-26,color='#ffea9e'){
       if(compare319.on)return;
-      if(blueprintActive317()&&collectPill320){
-        if(!validFocus307(q))return;
-        const rank=/chồng|chui|lọt lòng|cắt|dính|thiếu/i.test(label)?5:/THẲNG HÀNG|BẰNG NHAU|Lệch|D =/.test(label)?4:/Còn|Cung|Khớp/i.test(label)?3:1;
-        if(!pill320||rank>=pill320.rank)pill320={q,label,dy,color,rank};return;
-      }
+
       const [x,y]=project(q.p,q.h),z=state.cam.zoom;
       ctx.save();ctx.translate(x,y);ctx.scale(1/z,1/z);
       ctx.font='bold 11px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
@@ -8186,131 +8181,27 @@
 }
 
 
-    // V330 clean baseline: cached two-color linework only, read-only geometry.
-    const bp317={session:false,on:true,net:null,grid:null,curves:null,rev:'',paths:null,canvas:null,key:''};
-    function blueprintActive317(){
-      const active=!state.undergroundView&&(state.tool==='lane237'||state.tool==='select'&&!!edit&&!!menu&&!menu.hidden&&!!(edit.s||edit.curve||isRoadType(edit.cell?.type)));
-      if(active!==bp317.session){bp317.session=active;bp317.on=true;bp317.key='';if(active)bp317.paths=null;dirty313=true;if(!active)clearCompare319();}
-      return active&&bp317.on;
-    }
-    function blueprintButtons317(){
-      const active=blueprintActive317();
-      for(const panel of [hud,menu]){
-        const t=panel?.querySelector('[data-blueprint317]');
-        if(t){t.hidden=!bp317.session;t.textContent=active?'Khung dây':'Đầy đủ';t.setAttribute('aria-pressed',String(active));}
-      }
-      return active;
-    }
-    function blueprintToggle317(){blueprintActive317();bp317.on=!bp317.on;bp317.key='';if(bp317.on)bp317.paths=null;dirty313=true;blueprintButtons317();layout252();}
-    const blueprintGround330='#dce4ea',blueprintHigh330='#98c9ef',blueprintPreview330='#a5f3d4';
-    function blueprintPaths317(net){
-      const origin=project([0,0]),camera=[...delta(origin,project([1,0])),...delta(origin,project([0,1]))].join(',');
-      const rev=[shadowCityRevision39,trafficRoadRevision38,shore201.revision,MAP_SIZE,camera].join(':');
-      if(bp317.net===net&&bp317.grid===state.grid&&bp317.curves===state.curveRoads&&bp317.rev===rev&&bp317.paths)return bp317.paths;
-      const roads=[],grid=new Path2D(),ends=[],keys=new Set();
-      const mark=q=>{
-        if(!q||!validPoint307(q.p)||!Number.isFinite(q.h))return;
-        const k=node(q.p,q.h);if(keys.has(k))return;keys.add(k);ends.push({p:project(q.p,q.h),h:q.h});
-      };
-      for(let i=0;i<=MAP_SIZE;i++){const k=i-.5;for(const pair of [[[k,-.5],[k,MAP_SIZE-.5]],[[-.5,k],[MAP_SIZE-.5,k]]]){const p=pair.map(v=>{const q=gridToIso(...v);return [q.x,q.y];});grid.moveTo(...p[0]);grid.lineTo(...p[1]);}}
+    // World-space road samples used only by the two-point measurement.
+    function compareRoadSamples331(net){
+      const roads=[];
       for(const l of net.lanes){
-        const r=width(l.s)/2,points=l.pts;if(points.length<2)continue;
-        roads.push({points,left:points.map(q=>project(section(l,q,-r),q.h)),right:points.map(q=>project(section(l,q,r),q.h)),r,source:l.source,directed:true});
-        if(l.a.ins.length!==1||l.a.outs.length!==1)mark(points[0]);
-        if(l.b.ins.length!==1||l.b.outs.length!==1)mark(points.at(-1));
+        if(l.pts.length>=2)roads.push({points:l.pts});
       }
       for(const {x,y} of occupiedCells56()){
         const c=state.grid[y]?.[x];if(!c||!isRoadType(c.type))continue;
-        const mask=roadMask(x,y),h=gridHeight(x,y),r=diagWidths209().asphalt*.5;
+        const mask=roadMask(x,y),h=gridHeight(x,y);
         const dirs=[[0,-1,1],[1,0,2],[0,1,4],[-1,0,8]].filter(d=>mask&d[2]);
         if(!dirs.length)dirs.push([0,-1,0],[0,1,0]);
         for(const [dx,dy] of dirs){
-          const p=[x,y],q=[x+dx*.5,y+dy*.5],z=gridHeight(q[0],q[1]),points=[{p,h},{p:q,h:Number.isFinite(z)?z:h}];
-          const side=k=>points.map(a=>project(add(a.p,[-dy,dx],k),a.h));
-          roads.push({points,left:side(-r),right:side(r),r,directed:false});
+          const p=[x,y],q=[x+dx*.5,y+dy*.5],z=gridHeight(q[0],q[1]);
+          roads.push({points:[{p,h},{p:q,h:Number.isFinite(z)?z:h}]});
         }
-        if(mask&&!(mask&(mask-1)))mark({p:[x,y],h});
       }
       for(const {c,g} of curveTopology215().items){
-        const h=c.base243||0,points=g.nodes.map(q=>({p:q.p,h})),r=g.outer;
-        if(points.length<2)continue;
-        roads.push({points,left:g.nodes.map(q=>project(curveOffset215(q,-r),h)),right:g.nodes.map(q=>project(curveOffset215(q,r),h)),r,directed:false});
-        mark(points[0]);mark(points.at(-1));
+        const h=c.base243||0,points=g.nodes.map(q=>({p:q.p,h}));
+        if(points.length>=2)roads.push({points});
       }
-      // Broad phase only detects physical overlap beneath a higher deck.
-      const buckets=new Map(),cell=2;
-      for(const road of roads)for(let i=1;i<road.points.length;i++){
-        const a=road.points[i-1],b=road.points[i],r=road.r;if(Math.max(a.h,b.h)<.15)continue;
-        for(let x=Math.floor((Math.min(a.p[0],b.p[0])-r)/cell);x<=Math.floor((Math.max(a.p[0],b.p[0])+r)/cell);x++)
-          for(let y=Math.floor((Math.min(a.p[1],b.p[1])-r)/cell);y<=Math.floor((Math.max(a.p[1],b.p[1])+r)/cell);y++){
-            const k=x+':'+y;if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push({road,a,b});
-          }
-      }
-      function hidden(road,p,h){
-        for(const o of buckets.get(Math.floor(p[0]/cell)+':'+Math.floor(p[1]/cell))||[]){
-          if(o.road===road)continue;
-          const v=delta(o.a.p,o.b.p),t=Math.max(0,Math.min(1,dot(delta(o.a.p,p),v)/(dot(v,v)||1)));
-          if(o.a.h+(o.b.h-o.a.h)*t-h>=.85&&dist(p,add(o.a.p,v,t))<=o.road.r)return true;
-        }return false;
-      }
-      const layer=()=>({edge:new Path2D(),underEdge:new Path2D(),core:new Path2D(),under:new Path2D(),arrows:new Path2D()});
-      const ground=layer(),high=layer(),ink=h=>h>1e-7?high:ground;
-      const line=(path,a,b)=>{path.moveTo(...a);path.lineTo(...b);};
-      for(const road of roads){
-        let travel=0,nextArrow=.8;
-        for(let i=1;i<road.points.length;i++){
-          const a=road.points[i-1],b=road.points[i],len=dist(a.p,b.p),n=Math.max(1,Math.ceil(len/.12));
-          if(len<1e-9)continue;
-          for(let j=0;j<n;j++){
-            const t=j/n,u=(j+1)/n,m=(t+u)/2,p=mix(a.p,b.p,m),h=a.h+(b.h-a.h)*m;
-            const below=hidden(road,p,h),g=ink(h),path=below?g.under:g.core,edge=below?g.underEdge:g.edge;
-            line(path,project(mix(a.p,b.p,t),a.h+(b.h-a.h)*t),project(mix(a.p,b.p,u),a.h+(b.h-a.h)*u));
-            // Hidden edges are faint; the centerline stays readable under decks.
-            line(edge,mix(road.left[i-1],road.left[i],t),mix(road.left[i-1],road.left[i],u));
-            line(edge,mix(road.right[i-1],road.right[i],t),mix(road.right[i-1],road.right[i],u));
-          }
-          if(road.directed)while(nextArrow<=travel+len){
-            const t=(nextArrow-travel)/len,p=mix(a.p,b.p,t),h=a.h+(b.h-a.h)*t;
-            const u=unit(delta(project(a.p,a.h),project(b.p,b.h))),v=normal(u),q=project(p,h),back=add(q,u,-3.5),g=ink(h);
-            g.arrows.moveTo(...add(back,v,-2));g.arrows.lineTo(...q);g.arrows.lineTo(...add(back,v,2));
-            nextArrow+=HIGHWAY_ARROW_SPACING;
-          }
-          travel+=len;
-        }
-      }
-      bp317.net=net;bp317.grid=state.grid;bp317.curves=state.curveRoads;bp317.rev=rev;bp317.key='';
-      return bp317.paths={roads,grid,ends,ground,high};
-    }
-    function paintStartPoints320(ctx){
-      if(state.tool!=='lane237'||pen&&!compare319.on)return;
-      const u=1/state.cam.zoom;
-      ctx.save();try{ctx.setLineDash([]);ctx.lineWidth=1.1*u;ctx.strokeStyle='#b9d2de';ctx.globalAlpha=.9;
-        for(const q of blueprintPaths317(network()).ends){if(!visible306(q.p,12))continue;ctx.beginPath();ctx.arc(...q.p,3*u,0,Math.PI*2);ctx.stroke();}
-      }finally{ctx.restore();}
-    }
-    function blueprintRender317(ctx){
-      const paths=blueprintPaths317(network()),cam=state.cam,z=cam.zoom,scale=Math.min(dpr,1.5),w=Math.max(1,Math.round(vw*scale)),h=Math.max(1,Math.round(vh*scale));
-      const key=[cam.x,cam.y,z,w,h,bp317.rev].join(':');
-      if(!bp317.canvas)bp317.canvas=document.createElement('canvas');
-      const cv=bp317.canvas;
-      if(bp317.key!==key){
-        if(cv.width!==w)cv.width=w;if(cv.height!==h)cv.height=h;
-        const g=cv.getContext('2d');g.setTransform(scale,0,0,scale,0,0);g.fillStyle='#24333e';g.fillRect(0,0,vw,vh);
-        g.save();g.translate(vw/2,vh/2);g.scale(z,z);g.translate(-cam.x,-cam.y);
-        g.lineWidth=.5/z;g.strokeStyle='#384b58';g.stroke(paths.grid);
-        g.lineCap='round';g.lineJoin='round';g.shadowBlur=0;
-        for(const [layer,color] of [[paths.ground,blueprintGround330],[paths.high,blueprintHigh330]]){
-          g.strokeStyle=color;
-          g.globalAlpha=.42;g.lineWidth=.75/z;g.stroke(layer.edge);
-          g.globalAlpha=.9;g.lineWidth=1.25/z;g.stroke(layer.core);
-          g.globalAlpha=.35;g.lineWidth=.75/z;g.setLineDash([4/z,4/z]);g.stroke(layer.underEdge);
-          g.globalAlpha=.88;g.lineWidth=1.15/z;g.stroke(layer.under);g.setLineDash([]);
-          g.globalAlpha=.9;g.lineWidth=1/z;g.stroke(layer.arrows);
-        }
-        g.restore();bp317.key=key;
-      }
-      ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(cv,0,0,vw,vh);
-      ctx.save();try{ctx.translate(vw/2,vh/2);ctx.scale(z,z);ctx.translate(-cam.x,-cam.y);lanes237.ghost(ctx,false);}finally{ctx.restore();}
+      return roads;
     }
 
     function paint(ctx,night,visible,cars=null){
@@ -8771,6 +8662,9 @@
       for(const panel of [hud,menu]){const b=panel?.querySelector('[data-compare319]');if(b){b.textContent='So 2 điểm';b.setAttribute('aria-pressed','false');}}
       dirty313=true;
     }
+    function serviceCompare331(){
+      if(compare319.on&&(state.undergroundView||!(state.tool==='lane237'||state.tool==='select'&&edit&&menu&&!menu.hidden&&!!(edit.s||edit.curve||isRoadType(edit.cell?.type)))))clearCompare319();
+    }
     function toggleCompare319(){
       if(compare319.on){clearCompare319();return;}
       ruler316.enabled=false;ruler316.a=ruler316.b=ruler316.pending=null;rulerButton316();
@@ -8844,7 +8738,7 @@
         const r=canvas.getBoundingClientRect(),q=pickCompare319(screenToWorld(e.clientX-r.left,e.clientY-r.top));
         if(q){
           if(!compare319.a||compare319.b){compare319.a=q;compare319.b=compare319.m=null;for(const panel of [hud,menu]){const el=panel?.querySelector('[data-compare-result319]');if(el)el.hidden=true;}}
-          else if(dist(q.p,compare319.a.p)>.001||Math.abs(q.h-compare319.a.h)>.001){const m=compareMetrics319(compare319.a,q,blueprintPaths317(network()).roads);if(m){compare319.b=q;compare319.m=m;}}
+          else if(dist(q.p,compare319.a.p)>.001||Math.abs(q.h-compare319.a.h)>.001){const m=compareMetrics319(compare319.a,q,compareRoadSamples331(network()));if(m){compare319.b=q;compare319.m=m;}}
         }
         dirty313=true;try{canvas.setPointerCapture(e.pointerId);}catch(_){}
       },{capture:true,passive:false});
@@ -8911,7 +8805,7 @@
       const q={p:add(f.p,g.n,reach*side),h:f.h};
       if(!b){const a={p:add(f.p,g.n,-reach),h:f.h};lineRuler316(ctx,a,q,'','#7de9ff',true);return;}
       const dh=b.q.h-f.h,aligned=Math.abs(b.along)<=.05,color=aligned?'#4ade80':'#facc15';
-      const label='Ngang '+reach.toFixed(2)+' ô · '+(aligned?'THẲNG HÀNG':'Lệch '+signed316(b.along)+' ô')+(blueprintActive317()||Math.abs(dh)>.001||pendingSlope!=='flat'?' · Δh '+signed316(dh):'');
+      const label='Ngang '+reach.toFixed(2)+' ô · '+(aligned?'THẲNG HÀNG':'Lệch '+signed316(b.along)+' ô')+' · Δh '+signed316(dh);
       lineRuler316(ctx,f,q,label,color,true);
       if(!aligned||Math.abs(dh)>.001)lineRuler316(ctx,q,b.q,'',color,true);
     }
@@ -9012,7 +8906,6 @@
       const o=at(0),a=at(-g.left),b=at(g.right),n=normal(unit(delta(o,at(1))));
       const line=(p,q,color,width)=>{ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...q);ctx.strokeStyle=color;ctx.lineWidth=width*u;ctx.stroke();};
       const label=(p,text,color,offset)=>{
-        if(blueprintActive317())return;
         const q=add(p,n,offset*u),w=ctx.measureText(text).width+10*u;
         ctx.fillStyle='rgba(12,23,32,.92)';ctx.fillRect(q[0]-w/2,q[1]-8*u,w,16*u);
         ctx.fillStyle=color;ctx.fillText(text,...q);
@@ -9032,8 +8925,7 @@
       line(project(add(g.center,perp,-reach),g.h),project(add(g.center,perp,reach),g.h),'rgba(248,250,252,.65)',1);
       ctx.setLineDash([]);line(add(o,n,-10*u),add(o,n,10*u),'#fff',3);label(o,'0','#fff',-12);
       const d=g.right-g.left,balanced=Math.abs(d)<=.050000001;
-      if(blueprintActive317())badge(ctx,{p:g.center,h:g.h},balanced?'d₁ | d₂ · BẰNG NHAU':'Lệch '+signed316(d)+' ô',-32,balanced?'#4ade80':'#facc15');
-      else label(o,balanced?'= CÂN':'Lệch '+(d>0?'+':'−')+Math.abs(d).toFixed(2)+' ô',balanced?'#4ade80':'#facc15',35);
+      label(o,balanced?'= CÂN':'Lệch '+(d>0?'+':'−')+Math.abs(d).toFixed(2)+' ô',balanced?'#4ade80':'#facc15',35);
       ctx.restore();
     }
     function bindSymmetryDrag315(){
@@ -9102,13 +8994,11 @@
     function ghost(ctx,night){
       updateHandles245();updateGauge303();
       if(state.undergroundView)return;
-      const bp=blueprintActive317();
-      if(bp){hideLaser304();paintStartPoints320(ctx);}
-      else if(!compare319.on){updateGlass277();if(glass277)drawGlass277(ctx,glass277);sight302(ctx);}else hideLaser304();
+      if(!compare319.on){updateGlass277();if(glass277)drawGlass277(ctx,glass277);sight302(ctx);}else hideLaser304();
       if(state.tool==='select'&&edit&&!menu.hidden){
         // CAD owns the active elevation labels (no duplicate tier badges).
       }
-      if(!compare319.on){activeOutline252(ctx);if(!bp||symMode315===true)drawSymmetry315(ctx);drawRuler316(ctx);}
+      if(!compare319.on){activeOutline252(ctx);drawSymmetry315(ctx);drawRuler316(ctx);}
 
       if(state.tool==='lane237'&&connectMode247){
         // The active A height is rendered by the CAD dimension.
@@ -9155,22 +9045,12 @@
       if(dir===null&&(!ghostTurn||!preview)){
         // The CAD dimension owns the tip label.
         ctx.save();ctx.beginPath();ctx.arc(...project(pen.p,pen.h),4.8/state.cam.zoom,0,Math.PI*2);
-        if(bp){ctx.strokeStyle=blueprintPreview330;ctx.lineWidth=1.3/state.cam.zoom;ctx.stroke();}else{ctx.fillStyle=tierTint302(pen.h);ctx.fill();}ctx.restore();if(bp)badge(ctx,pen,fmt(pen.h),-22,blueprintPreview330);return;
+        ctx.fillStyle=tierTint302(pen.h);ctx.fill();ctx.restore();return;
       }
       if(!preview||preview.list!==state.lanes237)return;
       const {l,error}=preview;
       ctx.save();ctx.globalAlpha=.54;
-      if(bp){
-        const ink=blueprintPreview330;ctx.globalAlpha=.92;
-        ctx.strokeStyle=ctx.fillStyle=ink;ctx.lineWidth=1.5/state.cam.zoom;
-        for(const part of preview.pieces||[l]){
-          if(!part?.pts?.length)continue;
-          const r=width(part.s)/2,pts=part.pts,side=k=>pts.map(q=>project(section(part,q,k),q.h));
-          const left=side(-r),right=side(r),outline=left.concat(right.slice().reverse());
-          ctx.beginPath();ctx.moveTo(...outline[0]);for(const p of outline.slice(1))ctx.lineTo(...p);ctx.closePath();ctx.stroke();
-          ctx.beginPath();ctx.moveTo(...project(pts[0].p,pts[0].h));for(const q of pts.slice(1))ctx.lineTo(...project(q.p,q.h));ctx.stroke();
-        }
-      }else for(const part of preview.pieces||[l])draw(ctx,part,night,'surface');
+      for(const part of preview.pieces||[l])draw(ctx,part,night,'surface');
       if(preview.pieces){
         ctx.beginPath();
         for(const [i,q] of l.pts.entries()){
@@ -9186,8 +9066,7 @@
         ctx.closePath();ctx.fillStyle='rgba(240,78,43,.72)';ctx.fill();ctx.strokeStyle='#ffb07d';ctx.lineWidth=1.5;ctx.stroke();
       }
       ctx.beginPath();ctx.arc(...project(pen.p,pen.h),4.8/state.cam.zoom,0,Math.PI*2);
-      if(bp){ctx.strokeStyle=blueprintPreview330;ctx.lineWidth=1.3/state.cam.zoom;ctx.stroke();}else{ctx.fillStyle=tierTint302(pen.h);ctx.fill();}ctx.restore();
-      if(bp){const h=l.s.h1,dh=h-pen.h;badge(ctx,{p:l.s.to,h},fmt(h)+' · Δh '+signed316(dh),-24,blueprintPreview330);}
+      ctx.fillStyle=tierTint302(pen.h);ctx.fill();ctx.restore();
       // The CAD dimension owns the tip label.
       // Preview elevation is indicated by the tier tint, not a second label.
     }
@@ -9246,7 +9125,7 @@
       const steep=!!edit.s&&state.lanes237.some(s=>grade246(s)>GRADE_WARN246+1e-9&&(s===edit.s||[s.from,s.to].some(p=>dist(p,edit.p)<1e-5)));
       const out=menu.querySelector('output');
       out.textContent=(aimMode?'Chạm đích trên bản đồ':aim?compare(edit,aim):type+' · '+fmt(edit.h))+(steep?' · ⚠ Dốc':'');
-      out.style.color=steep?'#ffb879':'';blueprintButtons317();
+      out.style.color=steep?'#ffb879':'';
       refreshMerge288(menu);
       menu.querySelector('[data-match]').textContent=aimMode?'Hủy nhắm':aim?'Khớp đích':'Nhắm đích';
       const lock=menu.querySelector('[data-lock]');
@@ -9473,7 +9352,6 @@
       for(const b of hud.querySelectorAll('[data-sweep315]')){b.disabled=!pen||follow266||connectMode247||!d;b.setAttribute('aria-pressed',String(+b.dataset.sweep315===quickSweep315));}
       output.title=output.textContent;output.textContent=compactStatus315(output.textContent,ghost310);
       const forceButton315=hud.querySelector('[data-force314]');forceButton315.setAttribute('aria-pressed',String(forceTrim314));forceButton315.textContent='Cắt lố tự động'+(forceTrim314?' ✓':'');
-      blueprintButtons317();
       layout252();
       const axisButton=hud.querySelector('[data-axis244]');
       if(axisButton){axisButton.setAttribute('aria-pressed',String(axisLock244));axisButton.textContent=axisLock244?'Khóa trục ✓':'Khóa trục';}
@@ -9490,7 +9368,7 @@
         b.setAttribute('aria-pressed',String(v===pendingSlope));
         b.disabled=!pen||(v==='up'&&pen.h>=MAX_ELEVATION)||(v==='down'&&pen.h<=0);
       }
-      flipButtons316();rulerButton316();blueprintButtons317();
+      flipButtons316();rulerButton316();
       for(const b of hud.querySelectorAll('[data-dir]')){
         b.disabled=!pen||connectMode247;b.setAttribute('aria-pressed',String(Number(b.dataset.dir)===dir));
       }
@@ -9507,7 +9385,7 @@
         '<div class="round245"><label for="round301">Bo gấp</label><input id="round301" data-round301 type="range" min="0" max="1000" step="1" value="350" aria-label="Bán kính bo góc"><span data-radiuslabel301></span></div>'+
         '<div class="round245 length309"><label for="length309">Chiều dài</label><input id="length309" data-length309 type="range" min="0.5" max="12" step="0.05" value="1.5" aria-label="Chiều dài đoạn đường"><span data-lengthlabel309>L=1.50 ô</span></div>'+
         '<div class="ramp315 confirm315"><button data-commit315 hidden>Chốt mẫu</button><button data-cancel315 hidden>Hủy mẫu</button></div>'+
-        '<button data-advanced245 aria-expanded="false">Nâng cao ▸</button></div>'+
+        '<div class="lane-width bottomRow331"><button data-advanced245 aria-expanded="false">Nâng cao ▸</button><button data-compare319 type="button" aria-pressed="false">So 2 điểm</button></div></div>'+
         '<div class="arcs242"><button data-ruler316 aria-pressed="false">Thước</button><button data-sym315 aria-pressed="false">Thước tâm · Auto</button><button data-symequal315 aria-pressed="false">Chia đều 2 bên</button><button data-axis244 aria-pressed="true">Khóa trục ✓</button><button data-follow266 aria-pressed="false">Bám mép</button><button data-force314 aria-pressed="false">Cắt lố tự động</button><button data-median312 aria-pressed="true">Tự gộp 8↔4</button><button data-autoraise253>Tự động nâng cầu trên: Tắt</button>'+
         '<div class="sweep315"><button data-sweep315="90">90°</button><button data-sweep315="180">180°</button><button data-sweep315="270">270°</button></div>'+
         '<div class="ramp315"><button data-ramp315="copy">Sao chép mẫu</button><button data-ramp315="mirror">Lật đối xứng</button></div></div>';
@@ -9572,7 +9450,7 @@
       hud.append(dockToggle282);
       css245.textContent="\n#lane237{box-sizing:border-box;width:356px;min-width:0;top:auto!important;right:auto!important;overscroll-behavior:contain;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(23,35,45,.96)!important;touch-action:manipulation;gap:5px;padding:5px;border-radius:12px}\n#lane237[hidden],#lane237 [hidden],#laneActions237 [hidden]{display:none!important}\n#lane237:not(.dockFold282){display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;justify-content:stretch;overflow-wrap:anywhere}\n#lane237 .dpadHeader315{grid-column:1/-1;box-sizing:border-box;width:100%;min-width:0;min-height:26px;padding:3px 30px 3px 31px;display:flex;align-items:center;justify-content:center;text-align:center}\n#lane237 .dpadHeader315 output{white-space:normal;overflow-wrap:anywhere;line-height:1.25;font-size:10px;min-width:0;color:#8bffb0}\n#lane237:not(.dockFold282) .compass{display:grid;grid-template:36px 36px/36px 36px;gap:4px;place-items:center;align-self:center;min-width:0}\n#lane237:not(.dockFold282) .compass button{width:36px;height:36px;min-height:0;padding:0;font:800 22px/1 sans-serif;border-radius:8px}\n#lane237:not(.dockFold282) .controls{display:grid;gap:4px;min-width:0;max-width:100%;width:100%;box-sizing:border-box}\n#lane237:not(.dockFold282) .controls>.lane-width,#lane237:not(.dockFold282) .controls>.mainRow315{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;min-width:0;width:100%;box-sizing:border-box}\n#lane237:not(.dockFold282) .controls>.mainRow315{grid-template-columns:repeat(3,minmax(0,1fr))}\n#lane237:not(.dockFold282) .controls button,#lane237:not(.dockFold282) .arcs242 button{box-sizing:border-box;min-width:0;max-width:100%;margin:0;min-height:28px;padding:3px 4px;white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip;font-size:10px;line-height:1.2;border-radius:7px}\n#lane237 .controls .lane-width button{width:100%}\n#lane237 .controls>.round245{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px;width:100%;min-width:0;box-sizing:border-box;font-size:10px;white-space:normal}\n#lane237 .round245 label{white-space:normal;line-height:1.15}\n#lane237 .round245 input[type=range]{width:100%;min-width:0;margin:0;min-height:28px;accent-color:#a7e8cf;touch-action:pan-x!important;pointer-events:auto}\n#lane237 [data-radiuslabel301],#lane237 [data-lengthlabel309]{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;font-size:10px}\n#lane237 [data-advanced245]{min-height:24px!important;padding:2px 6px!important;background:transparent;color:#fff;border:1px solid #ffffff50}\n#lane237:not(.advanced245) .arcs242,#lane237:not(.following273) .edge273,#lane237.following273 .round245,#lane237.following273 .sweep315,#lane237.following273 .arcs242 .ramp315{display:none!important}\n#lane237.advanced245:not(.dockFold282) .arcs242{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;width:100%;min-width:0;max-width:100%;box-sizing:border-box;align-items:stretch;justify-content:flex-start;padding-top:5px;border-top:1px solid #ffffff30}\n#lane237 .arcs242>button{flex:1 1 95px;min-width:0}\n#lane237 .arcs242>div,#lane237 .confirm315,#lane237 .edge273{display:flex;flex-wrap:wrap;gap:6px;width:100%;min-width:0;max-width:100%;box-sizing:border-box}\n#lane237 .arcs242>div>button,#lane237 .confirm315>button,#lane237 .edge273>button{flex:1 1 0}\n#lane237 .confirm315:not(:has(button:not([hidden]))){display:none}\n#lane237 [data-nextedge268]{background:#9ce6c7;color:#173f35;font-weight:800;touch-action:manipulation}\n#lane237 [data-raise249]{background:#f5ca84;color:#392c1b;border:1px solid #fff0c2;font-weight:800}\n#lane237 [data-dock282]{position:absolute;top:5px;right:5px;width:26px;min-height:25px;padding:0;border:1px solid #ffffff60;background:#526a74;color:#fff;font:800 16px/1 system-ui;z-index:2;touch-action:manipulation}\n#lane237.dockFold282{display:flex;width:max-content;padding:3px!important;gap:0!important;border-radius:999px;overflow:visible!important;min-height:0!important;justify-content:center}\n#lane237.dockFold282>:not([data-dock282]){display:none!important}\n#lane237.dockFold282 [data-dock282]{position:static;width:auto;min-height:32px;padding:4px 12px;border-radius:999px;font:700 11px system-ui;background:#9de5cd;color:#123e37;border:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}\n[data-grip302]{position:absolute;left:50%;top:0;transform:translateX(-50%);width:68px;height:17px;text-align:center;line-height:16px;letter-spacing:4px;cursor:grab;touch-action:none;user-select:none;color:#cbd5e1;z-index:5}\n#lane237 [data-grip302]{left:5px;top:5px;transform:none;width:26px;height:25px;line-height:25px;letter-spacing:1px}\n#lane237.dockFold282 [data-grip302]{display:none!important}\n#laneActions237{padding-block:4px;padding-top:19px!important;max-width:calc(100vw - 12px)!important;box-sizing:border-box}\n#laneActions237 aside{gap:3px}\n#lane237 [data-mergerow288],#laneActions237 [data-mergerow288]{display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%;padding:3px 0}\n#laneActions237 [data-mergerow288]{flex:1 0 100%}\n#lane237 [data-merge288],#laneActions237 [data-merge288]{background:#9de5cd;color:#123e37;border:1px solid #c8ffe4;border-radius:8px;font-weight:900;min-height:36px;padding:5px 9px;touch-action:manipulation}\n#lane237 [data-merge288]:disabled,#laneActions237 [data-merge288]:disabled{opacity:.65}\n[data-mergerow288] span{flex:1;min-width:65px;font:700 11px/1.35 system-ui;white-space:normal;overflow-wrap:anywhere}\n#cornerLayer245{position:fixed;inset:0;z-index:1350;pointer-events:none}#cornerLayer245[hidden]{display:none}\n#cornerLayer245 .corner245{position:absolute;width:30px;height:30px;padding:0;transform:translate(-50%,-50%);border:0;background:transparent;pointer-events:auto;touch-action:none;cursor:grab}\n#cornerLayer245 .corner245:after{content:\"\";position:absolute;inset:7px;background:#ffdc8a;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 5px #253b43bb}\n@media(max-width:330px){#lane237:not(.dockFold282){grid-template-columns:60px minmax(0,1fr);gap:3px;padding:4px}#lane237:not(.dockFold282) .compass{grid-template:28px 28px/28px 28px;gap:3px}#lane237:not(.dockFold282) .compass button{width:28px;height:28px;font-size:19px}#lane237 .controls>.round245{grid-template-columns:minmax(0,1fr) auto}#lane237 .round245 input{grid-row:2;grid-column:1/-1}}\n@media(max-height:420px) and (orientation:landscape){#lane237:not(.dockFold282) .controls{gap:3px}#lane237:not(.dockFold282) .controls button{min-height:24px}#lane237 .round245 input[type=range]{min-height:22px}}\n";
        document.head.append(css245);
-      css245.textContent+="\n@media (max-height:520px) and (orientation:landscape){\n#lane237:not(.dockFold282){grid-template-columns:60px minmax(0,1fr);gap:2px;padding:3px;border-radius:8px;align-items:center;overflow-y:auto!important}\n#lane237 .dpadHeader315{min-height:22px;padding:2px 28px;font-size:9px}\n#lane237:not(.dockFold282) .compass{grid-template:28px 28px/28px 28px;gap:2px}\n#lane237:not(.dockFold282) .compass button{width:28px;height:28px;font-size:18px;min-height:0}\n#lane237:not(.dockFold282) .controls{grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}\n#lane237:not(.dockFold282) .controls>*{grid-column:1/-1}\n#lane237:not(.dockFold282) .controls>.lane-width,#lane237:not(.dockFold282) .controls>.round245{grid-column:span 3;gap:2px}\n#lane237:not(.dockFold282) .controls>.mainRow315{gap:2px}\n#lane237:not(.dockFold282) .controls button,#lane237:not(.dockFold282) .arcs242 button{min-height:22px;padding:2px 3px;font-size:9px;line-height:1.1}\n#lane237:not(.dockFold282) .controls>.round245{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;font-size:9px}\n#lane237 .round245 label{grid-row:1;grid-column:1}\n#lane237 .round245 span{grid-row:1;grid-column:2;font-size:9px!important}\n#lane237 .round245 input[type=range]{grid-row:2;grid-column:1/-1;min-height:19px;height:19px;touch-action:pan-x!important}\n#lane237:not(.dockFold282) .controls>[data-advanced245],#lane237:not(.dockFold282) .controls>[data-blueprint317],#lane237:not(.dockFold282) .controls>[data-compare319]{grid-column:span 2;min-height:22px!important;padding:2px!important}\n#lane237 [data-grip302],#lane237 [data-dock282]{top:2px;height:20px;min-height:20px;width:24px;line-height:20px}\n#lane237.advanced245:not(.dockFold282) .arcs242{gap:2px;padding-top:2px}\n#lane237 .arcs242>div,#lane237 .confirm315,#lane237 .edge273{gap:2px}\n#lane237 [data-mergerow288]{padding:1px 0;gap:2px}\n#lane237 [data-mergerow288] button{min-height:22px!important}\n#lane237 [data-mergerow288] span{font-size:9px;line-height:1.1}\n#lane237 [data-compare-result319]{padding:1px!important;font-size:9px!important}\n}";
+      css245.textContent+="\n@media (max-height:520px) and (orientation:landscape){\n#lane237:not(.dockFold282){grid-template-columns:60px minmax(0,1fr);gap:2px;padding:3px;border-radius:8px;align-items:center;overflow-y:auto!important}\n#lane237 .dpadHeader315{min-height:22px;padding:2px 28px;font-size:9px}\n#lane237:not(.dockFold282) .compass{grid-template:28px 28px/28px 28px;gap:2px}\n#lane237:not(.dockFold282) .compass button{width:28px;height:28px;font-size:18px;min-height:0}\n#lane237:not(.dockFold282) .controls{grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}\n#lane237:not(.dockFold282) .controls>*{grid-column:1/-1}\n#lane237:not(.dockFold282) .controls>.lane-width,#lane237:not(.dockFold282) .controls>.round245{grid-column:span 3;gap:2px}\n#lane237:not(.dockFold282) .controls>.mainRow315{gap:2px}\n#lane237:not(.dockFold282) .controls button,#lane237:not(.dockFold282) .arcs242 button{min-height:22px;padding:2px 3px;font-size:9px;line-height:1.1}\n#lane237:not(.dockFold282) .controls>.round245{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;font-size:9px}\n#lane237 .round245 label{grid-row:1;grid-column:1}\n#lane237 .round245 span{grid-row:1;grid-column:2;font-size:9px!important}\n#lane237 .round245 input[type=range]{grid-row:2;grid-column:1/-1;min-height:19px;height:19px;touch-action:pan-x!important}\n#lane237:not(.dockFold282) .controls>.bottomRow331{grid-column:1/-1}#lane237:not(.dockFold282) .bottomRow331>button{min-height:22px!important;padding:2px!important}\n#lane237 [data-grip302],#lane237 [data-dock282]{top:2px;height:20px;min-height:20px;width:24px;line-height:20px}\n#lane237.advanced245:not(.dockFold282) .arcs242{gap:2px;padding-top:2px}\n#lane237 .arcs242>div,#lane237 .confirm315,#lane237 .edge273{gap:2px}\n#lane237 [data-mergerow288]{padding:1px 0;gap:2px}\n#lane237 [data-mergerow288] button{min-height:22px!important}\n#lane237 [data-mergerow288] span{font-size:9px;line-height:1.1}\n#lane237 [data-compare-result319]{padding:1px!important;font-size:9px!important}\n}";
       directions.forEach(([x,y],i)=>{
         if(i%2===0)return;
         const b=document.createElement('button');b.textContent='↑↗→↘↓↙←↖'[i];b.dataset.dir=i;
@@ -9623,11 +9501,9 @@
         '<button data-match>Nhắm đích</button><button data-lock>Khóa theo tầng</button><button data-sym315 aria-pressed="false">Thước tâm · Auto</button><button data-symequal315 aria-pressed="false">Chia đều 2 bên</button></aside><button aria-label="Đóng">×</button>';
       const [toggle,reverse,remove]=menu.querySelectorAll('button');
       for(const panel of [hud,menu]){
-        const t=document.createElement('button'),c=document.createElement('button');t.type=c.type='button';t.dataset.blueprint317='';c.dataset.compare319='';
-        t.textContent='Khung dây';c.textContent='So 2 điểm';t.title='Khung dây | Đầy đủ';t.onclick=blueprintToggle317;c.onclick=toggleCompare319;
-        const host=panel===hud?hud.querySelector('.controls'):menu;
-        t.style.cssText=c.style.cssText='font-size:10px;min-height:25px;max-width:100%;white-space:normal';
-        host.append(t,c);
+        const c=panel===hud?hud.querySelector('[data-compare319]'):document.createElement('button');
+        c.type='button';c.dataset.compare319='';c.textContent='So 2 điểm';c.setAttribute('aria-pressed','false');c.onclick=toggleCompare319;
+        if(panel===menu){c.style.cssText='font-size:10px;min-height:25px;max-width:100%;white-space:normal';menu.append(c);}
         const result=document.createElement('div');result.dataset.compareResult319='';result.hidden=true;result.style.cssText='font:600 10px/1.3 monospace;white-space:normal;overflow-wrap:anywhere;padding:3px;grid-column:1/-1;flex:1 0 100%;background:#14212b;border-radius:5px';panel.append(result);
       }
       menu.querySelector('[data-merge288]').onclick=()=>clickMerge288(menu);
@@ -9857,7 +9733,7 @@
       if(hover)badge(ctx,hit,'Xóa: '+count(hit.s)+' làn · h = '+fmt(hit.h),-26,'#ff9b97');
     }
     const matches=(edge,end,s)=>Math.abs(dot(delta(edge.p,end.p),normal(edge.dir)))<width(s)*.72;
-    return {blueprintActive317,blueprintRender317,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost:(ctx,night)=>{const bp=blueprintActive317();pill320=null;collectPill320=bp;ctx.save();try{ghost(ctx,night);if(bp){const f=focus277();if(validFocus307(f)){const q=visibleTargets306(f)[0];const g=drawGuide305(ctx,f,q);if(g?.feedback){refreshTrim314(g);const label=compactStatus315(g.feedback.text,g);badge(ctx,g.feedback.mark,label,-26,g.feedback.color);if(sliderActive305&&sliderOutput311&&!compare319.on){if(sliderOutput311.textContent!==label)sliderOutput311.textContent=label;if(sliderOutput311.style.color!==g.feedback.color)sliderOutput311.style.color=g.feedback.color;}}}collectPill320=false;if(!compare319.on&&pill320){const p=pill320;badge(ctx,p.q,p.label,p.dy,p.color);}}if(compare319.on)drawCompare319(ctx);else if(!bp)drawGaugeWorld303(ctx);}catch(error){hideLaser304();if(!drawGaugeWorld303.reported307){drawGaugeWorld303.reported307=true;console.error('CAD overlay v320',error);}}finally{collectPill320=false;pill320=null;ctx.setLineDash([]);ctx.restore();}},rise,normalize,separate257,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
+    return {serviceCompare331,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost:(ctx,night)=>{ctx.save();try{ghost(ctx,night);if(compare319.on)drawCompare319(ctx);else drawGaugeWorld303(ctx);}catch(error){hideLaser304();if(!drawGaugeWorld303.reported307){drawGaugeWorld303.reported307=true;console.error('CAD overlay',error);}}finally{ctx.setLineDash([]);ctx.restore();}},rise,normalize,separate257,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
   })();
 
   function curveDrawer215(grid){
@@ -31627,7 +31503,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)hideLayer65();});
   function renderTerrain53(t){
-    if(lanes237.blueprintActive317()){if(layer65.shown)hideLayer65();return lanes237.blueprintRender317(ctx);}
+
     if(layerEligible65()&&drawLayer65(t))return;
     if(layer65.shown)hideLayer65();
     return render(t);
@@ -33820,14 +33696,14 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
     add56('ui149',ui149);if(!lanes237.sliderDragging311())serviceAutosave56();
     const sliderFrame311=lanes237.serviceSlider311();
-    const blueprint317=lanes237.blueprintActive317();
-    const renderKey313=[state.cam.x,state.cam.y,state.cam.zoom,blueprint317?'blueprint':state.timeOfDay,blueprint317?'':state.weather,state.tool,state.overlay,state.colorMode,state.undergroundView,shadowCityRevision39,trafficRoadRevision38,tyMode110,shore201.revision].join(':');
-    const active313=(!blueprint317&&state.speed!==0)||dirty313||renderKey313!==lastRender313||performance.now()<inputUntil313||cameraMoving48()||sliderFrame311||(!blueprint317&&(particles.length>0||popups.length>0))||tyTransitionPhase134==='loading';
+    lanes237.serviceCompare331();
+    const renderKey313=[state.cam.x,state.cam.y,state.cam.zoom,state.timeOfDay,state.weather,state.tool,state.overlay,state.colorMode,state.undergroundView,shadowCityRevision39,trafficRoadRevision38,tyMode110,shore201.revision].join(':');
+    const active313=state.speed!==0||dirty313||renderKey313!==lastRender313||performance.now()<inputUntil313||cameraMoving48()||sliderFrame311||particles.length>0||popups.length>0||tyTransitionPhase134==='loading';
     const _shouldRender = sliderFrame311||(active313&&frameDue51(ts));
     try {
       if (_shouldRender) {
         dirty313=false;lastRender313=renderKey313;
-        const _start45=performance.now(),r56=mark56();renderTerrain53(animTime);const noirFx148=mark56();if(tyMode110&&!blueprint317)tyDraw110(ts);add56('noirFx',noirFx148);if(tyTransitionPhase134==='loading'&&tyMode110&&!tyTransitionFrame134){tyTransitionFrame134=true;tyReveal134();}add56('render',r56);if(!pacing60.menu)samplePerf45(ts,performance.now()-_start45);
+        const _start45=performance.now(),r56=mark56();renderTerrain53(animTime);const noirFx148=mark56();if(tyMode110)tyDraw110(ts);add56('noirFx',noirFx148);if(tyTransitionPhase134==='loading'&&tyMode110&&!tyTransitionFrame134){tyTransitionFrame134=true;tyReveal134();}add56('render',r56);if(!pacing60.menu)samplePerf45(ts,performance.now()-_start45);
         if((state.showFps||perf277)&&!pacing60.menu){
           if(!lastFpsTs){lastFpsTs=ts;fpsFrames=0;perfSum277=0;}
           else {
