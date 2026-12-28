@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v334-auto-split-overlap-ramp';
+    badge.id='build-version307';badge.textContent='v335-opposite-curve-guide';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -5665,6 +5665,204 @@
       mirrorPreview315={base:roads,anchor:pen,pieces,path,error,mirror};
       ghostMemo305=null;previewUntil305=0;failed249=null;dirty313=true;sync();
     }
+
+    // V335: read-only opposite-ramp reference, independent of merge and save data.
+    const guide335={on:true,mode:'T0',locked:null,picking:false,cache:null,axis:null};
+    const cross335=(a,b)=>a[0]*b[1]-a[1]*b[0];
+    function guideActive335(){return guide335.on&&state.tool==='lane237'&&!!pen&&!follow266&&!connectMode247&&!state.undergroundView;}
+    function guideNear335(p){
+      const near=localSources278({from:add(p,[1,1],-14),to:add(p,[1,1],14)});
+      return near.filter(e=>{const b=sourceBounds278(e);return Math.hypot(Math.max(b[0]-p[0],0,p[0]-b[2]),Math.max(b[1]-p[1],0,p[1]-b[3]))<=14;});
+    }
+    function guideAxes335(near){
+      const p=pen.p,run=exitDirection();if(!run)return null;
+      let low=null,high=null,lo=Infinity,hi=Infinity;
+      for(const e of near){
+        if(e.arc242)continue;
+        const q=closest247(e,p),d=dist(q.p,p);
+        if(q.h<=.25&&d<=14){
+          const rank=d+2*(1-Math.abs(dot(run,q.tangent)));
+          if(rank<lo){lo=rank;low={p:q.p,u:unit(q.tangent)};}
+        }
+        if(q.h>=1.5&&d<=14){
+          const rank=d+4*Math.abs(dot(run,q.tangent))+Math.abs(q.h-2);
+          if(rank<hi){hi=rank;high={p:q.p,u:unit(q.tangent)};}
+        }
+      }
+      if(!low)low={p:p.slice(),u:unit(run)};
+      const old=guide335.axis;
+      if(old&&old.list===state.lanes237&&stack.length)low=old.low;
+      if(old&&stack.length&&old.high)high=old.high;
+      let center=low.p;
+      if(high){const den=cross335(low.u,high.u);if(Math.abs(den)>.08)center=add(low.p,low.u,cross335(delta(low.p,high.p),high.u)/den);}
+      return {list:state.lanes237,low,high,center};
+    }
+    function guideTransform335(axes,mode){
+      if(mode==='180')return {point:p=>add(axes.center,delta(p,axes.center),1),vector:v=>v.map(x=>-x)};
+      const a=mode==='T2'?axes.high:axes.low;if(!a)return null;
+      const n=normal(a.u),vector=v=>add(v,n,-2*dot(v,n));
+      return {point:p=>add(a.p,vector(delta(a.p,p)),1),vector};
+    }
+    function guideRows335(e,reverse,tr){
+      const L=spanLength246(e);if(!Number.isFinite(L)||L<=.025)return null;
+      const N=Math.max(12,Math.min(128,Math.ceil(L/.12))),rows=[];
+      for(let i=0;i<=N;i++){
+        const q=sourcePoint247(e,reverse?1-i/N:i/N);
+        if(!validFocus307(q)||!validPoint307(q.tangent))return null;
+        rows.push({p:tr.point(q.p),h:q.h,tangent:tr.vector(reverse?q.tangent.map(x=>-x):q.tangent)});
+      }
+      let sweep=0;for(let i=1;i<rows.length;i++)sweep+=Math.atan2(cross335(rows[i-1].tangent,rows[i].tangent),dot(rows[i-1].tangent,rows[i].tangent));
+      const R=e.arc242?.center&&!e.arc242.axis&&!e.arc242.accel299?dist(e.from,e.arc242.center):Math.abs(sweep)>.01?L/Math.abs(sweep):Infinity;
+      const a=rows[0],b=rows.at(-1);
+      return {source:e,start:a.p,end:b.p,R,L,turnSign:Math.sign(sweep),hStart:a.h,hEnd:b.h,rows};
+    }
+    function guideChain335(seed,near){
+      const key=(p,h)=>p.map(v=>Math.round(v*1000)).join(':')+'@'+Math.round(h*1000);
+      const map=new Map(),seen=new Set([seed]),chain=[{e:seed,reverse:false}];
+      const ramp=e=>e.arc242||Math.abs(e.h1-e.h0)>.025&&spanLength246(e)<=4;
+      for(const e of near)if(ramp(e)){
+        for(const rev of [false,true]){
+          const k=rev?key(e.to,e.h1):key(e.from,e.h0);
+          if(!map.has(k))map.set(k,[]);map.get(k).push({e,reverse:rev});
+        }
+      }
+      for(const forward of [false,true]){
+        for(let j=0;j<31&&chain.length<32;j++){
+          const c=forward?chain.at(-1):chain[0],rev=forward?c.reverse:!c.reverse;
+          const p=rev?c.e.from:c.e.to,h=rev?c.e.h0:c.e.h1,t=(rev?startDir244(c.e):endDir244(c.e)).map(v=>v*(rev?-1:1));
+          const options=(map.get(key(p,h))||[]).filter(o=>!seen.has(o.e)&&count(o.e)===count(seed))
+            .map(o=>({o,score:dot(t,(o.reverse?endDir244(o.e):startDir244(o.e)).map(v=>v*(o.reverse?-1:1)))}))
+            .filter(o=>o.score>.45).sort((a,b)=>b.score-a.score);
+          if(!options.length||options.length>1&&options[0].score-options[1].score<.08)break;
+          const next=options[0].o;seen.add(next.e);
+          if(forward)chain.push(next);else chain.unshift({e:next.e,reverse:!next.reverse});
+        }
+      }
+      return chain;
+    }
+    function refreshGuide335(force=false){
+      if(!guideActive335()){guide335.cache=null;return;}
+      const list=state.lanes237,key=[...pen.p,pen.h,guide335.mode,guide335.locked||''].join(':');
+      if(!force&&guide335.cache?.list===list&&guide335.cache.key===key)return;
+      const cache={list,key,pieces:[],next:null};guide335.cache=cache;
+      const near=guideNear335(pen.p),axes=guideAxes335(near);if(!axes)return;
+      guide335.axis=axes;const tr=guideTransform335(axes,guide335.mode);if(!tr)return;
+      const locked=guide335.locked&&list.find(e=>e.arc242&&laneKey250(e)===guide335.locked);
+      if(guide335.locked&&!locked)guide335.locked=null;
+      const built=new Set(stack.map(a=>a.s));let seed=locked||null,best=Infinity;
+      if(!seed){
+        const a=axes.low,n=normal(a.u),side=dot(delta(a.p,pen.p),n);
+        for(const e of near){
+          if(!e.arc242||e===pen.s||built.has(e)||laneKey250(e)===pen.source251)continue;
+          const closest=closest247(e,pen.p);if(dist(closest.p,pen.p)>14)continue;
+          const mid=sourcePoint247(e,.5),other=dot(delta(a.p,mid.p),n);
+          if(guide335.mode==='T0'&&Math.abs(side)>.2&&side*other>.04)continue;
+          const f=tr.point(e.from),t=tr.point(e.to);
+          const df=dist(f,pen.p)+Math.abs(e.h0-pen.h)*.8,dt=dist(t,pen.p)+Math.abs(e.h1-pen.h)*.8;
+          const rank=Math.min(df,dt)+.04*dist(closest.p,pen.p);
+          if(rank<best&&rank<=14){best=rank;seed=e;}
+        }
+      }
+      if(!seed)return;
+      const candidates=near.includes(seed)?near:near.concat(seed);
+      let pieces=guideChain335(seed,candidates).map(c=>guideRows335(c.e,c.reverse,tr)).filter(Boolean);
+      if(!pieces.length)return;
+      const score=(q,end=false)=>dist(end?q.end:q.start,pen.p)+Math.abs((end?q.hEnd:q.hStart)-pen.h)*.8;
+      const run=exitDirection();let forward=Infinity,backward=Infinity;
+      for(const q of pieces){
+        forward=Math.min(forward,score(q)+.15*(1-Math.abs(dot(run,q.rows[0].tangent))));
+        backward=Math.min(backward,score(q,true)+.15*(1-Math.abs(dot(run,q.rows.at(-1).tangent))));
+      }
+      if(backward+.02<forward)pieces=pieces.slice().reverse().map(q=>{const rows=q.rows.slice().reverse().map(a=>({...a,tangent:a.tangent.map(v=>-v)}));return {...q,rows,start:q.end,end:q.start,hStart:q.hEnd,hEnd:q.hStart,turnSign:-q.turnSign};});
+      let next=null,rank=Infinity;
+      for(const q of pieces){
+        if(!Number.isFinite(q.R)||!q.turnSign)continue;
+        const d=score(q);if(d<rank){rank=d;next=q;}
+      }
+      // World-projected paths are cached here; paint never samples or searches.
+      const paths=new Map(),markers=[];
+      const pathFor=color=>{if(!paths.has(color))paths.set(color,new Path2D());return paths.get(color);};
+      const colorFor=(a,b)=>Math.abs(a.h-b.h)>.001?'#ffb300':(a.h+b.h)/2>=1.5?'#ff9800':'#00e5ff';
+      for(let j=0;j<pieces.length;j++){
+        const q=pieces[j],prev=pieces[j-1];
+        if(!prev||Math.abs(prev.R-q.R)>.025||Math.abs(prev.hEnd-prev.hStart-(q.hEnd-q.hStart))>.025||Math.abs(prev.hEnd-q.hStart)>.025)markers.push(project(q.start,q.hStart));
+        let lastColor=null;for(let i=1;i<q.rows.length;i++){
+          const a=q.rows[i-1],b=q.rows[i],color=colorFor(a,b),path=pathFor(color);
+          if(color!==lastColor)path.moveTo(...project(a.p,a.h));path.lineTo(...project(b.p,b.h));lastColor=color;
+        }
+      }
+      cache.pieces=pieces;cache.next=next;cache.paths=paths;cache.markers=markers;
+      if(next){const q=next.rows[Math.floor(next.rows.length/2)];cache.label={p:q.p,h:q.h};}
+    }
+    function guideMatch335(){
+      const q=guide335.cache?.next;
+      return !!q&&Math.abs(radius301()-q.R)<=.025&&Math.abs(dpadLength300()-q.L)<=.026;
+    }
+    function guideSnap335(which){
+      const q=guideActive335()&&guide335.cache?.next;if(!q)return;
+      if(which==='R'&&Math.abs(radius301()-q.R)<=.10){
+        const [lo,hi]=radiusBounds301();if(q.R>=lo&&q.R<=hi)roundSlider301=Math.sqrt((q.R-lo)/(hi-lo));
+      }
+      if(which==='L'&&Math.abs(dpadLength300()-q.L)<=.12&&q.L>=.5&&q.L<=maxLength315())setLength309(q.L);
+    }
+    function applyGuide335(){
+      const q=guideActive335()&&guide335.cache?.next,axis=exitDirection();if(!q||!axis)return;
+      const [lo,hi]=radiusBounds301();
+      if(q.R<lo-.001||q.R>hi+.001||q.L<.5||q.L>maxLength315()||q.L/q.R>Math.PI*1.5+.001)return toast('Đốt mẫu ngoài giới hạn Ghost Arc');
+      mirrorPreview315=null;roundSlider301=Math.sqrt(clamp247((q.R-lo)/(hi-lo)));setLength309(q.L);autoRadius245=radius301();
+      axisFlip316=dot(axis,q.rows[0].tangent)<0?-1:1;
+      let best=-1,score=-Infinity;
+      for(const i of [1,3,5,7]){
+        const v=unit(step(i));if(straight309(axis,v))continue;
+        const d=Math.abs(dot(normal(axis),v));if(d>score){score=d;best=i;}
+      }
+      if(best<0)return;
+      lastTurnDir305=best;arcFlip316=q.turnSign*turnGeometry315(axis,unit(step(best)),radius301(),dpadLength300()).turn;
+      pendingSlope=q.hEnd>q.hStart+.025?'up':q.hEnd<q.hStart-.025?'down':'flat';
+      dir=null;ghostTurn=0;preTurnDir305=null;equal333=null;matchTrim314=null;arcMemo281=ghostMemo305=feedbackMemo311=null;
+      failed249=rejectedArc310=null;previewUntil305=Infinity;dirty313=true;sync();
+    }
+    function guideUI335(){
+      if(!hud)return;
+      const q=guideActive335()&&guide335.cache?.next,chip=hud.querySelector('[data-guidechip335]');
+      chip.hidden=!q;
+      if(q){const label=guideMatch335()?'✓ KHỚP MẪU · Áp mẫu':'Áp mẫu · R '+q.R.toFixed(2)+' · L '+q.L.toFixed(2);if(chip.textContent!==label)chip.textContent=label;}
+      const toggle=hud.querySelector('[data-guide335]');toggle.textContent='Vệt mẫu'+(guide335.on?' ✓':'');toggle.setAttribute('aria-pressed',String(guide335.on));
+      const pick=hud.querySelector('[data-guidepick335]');pick.textContent=guide335.picking?'Chạm vòng mẫu…':guide335.locked?'Chọn mẫu ✓':'Chọn mẫu';
+      pick.disabled=!pen||follow266||connectMode247;
+      hud.querySelector('[data-guideapply335]').disabled=!q;
+      for(const b of hud.querySelectorAll('[data-guidemode335]'))b.setAttribute('aria-pressed',String(b.dataset.guidemode335===guide335.mode));
+    }
+    function pickGuide335(world){
+      const f=[world.x,world.y],groundY=(world.y+ROAD_Z)/ISO_HH,x=world.x/ISO_HW,ground=[(groundY+x)/2,(groundY-x)/2];
+      const high=add(ground,[1,1],MAX_ELEVATION*rise/(2*ISO_HH));
+      let best=null,score=20/state.cam.zoom;
+      for(const e of localSources278({from:ground,to:high})){
+        if(!e.arc242)continue;
+        const N=Math.max(12,Math.min(128,Math.ceil(spanLength246(e)/.12)));
+        let a=sourcePoint247(e,0);
+        for(let i=1;i<=N;i++){
+          const b=sourcePoint247(e,i/N),A=project(a.p,a.h),B=project(b.p,b.h),v=delta(A,B);
+          const d=dist(add(A,v,clamp247(dot(delta(A,f),v)/(dot(v,v)||1))),f);
+          if(d<score){score=d;best=e;}a=b;
+        }
+      }
+      if(!best){toast('Chạm trực tiếp vòng cong mẫu');return;}
+      guide335.locked=laneKey250(best);guide335.picking=false;guide335.on=true;refreshGuide335(true);dirty313=true;sync();
+    }
+    function drawGuide335(ctx){
+      if(!guideActive335()||compare319.on)return;
+      const g=guide335.cache;if(!g?.next||g.list!==state.lanes237||!g.paths)return;
+      const u=1/state.cam.zoom,match=guideMatch335(),q=g.next;
+      ctx.save();try{
+        ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=2.25*u;ctx.setLineDash([8*u,6*u]);
+        for(const [color,path] of g.paths){ctx.strokeStyle=match?'#4ade80':color;ctx.stroke(path);}
+        ctx.setLineDash([]);ctx.fillStyle=match?'#4ade80':'#00e5ff';
+        for(const p of g.markers){ctx.beginPath();ctx.arc(...p,2.7*u,0,Math.PI*2);ctx.fill();}
+      }finally{ctx.setLineDash([]);ctx.restore();}
+      badge(ctx,g.label,(match?'KHỚP MẪU':'Mẫu')+' · R '+q.R.toFixed(2)+' · L '+q.L.toFixed(2)+' · ΔR '+signed316(radius301()-q.R)+' / ΔL '+signed316(dpadLength300()-q.L),-23,match?'#4ade80':'#00e5ff');
+    }
+
     function drawRampPreview315(ctx){
       const g=mirrorPreview315;if(!g||g.base!==state.lanes237||g.anchor!==pen)return;
       ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=g.error?'#ff525d':'#68e8bf';ctx.globalAlpha=.45;ctx.lineWidth=6/state.cam.zoom;ctx.stroke(g.path);ctx.globalAlpha=.95;ctx.lineWidth=2/state.cam.zoom;ctx.setLineDash([5/state.cam.zoom,3/state.cam.zoom]);ctx.stroke(g.path);ctx.restore();
@@ -5697,6 +5895,7 @@
       sync();
     }
     function start(world,chosen=null){
+      guide335.axis=null;guide335.cache=null;
       arcFlip316=axisFlip316=1;alignmentMemo316=null;
       symLength315=false;symOverride315=null;symMemo315=null;symDraw315=null;
       mirrorPreview315=null;quickSweep315=0;if(chosen?.s?.arc242)templateSource315=chosen.s;
@@ -9086,6 +9285,7 @@
       if(compare319.on&&(state.undergroundView||!(state.tool==='lane237'||state.tool==='select'&&edit&&menu&&!menu.hidden&&!!(edit.s||edit.curve||isRoadType(edit.cell?.type)))))clearCompare319();
     }
     function toggleCompare319(){
+      guide335.picking=false;guideUI335();
       if(compare319.on){clearCompare319();return;}
       ruler316.enabled=false;ruler316.a=ruler316.b=ruler316.pending=null;rulerButton316();
       compare319.on=true;compare319.a=compare319.b=compare319.m=null;
@@ -9657,6 +9857,7 @@
     }
     function tap(world){
       if(state.undergroundView){clearPicker252();return false;}
+      if(state.tool==='lane237'&&guide335.picking){pickGuide335(world);return true;}
       if(state.tool==='lane237'){
         if(follow266){clearPicker252();edgeStart266(world);return true;}
         if(manualMerge301){manualTarget301(world);return true;}
@@ -9688,6 +9889,7 @@
       closeInspector();editor(hit);return true;
     }
     function reset(){
+      guide335.cache=guide335.axis=null;guide335.picking=false;if(state.tool!=='lane237')guide335.locked=null;
       clearCompare319();
       arcFlip316=axisFlip316=1;alignmentMemo316=null;ruler316.enabled=false;ruler316.a=ruler316.b=ruler316.pending=null;ruler316.id=null;rulerButton316();
       symLength315=false;symOverride315=null;symMemo315=null;symDraw315=null;symDrag315=null;
@@ -9718,7 +9920,7 @@
     function sync(){
       const started278=performance.now();preview=null;
       if(!hud)return;
-      network();updateGlass277();
+      network();updateGlass277();refreshGuide335();guideUI335();
       const wasHidden315=hud.hidden;hud.hidden=state.tool!=='lane237';if(wasHidden315&&!hud.hidden)advanced245=false;updateGauge303();
       const output=hud.querySelector('output'),d=exitDirection();
       const next=pen&&(dir!==null?draft():ghostTurn?arcDraft(ghostTurn):null), nominalLen=dpadLength300();
@@ -9821,11 +10023,19 @@
         mergeRow288+'<div class="edge273"><button data-nextedge268 hidden>Bám tiếp →</button><button data-stopedge269 hidden>Thoát bám mép</button></div>'+
         '<div class="round245"><label for="round301">Bo gấp</label><input id="round301" data-round301 type="range" min="0" max="1000" step="1" value="350" aria-label="Bán kính bo góc"><span data-radiuslabel301></span></div>'+
         '<div class="round245 length309"><label for="length309">Chiều dài</label><input id="length309" data-length309 type="range" min="0.5" max="12" step="0.05" value="1.5" aria-label="Chiều dài đoạn đường"><span data-lengthlabel309>L=1.50 ô</span></div>'+
+        '<button type="button" data-guidechip335 hidden>Áp mẫu</button>'+
         '<div class="ramp315 confirm315"><button data-commit315 hidden>Chốt mẫu</button><button data-cancel315 hidden>Hủy mẫu</button></div>'+
         '<div class="lane-width bottomRow331"><button data-advanced245 aria-expanded="false">Nâng cao ▸</button><button data-compare319 type="button" aria-pressed="false">So 2 điểm</button></div></div>'+
         '<div class="arcs242"><button data-overlap334 type="button">Tách chồng lấn</button><button data-equal333 type="button" disabled title="Khớp cao độ mũi cung với nhánh lân cận">Bằng</button><button data-ruler316 aria-pressed="false">Thước</button><button data-sym315 aria-pressed="false">Thước tâm · Auto</button><button data-symequal315 aria-pressed="false">Chia đều 2 bên</button><button data-axis244 aria-pressed="true">Khóa trục ✓</button><button data-follow266 aria-pressed="false">Bám mép</button><button data-force314 aria-pressed="false">Cắt lố tự động</button><button data-median312 aria-pressed="true">Tự gộp 8↔4</button><button data-autoraise253>Tự động nâng cầu trên: Tắt</button>'+
+        '<div class="guideRow335"><button type="button" data-guide335 aria-pressed="true">Vệt mẫu ✓</button><button type="button" data-guideapply335>Áp mẫu</button><button type="button" data-guidepick335>Chọn mẫu</button></div>'+
+        '<div class="guideRow335"><button type="button" data-guidemode335="T0">Qua T0</button><button type="button" data-guidemode335="T2">Qua T2</button><button type="button" data-guidemode335="180">Xoay 180°</button></div>'+
         '<div class="sweep315"><button data-sweep315="90">90°</button><button data-sweep315="180">180°</button><button data-sweep315="270">270°</button></div>'+
         '<div class="ramp315"><button data-ramp315="copy">Sao chép mẫu</button><button data-ramp315="mirror">Lật đối xứng</button></div></div>';
+      hud.querySelector('[data-guidechip335]').onclick=applyGuide335;
+      hud.querySelector('[data-guideapply335]').onclick=applyGuide335;
+      hud.querySelector('[data-guide335]').onclick=()=>{guide335.on=!guide335.on;guide335.picking=false;refreshGuide335(true);dirty313=true;sync();};
+      hud.querySelector('[data-guidepick335]').onclick=()=>{guide335.picking=!guide335.picking;if(guide335.picking){clearCompare319();ruler316.enabled=false;rulerButton316();clearPicker252();toast('Chạm vòng cong muốn làm mẫu');}guideUI335();};
+      for(const b of hud.querySelectorAll('[data-guidemode335]'))b.onclick=()=>{guide335.mode=b.dataset.guidemode335;refreshGuide335(true);dirty313=true;sync();if(guide335.mode==='T2'&&!guide335.axis?.high)toast('Không tìm thấy trục T2 gần điểm tách');};
       for(const b of hud.querySelectorAll('[data-flip316]'))b.onclick=()=>flipArc316(b.dataset.flip316);
       hud.querySelector('[data-ruler316]').onclick=toggleRuler316;
       hud.querySelector('[data-equal333]').onclick=matchAdjacent333;
@@ -9857,13 +10067,13 @@
          for(const event of ['pointerup','pointercancel','lostpointercapture','touchend','touchcancel','change','blur'])slider.addEventListener(event,finish311);
        }
        slider305.oninput=e=>{
-         mirrorPreview315=null;roundSlider301=Number(e.currentTarget.value)/1000;
+         mirrorPreview315=null;roundSlider301=Number(e.currentTarget.value)/1000;guideSnap335('R');e.currentTarget.value=String(Math.round(roundSlider301*1000));guideUI335();
          radiusLabel311.textContent='R='+radius301().toFixed(2)+' ô';
           if(quickSweep315)lengthLabel311.textContent='L='+dpadLength300().toFixed(2)+' ô';
          sliderActive305=true;sliderRadiusDirty311=true;sliderDirty311=true;
        };
        lengthSlider309.oninput=e=>{
-         mirrorPreview315=null;symLength315=true;symOverride315=null;setLength309(Number(e.currentTarget.value));
+         mirrorPreview315=null;symLength315=true;symOverride315=null;setLength309(Number(e.currentTarget.value));guideSnap335('L');e.currentTarget.value=String(dpadLength300());guideUI335();
          lengthLabel311.textContent='L='+dpadLength300().toFixed(2)+' ô';
          sliderActive305=true;sliderDirty311=true;
        };
@@ -9888,7 +10098,8 @@
       };
       hud.append(dockToggle282);
       css245.textContent="\n#lane237{box-sizing:border-box;width:356px;min-width:0;top:auto!important;right:auto!important;overscroll-behavior:contain;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(23,35,45,.96)!important;touch-action:manipulation;gap:5px;padding:5px;border-radius:12px}\n#lane237[hidden],#lane237 [hidden],#laneActions237 [hidden]{display:none!important}\n#lane237:not(.dockFold282){display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;justify-content:stretch;overflow-wrap:anywhere}\n#lane237 .dpadHeader315{grid-column:1/-1;box-sizing:border-box;width:100%;min-width:0;min-height:26px;padding:3px 30px 3px 31px;display:flex;align-items:center;justify-content:center;text-align:center}\n#lane237 .dpadHeader315 output{white-space:normal;overflow-wrap:anywhere;line-height:1.25;font-size:10px;min-width:0;color:#8bffb0}\n#lane237:not(.dockFold282) .compass{display:grid;grid-template:36px 36px/36px 36px;gap:4px;place-items:center;align-self:center;min-width:0}\n#lane237:not(.dockFold282) .compass button{width:36px;height:36px;min-height:0;padding:0;font:800 22px/1 sans-serif;border-radius:8px}\n#lane237:not(.dockFold282) .controls{display:grid;gap:4px;min-width:0;max-width:100%;width:100%;box-sizing:border-box}\n#lane237:not(.dockFold282) .controls>.lane-width,#lane237:not(.dockFold282) .controls>.mainRow315{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;min-width:0;width:100%;box-sizing:border-box}\n#lane237:not(.dockFold282) .controls>.mainRow315{grid-template-columns:repeat(3,minmax(0,1fr))}\n#lane237:not(.dockFold282) .controls button,#lane237:not(.dockFold282) .arcs242 button{box-sizing:border-box;min-width:0;max-width:100%;margin:0;min-height:28px;padding:3px 4px;white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip;font-size:10px;line-height:1.2;border-radius:7px}\n#lane237 .controls .lane-width button{width:100%}\n#lane237 .controls>.round245{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px;width:100%;min-width:0;box-sizing:border-box;font-size:10px;white-space:normal}\n#lane237 .round245 label{white-space:normal;line-height:1.15}\n#lane237 .round245 input[type=range]{width:100%;min-width:0;margin:0;min-height:28px;accent-color:#a7e8cf;touch-action:pan-x!important;pointer-events:auto}\n#lane237 [data-radiuslabel301],#lane237 [data-lengthlabel309]{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;font-size:10px}\n#lane237 [data-advanced245]{min-height:24px!important;padding:2px 6px!important;background:transparent;color:#fff;border:1px solid #ffffff50}\n#lane237:not(.advanced245) .arcs242,#lane237:not(.following273) .edge273,#lane237.following273 .round245,#lane237.following273 .sweep315,#lane237.following273 .arcs242 .ramp315{display:none!important}\n#lane237.advanced245:not(.dockFold282) .arcs242{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;width:100%;min-width:0;max-width:100%;box-sizing:border-box;align-items:stretch;justify-content:flex-start;padding-top:5px;border-top:1px solid #ffffff30}\n#lane237 .arcs242>button{flex:1 1 95px;min-width:0}\n#lane237 .arcs242>div,#lane237 .confirm315,#lane237 .edge273{display:flex;flex-wrap:wrap;gap:6px;width:100%;min-width:0;max-width:100%;box-sizing:border-box}\n#lane237 .arcs242>div>button,#lane237 .confirm315>button,#lane237 .edge273>button{flex:1 1 0}\n#lane237 .confirm315:not(:has(button:not([hidden]))){display:none}\n#lane237 [data-nextedge268]{background:#9ce6c7;color:#173f35;font-weight:800;touch-action:manipulation}\n#lane237 [data-raise249]{background:#f5ca84;color:#392c1b;border:1px solid #fff0c2;font-weight:800}\n#lane237 [data-dock282]{position:absolute;top:5px;right:5px;width:26px;min-height:25px;padding:0;border:1px solid #ffffff60;background:#526a74;color:#fff;font:800 16px/1 system-ui;z-index:2;touch-action:manipulation}\n#lane237.dockFold282{display:flex;width:max-content;padding:3px!important;gap:0!important;border-radius:999px;overflow:visible!important;min-height:0!important;justify-content:center}\n#lane237.dockFold282>:not([data-dock282]){display:none!important}\n#lane237.dockFold282 [data-dock282]{position:static;width:auto;min-height:32px;padding:4px 12px;border-radius:999px;font:700 11px system-ui;background:#9de5cd;color:#123e37;border:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}\n[data-grip302]{position:absolute;left:50%;top:0;transform:translateX(-50%);width:68px;height:17px;text-align:center;line-height:16px;letter-spacing:4px;cursor:grab;touch-action:none;user-select:none;color:#cbd5e1;z-index:5}\n#lane237 [data-grip302]{left:5px;top:5px;transform:none;width:26px;height:25px;line-height:25px;letter-spacing:1px}\n#lane237.dockFold282 [data-grip302]{display:none!important}\n#laneActions237{padding-block:4px;padding-top:19px!important;max-width:calc(100vw - 12px)!important;box-sizing:border-box}\n#laneActions237 aside{gap:3px}\n#lane237 [data-mergerow288],#laneActions237 [data-mergerow288]{display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%;padding:3px 0}\n#laneActions237 [data-mergerow288]{flex:1 0 100%}\n#lane237 [data-merge288],#laneActions237 [data-merge288]{background:#9de5cd;color:#123e37;border:1px solid #c8ffe4;border-radius:8px;font-weight:900;min-height:36px;padding:5px 9px;touch-action:manipulation}\n#lane237 [data-merge288]:disabled,#laneActions237 [data-merge288]:disabled{opacity:.65}\n[data-mergerow288] span{flex:1;min-width:65px;font:700 11px/1.35 system-ui;white-space:normal;overflow-wrap:anywhere}\n#cornerLayer245{position:fixed;inset:0;z-index:1350;pointer-events:none}#cornerLayer245[hidden]{display:none}\n#cornerLayer245 .corner245{position:absolute;width:30px;height:30px;padding:0;transform:translate(-50%,-50%);border:0;background:transparent;pointer-events:auto;touch-action:none;cursor:grab}\n#cornerLayer245 .corner245:after{content:\"\";position:absolute;inset:7px;background:#ffdc8a;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 5px #253b43bb}\n@media(max-width:330px){#lane237:not(.dockFold282){grid-template-columns:60px minmax(0,1fr);gap:3px;padding:4px}#lane237:not(.dockFold282) .compass{grid-template:28px 28px/28px 28px;gap:3px}#lane237:not(.dockFold282) .compass button{width:28px;height:28px;font-size:19px}#lane237 .controls>.round245{grid-template-columns:minmax(0,1fr) auto}#lane237 .round245 input{grid-row:2;grid-column:1/-1}}\n@media(max-height:420px) and (orientation:landscape){#lane237:not(.dockFold282) .controls{gap:3px}#lane237:not(.dockFold282) .controls button{min-height:24px}#lane237 .round245 input[type=range]{min-height:22px}}\n";
-       document.head.append(css245);
+       css245.textContent+='\n#lane237 .guideRow335{display:flex;flex-wrap:wrap;gap:3px;min-width:0}#lane237 .guideRow335 button{flex:1 1 65px!important;white-space:normal;overflow-wrap:anywhere}#lane237 [data-guidechip335]{grid-column:1/-1;min-height:22px;color:#9de5cd;background:#21443e;border:1px solid #72d8c1;white-space:normal;overflow-wrap:anywhere}';
+      document.head.append(css245);
       css245.textContent+="\n@media (max-height:520px) and (orientation:landscape){\n#lane237:not(.dockFold282){grid-template-columns:60px minmax(0,1fr);gap:2px;padding:3px;border-radius:8px;align-items:center;overflow-y:auto!important}\n#lane237 .dpadHeader315{min-height:22px;padding:2px 28px;font-size:9px}\n#lane237:not(.dockFold282) .compass{grid-template:28px 28px/28px 28px;gap:2px}\n#lane237:not(.dockFold282) .compass button{width:28px;height:28px;font-size:18px;min-height:0}\n#lane237:not(.dockFold282) .controls{grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}\n#lane237:not(.dockFold282) .controls>*{grid-column:1/-1}\n#lane237:not(.dockFold282) .controls>.lane-width,#lane237:not(.dockFold282) .controls>.round245{grid-column:span 3;gap:2px}\n#lane237:not(.dockFold282) .controls>.mainRow315{gap:2px}\n#lane237:not(.dockFold282) .controls button,#lane237:not(.dockFold282) .arcs242 button{min-height:22px;padding:2px 3px;font-size:9px;line-height:1.1}\n#lane237:not(.dockFold282) .controls>.round245{grid-column:1/-1;grid-template-columns:auto minmax(0,1fr) max-content;grid-template-rows:auto;align-items:center;font-size:9px;min-width:0;max-width:100%;padding-inline:2px;gap:4px}\n#lane237 .round245 label{grid-row:1;grid-column:1;min-width:0}\n#lane237 .round245 span{grid-row:1;grid-column:3;font-size:9px!important;min-width:max-content;max-width:none;overflow:visible;text-overflow:clip;white-space:nowrap}\n#lane237 .round245 input[type=range]{grid-row:1;grid-column:2;min-width:0;min-height:19px;height:19px;touch-action:pan-x!important}\n#lane237:not(.dockFold282) .controls>.bottomRow331{grid-column:1/-1}#lane237:not(.dockFold282) .bottomRow331>button{min-height:22px!important;padding:2px!important}\n#lane237 [data-grip302],#lane237 [data-dock282]{top:2px;height:20px;min-height:20px;width:24px;line-height:20px}\n#lane237.advanced245:not(.dockFold282) .arcs242{gap:2px;padding-top:2px}\n#lane237 .arcs242>div,#lane237 .confirm315,#lane237 .edge273{gap:2px}\n#lane237 [data-mergerow288]{padding:1px 0;gap:2px}\n#lane237 [data-mergerow288] button{min-height:22px!important}\n#lane237 [data-mergerow288] span{font-size:9px;line-height:1.1}\n#lane237 [data-compare-result319]{padding:1px!important;font-size:9px!important}\n}";
       directions.forEach(([x,y],i)=>{
         if(i%2===0)return;
@@ -10172,7 +10383,7 @@
       if(hover)badge(ctx,hit,'Xóa: '+count(hit.s)+' làn · h = '+fmt(hit.h),-26,'#ff9b97');
     }
     const matches=(edge,end,s)=>Math.abs(dot(delta(edge.p,end.p),normal(edge.dir)))<width(s)*.72;
-    return {serviceCompare331,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost:(ctx,night)=>{ctx.save();try{ghost(ctx,night);drawOverlap334(ctx);if(compare319.on)drawCompare319(ctx);else drawGaugeWorld303(ctx);}catch(error){hideLaser304();if(!drawGaugeWorld303.reported307){drawGaugeWorld303.reported307=true;console.error('CAD overlay',error);}}finally{ctx.setLineDash([]);ctx.restore();}},rise,normalize,separate257,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
+    return {serviceCompare331,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost:(ctx,night)=>{ctx.save();try{ghost(ctx,night);drawOverlap334(ctx);if(compare319.on)drawCompare319(ctx);else drawGaugeWorld303(ctx);drawGuide335(ctx);}catch(error){hideLaser304();if(!drawGaugeWorld303.reported307){drawGaugeWorld303.reported307=true;console.error('CAD overlay',error);}}finally{ctx.setLineDash([]);ctx.restore();}},rise,normalize,separate257,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
   })();
 
   function curveDrawer215(grid){
