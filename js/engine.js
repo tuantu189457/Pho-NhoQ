@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v324-vertical-height-ticks';
+    badge.id='build-version307';badge.textContent='v325-elevation-dots-no-cages';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -8208,14 +8208,17 @@
       return active;
     }
     function blueprintToggle317(){blueprintActive317();bp317.on=!bp317.on;bp317.key='';if(bp317.on)bp317.paths=null;dirty313=true;blueprintButtons317();elevationProfile318();layout252();}
-    // V322: one immutable table for HUD, deck ink, curtain and cage.
+    // V325: exact world-Z thresholds, shared by blueprint ink, ticks, dots and legend.
     const blueprintTiers322=Object.freeze([
-      Object.freeze({name:'T0',lo:0,hi:.25,color:'#dceaf4'}),
-      Object.freeze({name:'T0.5–1',lo:.25,hi:1.5,color:'#00e5ff'}),
-      Object.freeze({name:'T2',lo:1.5,hi:2.5,color:'#ff9800'}),
-      Object.freeze({name:'T3+',lo:2.5,hi:Infinity,color:'#e040fb'})
+      Object.freeze({name:'T0',lo:0,hi:0,color:'#dceaf4',hollow:false}),
+      Object.freeze({name:'T0.5',lo:0,hi:1,color:'#88bbff',hollow:true}),
+      Object.freeze({name:'T1',lo:1,hi:1.5,color:'#00e5ff',hollow:false}),
+      Object.freeze({name:'T1.5',lo:1.5,hi:2,color:'#e8ed84',hollow:true}),
+      Object.freeze({name:'T2',lo:2,hi:3,color:'#ff9800',hollow:false}),
+      Object.freeze({name:'T3+',lo:3,hi:Infinity,color:'#e040fb',hollow:false})
     ]);
-    const blueprintTier322=h=>blueprintTiers322.find(t=>h<t.hi)||blueprintTiers322.at(-1);
+    const blueprintTier322=h=>h<=1e-8?blueprintTiers322[0]:blueprintTiers322.find(t=>h<t.hi)||blueprintTiers322.at(-1);
+    const blueprintHollow325=h=>Math.abs(h-Math.round(h))>1e-7;
     function blueprintInk317(h){return blueprintTier322(h).color;}
     function toggleCurtain322(){bp317.curtain=!bp317.curtain;bp317.key='';dirty313=true;blueprintButtons317();}
 
@@ -8300,7 +8303,8 @@
       return phases;
     }
     function curtainPaths322(roads,camDir=curtainCamera323().dir){
-      const bands=blueprintTiers322.map(t=>({tier:t,fill:new Path2D(),ticks:new Path2D(),marks:[],used:false,hasTicks:false}));
+      const bands=blueprintTiers322.filter(t=>t.hi>t.lo).map(t=>({tier:t,fill:new Path2D(),ticks:new Path2D(),used:false,hasTicks:false}));
+      const columns=[];
       const footprint=new Path2D(),base=new Path2D(),tickKeys=new Set();
       let used=false,hasBase=false;
       const step=.28,eps=1e-8;
@@ -8348,8 +8352,8 @@
                   if(top>lo+eps){
                     pathLine322(band.ticks,at(side,t,lo),at(side,t,top));band.hasTicks=true;
                   }
-                  if(lo>0&&z>=lo-eps)band.marks.push(at(side,t,lo));
                 }
+                columns.push({p,top:at(side,t,z),z});
               }
             }
             if(r<1-eps){lastBase=null;lastSide=null;}
@@ -8357,7 +8361,7 @@
           travel+=len;
         }
       }
-      return {bands,footprint,base,used,hasBase};
+      return {bands,footprint,base,columns,used,hasBase};
     }
     function paintCurtain322(ctx,paths,z){
       if(!paths.used)return;
@@ -8377,83 +8381,128 @@
         for(const b of paths.bands){
           ctx.strokeStyle=b.tier.color;
           if(b.hasTicks)ctx.stroke(b.ticks);
-          if(b.marks.length){
-            const marks=new Path2D(),half=1.5*u;
-            for(const [x,y] of b.marks)pathLine322(marks,[x-half,y],[x+half,y]);
-            ctx.stroke(marks);
-          }
         }
       }finally{ctx.restore();}
     }
 
-    // Cages use the exact same clipped soffit and fixed Z rings.
-    function pierCage321(p,h,roadWidth){
-      const top=deckSoffit322(h);if(top<=1e-8)return null;
-      const half=roadWidth*.165;
-      const corners=[[-half,-half],[half,-half],[half,half],[-half,half]].map(d=>[p[0]+d[0],p[1]+d[1]]);
-      const levels=[0,...blueprintTiers322.slice(1).map(t=>t.lo).filter(z=>z<top-1e-8),top];
-      const rings=levels.map(level=>({level,points:corners.map(c=>project(c,level)),color:blueprintInk317(level)}));
-      return {corners,rings,base:project(p,0),top:project(p,top)};
+    // V325: collect real world-Z marks and batch by color/shape at the current zoom.
+    // Preserve the true soffit endpoint; suppress interior marks closer than 7 CSS pixels.
+    function elevationMarks325(column,zoom){
+      const {p,top,z}=column,eps=1e-7,minGap=7/Math.max(.001,zoom);
+      const candidates=[{p:top,h:z}],kept=[candidates[0]];
+      for(let k=Math.floor((z+eps)*2);k>=1;k--){
+        const h=k/2;if(h>=z-eps)continue;
+        candidates.push({p:[p[0],p[1]-h*rise],h});
+      }
+      // Reserve room for the ground anchor before considering the intermediate levels.
+      if(dist(p,top)>=minGap)kept.push({p,h:0});
+      for(const q of candidates.slice(1))if(kept.every(a=>dist(a.p,q.p)>=minGap))kept.push(q);
+      return kept;
     }
-    function pierCages321(net,roads){
-      const piers=[],ends=[],cells=new Map(),endKeys=new Set(),candidates=[],seenNodes=new Set();
-      const valid=q=>q&&validPoint307(q.p)&&Number.isFinite(q.h);
-      const offer=(q,priority,w)=>{if(valid(q)&&deckSoffit322(q.h)>1e-8&&Number.isFinite(w)&&w>0)candidates.push({p:q.p.slice(),h:q.h,priority,w});};
-      const mark=q=>{if(!valid(q))return;const k=node(q.p,q.h);if(!endKeys.has(k)){endKeys.add(k);ends.push({p:project(q.p,q.h),h:q.h});}};
-      for(const l of net.lanes){
-        for(const q of l.pillars||[])offer(q,q.terminal246?2:1,width(l.s));
-        for(const [n,q] of [[l.a,l.pts[0]],[l.b,l.pts.at(-1)]]){
-          if(!n||!valid(q)||seenNodes.has(n))continue;seenNodes.add(n);
-          const incoming=n.ins||[],outgoing=n.outs||[];
-          if(incoming.length!==1||outgoing.length!==1)mark(q);
-          const slope=e=>(e.pts.at(-1).h-e.pts[0].h)/Math.max(.001,e.length);
-          if(incoming.length===1&&outgoing.length===1&&Math.abs(slope(incoming[0])-slope(outgoing[0]))>.025)offer(q,3,width(l.s));
-          else if(incoming.length+outgoing.length>2&&[...incoming,...outgoing].some(e=>Math.abs(slope(e))>.025))offer(q,3,width(l.s));
+    function paintCurtainDots325(ctx,paths,zoom){
+      if(!paths.used)return;
+      const u=1/Math.max(.001,zoom),batches=new Map(),outline=new Path2D();
+      for(const col of paths.columns){
+        if(!visible306(col.p,Math.abs(col.p[1]-col.top[1])*zoom+10))continue;
+        for(const q of elevationMarks325(col,zoom)){
+          const hollow=blueprintHollow325(q.h),color=blueprintInk317(q.h),key=color+':'+hollow;
+          if(!batches.has(key))batches.set(key,{color,hollow,path:new Path2D()});
+          const r=(q.h<=1e-8?1.45:hollow?2.2:2.0)*u,[x,y]=q.p;
+          const path=batches.get(key).path;
+          path.moveTo(x+r,y);path.arc(x,y,r,0,Math.PI*2);
+          outline.moveTo(x+r,y);outline.arc(x,y,r,0,Math.PI*2);
         }
       }
-      for(const road of roads)if(!road.directed){
-        const points=road.points;if(!points.length)continue;
-        if(road.kind==='ramp'){mark(points[0]);mark(points.at(-1));}
-        for(const q of points)offer(q,0,road.r*2);
-      }
-      candidates.sort((a,b)=>b.priority-a.priority);
-      for(const q of candidates){
-        const min=q.priority>=2?1.05:2.15,x=Math.floor(q.p[0]/2),y=Math.floor(q.p[1]/2);
-        let close=false;
-        for(let i=x-2;i<=x+2&&!close;i++)for(let j=y-2;j<=y+2&&!close;j++)
-          for(const p of cells.get(i+':'+j)||[])if(dist(p.p,q.p)<min){close=true;break;}
-        if(close)continue;
-        const k=x+':'+y;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(q);
-        const cage=pierCage321(q.p,q.h,q.w);if(cage)piers.push(cage);
-      }
-      return {piers,ends};
-    }
-    function cagePaths322(piers){
-      const colors=new Map(blueprintTiers322.map(t=>[t.color,{color:t.color,back:new Path2D(),front:new Path2D(),used:false}]));
-      const sorted=piers.slice().sort((a,b)=>a.base[1]-b.base[1]);
-      for(const {rings} of sorted){
-        for(let i=1;i<rings.length;i++){
-          const a=rings[i-1],b=rings[i],ink=colors.get(blueprintInk317((a.level+b.level)/2));ink.used=true;
-          pathLine322(ink.back,a.points[0],b.points[0]);
-          for(const k of [1,2,3])pathLine322(ink.front,a.points[k],b.points[k]);
-        }
-        for(const {points:p,color} of rings){
-          const ink=colors.get(color);ink.used=true;
-          ink.back.moveTo(...p[1]);ink.back.lineTo(...p[0]);ink.back.lineTo(...p[3]);
-          ink.front.moveTo(...p[1]);ink.front.lineTo(...p[2]);ink.front.lineTo(...p[3]);
-        }
-      }
-      return [...colors.values()].filter(b=>b.used);
-    }
-    function paintPierCages321(ctx,batches,z){
-      const u=1/Math.max(.001,z);
+      if(!batches.size)return;
       ctx.save();try{
-        ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=.85*u;
-        ctx.globalAlpha=.38;ctx.setLineDash([2.4*u,2.4*u]);
-        for(const b of batches){ctx.strokeStyle=b.color;ctx.stroke(b.back);}
-        ctx.setLineDash([]);ctx.globalAlpha=.9;
-        for(const b of batches){ctx.strokeStyle=b.color;ctx.stroke(b.front);}
+        ctx.globalAlpha=.94;ctx.setLineDash([]);ctx.shadowBlur=0;ctx.shadowColor='transparent';
+        ctx.strokeStyle='#243746';ctx.lineWidth=2.5*u;ctx.stroke(outline);
+        for(const b of batches.values()){
+          if(b.hollow){ctx.strokeStyle=b.color;ctx.lineWidth=1.05*u;ctx.stroke(b.path);}
+          else{ctx.fillStyle=b.color;ctx.fill(b.path);ctx.strokeStyle='#243746';ctx.lineWidth=.85*u;ctx.stroke(b.path);}
+        }
       }finally{ctx.restore();}
+    }
+
+    // Start-point selection still needs endpoint geometry, but no pier cages.
+    function blueprintEnds325(net,roads){
+      const ends=[],keys=new Set(),seenNodes=new Set();
+      const mark=q=>{
+        if(!q||!validPoint307(q.p)||!Number.isFinite(q.h))return;
+        const k=node(q.p,q.h);if(keys.has(k))return;
+        keys.add(k);ends.push({p:project(q.p,q.h),h:q.h});
+      };
+      for(const l of net.lanes)for(const [n,q] of [[l.a,l.pts[0]],[l.b,l.pts.at(-1)]]){
+        if(!n||seenNodes.has(n))continue;seenNodes.add(n);
+        if((n.ins||[]).length!==1||(n.outs||[]).length!==1)mark(q);
+      }
+      for(const road of roads)if(!road.directed&&road.kind==='ramp'){mark(road.points[0]);mark(road.points.at(-1));}
+      return ends;
+    }
+    // Only true threshold crossings, or a single representative flat half-tier.
+    function elevationLabels325(roads){
+      const out=[],flat=new Map(),eps=1e-7;
+      const offer=(p,h,priority=1)=>out.push({p:project(p,h),h,priority});
+      for(const road of roads){
+        const pts=road.points;if(pts.length<2)continue;
+        let run=null;
+        const finish=()=>{
+          if(!run)return;
+          const key=(road.route||road.labelKey||road)+':'+run.h;
+          if(!flat.has(key)||flat.get(key).length<run.length)flat.set(key,run);
+          run=null;
+        };
+        for(let i=1;i<pts.length;i++){
+          const a=pts[i-1],b=pts[i],dh=b.h-a.h,len=dist(a.p,b.p);
+          if(Math.abs(dh)>eps){
+            finish();
+            for(const level of [.5,1,1.5,2]){
+              const t=(level-a.h)/dh;
+              if(t>=-eps&&t<=1+eps)offer(mix(a.p,b.p,Math.max(0,Math.min(1,t))),level,2);
+            }
+          }else if(Math.abs(a.h*2-Math.round(a.h*2))<eps&&blueprintHollow325(a.h)){
+            const h=Math.round(a.h*2)/2;
+            if(run&&run.h!==h)finish();
+            if(!run)run={h,length:0,segments:[]};
+            run.segments.push({a:a.p,b:b.p,len});run.length+=len;
+          }else finish();
+        }
+        finish();
+      }
+      for(const r of flat.values()){
+        let d=r.length/2;
+        for(const seg of r.segments){if(d<=seg.len||seg===r.segments.at(-1)){offer(mix(seg.a,seg.b,seg.len?d/seg.len:0),r.h,1);break;}d-=seg.len;}
+      }
+      return out;
+    }
+    function paintElevationLabels325(ctx,labels,zoom){
+      const u=1/Math.max(.001,zoom),cells=new Map();
+      ctx.save();try{
+        ctx.globalAlpha=.96;ctx.shadowBlur=0;ctx.shadowColor='transparent';ctx.setLineDash([]);
+        ctx.font='600 '+(8*u)+'px monospace';ctx.textAlign='center';ctx.textBaseline='middle';
+        for(const q of labels.slice().sort((a,b)=>b.priority-a.priority)){
+          if(!visible306(q.p,18)||!Number.isFinite(q.h))continue;
+          const x=q.p[0],y=q.p[1]-10*u,cx=Math.floor(x*zoom/24),cy=Math.floor(y*zoom/14);
+          let overlap=false;
+          for(let i=cx-1;i<=cx+1&&!overlap;i++)for(let j=cy-1;j<=cy+1&&!overlap;j++)
+            for(const p of cells.get(i+':'+j)||[])if(Math.abs(p[0]-x)<24*u&&Math.abs(p[1]-y)<14*u){overlap=true;break;}
+          if(overlap)continue;
+          const key=cx+':'+cy;if(!cells.has(key))cells.set(key,[]);cells.get(key).push([x,y]);
+          const label=String(Number(q.h.toFixed(2))),w=ctx.measureText(label).width+5*u;
+          ctx.fillStyle='#243746';ctx.fillRect(x-w/2,y-5.5*u,w,11*u);
+          ctx.fillStyle=blueprintInk317(q.h);ctx.fillText(label,x,y);
+        }
+      }finally{ctx.restore();}
+    }
+    function paintActiveElevation325(ctx,zoom){
+      const active=focus277(),labels=[];
+      const offer=q=>{if(q&&validPoint307(q.p)&&Number.isFinite(q.h)&&q.h>1e-8)labels.push({p:project(q.p,q.h),h:q.h,priority:3});};
+      offer(active);
+      if(state.tool==='lane237'&&pen&&preview?.list===state.lanes237&&preview.l?.pts?.length){
+        const points=preview.l.pts;offer(points[0]);offer(points.at(-1));
+        labels.push(...elevationLabels325([{points,route:'preview325'}]));
+      }
+      if(labels.length)paintElevationLabels325(ctx,labels,zoom);
     }
     function paintStartPoints320(ctx){
       if(state.tool!=='lane237'||pen&&!compare319.on)return;
@@ -8553,9 +8602,9 @@
       }
       roads.sort((a,b)=>a.h-b.h||roadDepth322(a)-roadDepth322(b));
       bp317.net=net;bp317.grid=state.grid;bp317.curves=state.curveRoads;bp317.rev=rev;bp317.key='';
-      const {piers,ends}=pierCages321(net,roads);
+      const ends=blueprintEnds325(net,roads);
       for(const {x,y} of occupiedCells56()){const c=state.grid[y]?.[x];if(!c||!isRoadType(c.type))continue;const m=roadMask(x,y);if(m&&!(m&(m-1)))ends.push({p:project([x,y],gridHeight(x,y)),h:gridHeight(x,y)});}
-      return bp317.paths={roads,water,buildings,grid,nodes,piers,ends,curtain:curtainPaths322(roads,camera.dir),cages:cagePaths322(piers)};
+      return bp317.paths={roads,water,buildings,grid,nodes,ends,curtain:curtainPaths322(roads,camera.dir),labels: elevationLabels325(roads)};
     }
     function blueprintRender317(ctx){
       const paths=blueprintPaths317(network()),cam=state.cam,z=cam.zoom;
@@ -8571,7 +8620,6 @@
         g.fillStyle='#324f61';g.fill(paths.water);g.fillStyle='#40515c';g.fill(paths.buildings);
         g.lineCap='round';g.lineJoin='round';
         if(bp317.curtain)paintCurtain322(g,paths.curtain,z);
-        paintPierCages321(g,paths.cages,z);
         for(const road of paths.roads){
           if(!road.ink)continue;
           const a=road.points[0],b=road.points.at(-1),p=project(a.p,a.h),q=project(b.p,b.h);
@@ -8588,10 +8636,11 @@
           g.globalAlpha=.38;g.lineWidth=1/z;g.setLineDash([6/z,5/z]);g.beginPath();g.stroke(road.ink.dash);g.beginPath();g.stroke(road.ink.hiddenEdges);g.setLineDash([]);
           g.globalAlpha=1;
         }
+        if(bp317.curtain){paintCurtainDots325(g,paths.curtain,z);paintElevationLabels325(g,paths.labels,z);}
         g.restore();bp317.key=key;
       }
       ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(cv,0,0,vw,vh);
-      ctx.save();try{ctx.translate(vw/2,vh/2);ctx.scale(z,z);ctx.translate(-cam.x,-cam.y);lanes237.ghost(ctx,false);}finally{ctx.restore();}
+      ctx.save();try{ctx.translate(vw/2,vh/2);ctx.scale(z,z);ctx.translate(-cam.x,-cam.y);lanes237.ghost(ctx,false);if(bp317.curtain)paintActiveElevation325(ctx,z);}finally{ctx.restore();}
     }
 
     function paint(ctx,night,visible,cars=null){
@@ -10070,9 +10119,9 @@
         (panel===hud?hud.querySelector('.arcs242'):menu).append(curtain);
         const result=document.createElement('div');result.dataset.compareResult319='';result.hidden=true;result.style.cssText='font:600 10px/1.3 monospace;white-space:normal;overflow-wrap:anywhere;padding:3px;grid-column:1/-1;flex:1 0 100%;background:#14212b;border-radius:5px';panel.append(result);
         const legend=document.createElement('div');legend.dataset.legend318='';legend.hidden=true;
-        legend.style.cssText='display:flex;flex-wrap:nowrap;gap:4px;justify-content:center;min-width:0;max-width:100%;font:600 9px/1.25 monospace;pointer-events:none;white-space:nowrap;'+(panel===hud?'grid-column:1/-1':'flex:1 0 100%');
-        for(const {name,color} of blueprintTiers322){
-          const span=document.createElement('span');span.style.color=color;span.textContent='● '+name;legend.append(span);
+        legend.style.cssText='display:flex;flex-wrap:wrap;gap:2px 4px;justify-content:center;min-width:0;max-width:100%;font:600 9px/1.25 monospace;pointer-events:none;white-space:nowrap;'+(panel===hud?'grid-column:1/-1':'flex:1 0 100%');
+        for(const {name,color,hollow} of blueprintTiers322){
+          const span=document.createElement('span');span.style.color=color;span.textContent=(hollow?'○ ':'● ')+name;legend.append(span);
         }
         if(panel===hud)hud.querySelector('.dpadHeader315').after(legend);else panel.append(legend);
       }
