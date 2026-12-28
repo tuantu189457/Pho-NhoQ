@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v317-blueprint-wireframe-mode';
+    badge.id='build-version307';badge.textContent='v317-prev-curve-dashed-guide';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -5526,6 +5526,7 @@
       arcFlip316=axisFlip316=1;alignmentMemo316=null;
       symLength315=false;symOverride315=null;symMemo315=null;symDraw315=null;
       mirrorPreview315=null;quickSweep315=0;if(chosen?.s?.arc242)templateSource315=chosen.s;
+      traceReset317();if(chosen?.s?.arc242)traceSelect317(chosen.s);
       if(chosen?.head276){lockHead276(chosen);return;}
       failed249=null;lastRun249=null;
       const finger=[world.x,world.y];
@@ -6106,7 +6107,7 @@
       const h1=nextHeight246(h0,R*angle);
       const s={from,to,h0,h1,laneCount,oneWay:true,roadClass:'highway',axis244:true,
         arc242:{center,turn,span:angle/(Math.PI/2),auto281:true}};
-      arcMemo281={list:state.lanes237,key,s};return s;
+      const snapped=traceSnap317(s);arcMemo281={list:state.lanes237,key,s:snapped};return snapped;
     }
     // Snap an approaching end to the lane nearest the branch, not to the
     // center of a two-lane carriageway or to its opposite-direction mate.
@@ -6726,7 +6727,7 @@
       const run=straight309(axis,requested)?axis:requested,len=Math.min(12,L),raw=add(from,run,len);
       const h1=nextHeight246(h0,len);
       // No automatic join: preview and commit use the same exact length and tangent.
-      return arcDraft281(requested)||{from,to:raw,h0,h1,laneCount,oneWay:true,roadClass:'highway',axis244:true};
+      return arcDraft281(requested)||traceSnap317({from,to:raw,h0,h1,laneCount,oneWay:true,roadClass:'highway',axis244:true});
     }
     // V249: true XY intersection with independently interpolated Z.
     function intersection249(a,b,c,d){
@@ -7219,6 +7220,7 @@
         reviseRoadStep250(before,list,penHistory250());
       }
       const changed=laneDelta250(before,list);
+      traceCommitted317(step,before,list);
       state.lanes237=list;
       if(changed.added.concat(changed.removed.map(q=>q.e)).some(e=>Math.min(e.h0,e.h1)<=.25)){
         markRoadYardDirty();layer65.key='';
@@ -8662,6 +8664,178 @@
     }
 
 
+
+    // V317 curve trace: transient snapshots only; never part of saves/network.
+    let lastCurveTrail=[],lastUndoneTrail=[],traceBuilt317=[],traceSeed317=null;
+    let traceMode317='mirror',traceGuide317=null,traceUsed317=null;
+    const traceLimit317=32;
+    function traceRecord317(e){
+      const L=spanLength246(e),a=e.arc242,raw=a?.center?dist(e.from,a.center):0;
+      if(!Number.isFinite(L)||L<.025)return null;
+      const rows=sampleArc316(e).map(q=>({p:q.p.slice(),h:q.h}));
+      if(rows.some(q=>!validPoint307(q.p)||!Number.isFinite(q.h)))return null;
+      const turnSign=a?Math.sign(a.turn||dot(normal(startDir244(e)),endDir244(e))):0;
+      return {start:e.from.slice(),end:e.to.slice(),R:raw|| (turnSign?L/Math.max(.001,Math.abs(Math.atan2(dot(normal(startDir244(e)),endDir244(e)),dot(startDir244(e),endDir244(e))))):0),L,turnSign,hStart:e.h0,hEnd:e.h1,mode:e.h1>e.h0+1e-6?'up':e.h1<e.h0-1e-6?'down':'flat',laneCount:count(e),rows,source:e};
+    }
+    function traceRecords317(list){
+      return list.slice(0,traceLimit317).map(traceRecord317).filter(Boolean);
+    }
+    function traceSelect317(e){
+      if(!e?.arc242)return;
+      const rows=traceRecords317(rampChain315(e));
+      if(rows.length){lastCurveTrail=rows;lastUndoneTrail=[];traceSeed317=null;traceGuide317=null;}
+    }
+    function traceReset317(){
+      traceBuilt317=[];traceSeed317=null;traceGuide317=null;traceUsed317=null;
+    }
+    function traceRemoved317(before,after){
+      const removed=laneDelta250(before,after).removed.map(q=>q.e);
+      if(removed.some(e=>e.arc242)){
+        const ordered=removed.slice(0,traceLimit317);
+        lastUndoneTrail=traceRecords317(ordered);
+        traceGuide317=null;traceSeed317=null;traceUsed317=null;
+      }
+    }
+    function traceSame317(a,b){return dist(a.start,b.end)<.06&&Math.abs(a.hStart-b.hEnd)<.04;}
+    function traceCommitted317(step,before,list){
+      if(!step){traceRemoved317(before,list);return;}
+      const added=laneDelta250(before,list).added,actual=step.s;
+      const multi=step.after&&added.filter(e=>e.arc242).length>1;
+      const rows=traceRecords317(multi?added:actual?[actual]:[]);
+      if(!rows.length)return;
+      if(traceBuilt317.length&&!traceSame317(rows[0],traceBuilt317.at(-1)))traceBuilt317=[];
+      traceBuilt317=traceBuilt317.concat(rows).slice(-traceLimit317);
+      if(traceBuilt317.some(e=>e.turnSign))lastCurveTrail=traceBuilt317.slice();
+      lastUndoneTrail=[];
+      const g=traceGuide317,q=g?.pieces[g.index],end=rows.at(-1);
+      if(q&&dist(q.end,end.end)<=.15&&Math.abs(q.hEnd-end.hEnd)<=.10){
+        g.index++;g.list=list;g.anchor=pen.p.slice();g.h=pen.h;g.flip=1;g.axisFlip=1;
+      }else traceGuide317=null;
+      traceUsed317=null;
+    }
+    function traceOpposite317(){
+      if(!pen?.s||pen.s.arc242||Math.abs(pen.h)>.15)return null;
+      const axis=unit(heading(pen.s)),n=normal(axis),p=pen.p;
+      const base=closest247(pen.s,p).p,own=dot(delta(base,p),n);
+      const pad=6,near=localSources278({from:[p[0]-pad,p[1]-pad],to:[p[0]+pad,p[1]+pad]});
+      let best=null,score=Infinity;
+      for(const e of near){
+        if(!e.arc242||e===pen.s||Math.abs(e.h0-pen.h)>.15)continue;
+        const b=sourceBounds278(e);
+        if(p[0]<b[0]-pad||p[0]>b[2]+pad||p[1]<b[1]-pad||p[1]>b[3]+pad)continue;
+        const v=delta(p,e.from),along=dot(v,axis),across=dot(v,n);
+        if(Math.abs(along)>.25||Math.abs(across)>5.5)continue;
+        const side=dot(delta(base,e.to),n);
+        if(Math.abs(own)>.12&&Math.sign(own)===Math.sign(Math.abs(across)>.12?across:side))continue;
+        if(Math.abs(across)<.12&&Math.abs(side)<.25)continue;
+        if(Math.abs(dot(axis,startDir244(e)))<.80)continue;
+        const rank=Math.abs(along)*4+Math.abs(across)*.1+Math.abs(e.h0-pen.h);
+        if(rank<score){score=rank;best=e;}
+      }
+      if(!best)return null;
+      const chain=rampChain315(best),i=chain.indexOf(best);
+      return {rows:traceRecords317(chain.slice(Math.max(0,i))),axis};
+    }
+    function traceColor317(q){
+      if(q.mode==='up')return '#ffb300';
+      if(q.mode==='down')return '#4caf50';
+      return Math.max(q.hStart,q.hEnd)>=1.5?'#e040fb':'#00e5ff';
+    }
+    function traceBuild317(){
+      if(traceMode317==='off'||!pen||follow266||connectMode247||state.tool!=='lane237')return null;
+      const axis=exitDirection();if(!axis)return null;
+      const g=traceGuide317;
+      if(g&&g.list===state.lanes237&&g.mode===traceMode317&&g.flip===arcFlip316&&g.axisFlip===axisFlip316&&dist(g.anchor,pen.p)<1e-7&&g.h===pen.h)return g;
+      if(!traceSeed317){
+        const opposite=traceMode317==='mirror'?traceOpposite317():null;
+        const rows=opposite?.rows?.length?opposite.rows:lastUndoneTrail.length?lastUndoneTrail:lastCurveTrail;
+        traceSeed317={rows,axis:opposite?.axis||null};
+      }
+      const rows=traceSeed317.rows;if(!rows.length)return null;
+      const seed=rows[0],first=seed.source,from=seed.start,origin=pen.p.slice(),dh=pen.h-seed.hStart;
+      const a=unit(startDir244(first)),u=unit(axis),v=normal(u);
+      const reflect=(d,n)=>add(d,n,-2*dot(d,n));
+      // Opposite branch: reflect in world XY across the main alignment. Otherwise
+      // map the sample's starting tangent onto the current pen tangent.
+      const vector=d=>{
+        let w;
+        if(traceMode317==='mirror'&&traceSeed317.axis)w=reflect(d,normal(traceSeed317.axis));
+        else w=add(u.map(k=>k*dot(d,a)),v,dot(d,normal(a))*(traceMode317==='mirror'?-1:1));
+        if(arcFlip316<0)w=reflect(w,normal(u));
+        return axisFlip316<0?w.map(k=>-k):w;
+      };
+      const sign=(traceMode317==='mirror'?-1:1)*arcFlip316;
+      const point=p=>add(origin,vector(delta(from,p)),1);
+      const pieces=[];
+      for(const r of rows){
+        const e=transformRamp315(r.source,point,vector,sign,dh);
+        const pts=r.rows.map(q=>({p:point(q.p),h:q.h+dh}));
+        if(pts.some(q=>q.h<0||q.h>MAX_ELEVATION))break;
+        const path=new Path2D();
+        for(let i=0;i<pts.length;i++){const p=project(pts[i].p,pts[i].h);if(i)path.lineTo(...p);else path.moveTo(...p);}
+        pieces.push({...r,start:e.from,end:e.to,hStart:e.h0,hEnd:e.h1,turnSign:r.turnSign*sign,source:e,rows:pts,path,mark:project(e.to,e.h1)});
+      }
+      traceGuide317={list:state.lanes237,mode:traceMode317,flip:arcFlip316,axisFlip:axisFlip316,anchor:origin,h:pen.h,pieces,index:0};
+      return traceGuide317;
+    }
+    function traceMatch317(s,q){
+      if(!s||!q||dist(s.from,q.start)>.05||Math.abs(s.h0-q.hStart)>.10||Math.abs(s.h1-q.hEnd)>.12||count(s)!==q.laneCount)return false;
+      if(dist(s.to,q.end)>.15||Math.abs(spanLength246(s)-q.L)>.15)return false;
+      if(dot(startDir244(s),startDir244(q.source))<.99||dot(endDir244(s),endDir244(q.source))<.985)return false;
+      // Midpoint avoids snapping a curve onto another arc with similar endpoints.
+      return dist(sourcePoint247(s,.5).p,q.rows[Math.floor(q.rows.length/2)].p)<.20;
+    }
+    function traceSnap317(s){
+      const g=traceGuide317,q=g?.pieces[g.index];
+      if(traceMode317==='off'||!g||g.list!==state.lanes237||g.flip!==arcFlip316||g.axisFlip!==axisFlip316||!traceMatch317(s,q))return s;
+      // Only the candidate geometry changes. Existing trim/clearance/merge
+      // validation and the player's confirm click remain authoritative.
+      return {...q.source,from:pen.p.slice(),h0:pen.h};
+    }
+    function traceDraw317(ctx){
+      const g=traceGuide317;if(traceMode317==='off'||!g||!pen||follow266||connectMode247||state.tool!=='lane237'||g.list!==state.lanes237||dist(g.anchor,pen.p)>.001||g.h!==pen.h)return;
+      const next=g.pieces[g.index],z=state.cam.zoom,ghost=next?ghostGeometry305(pen,target303(pen)):null;
+      const match=next&&ghost&&!ghost.trim&&ghost.feedback?.kind!=='overlap'&&traceMatch317(ghost.stroke,next);
+      ctx.save();
+      try{
+        ctx.lineCap='round';ctx.lineJoin='round';ctx.setLineDash([8/z,6/z]);
+        for(let i=0;i<g.pieces.length;i++){
+          const q=g.pieces[i];ctx.strokeStyle=traceColor317(q);ctx.globalAlpha=i===g.index?.94:i<g.index?.28:.48;ctx.lineWidth=(i===g.index?2.7:1.5)/z;ctx.stroke(q.path);
+        }
+        ctx.setLineDash([]);
+        for(let i=0;i<g.pieces.length;i++){
+          const q=g.pieces[i];ctx.globalAlpha=i===g.index?1:.55;ctx.beginPath();ctx.arc(...q.mark,(i===g.index?4:2.7)/z,0,Math.PI*2);
+          ctx.strokeStyle=i===g.index&&match?'#4caf50':traceColor317(q);ctx.lineWidth=1.4/z;ctx.stroke();
+        }
+      }finally{ctx.setLineDash([]);ctx.restore();}
+      if(next)badge(ctx,{p:next.end,h:next.hEnd},(match?'KHỚP VỆT · ':'')+'R '+next.R.toFixed(2)+' · L '+next.L.toFixed(2),-42,match?'#4caf50':traceColor317(next));
+    }
+    function traceButtons317(){
+      if(!hud)return;
+      const b=hud.querySelector('[data-trace317]'),a=hud.querySelector('[data-traceapply317]'),g=traceBuild317();
+      if(b){b.textContent='Vệt mẫu · '+({mirror:'Đối xứng',tip:'Theo mũi',off:'Tắt'}[traceMode317]);b.setAttribute('aria-pressed',String(traceMode317!=='off'));}
+      if(a){a.hidden=!g?.pieces[g.index];a.disabled=!g?.pieces[g.index];}
+    }
+    function traceToggle317(){
+      traceMode317=({mirror:'tip',tip:'off',off:'mirror'})[traceMode317];traceGuide317=traceSeed317=null;arcMemo281=ghostMemo305=null;dirty313=true;sync();
+    }
+    function traceApply317(){
+      const g=traceBuild317(),q=g?.pieces[g.index];if(!q||!pen)return;
+      laneCount=q.laneCount;pendingSlope=q.mode;setLength309(q.L);
+      if(q.R>0){const [lo,hi]=radiusBounds301(laneCount);roundSlider301=Math.sqrt(clamp247((q.R-lo)/(hi-lo)));}
+      const axis=exitDirection();if(!axis)return;
+      let best=null,score=-Infinity;
+      for(const i of [1,3,5,7]){
+        const run=unit(step(i)),side=dot(normal(axis),run);
+        if(q.turnSign&&Math.sign(side)*arcFlip316!==Math.sign(q.turnSign))continue;
+        const rank=q.turnSign?Math.abs(side):dot(axis,run);
+        if(rank>score){best=i;score=rank;}
+      }
+      if(best!==null)lastTurnDir305=best;
+      preTurnDir305=null;dir=null;ghostTurn=0;mirrorPreview315=null;autoRadius245=radius301();
+      arcMemo281=ghostMemo305=feedbackMemo311=null;failed249=rejectedArc310=null;previewUntil305=Infinity;dirty313=true;sync();
+    }
+
     // V316: length is measured on the real arc; guides are never collision candidates.
     function sampleArc316(s){
       const n=Math.max(24,Math.min(96,Math.ceil(spanLength246(s)/.16)));
@@ -8680,7 +8854,7 @@
       if(which==='axis')axisFlip316*=-1;else arcFlip316*=-1;
       mirrorPreview315=null;preTurnDir305=null;arcMemo281=ghostMemo305=feedbackMemo311=null;
       failed249=rejectedArc310=null;previewUntil305=Infinity;sliderDirty311=true;dirty313=true;
-      flipButtons316();
+      traceGuide317=null;arcMemo281=null;traceButtons317();flipButtons316();
     }
     function flipButtons316(){
       if(!hud)return;
@@ -8978,7 +9152,7 @@
       if(state.tool==='select'&&edit&&!menu.hidden){
         // CAD owns the active elevation labels (no duplicate tier badges).
       }
-      activeOutline252(ctx);drawSymmetry315(ctx);drawRuler316(ctx);
+      activeOutline252(ctx);drawSymmetry315(ctx);drawRuler316(ctx);traceDraw317(ctx);
 
       if(state.tool==='lane237'&&connectMode247){
         // The active A height is rendered by the CAD dimension.
@@ -9183,7 +9357,7 @@
     }
     function editor(hit){
       symOverride315=null;symMemo315=null;symDraw315=null;
-      if(hit.s?.arc242)templateSource315=hit.s;
+      if(hit.s?.arc242){templateSource315=hit.s;traceSelect317(hit.s);}
       edit=hit;aim=null;aimMode=false;selected=hit.s;
       if(selected){
         for(const k of ['from','to'])if(dist(hit.p,selected[k])<.14){
@@ -9231,6 +9405,7 @@
       closeInspector();editor(hit);return true;
     }
     function reset(){
+      traceReset317();
       arcFlip316=axisFlip316=1;alignmentMemo316=null;ruler316.enabled=false;ruler316.a=ruler316.b=ruler316.pending=null;ruler316.id=null;rulerButton316();
       symLength315=false;symOverride315=null;symMemo315=null;symDraw315=null;symDrag315=null;
       mirrorPreview315=null;quickSweep315=0;advanced245=false;
@@ -9262,6 +9437,7 @@
       if(!hud)return;
       network();updateGlass277();
       const wasHidden315=hud.hidden;hud.hidden=state.tool!=='lane237';if(wasHidden315&&!hud.hidden)advanced245=false;updateGauge303();
+      traceButtons317();
       const output=hud.querySelector('output'),d=exitDirection();
       const next=pen&&(dir!==null?draft():ghostTurn?arcDraft(ghostTurn):null), nominalLen=dpadLength300();
       const ghost310=pen&&state.tool==='lane237'&&!follow266&&!connectMode247?ghostGeometry305(pen,target303(pen)):null;
@@ -9369,6 +9545,7 @@
         '<div class="sweep315"><button data-sweep315="90">90°</button><button data-sweep315="180">180°</button><button data-sweep315="270">270°</button></div>'+
         '<div class="ramp315"><button data-ramp315="copy">Sao chép mẫu</button><button data-ramp315="mirror">Lật đối xứng</button></div></div>';
       for(const b of hud.querySelectorAll('[data-flip316]'))b.onclick=()=>flipArc316(b.dataset.flip316);
+      const traceRow=document.createElement('div');traceRow.style.cssText='display:flex;flex-wrap:wrap;gap:4px;min-width:0';traceRow.innerHTML='<button type="button" data-trace317 aria-pressed="true">Vệt mẫu · Đối xứng</button><button type="button" data-traceapply317 hidden>Áp 1 đốt mẫu</button>';for(const b of traceRow.children)b.style.cssText='white-space:normal;max-width:100%;min-width:0;flex:1 1 auto';hud.querySelector('.arcs242').append(traceRow);traceRow.querySelector('[data-trace317]').onclick=traceToggle317;traceRow.querySelector('[data-traceapply317]').onclick=traceApply317;
       hud.querySelector('[data-ruler316]').onclick=toggleRuler316;
       for(const b of hud.querySelectorAll('[data-sweep315]'))b.onclick=()=>presetSweep315(+b.dataset.sweep315);
       for(const b of hud.querySelectorAll('[data-ramp315]'))b.onclick=()=>makeRampPreview315(b.dataset.ramp315==='mirror');
@@ -9706,7 +9883,7 @@
       if(hover)badge(ctx,hit,'Xóa: '+count(hit.s)+' làn · h = '+fmt(hit.h),-26,'#ff9b97');
     }
     const matches=(edge,end,s)=>Math.abs(dot(delta(edge.p,end.p),normal(edge.dir)))<width(s)*.72;
-    return {blueprintActive317,blueprintRender317,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost:(ctx,night)=>{ghost(ctx,night);ctx.save();try{drawGaugeWorld303(ctx);}catch(error){hideLaser304();if(!drawGaugeWorld303.reported307){drawGaugeWorld303.reported307=true;console.error('CAD overlay v307',error);}}finally{ctx.restore();}},rise,normalize,separate257,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
+    return {traceRemoved317,blueprintActive317,blueprintRender317,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost:(ctx,night)=>{ghost(ctx,night);ctx.save();try{drawGaugeWorld303(ctx);}catch(error){hideLaser304();if(!drawGaugeWorld303.reported307){drawGaugeWorld303.reported307=true;console.error('CAD overlay v307',error);}}finally{ctx.restore();}},rise,normalize,separate257,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
   })();
 
   function curveDrawer215(grid){
@@ -33768,7 +33945,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     // chronological history, even when this happens to be its latest build.
     pushRoadUndo278(state.lanes237,list,lanes237.penHistory250());
     if(i>=0)roadSteps250=roadSteps250.filter((_,j)=>j!==i);
-    state.lanes237=list;lanes237.reset();lanes237.restorePen250(r.penBefore);
+    lanes237.traceRemoved317(state.lanes237,list);state.lanes237=list;lanes237.reset();lanes237.restorePen250(r.penBefore);
     invalidateRoadMaskCache();layer65.key='';trafficPrune(vehicles,curveTrafficGraph220());recalcCity();updateHUD();queueAutosave56();updateUndoRedoUI();playSfx('click');
   }
   function updateUndoRedoUI() {
@@ -33805,7 +33982,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(!next){toast('Không thể khôi phục thao tác đường');return true;}
     to.push({road278:laneDelta250(state.lanes237,next),steps:roadSteps250,pen:lanes237.penHistory250()});
     if(to.length>MAX_UNDO_STEPS)to.shift();
-    from.pop();state.lanes237=next;roadSteps250=entry.steps;
+    from.pop();lanes237.traceRemoved317(state.lanes237,next);state.lanes237=next;roadSteps250=entry.steps;
     lanes237.reset();lanes237.restorePen250(entry.pen);clearPendingErase();
     invalidateRoadMaskCache();layer65.key='';recalcCity();updateHUD();queueAutosave56();updateUndoRedoUI();playSfx('click');
     return true;
@@ -34211,7 +34388,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     pushUndoSnapshot();
     const laneCuts=new Set(list.filter(p=>p.laneCut).map(p=>p.laneCut.s));
     const laneCount=state.lanes237.filter(s=>laneCuts.has(s)).length;
-    if(laneCount){state.lanes237=state.lanes237.filter(s=>!laneCuts.has(s));lanes237.reset();}
+    if(laneCount){const next=state.lanes237.filter(s=>!laneCuts.has(s));lanes237.traceRemoved317(state.lanes237,next);state.lanes237=next;lanes237.reset();}
     eraseHover250=null;
     let count = cut.count+laneCount;
     if(cut.count){state.curveRoads=cut.out;markRoadYardDirty();layer65.key='';}
