@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.id='build-version303';badge.textContent='v303-dual-height-gauge';
+    badge.id='build-version304';badge.textContent='v304-laser-pier-dim';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('corner-tr');if(versionHost)versionHost.appendChild(badge);else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -4448,7 +4448,7 @@
     }
     function layoutGauge303(){
       if(!gauge303||gauge303.hidden)return;
-      const badge=document.getElementById('build-version303'),level=document.getElementById('corner-tr');
+      const badge=document.getElementById('build-version304'),level=document.getElementById('corner-tr');
       if(!dragPositions302.has(gauge303.id)){
         const top=Math.max(8,Math.ceil((badge||level)?.getBoundingClientRect().bottom||52)+6);
         gauge303.style.top=Math.min(top,Math.max(4,innerHeight-gauge303.offsetHeight-4))+'px';
@@ -4483,7 +4483,7 @@
     function setGauge303(h,exact=false){
       const f=focus277();
       if(!f||follow266||!Number.isFinite(h))return;
-      h=Math.max(0,Math.min(5,exact?h:quant248(h)));
+      h=Math.max(0,Math.min(exact?MAX_ELEVATION:5,exact?h:quant248(h)));
       if(Math.abs(f.h-h)<1e-8){gaugeUIKey303='';updateGauge303();return;}
       if(state.tool==='select'){
         adjust(h,exact);gaugeUIKey303='';updateGauge303();return;
@@ -4530,26 +4530,96 @@
       for(const type of ['pointerdown','pointerup','click'])gauge303.addEventListener(type,e=>e.stopPropagation());
       draggable302(gauge303);
     }
-    function drawGaugeWorld303(ctx){
-      if(!gauge303||gauge303.hidden)return;
-      const f=focus277();if(!f)return;
-      const h=Math.max(0,gaugeDrag303?.focus===f?gaugeDrag303.h:f.h),v=f.tangent||exitDirection()||[1,0],n=normal(unit(v)),r=width(f.s||{laneCount})/2+.09,z=state.cam.zoom,u=1/z;
-      const key=[...f.p,h,...n,r,z].join(':');
-      if(gaugeWorld303?.key!==key){
-        const axes=new Path2D(),minor=new Path2D(),major=new Path2D(),marks=[];
-        for(const side of [-1,1]){
-          const p=add(f.p,n,side*r),a=project(p,0),b=project(p,h);
-          axes.moveTo(...a);axes.lineTo(...b);
-          for(let i=0;i<=Math.floor(h*4+1e-7);i++){
-            const t=i/4,[x,y]=project(p,t),len=(i%4===0?4:i%2===0?3:2)*u,path=i%4===0?major:minor;
-            path.moveTo(x-len,y);path.lineTo(x+len,y);
-          }
-          major.moveTo(b[0]-5*u,b[1]);major.lineTo(b[0]+5*u,b[1]);marks.push(b);
-        }
-        gaugeWorld303={key,axes,minor,major,marks};
+    // V304 CAD pier dimensions: screen-constant strokes and true projected elevation.
+    let laserHits304=[],laserPierMemo304=new WeakMap();
+    function initLaser304(){
+      for(const name of ['Chạm điểm laser để khớp cao độ','Chạm chênh cao để khớp đích']){
+        const b=document.createElement('button');b.type='button';b.hidden=true;
+        b.setAttribute('aria-label',name);b.title=name;b.dataset.laser304='';
+        b.style.cssText='position:fixed;z-index:29;background:transparent;border:0;padding:0;min-width:0;min-height:0;touch-action:manipulation;cursor:pointer;box-shadow:none;transform:translate(-50%,-50%);';
+        for(const type of ['pointerdown','pointerup','pointercancel'])b.addEventListener(type,e=>e.stopPropagation());
+        b.onclick=e=>{e.preventDefault();e.stopPropagation();const f=focus277(),q=target303(f);if(f&&q&&!follow266&&q.h>=0&&q.h<=MAX_ELEVATION)setGauge303(q.h,true);};
+        document.body.append(b);laserHits304.push(b);
       }
-      const g=gaugeWorld303,c=tierTint302(h);ctx.save();ctx.setLineDash([]);ctx.strokeStyle=c;ctx.fillStyle=c;ctx.lineWidth=u;ctx.globalAlpha=.8;ctx.stroke(g.axes);ctx.stroke(g.major);ctx.globalAlpha=.42;ctx.stroke(g.minor);ctx.globalAlpha=.98;ctx.font='bold '+10*u+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='bottom';
-      for(const [x,y] of g.marks)ctx.fillText(fmt303(h),x,y-4*u);ctx.restore();
+      const css=document.createElement('style');css.textContent='[data-laser304][hidden]{display:none!important}[data-laser304]:focus-visible{outline:2px solid #86efac;border-radius:6px}';document.head.append(css);
+    }
+    function hideLaser304(){for(const b of laserHits304)if(!b.hidden)b.hidden=true;}
+    function hitLaser304(index,p,w,h){
+      const b=laserHits304[index];if(!b)return;
+      const x=Math.round((p[0]-state.cam.x)*state.cam.zoom+vw/2),y=Math.round((p[1]-state.cam.y)*state.cam.zoom+vh/2);
+      if(x<0||x>vw||y<0||y>vh){b.hidden=true;return;}
+      const key=[x,y,w,h].join(':');
+      if(b.dataset.key304!==key){b.dataset.key304=key;b.style.left=x+'px';b.style.top=y+'px';b.style.width=w+'px';b.style.height=h+'px';}
+      if(b.hidden)b.hidden=false;
+    }
+    function hasPier304(q,net){
+      let entry=laserPierMemo304.get(net);
+      if(!entry){entry=new Map();laserPierMemo304.set(net,entry);}
+      const key=[...q.p,q.h].map(n=>Math.round(n*1000)).join(':');
+      if(entry.has(key))return entry.get(key);
+      const actual=net.lanes.some(l=>(l.pillars||[]).some(p=>dist(p.p,q.p)<.04&&Math.abs(p.h-q.h)<.05));
+      if(entry.size>128)entry.clear();entry.set(key,actual);return actual;
+    }
+    function drawGaugeWorld303(ctx){
+      const f=focus277();
+      if(!f||!f.p||!Number.isFinite(f.h)||cityView173){hideLaser304();return;}
+      const q=target303(f),u=1/state.cam.zoom,net=network(),h=Math.max(0,f.h);
+      const a=project(f.p,h),valid=q&&q.p&&Number.isFinite(q.h)&&q.h>=0;
+      const target=valid?project(q.p,q.h):null,side=target&&target[0]<a[0]?-1:1;
+      const line=(x1,y1,x2,y2)=>{ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();};
+      function label(p,value,color){
+        ctx.font='700 '+11*u+'px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+        const w=ctx.measureText(value).width+10*u,hh=17*u,x=p[0]-w/2,y=p[1]-hh/2;
+        ctx.fillStyle='#101b24';ctx.strokeStyle=color;ctx.lineWidth=u;ctx.globalAlpha=.96;
+        ctx.fillRect(x,y,w,hh);ctx.strokeRect(x,y,w,hh);ctx.globalAlpha=1;ctx.fillStyle='#f8fafc';ctx.fillText(value,p[0],p[1]);
+        return w/u;
+      }
+      function dim(point,offset){
+        const color=tierTint302(point.h),base=project(point.p,0),top=project(point.p,point.h),x=base[0]+offset*12*u;
+        ctx.setLineDash([]);ctx.lineWidth=u;ctx.strokeStyle='#e2e8f0';ctx.globalAlpha=.95;
+        if(point.h>0&&!hasPier304(point,net)){
+          ctx.setLineDash([3*u,4*u]);ctx.globalAlpha=.48;line(base[0],base[1],top[0],top[1]);ctx.setLineDash([]);ctx.globalAlpha=.95;
+        }
+        line(x,base[1],x,top[1]);line(base[0],base[1],x+offset*5*u,base[1]);line(top[0],top[1],x+offset*5*u,top[1]);
+        for(let j=0;j<=Math.floor(point.h*2+1e-7);j++){
+          const y=project(point.p,j/2)[1],d=(j%2===0?5:3)*u;line(x-d,y,x+d,y);
+        }
+        for(const y of [base[1],top[1]])line(x-4*u,y+4*u,x+4*u,y-4*u);
+        return {x,base,top,color,offset};
+      }
+      ctx.save();ctx.lineCap='butt';ctx.lineJoin='miter';ctx.setLineDash([]);
+      const own=dim(f,-side);
+      let dest=null,impact=null,deltaP=null,deltaText='',deltaColor='';
+      if(valid){
+        dest=dim(q,side);
+        const delta=q.h-h,ok=Math.abs(delta)<=.10000001,color=ok?'#72ff9f':'#facc55';
+        const level=project(q.p,h);impact=[dest.x,level[1]];
+        // The long ray is entirely horizontal in world Z; only the final short
+        // extension reaches the CAD dimension's 12px screen offset.
+        ctx.strokeStyle=color;ctx.globalAlpha=.22;ctx.lineWidth=5*u;line(a[0],a[1],level[0],level[1]);line(level[0],level[1],impact[0],impact[1]);
+        ctx.globalAlpha=.95;ctx.lineWidth=1.5*u;line(a[0],a[1],level[0],level[1]);line(level[0],level[1],impact[0],impact[1]);
+        if(h>q.h){ctx.setLineDash([4*u,3*u]);ctx.lineWidth=2*u;line(dest.x,dest.top[1],dest.x,impact[1]);ctx.setLineDash([]);}
+        else if(!ok){ctx.globalAlpha=.85;ctx.lineWidth=3*u;line(dest.x,dest.top[1],dest.x,impact[1]);}
+        if(ok){ctx.globalAlpha=1;ctx.lineWidth=2.5*u;line(dest.x-6*u,dest.top[1],dest.x+6*u,dest.top[1]);line(dest.x,dest.top[1],dest.x,Math.min(dest.base[1],dest.top[1]+7*u));}
+        ctx.globalAlpha=.22;ctx.fillStyle=color;ctx.beginPath();ctx.arc(...impact,7*u,0,Math.PI*2);ctx.fill();
+        ctx.globalAlpha=1;ctx.strokeStyle=color;ctx.lineWidth=2*u;line(impact[0]-7*u,impact[1],impact[0]+7*u,impact[1]);ctx.beginPath();ctx.arc(...impact,3*u,0,Math.PI*2);ctx.fill();
+        deltaText=ok?'KHỚP':(delta>0?'+':'')+delta.toFixed(2);
+        deltaColor=color;
+        const yy=(dest.top[1]+impact[1])/2;
+        deltaP=[dest.x+side*30*u,yy];
+      }
+      // Dark horizontal CAD labels interrupt their dimension line.
+      label([own.x,(own.base[1]+own.top[1])/2],fmt303(f.h),own.color);
+      if(dest){
+        let y=(dest.base[1]+dest.top[1])/2;
+        if(Math.abs(y-impact[1])<12*u)y=dest.top[1]-12*u;
+        label([dest.x,y],fmt303(q.h),dest.color);
+        // Keep the laser hit in front of any height label.
+        ctx.fillStyle=deltaColor;ctx.globalAlpha=1;ctx.beginPath();ctx.arc(...impact,3*u,0,Math.PI*2);ctx.fill();
+        const w=label(deltaP,deltaText,deltaColor);
+        if(!follow266&&q.h<=MAX_ELEVATION){hitLaser304(0,impact,34,34);hitLaser304(1,deltaP,Math.max(42,w+12),34);}else hideLaser304();
+      }else hideLaser304();
+      ctx.restore();
     }
     const tierColor279=k=>tierColors279[Math.min(6,Math.max(0,k))];
     let glass277=null,tierLocked279=false;
@@ -4598,22 +4668,10 @@
       const u=1/state.cam.zoom,color=tierTint302(focus277()?.h??g.k);
       ctx.save();ctx.lineJoin='miter';ctx.lineCap='butt';ctx.setLineDash([]);
       if(g.shadow){ctx.strokeStyle='#64748B';ctx.globalAlpha=.45;ctx.lineWidth=u;ctx.stroke(g.shadow);}
-      ctx.strokeStyle='#64748B';ctx.globalAlpha=.65;ctx.lineWidth=u;ctx.stroke(g.axis);
+      // V304: CAD dimension replaces the old vertical tier axis.
       ctx.strokeStyle=color;ctx.globalAlpha=.42;ctx.lineWidth=.8*u;ctx.stroke(g.grid);
       ctx.fillStyle=color;ctx.globalAlpha=.14;ctx.fill(g.cell);
       ctx.globalAlpha=.75;ctx.lineWidth=u;ctx.stroke(g.cell);
-      ctx.font='bold '+(11*u)+'px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
-      for(let t=0;t<=g.k;t++){
-        const [x,y]=g.dots[t],c=tierColor279(t);
-        ctx.strokeStyle=ctx.fillStyle=c;ctx.globalAlpha=.85;ctx.lineWidth=u;
-        ctx.beginPath();ctx.moveTo(x-4*u,y);ctx.lineTo(x+4*u,y);ctx.stroke();
-        ctx.beginPath();ctx.arc(x,y,(t===g.k?3:2)*u,0,Math.PI*2);ctx.fill();
-        if(t===0||t===g.k){
-          const right=(x-state.cam.x)*state.cam.zoom+vw/2>vw*.6;
-          ctx.textAlign=right?'right':'left';
-          ctx.fillText('T'+t,x+(right?-10:10)*u,y);
-        }
-      }
       if(g.cross){
         const [x,y]=g.cross;ctx.strokeStyle='#E2E8F0';ctx.globalAlpha=.85;ctx.lineWidth=1.5*u;
         ctx.beginPath();ctx.moveTo(x-7*u,y);ctx.lineTo(x+7*u,y);ctx.stroke();
@@ -4809,7 +4867,7 @@
           const advanced=hud.classList.contains('advanced245');
           const needed=folded?132:advanced?620:430;
           const fits=gap>=needed;
-          const width=Math.max(1,Math.min(fits?gap:viewW-16,folded?160:advanced?690:580));
+          const width=Math.max(1,Math.min(fits?gap:viewW-12,folded?160:advanced?690:580));
           const bottom=fits?10:Math.max(10,...[speed,money,wallet].filter(r=>r&&r.bottom>=viewH-64).map(r=>viewH-r.top+6));
           const center=fits?(left+right)/2:viewW/2;
           hud.classList.toggle('dockNarrow282',!fits);
@@ -4819,7 +4877,7 @@
           set('right','auto');
           set('bottom',fits?'max(10px, env(safe-area-inset-bottom))':bottom+'px');
           set('transform','translateX(-50%)');
-          set('max-width',width+'px');
+          set('max-width','min('+width+'px, calc(100vw - 12px))');
           set('max-height',folded?'none':Math.max(1,viewH-bottom-8)+'px');
           set('overflow-y',folded?'visible':'auto');
            set('overflow-x',folded?'visible':'hidden');
@@ -7838,7 +7896,7 @@
     function ghost(ctx,night){
       updateHandles245();updateGauge303();
       if(state.undergroundView)return;
-      updateGlass277();if(glass277)drawGlass277(ctx,glass277);sight302(ctx);drawGaugeWorld303(ctx);
+      updateGlass277();if(glass277)drawGlass277(ctx,glass277);sight302(ctx);
       if(state.tool==='select'&&edit&&!menu.hidden){
         badge(ctx,edit,fmt(edit.h),-26,tierTint302(edit.h));
         if(aim)badge(ctx,aim,'Đích '+fmt(aim.h),12);
@@ -8274,7 +8332,8 @@
       css245.textContent+='#lane237:not(.dockFold282) .round245{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;white-space:normal}#lane237 .round245 button{min-height:26px;padding:2px 5px}#lane237:not(.dockFold282) .controls{min-width:0}'+
         '@media(orientation:landscape){#lane237:not(.dockFold282){padding:4px 31px 4px 4px!important;gap:4px;flex-wrap:nowrap;align-items:center}#lane237:not(.dockFold282) .controls{flex:1 1 auto;gap:2px}#lane237:not(.dockFold282) .controls>div{gap:2px;flex-wrap:nowrap}#lane237:not(.dockFold282) .controls button{min-height:23px;padding:2px 4px;font-size:10px;white-space:nowrap}#lane237:not(.dockFold282) .lane-width{display:flex;flex-wrap:nowrap}#lane237:not(.dockFold282) .lane-width output{flex:1 1 auto;min-width:0;margin:0;padding:0;font-size:10px}#lane237:not(.dockFold282) .compass{flex-shrink:0;grid-template:32px 6px 32px/34px 6px 34px}#lane237:not(.dockFold282) .compass button{width:34px;height:32px;min-height:0}#lane237.advanced245:not(.dockFold282){flex-wrap:wrap}#lane237.advanced245 .arcs242{width:100%;gap:3px}#lane237.advanced245 .arcs242 button{min-height:24px;font-size:10px}}';
       css245.textContent+='#lane237:not(.dockFold282) .round245{display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}#lane237:not(.dockFold282) .round245 input{flex:1 1 100px;min-width:45px;width:100px;margin:0;touch-action:none}#lane237 [data-radiuslabel301]{font-variant-numeric:tabular-nums;flex:none;min-width:56px;text-align:right}#lane237:not(.dockFold282) .controls>div{flex-wrap:wrap}#lane237:not(.dockFold282) .controls button{flex:0 0 auto;white-space:nowrap;min-width:max-content;padding-inline:7px;overflow:visible;text-overflow:clip}#lane237:not(.dockFold282) .lane-width output{flex:1 0 100%;min-width:0}#lane237.dockNarrow282:not(.dockFold282){padding:4px 30px 4px 5px!important;gap:4px}#lane237.dockNarrow282:not(.dockFold282) .controls{flex:1 1 190px}';
-      css245.textContent+='#lane237:not(.dockFold282),#laneActions237,#smartPicker252{padding-top:19px!important;max-width:calc(100vw - 8px)!important} [data-grip302]{position:absolute;left:50%;top:0;transform:translateX(-50%);width:68px;height:17px;text-align:center;line-height:16px;letter-spacing:4px;cursor:grab;touch-action:none;user-select:none;color:#cbd5e1;z-index:5} #lane237.dockFold282 [data-grip302]{display:none!important} #lane237[data-drag302]{top:auto}';
+      css245.textContent+='#lane237:not(.dockFold282),#laneActions237,#smartPicker252{padding-top:19px!important;max-width:calc(100vw - 12px)!important} [data-grip302]{position:absolute;left:50%;top:0;transform:translateX(-50%);width:68px;height:17px;text-align:center;line-height:16px;letter-spacing:4px;cursor:grab;touch-action:none;user-select:none;color:#cbd5e1;z-index:5} #lane237.dockFold282 [data-grip302]{display:none!important} #lane237[data-drag302]{top:auto}';
+      css245.textContent+='@media(orientation:portrait){#lane237:not(.dockFold282){width:calc(100vw - 12px);padding:19px 5px 5px!important;gap:3px;box-sizing:border-box}#lane237:not(.dockFold282) .controls{flex:1 1 190px;min-width:0;max-width:100%}#lane237:not(.dockFold282) .controls>div{max-width:100%;flex-wrap:wrap}#lane237:not(.dockFold282) .controls button{min-width:0;max-width:100%;padding-inline:5px;white-space:normal;overflow-wrap:anywhere}#lane237:not(.dockFold282) .round245{gap:3px;flex-wrap:wrap}#lane237:not(.dockFold282) .round245 input{min-width:35px;flex:1 1 50px}#lane237:not(.dockFold282) [data-radiuslabel301]{min-width:48px}#laneActions237{box-sizing:border-box;max-width:calc(100vw - 12px)!important}}';
       document.head.append(css245);
       for(const b of hud.querySelectorAll('[data-arc]')){
         b.onpointerenter=b.onpointerdown=()=>{ghostTurn=+b.dataset.arc;sync();};
@@ -8367,7 +8426,7 @@
       const css252=document.createElement('style');
       css252.textContent='#smartPicker252{position:fixed;left:50%;transform:translateX(-50%);bottom:8px;z-index:1450;box-sizing:border-box;width:max-content;max-width:calc(100vw - 12px);padding:6px;border-radius:12px;background:#24363df5;color:#fff;font:700 11px system-ui;text-align:center;box-shadow:0 3px 12px #0005;touch-action:manipulation}#smartPicker252[hidden]{display:none!important}#smartPicker252 .choices252{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:4px}#smartPicker252 button{border:0;border-radius:8px;padding:6px;min-height:35px;background:#526a74;color:#fff;font:inherit;cursor:pointer}#smartPicker252 button[aria-pressed=true]{background:#ffda83;color:#382b18;box-shadow:inset 0 0 0 2px #fff4c8}#smartPicker252 .confirm252{width:100%;margin-top:4px;background:#9de5cd;color:#123e37}';
       document.head.append(css252);
-      document.body.append(hud,menu,pickerUI252);initGauge303();
+      document.body.append(hud,menu,pickerUI252);initLaser304();
       document.addEventListener('pointerdown',e=>{
         if(picker252&&!pickerUI252.contains(e.target)&&e.target!==canvas&&!e.target.closest?.('[data-dock282]'))clearPicker252();
       },true);
@@ -8511,7 +8570,7 @@
       if(hover)badge(ctx,hit,'Xóa: '+count(hit.s)+' làn · h = '+fmt(hit.h),-26,'#ff9b97');
     }
     const matches=(edge,end,s)=>Math.abs(dot(delta(edge.p,end.p),normal(edge.dir)))<width(s)*.72;
-    return {matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost,rise,normalize,separate257,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
+    return {matches,init,podium,legacyDeck,gridHeight,halfGrid,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost:(ctx,night)=>{ghost(ctx,night);drawGaugeWorld303(ctx);},rise,normalize,separate257,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
   })();
 
   function curveDrawer215(grid){
