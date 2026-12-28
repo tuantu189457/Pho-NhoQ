@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v323-front-facing-elevation-curtain';
+    badge.id='build-version307';badge.textContent='v324-vertical-height-ticks';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -8267,72 +8267,122 @@
       }
       return runs;
     }
+    // V324: sample the connected route by arc length, not by subdivision count
+    // or screen depth. Reverse-oriented pieces share the same sampling phase.
+    function curtainPhases324(roads){
+      const groups=new Map(),phases=new Map();
+      const key=q=>[...q.p,q.h].map(v=>Math.round(v*1e5)).join(':');
+      for(const road of roads){
+        const route=road.route||road.labelKey||road;
+        if(!groups.has(route))groups.set(route,new Map());
+        const graph=groups.get(route),pts=road.points;
+        let length=0;for(let i=1;i<pts.length;i++)length+=dist(pts[i-1].p,pts[i].p);
+        const a=key(pts[0]),b=key(pts.at(-1)),edge={road,a,b,length};
+        for(const k of new Set([a,b])){if(!graph.has(k))graph.set(k,[]);graph.get(k).push(edge);}
+      }
+      for(const graph of groups.values()){
+        const visited=new Set();
+        const walk=root=>{
+          const queue=[[root,0]];visited.add(root);
+          for(let i=0;i<queue.length;i++){
+            const [node,offset]=queue[i];
+            for(const e of graph.get(node)){
+              if(phases.has(e.road))continue;
+              const forward=e.a===node,next=forward?e.b:e.a;
+              phases.set(e.road,{offset:forward?offset:offset+e.length,sign:forward?1:-1});
+              if(!visited.has(next)){visited.add(next);queue.push([next,offset+e.length]);}
+            }
+          }
+        };
+        for(const [node,edges] of graph)if(edges.length===1&&!visited.has(node))walk(node);
+        for(const node of graph.keys())if(!visited.has(node))walk(node);
+      }
+      return phases;
+    }
     function curtainPaths322(roads,camDir=curtainCamera323().dir){
-      const bands=blueprintTiers322.map(t=>({tier:t,fill:new Path2D(),line:new Path2D(),used:false,hasLine:false}));
-      const footprint=new Path2D(),base=new Path2D(),drops=new Path2D(),routeTravel=new Map(),dropKeys=new Set();
-      let used=false,hasBase=false,hasDrops=false;
-      const sorted=roads.filter(r=>r.points.length>1&&r.points.some(q=>deckSoffit322(q.h)>1e-8)).slice().sort((a,b)=>roadDepth322(a)-roadDepth322(b));
+      const bands=blueprintTiers322.map(t=>({tier:t,fill:new Path2D(),ticks:new Path2D(),marks:[],used:false,hasTicks:false}));
+      const footprint=new Path2D(),base=new Path2D(),tickKeys=new Set();
+      let used=false,hasBase=false;
+      const step=.28,eps=1e-8;
+      const sorted=roads.filter(r=>r.points.length>1&&r.points.some(q=>deckSoffit322(q.h)>eps)).slice().sort((a,b)=>roadDepth322(a)-roadDepth322(b));
+      const phases=curtainPhases324(sorted);
       for(const road of sorted){
-        const pts=road.points,key=road.route||road.labelKey||road;
-        let travel=routeTravel.get(key)||0;
+        const pts=road.points,{offset,sign}=phases.get(road);
+        let travel=0,lastBase=null,lastSide=null;
         for(let i=1;i<pts.length;i++){
           const a=pts[i-1],b=pts[i],len=dist(a.p,b.p);
           if(len<1e-9)continue;
           const za=a.h-deckThickness322,zb=b.h-deckThickness322;
           const height=t=>a.h+(b.h-a.h)*t,soffit=t=>za+(zb-za)*t;
-          // Reuse the actual projected deck edge, including seam/taper offsets.
           const at=(side,t,z)=>{const p=mix(road[side][i-1],road[side][i],t);p[1]+=(height(t)-z)*rise;return p;};
           const active=aboveTier322(za,zb,0);
-          if(active&&Math.max(za,zb)>1e-8&&active[1]-active[0]>1e-9){
+          if(active&&Math.max(za,zb)>eps&&active[1]-active[0]>1e-9){
             const [l,r]=active;
-            // Full-width ground shadow only; no back-face curtain.
             pathPoly322(footprint,[at('left',l,0),at('left',r,0),at('right',r,0),at('right',l,0)]);
             used=true;
             const d0=dot(road.normals323[i-1],camDir),d1=dot(road.normals323[i],camDir);
-            const step=Math.max(4,PILLAR_SPACING);
-            for(const {side,l:u,r:v} of curtainRuns323(d0,d1,l,r)){
-              const topA=soffit(u),topB=soffit(v);
-              const point=(t,z)=>at(side,u+(v-u)*t,z);
-              // Separate subpaths: never connect the two sides across the deck.
-              pathLine322(base,point(0,0),point(1,0));hasBase=true;
+            const runs=curtainRuns323(d0,d1,l,r);
+            if(!runs.length){lastBase=null;lastSide=null;}
+            for(const {side,l:u,r:v} of runs){
+              const topA=soffit(u),topB=soffit(v),point=(t,z)=>at(side,u+(v-u)*t,z);
+              // Preserve dash continuity across samples, but never join opposite edges.
+              const start=point(0,0),end=point(1,0);
+              if(lastSide!==side||!lastBase||dist(lastBase,start)>1e-6)base.moveTo(...start);
+              base.lineTo(...end);lastBase=end;lastSide=side;hasBase=true;
               for(const band of bands){
                 const tier=band.tier,strip=tierStrip322(topA,topB,tier);
                 if(strip){
                   pathPoly322(band.fill,[point(strip[0].t,tier.lo),point(strip.at(-1).t,tier.lo),...strip.slice().reverse().map(k=>point(k.t,k.z))]);band.used=true;
                 }
-                const level=tier.lo,span=aboveTier322(topA,topB,level);
-                if(level>0&&span&&span[1]-span[0]>1e-9){
-                  pathLine322(band.line,point(span[0],level),point(span[1],level));band.hasLine=true;
+              }
+              const dA=offset+sign*(travel+len*u),dB=offset+sign*(travel+len*v);
+              const first=Math.ceil((Math.min(dA,dB)-eps)/step),last=Math.floor((Math.max(dA,dB)+eps)/step);
+              for(let n=first;n<=last;n++){
+                const t=Math.max(u,Math.min(v,((n*step-offset)*sign-travel)/len)),z=soffit(t);
+                if(z<=eps||Math.abs(d0+(d1-d0)*t)<=1e-10)continue;
+                const p=at(side,t,0),id=p.map(k=>Math.round(k*1e4)).join(':')+'@'+Math.round(z*1e4);
+                if(tickKeys.has(id))continue;tickKeys.add(id);
+                // Every piece uses the same XY; only world Z changes.
+                for(const band of bands){
+                  const {lo,hi}=band.tier,top=Math.min(z,hi);
+                  if(top>lo+eps){
+                    pathLine322(band.ticks,at(side,t,lo),at(side,t,top));band.hasTicks=true;
+                  }
+                  if(lo>0&&z>=lo-eps)band.marks.push(at(side,t,lo));
                 }
               }
-              for(let d=Math.ceil((travel+len*u+1e-8)/step)*step;d<=travel+len*v+1e-8;d+=step){
-                const t=Math.max(u,Math.min(v,(d-travel)/len)),z=soffit(t);
-                if(z<=1e-8||Math.abs(d0+(d1-d0)*t)<=1e-10)continue;
-                const p=at(side,t,0),id=p.map(k=>Math.round(k*4)).join(':')+'@'+Math.round(z*4);
-                if(dropKeys.has(id))continue;dropKeys.add(id);
-                pathLine322(drops,p,at(side,t,z));hasDrops=true;
-              }
             }
-          }
+            if(r<1-eps){lastBase=null;lastSide=null;}
+          }else{lastBase=null;lastSide=null;}
           travel+=len;
         }
-        routeTravel.set(key,travel);
       }
-      return {bands,footprint,base,drops,used,hasBase,hasDrops};
+      return {bands,footprint,base,used,hasBase};
     }
     function paintCurtain322(ctx,paths,z){
       if(!paths.used)return;
       const u=1/Math.max(.001,z);
       ctx.save();try{
         ctx.shadowBlur=0;ctx.shadowColor='transparent';ctx.setLineDash([]);
-        ctx.globalAlpha=.06;ctx.fillStyle=blueprintTiers322[0].color;ctx.fill(paths.footprint);
-        ctx.lineWidth=1*u;ctx.lineJoin='round';ctx.lineCap='round';
-        // One nonzero fill per tier: overlapping same-tier polygons on loops
-        // do not accumulate alpha, including where the far half overlaps.
-        for(const b of paths.bands)if(b.used){ctx.globalAlpha=.08;ctx.fillStyle=b.tier.color;ctx.fill(b.fill);}
-        for(const b of paths.bands)if(b.hasLine){ctx.globalAlpha=.70;ctx.strokeStyle=b.tier.color;ctx.stroke(b.line);}
-        if(paths.hasBase){ctx.globalAlpha=.65;ctx.strokeStyle=blueprintTiers322[0].color;ctx.stroke(paths.base);}
-        if(paths.hasDrops){ctx.globalAlpha=.24;ctx.strokeStyle=blueprintTiers322[0].color;ctx.lineWidth=.65*u;ctx.stroke(paths.drops);}
+        ctx.globalAlpha=.035;ctx.fillStyle=blueprintTiers322[0].color;ctx.fill(paths.footprint);
+        for(const b of paths.bands)if(b.used){ctx.globalAlpha=.045;ctx.fillStyle=b.tier.color;ctx.fill(b.fill);}
+        // Neutral dashed ground projection only. No continuous colored level lines.
+        ctx.lineJoin='round';ctx.lineCap='butt';
+        if(paths.hasBase){
+          ctx.globalAlpha=.45;ctx.strokeStyle=blueprintTiers322[0].color;ctx.lineWidth=.65*u;
+          ctx.setLineDash([3*u,3*u]);ctx.stroke(paths.base);ctx.setLineDash([]);
+        }
+        // Paint under the road ink, using a thinner/lighter stroke even than hidden road edges.
+        ctx.globalAlpha=.46;ctx.lineWidth=.60*u;
+        for(const b of paths.bands){
+          ctx.strokeStyle=b.tier.color;
+          if(b.hasTicks)ctx.stroke(b.ticks);
+          if(b.marks.length){
+            const marks=new Path2D(),half=1.5*u;
+            for(const [x,y] of b.marks)pathLine322(marks,[x-half,y],[x+half,y]);
+            ctx.stroke(marks);
+          }
+        }
       }finally{ctx.restore();}
     }
 
