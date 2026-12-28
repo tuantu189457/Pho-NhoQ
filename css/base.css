@@ -3422,7 +3422,10 @@ button,[role=button]{touch-action:manipulation}
 #lane237 .round245{display:grid;grid-template-columns:auto minmax(0,1fr) max-content;align-items:center;gap:3px;font-size:10px}
 #lane237 input[type=range]{width:100%;min-width:0;margin:0;min-height:24px;touch-action:pan-x;accent-color:#9de5cd}
 #lane237 .round245 span{white-space:nowrap;font-variant-numeric:tabular-nums}
-#lane237 [data-overlap334]{min-height:22px;font-size:10px}
+#lane237 .mergeRow353{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+#lane237 .mergeRow353 button{min-height:22px;padding:1px 2px;font-size:10px;white-space:nowrap;touch-action:manipulation}
+#lane237 button[data-auto353]{background:#334155;color:white}
+#lane237 button[data-auto353][aria-pressed=true]{background:#16a34a;color:white}
 #lane237 button[aria-pressed=true]{background:#9de5cd;color:#123e37}
 #lane237 button[data-done],#laneActions237 [data-selectedjoin348]{background:#27705c;color:#fff}
 #lane237 button:disabled,#laneActions237 button:disabled{opacity:.45}
