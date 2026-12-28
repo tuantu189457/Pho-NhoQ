@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v297-same-side-merge';
+    badge.textContent='v298-fix-merge-sign';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -5217,20 +5217,41 @@
     }
     // Measure from the physical median, independent of source order. The
     // sign is fixed before evaluating flow, space, elevation or curvature.
+    // V298: the graph's directed sample is the same one used by paint and traffic.
+    function trafficFrame298(lane,t){
+      const q=lane.sample(t);
+      return {p:[q.gx,q.gy],dir:unit([q.hx,q.hy])};
+    }
+    function rampFrame298(s,net){
+      const lane=(net.bySource296.get(s)||[]).find(l=>!l.mate&&
+        close245(l.s.to,s.to)&&Math.abs(l.s.h1-s.h1)<1e-6);
+      const length=lane?.length||spanLength246(s);
+      const at=t=>lane?trafficFrame298(lane,t):{p:sourcePoint247(s,t).p,dir:sourcePoint247(s,t).tangent};
+      const tip=at(1),before=at(Math.max(0,1-1.1/Math.max(length,.001)));
+      const chord=delta(before.p,tip.p);
+      return norm(chord)>.025?unit(chord):tip.dir;
+    }
+    function arrow298(v){
+      return ['→','↘','↓','↙','←','↖','↑','↗'][(Math.round(Math.atan2(v[0]+v[1],v[0]-v[1])*4/Math.PI)+8)%8];
+    }
     function sideLock297(lane,q,probes){
       const center=mix(q.p,closest247(lane.mate.s,q.p).p,.5);
-      const n=normal(q.tangent),signed=p=>dot(delta(center,p),n);
-      const samples=probes.map(signed);
-      // The tip can overshoot the median. In that case the two samples
-      // farther back express the incoming side before the overlap.
-      const body=samples[2]+samples[3];
-      const approachSide=Math.sign(Math.abs(body)>1e-6?body:samples[0]+samples[1]);
+      // Use the existing directed carriageway's actual outer side, not a
+      // separate RHT convention or the stored order of the opposite source.
+      const side=-lane.inner,outer=unit(delta(center,q.p));
+      const signed=p=>dot(delta(center,p),outer)*side;
+      const samples=probes.map(signed),half=dist(center,q.p)+width(lane.s)/2;
+      // Follow the latest approach outside the deck. If the tip is already
+      // inside the deck, don't let its overshoot switch the chosen side.
+      const evidence=samples.find(d=>Math.abs(d)>half+.015) ??
+        samples.slice(1).find(d=>Math.abs(d)>.015) ?? samples[0];
+      const approachSide=Math.abs(evidence)>.015?Math.sign(evidence):0;
       return {center,approachSide,distance:p=>signed(p)*approachSide};
     }
     function targets293(s,manual=false,preferred=null,diagnose=false){
-      const run=endDir244(s),p=s.to,net=network(),targets=[];
+      const p=s.to,net=network(),targets=[],run=rampFrame298(s,net);
       const span=spanLength246(s),local=new Set(localSources278(s));
-      const probes=[.25,.65,1.25,1.6].map(d=>sourcePoint247(s,1-Math.min(.96,d/span)).p);
+      const probes=[0,.15,.35,.65,.95,1.2,1.6].map(d=>sourcePoint247(s,1-Math.min(1,d/span)).p);
       for(const lane of net.lanes){
         const e=lane.source;
         if(!local.has(e)||e===s||e.edgeFrom283||e.edgeTo283)continue;
@@ -5238,7 +5259,8 @@
         if(dist(lane.mid,p)>lane.length*.5+2.5)continue;
         const q=closest247(lane.s,p),offset=delta(q.p,p),axis=q.tangent,n=normal(axis);
         const lateral=dot(offset,n),paired=!!(lane.mate&&lane.inner);
-        const align=dot(run,axis),dh=Math.abs(q.h-s.h1);
+        const laneDirOnSide=trafficFrame298(lane,q.t).dir;
+        const align=Math.max(-1,Math.min(1,dot(run,laneDirOnSide))),dh=Math.abs(q.h-s.h1);
         const side=paired?-lane.inner:Math.sign(lateral);
         let gap=Math.max(0,dist(q.p,p)-width(lane.s)/2),lock=null;
         if(Math.abs(dot(offset,axis))>.04)continue;
@@ -5257,12 +5279,12 @@
         if([lane.s.from,lane.s.to].some(a=>close245(a,s.from))&&Math.abs(q.h-s.h0)<.025)continue;
         const error=dh>EDGE_DH287+1e-6?'Chênh '+dh.toFixed(2)+' tầng (targets293.dh)':
           paired&&!lock.approachSide?'Đầu nhánh nằm trên tim cầu · Chưa rõ sườn nhập':
-          paired&&align < -1e-7?'Ngược chiều ở sườn đang tới · Không thể nhập làn':
+          paired&&align <= 0?'Ngược chiều (lệch '+Math.round(Math.acos(align)/radians244)+'° · ramp→'+arrow298(run)+' vs lane→'+arrow298(laneDirOnSide)+')':
           align<minFlow293-1e-8?'Góc '+Math.round(Math.acos(Math.max(-1,Math.min(1,align)))/radians244)+'° vượt 65° (targets293.align)':'';
         if(error&&!diagnose)continue;
         const mouth=add(q.p,n,side*width(lane.s)*(count(lane.s)-1)/(2*count(lane.s)));
         targets.push({lane,side,q,gap,dh,mouth,error,target:e,
-          lock,rank:gap+.15*dh+.08*(1-align)});
+          lock,debug298:{T_ramp:run,approachSide:lock?.approachSide??side,laneDirOnSide,dot:align},rank:gap+.15*dh+.08*(1-align)});
       }
       return targets.sort((a,b)=>Number(!!a.error)-Number(!!b.error)||a.rank-b.rank);
     }
