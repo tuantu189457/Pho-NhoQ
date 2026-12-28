@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v325-elevation-dots-no-cages';
+    badge.id='build-version307';badge.textContent='v326-sparse-elevation-stations';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -8307,7 +8307,7 @@
       const columns=[];
       const footprint=new Path2D(),base=new Path2D(),tickKeys=new Set();
       let used=false,hasBase=false;
-      const step=.28,eps=1e-8;
+      const step=.56,eps=1e-8;
       const sorted=roads.filter(r=>r.points.length>1&&r.points.some(q=>deckSoffit322(q.h)>eps)).slice().sort((a,b)=>roadDepth322(a)-roadDepth322(b));
       const phases=curtainPhases324(sorted);
       for(const road of sorted){
@@ -8377,7 +8377,7 @@
           ctx.setLineDash([3*u,3*u]);ctx.stroke(paths.base);ctx.setLineDash([]);
         }
         // Paint under the road ink, using a thinner/lighter stroke even than hidden road edges.
-        ctx.globalAlpha=.46;ctx.lineWidth=.60*u;
+        ctx.globalAlpha=.20;ctx.lineWidth=1*u;
         for(const b of paths.bands){
           ctx.strokeStyle=b.tier.color;
           if(b.hasTicks)ctx.stroke(b.ticks);
@@ -8385,41 +8385,84 @@
       }finally{ctx.restore();}
     }
 
-    // V325: collect real world-Z marks and batch by color/shape at the current zoom.
-    // Preserve the true soffit endpoint; suppress interior marks closer than 7 CSS pixels.
-    function elevationMarks325(column,zoom){
-      const {p,top,z}=column,eps=1e-7,minGap=7/Math.max(.001,zoom);
-      const candidates=[{p:top,h:z}],kept=[candidates[0]];
-      for(let k=Math.floor((z+eps)*2);k>=1;k--){
-        const h=k/2;if(h>=z-eps)continue;
-        candidates.push({p:[p[0],p[1]-h*rise],h});
-      }
-      // Reserve room for the ground anchor before considering the intermediate levels.
-      if(dist(p,top)>=minGap)kept.push({p,h:0});
-      for(const q of candidates.slice(1))if(kept.every(a=>dist(a.p,q.p)>=minGap))kept.push(q);
-      return kept;
-    }
-    function paintCurtainDots325(ctx,paths,zoom){
-      if(!paths.used)return;
-      const u=1/Math.max(.001,zoom),batches=new Map(),outline=new Path2D();
-      for(const col of paths.columns){
-        if(!visible306(col.p,Math.abs(col.p[1]-col.top[1])*zoom+10))continue;
-        for(const q of elevationMarks325(col,zoom)){
-          const hollow=blueprintHollow325(q.h),color=blueprintInk317(q.h),key=color+':'+hollow;
-          if(!batches.has(key))batches.set(key,{color,hollow,path:new Path2D()});
-          const r=(q.h<=1e-8?1.45:hollow?2.2:2.0)*u,[x,y]=q.p;
-          const path=batches.get(key).path;
-          path.moveTo(x+r,y);path.arc(x,y,r,0,Math.PI*2);
-          outline.moveTo(x+r,y);outline.arc(x,y,r,0,Math.PI*2);
+    // V326: station candidates are independent of background curtain ticks.
+    function elevationStations326(roads){
+      const out=[],ends=new Map(),eps=1e-7;
+      const offer=(road,p,h,priority,label=false)=>{
+        if(h<=eps)return;
+        out.push({world:p,p:project(p,h),base:project(p,0),h,route:road.route||road,priority,label});
+      };
+      for(const road of roads){
+        const pts=road.points;if(pts.length<2)continue;
+        let previous=0;
+        for(let i=1;i<pts.length;i++){
+          const a=pts[i-1],b=pts[i],len=dist(a.p,b.p),dh=b.h-a.h;
+          if(len<eps)continue;
+          const slope=Math.abs(dh)<eps?0:Math.sign(dh);
+          if(i>1&&slope!==previous)offer(road,a.p,a.h,3,true);
+          previous=slope;
+          for(let j=0,n=Math.max(1,Math.ceil(len/.5));j<n;j++){
+            const t=j/n;offer(road,mix(a.p,b.p,t),a.h+dh*t,1);
+          }
+          if(slope)for(const h of [.5,1,1.5,2,3]){
+            const t=(h-a.h)/dh;
+            if(t>=-eps&&t<=1+eps)offer(road,mix(a.p,b.p,Math.max(0,Math.min(1,t))),h,4,true);
+          }
+        }
+        for(const [q,next] of [[pts[0],pts[1]],[pts.at(-1),pts.at(-2)]]){
+          const key=String(road.route||road.labelKey)+':'+node(q.p,q.h);
+          const entry=ends.get(key)||{road,q,slopes:[]};
+          entry.slopes.push(Math.sign(next.h-q.h));ends.set(key,entry);
         }
       }
-      if(!batches.size)return;
+      for(const {road,q,slopes} of ends.values()){
+        if(slopes.length!==2||slopes[0]+slopes[1]!==0)offer(road,q.p,q.h,3,true);
+      }
+      return out;
+    }
+    function paintStations326(ctx,roads,zoom){
+      const u=1/Math.max(.001,zoom),active=focus277(),candidates=roads.slice();
+      if(state.tool==='lane237'&&pen&&preview?.list===state.lanes237&&preview.l?.pts?.length){
+        for(const q of elevationStations326([{points:preview.l.pts,route:'preview326'}]))candidates.push({...q,priority:q.priority+5});
+      }
+      if(active&&validPoint307(active.p)&&Number.isFinite(active.h)&&active.h>1e-7)
+        candidates.push({world:active.p,p:project(active.p,active.h),base:project(active.p,0),h:active.h,route:'active326',priority:10,label:true});
+      const kept=[],labels=[],cells=new Map(),routeCells=new Map();
+      const nearby=(map,p,size)=>{
+        const x=Math.floor(p[0]/size),y=Math.floor(p[1]/size),out=[];
+        for(let i=x-1;i<=x+1;i++)for(let j=y-1;j<=y+1;j++)out.push(...(map.get(i+':'+j)||[]));
+        return out;
+      };
+      const put=(map,p,size,q)=>{const k=Math.floor(p[0]/size)+':'+Math.floor(p[1]/size);if(!map.has(k))map.set(k,[]);map.get(k).push(q);};
+      candidates.sort((a,b)=>b.priority-a.priority||b.base[1]-a.base[1]);
+      for(const q of candidates){
+        if(!visible306(q.p,20))continue;
+        const p=[q.p[0]+7*u,q.p[1]-7*u];
+        if(nearby(cells,p,16*u).some(k=>dist(k.draw,p)<16*u))continue;
+        let route=routeCells.get(q.route);if(!route){route=new Map();routeCells.set(q.route,route);}
+        if(q.priority%5===1&&nearby(route,p,48*u).some(k=>dist(k.draw,p)<48*u||dist(k.world,q.world)<1.8))continue;
+        const item={...q,draw:p};kept.push(item);put(cells,p,16*u,item);put(route,p,48*u,item);
+      }
       ctx.save();try{
-        ctx.globalAlpha=.94;ctx.setLineDash([]);ctx.shadowBlur=0;ctx.shadowColor='transparent';
-        ctx.strokeStyle='#243746';ctx.lineWidth=2.5*u;ctx.stroke(outline);
-        for(const b of batches.values()){
-          if(b.hollow){ctx.strokeStyle=b.color;ctx.lineWidth=1.05*u;ctx.stroke(b.path);}
-          else{ctx.fillStyle=b.color;ctx.fill(b.path);ctx.strokeStyle='#243746';ctx.lineWidth=.85*u;ctx.stroke(b.path);}
+        ctx.shadowBlur=0;ctx.shadowColor='transparent';ctx.setLineDash([]);
+        for(const q of kept){
+          const [x,y]=q.draw,r=2.4*u,color=blueprintInk317(q.h),hollow=blueprintTier322(q.h).hollow;
+          ctx.globalAlpha=.32;ctx.strokeStyle=color;ctx.lineWidth=u;ctx.beginPath();ctx.moveTo(...q.base);ctx.lineTo(...q.p);ctx.stroke();
+          ctx.globalAlpha=.96;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);
+          ctx.strokeStyle='#121c24';ctx.lineWidth=.8*u;
+          if(hollow){ctx.fillStyle='#243746';ctx.fill();ctx.stroke();ctx.strokeStyle=color;ctx.lineWidth=u;ctx.stroke();}
+          else{ctx.fillStyle=color;ctx.fill();ctx.stroke();}
+        }
+        ctx.font='600 '+(10*u)+'px monospace';ctx.textAlign='center';ctx.textBaseline='middle';
+        const labeledRoutes=new Set();
+        for(const q of kept){
+          const exact=[.5,1,1.5,2,3].some(h=>Math.abs(h-q.h)<1e-7);
+          if(!exact||(!q.label&&labeledRoutes.has(q.route)))continue;
+          const x=q.draw[0],y=q.draw[1]-13*u,label=String(Number(q.h.toFixed(2))),w=ctx.measureText(label).width+6*u;
+          if(labels.some(p=>dist(p,[x,y])<40*u)||nearby(cells,[x,y],16*u).some(k=>k!==q&&Math.abs(k.draw[0]-x)<w/2+3*u&&Math.abs(k.draw[1]-y)<9*u))continue;
+          labels.push([x,y]);labeledRoutes.add(q.route);
+          ctx.globalAlpha=1;ctx.fillStyle='rgba(18,28,36,0.85)';ctx.beginPath();ctx.roundRect(x-w/2,y-7*u,w,14*u,3*u);ctx.fill();
+          ctx.fillStyle='#fff';ctx.fillText(label,x,y);
         }
       }finally{ctx.restore();}
     }
@@ -8438,71 +8481,6 @@
       }
       for(const road of roads)if(!road.directed&&road.kind==='ramp'){mark(road.points[0]);mark(road.points.at(-1));}
       return ends;
-    }
-    // Only true threshold crossings, or a single representative flat half-tier.
-    function elevationLabels325(roads){
-      const out=[],flat=new Map(),eps=1e-7;
-      const offer=(p,h,priority=1)=>out.push({p:project(p,h),h,priority});
-      for(const road of roads){
-        const pts=road.points;if(pts.length<2)continue;
-        let run=null;
-        const finish=()=>{
-          if(!run)return;
-          const key=(road.route||road.labelKey||road)+':'+run.h;
-          if(!flat.has(key)||flat.get(key).length<run.length)flat.set(key,run);
-          run=null;
-        };
-        for(let i=1;i<pts.length;i++){
-          const a=pts[i-1],b=pts[i],dh=b.h-a.h,len=dist(a.p,b.p);
-          if(Math.abs(dh)>eps){
-            finish();
-            for(const level of [.5,1,1.5,2]){
-              const t=(level-a.h)/dh;
-              if(t>=-eps&&t<=1+eps)offer(mix(a.p,b.p,Math.max(0,Math.min(1,t))),level,2);
-            }
-          }else if(Math.abs(a.h*2-Math.round(a.h*2))<eps&&blueprintHollow325(a.h)){
-            const h=Math.round(a.h*2)/2;
-            if(run&&run.h!==h)finish();
-            if(!run)run={h,length:0,segments:[]};
-            run.segments.push({a:a.p,b:b.p,len});run.length+=len;
-          }else finish();
-        }
-        finish();
-      }
-      for(const r of flat.values()){
-        let d=r.length/2;
-        for(const seg of r.segments){if(d<=seg.len||seg===r.segments.at(-1)){offer(mix(seg.a,seg.b,seg.len?d/seg.len:0),r.h,1);break;}d-=seg.len;}
-      }
-      return out;
-    }
-    function paintElevationLabels325(ctx,labels,zoom){
-      const u=1/Math.max(.001,zoom),cells=new Map();
-      ctx.save();try{
-        ctx.globalAlpha=.96;ctx.shadowBlur=0;ctx.shadowColor='transparent';ctx.setLineDash([]);
-        ctx.font='600 '+(8*u)+'px monospace';ctx.textAlign='center';ctx.textBaseline='middle';
-        for(const q of labels.slice().sort((a,b)=>b.priority-a.priority)){
-          if(!visible306(q.p,18)||!Number.isFinite(q.h))continue;
-          const x=q.p[0],y=q.p[1]-10*u,cx=Math.floor(x*zoom/24),cy=Math.floor(y*zoom/14);
-          let overlap=false;
-          for(let i=cx-1;i<=cx+1&&!overlap;i++)for(let j=cy-1;j<=cy+1&&!overlap;j++)
-            for(const p of cells.get(i+':'+j)||[])if(Math.abs(p[0]-x)<24*u&&Math.abs(p[1]-y)<14*u){overlap=true;break;}
-          if(overlap)continue;
-          const key=cx+':'+cy;if(!cells.has(key))cells.set(key,[]);cells.get(key).push([x,y]);
-          const label=String(Number(q.h.toFixed(2))),w=ctx.measureText(label).width+5*u;
-          ctx.fillStyle='#243746';ctx.fillRect(x-w/2,y-5.5*u,w,11*u);
-          ctx.fillStyle=blueprintInk317(q.h);ctx.fillText(label,x,y);
-        }
-      }finally{ctx.restore();}
-    }
-    function paintActiveElevation325(ctx,zoom){
-      const active=focus277(),labels=[];
-      const offer=q=>{if(q&&validPoint307(q.p)&&Number.isFinite(q.h)&&q.h>1e-8)labels.push({p:project(q.p,q.h),h:q.h,priority:3});};
-      offer(active);
-      if(state.tool==='lane237'&&pen&&preview?.list===state.lanes237&&preview.l?.pts?.length){
-        const points=preview.l.pts;offer(points[0]);offer(points.at(-1));
-        labels.push(...elevationLabels325([{points,route:'preview325'}]));
-      }
-      if(labels.length)paintElevationLabels325(ctx,labels,zoom);
     }
     function paintStartPoints320(ctx){
       if(state.tool!=='lane237'||pen&&!compare319.on)return;
@@ -8604,7 +8582,7 @@
       bp317.net=net;bp317.grid=state.grid;bp317.curves=state.curveRoads;bp317.rev=rev;bp317.key='';
       const ends=blueprintEnds325(net,roads);
       for(const {x,y} of occupiedCells56()){const c=state.grid[y]?.[x];if(!c||!isRoadType(c.type))continue;const m=roadMask(x,y);if(m&&!(m&(m-1)))ends.push({p:project([x,y],gridHeight(x,y)),h:gridHeight(x,y)});}
-      return bp317.paths={roads,water,buildings,grid,nodes,ends,curtain:curtainPaths322(roads,camera.dir),labels: elevationLabels325(roads)};
+      return bp317.paths={roads,water,buildings,grid,nodes,ends,curtain:curtainPaths322(roads,camera.dir),stations: elevationStations326(roads)};
     }
     function blueprintRender317(ctx){
       const paths=blueprintPaths317(network()),cam=state.cam,z=cam.zoom;
@@ -8636,11 +8614,10 @@
           g.globalAlpha=.38;g.lineWidth=1/z;g.setLineDash([6/z,5/z]);g.beginPath();g.stroke(road.ink.dash);g.beginPath();g.stroke(road.ink.hiddenEdges);g.setLineDash([]);
           g.globalAlpha=1;
         }
-        if(bp317.curtain){paintCurtainDots325(g,paths.curtain,z);paintElevationLabels325(g,paths.labels,z);}
         g.restore();bp317.key=key;
       }
       ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(cv,0,0,vw,vh);
-      ctx.save();try{ctx.translate(vw/2,vh/2);ctx.scale(z,z);ctx.translate(-cam.x,-cam.y);lanes237.ghost(ctx,false);if(bp317.curtain)paintActiveElevation325(ctx,z);}finally{ctx.restore();}
+      ctx.save();try{ctx.translate(vw/2,vh/2);ctx.scale(z,z);ctx.translate(-cam.x,-cam.y);lanes237.ghost(ctx,false);if(bp317.curtain)paintStations326(ctx,paths.stations,z);}finally{ctx.restore();}
     }
 
     function paint(ctx,night,visible,cars=null){
