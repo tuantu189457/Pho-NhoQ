@@ -31,7 +31,7 @@ html body #corner-bl{bottom:calc(4px + env(safe-area-inset-bottom,0px))!importan
 html body #corner-br{bottom:calc(4px + env(safe-area-inset-bottom,0px))!important;right:calc(4px + env(safe-area-inset-right,0px))!important;pointer-events:none!important}
 html body :is(#left-strip,#bl-btns,#tr-alerts,.tt-ur-group){gap:3px!important;pointer-events:none!important;margin:0!important}
 html body :is(#tt-tl,#corner-tl,#corner-tr,#corner-bl,#corner-br) :is(button,.tt-pill,#money-pill,#tr-level-wrap){pointer-events:auto!important}
-html body #toast-area{top:calc(56px + env(safe-area-inset-top,0px))!important;bottom:auto!important;max-width:min(420px,calc(100vw - 96px))!important;pointer-events:none!important}
+html body #toast-area{position:fixed!important;top:calc(56px + env(safe-area-inset-top,0px))!important;left:50%!important;right:auto!important;bottom:auto!important;transform:translateX(-50%)!important;z-index:99999!important;max-width:90vw!important;pointer-events:none!important}
 html body #toast-area .toast{white-space:normal!important;overflow-wrap:anywhere!important}
 /* V307: actual HUD controls receive touches; map-only overlays never do. */
 html body :is(#tt-tl,#tt-tl-toprow,#left-strip,.tt-ur-group,#hud,#hud-top,.panel-wrapper,.drag-overlay,.canvas-labels,#toast-area,#cornerLayer245){pointer-events:none!important}
@@ -648,7 +648,7 @@ html body :is(#lane237,#laneActions237) .drag-handle{touch-action:none!important
 </div>
 
 <link rel="stylesheet" href="css/themes-and-stock.css">
-<script defer src="js/engine.js?v=343-force-merge-auto-fair"></script>
+<script defer src="js/engine.js?v=v344-true-force-merge"></script>
 
   <!-- Cozy NPC Story & Commercial Quests Modal -->
   <div id="quest-backdrop" style="display:none;position:fixed;inset:0;background:rgba(90,74,63,0.36);backdrop-filter:none;-webkit-backdrop-filter:none;z-index:80;align-items:center;justify-content:center;padding:12px;">
