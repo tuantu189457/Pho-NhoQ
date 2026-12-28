@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v329-directional-route-labels';
+    badge.id='build-version307';badge.textContent='v330-cross-section-route-families';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -8502,7 +8502,7 @@
       const base=routePalette328[Math.max(0,routeNumber328(id))%routePalette328.length];
       if(id===routeBase328(id))return base;
       const k=.79+(Number(id.match(/\d+$/)?.[0]||1)%3)*.035;
-      return '#'+[1,3,5].map(j=>Math.round(parseInt(base.slice(j,j+2),16)*k+30*(1-k)).toString(16).padStart(2,'0')).join('');
+      return '#'+[1,3,5].map(j=>Math.round(parseInt(base.slice(j,j+2),16)*k+235*(1-k)).toString(16).padStart(2,'0')).join('');
     }
     function routeGraph328(roads){
       // Stable source keys survive a network rebuild and a camera rotation.
@@ -8569,7 +8569,7 @@
         const base=routeBase328(g.id),target=g.id===base?null:g.links.filter(l=>l.from.end===1&&!l.from.paired&&l.other.id&&routeBase328(l.other.id)!==base).sort((a,b)=>b.other.score-a.other.score||cmp(a.other.id,b.other.id))[0]?.other.id;
         for(const i of g.members){const r=roads[i];r.id328=g.id;r.color328=routeColor328(g.id);r.target328=target?base+' → '+routeBase328(target):'';if(saved.get(r.key328)!==g.id){saved.set(r.key328,g.id);changed=true;}}
       }
-      if(changed){state.blueprintRoutes328=[...saved];queueAutosave56();}
+      // Legacy classification retained only for read-only before/after diagnostics.
       return roads;
     }
 
@@ -8658,13 +8658,195 @@
         const q=r.points[Math.floor(r.points.length/2)];r.section329=sectionAt(r,q);
       }
     }
-    function routeTitle329(r,overview=false){
-      const id=r.id328,sym=routeSymbol329(r.direction329),sec=r.section329;
-      if(id!==routeBase328(id))return id+(sym?' '+sym:'');
-      if(!sec)return id;
-      const n=sec.plus.n+sec.minus.n;
-      return id+(sym&&(!sec.minus.n||!overview)?' '+sym:'')+' · '+(overview?n:sec.plus.n)+'L';
+
+    // V330: all accepted ribbons must intersect ONE fixed world-space plane.
+    function routeSamples330(r){
+      const p=r.points,n=p.length-1,out=[],steps=Math.min(9,n);
+      for(let i=0;i<steps;i++){
+        const j=Math.min(n-1,Math.floor(n*(i+.5)/steps)),a=p[j],b=p[j+1];
+        if(!a||!b||dist(a.p,b.p)<1e-8)continue;
+        out.push({p:mix(a.p,b.p,.5),h:(a.h+b.h)/2,dir:unit(delta(a.p,b.p)),contacts:[a,b]});
+      }
+      return out;
     }
+    function routeSection330(r,q,byLane,allowed){
+      const base=unit(q.dir),axis=normal(base),origin=q.p,seen=new Set(),items=[];
+      const center=p=>dot(delta(origin,p),axis);
+      function intersect(peer){
+        let best=null;
+        for(let j=1;j<peer.points.length;j++){
+          const a=peer.points[j-1],b=peer.points[j],u=dot(delta(origin,a.p),base),v=dot(delta(origin,b.p),base);
+          if(Math.abs(v-u)<1e-8)continue;
+          const t=-u/(v-u);
+          // Exclude clamped endpoints: a sequential span is not a parallel ribbon.
+          if(t< -1e-8||t>1+1e-8||j===1&&t<=1e-7||j===peer.points.length-1&&t>=1-1e-7)continue;
+          const f=Math.max(0,Math.min(1,t)),p=mix(a.p,b.p,f),h=a.h+(b.h-a.h)*f,dir=unit(delta(a.p,b.p));
+          if(!sameHeight313(h,q.h)||Math.abs(dot(base,dir))<.96)continue;
+          const off=Math.abs(center(p));
+          if(!best||off<best.off)best={p,h,dir,contacts:[a,b],off};
+        }
+        return best;
+      }
+      function addRibbon(road,at){
+        const x=center(at.p),half=road.r/Math.max(.96,Math.abs(dot(base,at.dir))),lo=x-half,hi=x+half;
+        // A physical asphalt strip is counted at most once, even with another ID.
+        if(items.some(o=>Math.min(o.hi,hi)-Math.max(o.lo,lo)>.06))return false;
+        items.push({r:road,q:at,lo,hi,n:count(road.lane329.s)});
+        return true;
+      }
+      seen.add(r);addRibbon(r,q);
+      for(let i=0;i<items.length;i++){
+        const a=items[i];
+        for(const p of a.q.contacts)for(const side of [-1,1]){
+          const peer=byLane.get(p.contact259?.[side]?.other);
+          if(!peer||seen.has(peer)||!allowed(peer))continue;
+          const at=intersect(peer);if(!at)continue;
+          const dx=Math.abs(center(at.p)-center(a.q.p)),expected=a.r.r+peer.r;
+          if(dx<expected-.06||dx>expected+SHOULDER_SNAP260+.08||!sameHeight313(at.h,a.q.h))continue;
+          seen.add(peer);addRibbon(peer,at);
+        }
+      }
+      const plus={n:0,items:[]},minus={n:0,items:[]};
+      for(const o of items){const side=dot(base,o.q.dir)>=0?plus:minus;side.n+=o.n;side.items.push(o);}
+      return {q,plus,minus};
+    }
+    function routeAudit330(roads){
+      const groups=new Map(),segments=[];
+      for(const r of roads){
+        if(!r.id328||!r.points.length)continue;
+        const p=r.points[0],q=r.points.at(-1),id=r.id328;
+        const row={id,original:r.original329||id,key:r.key328||r.labelKey,nodes:[p,q].map(v=>node(v.p,v.h)),z:[p.h,q.h],length:Number((r.len328||0).toFixed(3)),lanes:r.lane329?count(r.lane329.s):null,kind:r.kind};
+        const sec=r.section329;
+        if(sec){row.plus=sec.plus.n;row.minus=sec.minus.n;row.total=row.plus+row.minus;
+          row.section=[...sec.plus.items,...sec.minus.items].map(o=>({id:o.r.id328,key:o.r.key328,nodes:[o.r.points[0],o.r.points.at(-1)].map(v=>node(v.p,v.h)),lanes:count(o.r.lane329.s),p:o.q?.p,h:o.q?.h}));}
+        segments.push(row);if(!groups.has(id))groups.set(id,[]);groups.get(id).push(row);
+      }
+      return {groups:[...groups].map(([id,list])=>({id,segments:list.length,length:Number(list.reduce((n,r)=>n+r.length,0).toFixed(3)),zMin:Math.min(...list.flatMap(r=>r.z)),zMax:Math.max(...list.flatMap(r=>r.z)),nodes:[...new Set(list.flatMap(r=>r.nodes))],maxSection:Math.max(0,...list.map(r=>r.total||0))})),segments,A:segments.filter(r=>r.id==='A')};
+    }
+    function routeGraph330(roads){
+      const saved=new Map(Array.isArray(state.blueprintRoutes328)?state.blueprintRoutes328:[]);
+      const valid=roads.filter(r=>r.points.length>=2),byLane=new Map(),nodes=new Map(),links=[],coincident=new Map(),root=valid.map((_,i)=>i);
+      const cmp=(a,b)=>a<b?-1:a>b?1:0;
+      const find=i=>{while(root[i]!==i){root[i]=root[root[i]];i=root[i];}return i;};
+      const join=(a,b)=>{a=find(a);b=find(b);if(a!==b)root[b]=a;};
+      valid.forEach((r,i)=>{
+        const p=r.points[0],q=r.points.at(-1);
+        r.key328=r.source?'lane:'+laneKey250(r.source):r.labelKey+':'+[node(p.p,p.h),node(q.p,q.h)].sort().join('/');
+        r.len328=r.points.slice(1).reduce((n,q,j)=>n+dist(r.points[j].p,q.p),0);
+        r.section329=null;r.sections330=[];r.target328='';r.direction329=null;r.index330=i;
+        if(r.lane329){
+          byLane.set(r.lane329,r);
+          const pts=r.points.map(v=>node(v.p.map(x=>Math.round(x*10000)/10000),Math.round(v.h*10000)/10000)),f=pts.join('/'),rev=pts.slice().reverse().join('/'),k=(f<rev?f:rev)+'|'+r.r.toFixed(4);
+          if(coincident.has(k))join(coincident.get(k),i);else coincident.set(k,i);
+        }
+        for(const end of [0,1]){
+          const v=end?q:p,w=end?r.points.at(-2):r.points[1],key=r.nodes328?.[end]||node(v.p,v.h);
+          if(!nodes.has(key))nodes.set(key,[]);
+          nodes.get(key).push({i,end,dir:unit(delta(v.p,w.p)),paired:false});
+        }
+      });
+      // Saved names are preferences, never a constraint on topology.
+      for(const list of nodes.values()){
+        const pairs=[];
+        for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
+          const a=list[i],b=list[j],u=valid[a.i],v=valid[b.i],straight=-dot(a.dir,b.dir);
+          if(a.i===b.i||straight<(list.length===2?.35:.90))continue;
+          if(list.length>2&&u.kind!==v.kind)continue;
+          if(u.directed&&v.directed&&a.end===b.end)continue;
+          pairs.push({a,b,score:straight*10+(u.kind===v.kind?3:0)+(u.kind==='main'&&v.kind==='main'?3:0)+Math.min(u.r,v.r)});
+        }
+        pairs.sort((a,b)=>b.score-a.score||cmp(valid[a.a.i].key328,valid[b.a.i].key328)||cmp(valid[a.b.i].key328,valid[b.b.i].key328));
+        for(const {a,b} of pairs)if(!a.paired&&!b.paired){join(a.i,b.i);a.paired=b.paired=true;}
+        for(const a of list)for(const b of list)if(a.i!==b.i)links.push({a,b});
+      }
+      valid.forEach((r,i)=>{r.chain330=find(i);r.samples330=r.lane329?routeSamples330(r):[];});
+      // Same-grade straight carriageways can bundle, including one-lane ribbons.
+      // No ramp-to-main fusion from incidental shoulder contact.
+      const bundleOK=r=>r.lane329&&r.kind!=='ramp'&&!r.source?.edgeTo283&&!r.source?.edgeFrom283&&!r.source?.loop278;
+      for(const r of valid){
+        if(!bundleOK(r)||!r.samples330.length)continue;
+        const hits=new Map();
+        for(const q of r.samples330){
+          const sec=routeSection330(r,q,byLane,bundleOK);
+          for(const o of [...sec.plus.items,...sec.minus.items])if(o.r!==r)hits.set(o.r,(hits.get(o.r)||0)+1);
+        }
+        for(const [peer,n] of hits)if(n>=Math.max(1,Math.ceil(r.samples330.length*.55)))join(r.index330,peer.index330);
+      }
+      const groups=new Map();
+      for(const r of valid){
+        const k=find(r.index330);
+        if(!groups.has(k))groups.set(k,{members:[],links:[],score:0,key:r.key328,hasMain:false,hasRamp:false,hasStreet:false,through:false,prior:Infinity});
+        const g=groups.get(k);r.group330=g;g.members.push(r);
+        g.key=cmp(r.key328,g.key)<0?r.key328:g.key;
+        g.score+=r.len328*Math.max(.2,r.r)*(r.kind==='main'?3:r.kind==='street'?1.3:1);
+        g.hasMain||=r.kind==='main';g.hasStreet||=r.kind==='street';g.hasRamp||=r.kind==='ramp'||!!(r.source?.edgeFrom283||r.source?.edgeTo283||r.source?.loop278);
+        const old=saved.get(r.key328);if(typeof old==='string'&&/^[A-Z]+$/.test(old))g.prior=Math.min(g.prior,routeNumber328(old));
+      }
+      for(const {a,b} of links){
+        const g=valid[a.i].group330,o=valid[b.i].group330;if(g===o)continue;
+        g.links.push({a,b,other:o});if(a.paired)g.through=true;
+      }
+      const order=[...groups.values()].sort((a,b)=>b.score-a.score||cmp(a.key,b.key)),mains=[];
+      for(const g of order){
+        if(!(g.hasMain||g.hasStreet)||g.hasRamp&&!g.through)continue;
+        const spur=!g.through&&g.links.some(l=>l.b.paired&&l.other.hasMain&&!l.other.hasRamp&&l.other.score>g.score);
+        if(!spur){g.parent=g;mains.push(g);}
+      }
+      // Attach by actual shared graph nodes, not elevation or screen overlap.
+      // An input-side link is preferred, then the longer/wider through route.
+      function attach(){
+        const pending=[];
+        for(const g of order)if(!g.parent){
+          const choices=g.links.filter(l=>l.other.parent);
+          choices.sort((a,b)=>Number(b.a.end===0&&b.b.end===1)-Number(a.a.end===0&&a.b.end===1)||Number(b.b.paired)-Number(a.b.paired)||b.other.parent.score-a.other.parent.score||cmp(a.other.parent.key,b.other.parent.key));
+          if(choices.length)pending.push([g,choices[0].other.parent]);
+        }
+        for(const [g,p] of pending)g.parent=p;
+        return pending.length;
+      }
+      while(attach()){}
+      for(const g of order)if(!g.parent){g.parent=g;mains.push(g);while(attach()){}}
+      // Allocate letters only after all physical grouping and parent assignment.
+      mains.sort((a,b)=>a.prior-b.prior||b.score-a.score||cmp(a.key,b.key));
+      mains.forEach((g,i)=>{g.id=routeLetters328(i);});
+      for(const main of mains){
+        const children=order.filter(g=>g!==main&&g.parent===main);
+        const prior=g=>Math.min(Infinity,...g.members.map(r=>{const old=saved.get(r.key328);return typeof old==='string'&&routeBase328(old)===main.id?Number(old.match(/\d+$/)?.[0]||Infinity):Infinity;}));
+        children.sort((a,b)=>prior(a)-prior(b)||cmp(a.key,b.key));
+        children.forEach((g,i)=>{g.id=main.id+(i+1);});
+      }
+      const next=new Map();
+      for(const g of order)for(const r of g.members){
+        r.id328=g.id;r.original329=g.id;r.color328=routeColor328(g.id);
+        const target=g!==g.parent?g.links.filter(l=>l.a.end===1&&l.other.parent!==g.parent).sort((a,b)=>b.other.parent.score-a.other.parent.score)[0]?.other.parent:null;
+        r.target328=target?g.parent.id+' → '+target.id:'';next.set(r.key328,g.id);
+      }
+      for(const r of valid)if(r.lane329){
+        r.sections330=r.samples330.map(q=>routeSection330(r,q,byLane,o=>o.group330===r.group330));
+        const mid=(r.sections330.length-1)/2;
+        r.section329=r.sections330.map((sec,i)=>({sec,i})).sort((a,b)=>(b.sec.plus.n+b.sec.minus.n)-(a.sec.plus.n+a.sec.minus.n)||Math.abs(a.i-mid)-Math.abs(b.i-mid))[0]?.sec||null;
+        const chain=[r],seen=new Set(chain);
+        for(const forward of [true,false]){
+          let cur=r;
+          while(true){
+            const l=cur.lane329,tip=forward?cur.points.at(-1):cur.points[0];
+            const options=(forward?l.b.outs:l.a.ins).map(l=>byLane.get(l)).filter(o=>o&&!seen.has(o)&&o.chain330===r.chain330);
+            options.sort((a,b)=>dot(tip.dir,forward?b.points[0].dir:b.points.at(-1).dir)-dot(tip.dir,forward?a.points[0].dir:a.points.at(-1).dir)||cmp(a.key328,b.key328));
+            const o=options[0];if(!o)break;seen.add(o);if(forward)chain.push(o);else chain.unshift(o);cur=o;
+          }
+        }
+        r.direction329=routeDirection329(chain.flatMap(o=>o.points));
+      }
+      if(next.size!==saved.size||[...next].some(([k,v])=>saved.get(k)!==v)){state.blueprintRoutes328=[...next];queueAutosave56();}
+      return roads;
+    }
+    function routeTitle330(r,overview=true,sec=r.section329){
+      const id=r.id328,sym=routeSymbol329(r.direction329);
+      if(!sec)return id+(sym?' '+sym:'');
+      return id+(sym&&(!sec.minus.n||!overview)?' '+sym:'')+' · '+(overview?sec.plus.n+sec.minus.n:sec.plus.n)+' làn';
+    }
+
+    function routeTitle329(r,overview=false,sec=r.section329){return routeTitle330(r,overview,sec);}
     function toggleDirection329(){bp317.compass329=!bp317.compass329;dirty313=true;blueprintButtons317();}
     // Vector arrows avoid missing Android/WebView arrow glyphs in map badges.
     function routeArrowInk329(ctx,sym,x,y,u){
@@ -8696,10 +8878,13 @@
     }
     function routeLegend328(paths,focus){
       const visible=new Map();
-      for(const r of paths.roads)if(r.id328&&r.points.some(q=>visible306(project(q.p,q.h),32)))visible.set(r.id328,r);
+      for(const r of paths.roads)if(r.id328&&r.points.some(q=>visible306(project(q.p,q.h),32))){
+        const old=visible.get(r.id328),n=x=>x?.section329?x.section329.plus.n+x.section329.minus.n:0;
+        if(!old||n(r)>n(old)||n(r)===n(old)&&r.len328>old.len328)visible.set(r.id328,r);
+      }
       const groups=new Map();
       for(const [id,r] of [...visible].sort((a,b)=>routeNumber328(a[0])-routeNumber328(b[0])||a[0].localeCompare(b[0],undefined,{numeric:true}))){
-        const base=routeBase328(id);if(!groups.has(base))groups.set(base,[]);groups.get(base).push(id);
+        const base=routeBase328(id);if(!groups.has(base))groups.set(base,[base]);if(id!==base)groups.get(base).push(id);
       }
       const rows=bp317.mode===1?blueprintTiers322.map(t=>({text:(t.hollow?'○ ':'● ')+t.name,color:t.color})):
         [...groups].map(([base,ids])=>({text:'● '+ids.join(' · '),color:routeColor328(base)}));
@@ -8735,17 +8920,26 @@
         const entries=[...groups].sort((a,b)=>Number(b[0]===focus)-Number(a[0]===focus)||a[0].localeCompare(b[0],undefined,{numeric:true}));
         for(const [id,roads] of entries){
           const candidates=[];
-          for(const r of roads)for(let j=1;j<r.points.length;j++){
-            const a=r.points[j-1],b=r.points[j],p=project(mix(a.p,b.p,.5),(a.h+b.h)/2);
-            if(visible306(p,-16))candidates.push({p,r,score:Math.min(5,r.len328)-dist(p,[state.cam.x,state.cam.y])*.002+(r.section329?(r.section329.plus.n+r.section329.minus.n)*.4:0)});
+          for(const r of roads){
+            const secs=r.sections330||[];
+            if(secs.length){
+              for(const sec of secs){
+                const p=project(sec.q.p,sec.q.h),n=sec.plus.n+sec.minus.n;
+                if(visible306(p,-16))candidates.push({p,r,sec,score:n*100+Math.min(5,r.len328)-dist(p,[state.cam.x,state.cam.y])*.002});
+              }
+            }else for(let j=1;j<r.points.length;j++){
+              const a=r.points[j-1],b=r.points[j],p=project(mix(a.p,b.p,.5),(a.h+b.h)/2);
+              if(visible306(p,-16))candidates.push({p,r,sec:null,score:Math.min(5,r.len328)-dist(p,[state.cam.x,state.cam.y])*.002});
+            }
           }
           candidates.sort((a,b)=>b.score-a.score);
-          for(const q of candidates)if(pill(q.p,routeTitle329(q.r,true),routeColor328(id),true)){
-            if(q.r.section329?.minus.n&&(id===focus||z>=1.6)){
-              const d=q.r.direction329?.v;
-              const opposite=candidates.filter(c=>c.r.section329&&d&&c.r.direction329&&dot(d,c.r.direction329.v)<-.8);
-              const forward=candidates.filter(c=>c.r.section329&&d&&c.r.direction329&&dot(d,c.r.direction329.v)>.8);
-              for(const group of [forward,opposite])for(const c of group)if(pill(c.p,routeTitle329(c.r,false),routeColor328(id),true))break;
+          for(const q of candidates)if(pill(q.p,routeTitle329(q.r,true,q.sec),routeColor328(id),true)){
+            if(q.sec?.minus.n&&(id===focus||z>=1.6)){
+              const d=q.sec.q.dir,plus=q.sec.plus.n,minus=q.sec.minus.n;
+              for(const sign of [1,-1]){
+                const group=candidates.filter(c=>c.sec&&dot(d,c.sec.q.dir)*sign>.8&&c.sec.plus.n===(sign===1?plus:minus)&&c.sec.minus.n===(sign===1?minus:plus));
+                for(const c of group)if(pill(c.p,routeTitle329(c.r,false,c.sec),routeColor328(id),true))break;
+              }
             }
             break;
           }
@@ -8870,8 +9064,27 @@
         for(const run of road.edgeRuns319||[])for(const side of [run.left,run.right]){run.path.moveTo(...side[0]);for(let i=1;i<side.length;i++)run.path.lineTo(...side[i]);}delete road.edgeRuns319;
         road.ink={edges,hiddenEdges,solid,dash,core,arrows};road.h=(first.h+last.h)/2;
       }
-      routeGraph328(roads);
-      routeBundles329(roads);
+      const audit330=bp317.net!==net||bp317.grid!==state.grid||bp317.curves!==state.curveRoads;
+      let before330=null;
+      if(audit330){
+        try{
+          routeGraph328(roads);
+          const raw=routeAudit330(roads);
+          routeBundles329(roads);
+          before330={raw,bundled:routeAudit330(roads)};
+          console.groupCollapsed('[v330] BEFORE: v329 route graph and A cross-sections');
+          console.table(raw.groups);console.table(before330.bundled.groups);
+          console.log('All segments',before330.bundled.segments,'A sections',before330.bundled.A);
+          console.groupEnd();
+        }catch(e){console.warn('[v330] Legacy audit failed',e);}
+      }
+      routeGraph330(roads);
+      if(audit330){
+        const after=routeAudit330(roads);
+        window.__blueprintRouteAudit330={before:before330,after};
+        console.groupCollapsed('[v330] AFTER: compact main routes, parent branches, physical cross-sections');
+        console.table(after.groups);console.log('All segments',after.segments,'A sections',after.A);console.groupEnd();
+      }
       roads.sort((a,b)=>a.h-b.h||roadDepth322(a)-roadDepth322(b));
       bp317.net=net;bp317.grid=state.grid;bp317.curves=state.curveRoads;bp317.rev=rev;bp317.key='';
       const ends=blueprintEnds325(net,roads);
