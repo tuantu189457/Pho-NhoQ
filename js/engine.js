@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v342-fix-merge-button-action';
+    badge.id='build-version307';badge.textContent='v343-force-merge-auto-fair';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -5165,7 +5165,7 @@
       join.style.background=result?.plan?'#a7f3d0':active?'#fbbf24':'';
       join.style.color=active?'#173f35':'';
       join.title=result?.error||'';
-      if(result?.plan)previewUntil305=Infinity;
+      if(result?.plan||result?.force343)previewUntil305=Infinity;
       match.hidden=!active||Math.abs(g.trim.q.h-g.stroke.h1)<=.500001;
     }
     function missingGhostTarget332(g){
@@ -5174,10 +5174,94 @@
       return Number.isFinite(gap)?'Chưa chạm tuyến đích (còn '+gap.toFixed(1)+' ô)':'Chưa chạm tuyến đích · Chạm hướng để chốt cung tự do';
     }
     // V342: green means a fully validated, executable plan, not just a height match.
+    // V343: mandatory tangent-safe connection; optional optimization, never a fixed-R gate.
+    let autoFair343=true,slideFair343=false,lastFair343=null;
+    function fairRibbon343(arc,branch){
+      const f=loopProfile278(arc),r=width(branch)/2,rows=[];
+      for(let i=0;i<=80;i++){
+        const t=i/80,p=add(arc.origin,f.xy(t),1),n=normal(unit(f.velocity(t)));
+        rows.push([add(p,n,-r),p,add(p,n,r)]);
+      }
+      // Check non-neighboring center and shoulder segments for crossing.
+      for(let i=1;i<rows.length;i++)for(let j=i+2;j<rows.length;j++)for(let a=0;a<3;a++)for(let b=0;b<3;b++){
+        if(intersection249(rows[i-1][a],rows[i][a],rows[j-1][b],rows[j][b]))return false;
+      }
+      return true;
+    }
+    function fairArc343(start,run,to,axis,branch,lock){
+      const v=delta(start,to),length=norm(v);
+      if(length<.05)return null;
+      const chord=unit(v),floor=Math.max(.55,width(branch)/2+.10);
+      let best=null,score=-Infinity;
+      const tight=dot(run,chord)<.10||dot(axis,chord)<.10;
+      const trials=tight?[[1.25,.60],[1.25,.80],[.90,.55],[1.50,.80],[.60,.60]]:[[.33,.33],[.45,.28],[.28,.45],[.55,.36],[.36,.55]];
+      // Cubic elevated to degree five: existing save/sample/split/paint machinery.
+      for(const [fa,fb] of trials){
+        const A=add([0,0],run,length*fa),B=add(v,axis,-length*fb);
+        const cp=[[0,0],mix([0,0],A,.6),add(add([0,0],A,.6),B,.3),
+          add(add(add([0,0],A,.3),B,.6),v,.1),mix(B,v,.4),v];
+        if(lock&&cp.some(p=>lock.distance(add(start,p,1))<=0))continue;
+        const arc={axis:run,origin:start,lo:0,hi:1,turn:1,degrees:90,radius:1,loop278:cp,grade297:[0,1]};
+        const f=loopProfile278(arc);
+        if(!f.valid||f.minRadius<floor||!fairRibbon343(arc,branch))continue;
+        const rank=Math.min(100,f.minRadius)-.01*f.length;
+        if(rank>score){best=arc;score=rank;}
+        if(!autoFair343)break;
+      }
+      return best;
+    }
+    function forceMerge343(original,targets){
+      const list=state.lanes237,placed=list.includes(original);
+      const originalBase=placed?list.filter(e=>e!==original):splitPoints247(list,[{p:original.from,h:original.h0,exact287:true}]);
+      for(const raw of targets){
+        if(raw.gap>Math.max(.15,width(original)/2+.05)||raw.dh>.500001)continue;
+        const oriented=orientReceiver298(raw,originalBase,original);
+        if(!oriented)continue;
+        const {target,base}=oriented,route=corridor295(target),side=target.side;
+        for(const shift of (slideFair343?[0,.5,-.5,1,-1]:[0])){
+          const goal=route.at(shift,true);if(!goal)continue;
+          const {lane,end}=goal;
+          const to=add(end.p,normal(end.tangent),side*width(lane.s)*(count(lane.s)-1)/(2*count(lane.s)));
+          const arc242=fairArc343(original.from,startDir244(original),to,end.tangent,original,target.lock);
+          if(!arc242)continue;
+          const candidate={from:original.from,to,h0:original.h0,h1:end.h,laneCount:count(original),oneWay:true,
+            roadClass:'highway',axis244:true,exactHeight287:true,arc242,taper293:true,edgeTo283:{p:end.p,h:end.h,side}};
+          if(!normalize([candidate]).length)continue;
+          // Build the actual split and welded node before publishing a single transaction.
+          const parts=splitPoints247(base,[{p:end.p,h:end.h,exact287:true}]);
+          const result=[...parts,candidate],built=build(result).lanes,ramp=built.find(l=>l.source===candidate);
+          if(!ramp||ramp.b.edgeJoin283?.ramp!==ramp||!ramp.b.outs.length)continue;
+          const receivers=new Set(parts.filter(p=>belongsTo332(p,lane.source)||p===lane.source));
+          if(!receivers.size)continue;
+          const issue=invalid(candidate,parts,built,{receivers,tail:true});
+          if(issue)continue;
+          return {candidate,list:result,before:list,q:end,mouth:to,target:lane.source,preview:[ramp],ramp,
+            delta341:end.h-original.h1,fair343:true,radius343:loopProfile278(arc242).minRadius};
+        }
+      }
+      return null;
+    }
+    function refair343(){
+      try{
+        const old=edit?.s?.edgeTo283?edit.s:lastFair343;
+        if(!old||!state.lanes237.includes(old)){mergeToast342('Chưa có đoạn nhập làn để nắn lại');return;}
+        const arc=fairArc343(old.from,startDir244(old),old.to,endDir244(old),old,null);
+        if(!arc){mergeToast342('Không tìm được phương án nắn an toàn');return;}
+        const candidate={...old,arc242:arc},list=state.lanes237.map(e=>e===old?candidate:e),built=build(list).lanes;
+        const ramp=built.find(l=>l.source===candidate);
+        if(!ramp||ramp.b.edgeJoin283?.ramp!==ramp||!normalize([candidate]).length){mergeToast342('Không thể giữ nút nhập');return;}
+        const sources=new Set([...ramp.b.edgeJoin283.related.keys()].filter(l=>l!==ramp).map(l=>l.source));
+        const issue=invalid(candidate,list.filter(e=>e!==candidate),built,{receivers:sources,tail:true});
+        if(issue){mergeToast342(issue);return;}
+        if(laneKey250(old)===laneKey250(candidate)){mergeToast342('Đoạn nhập đã được nắn tối ưu');return;}
+        lastFair343=candidate;if(selected===old)selected=candidate;if(edit?.s===old)edit.s=candidate;
+        commit(list,null,false,true);mergeToast342('Đã nắn lại Bézier');
+      }catch(error){console.error('[v343] refair',error);mergeToast342('Không thể nắn lại: '+(error?.message||String(error)));}
+    }
     let shownMerge342=null;
-    function getMergeCandidate342(g){
+    function getMergeCandidate342(g,execute343=false){
       if(!g?.trim)return null;
-      if(g.merge342?.list===state.lanes237&&g.merge342.pen===pen)return g.merge342;
+      if(g.merge342?.list===state.lanes237&&g.merge342.pen===pen&&(!execute343||!g.merge342.force343))return g.merge342;
       const s=g.stroke,h=g.trim,list=state.lanes237;
       const result={list,pen,plan:null,error:'',delta:h.q.h-s.h1};
       try{
@@ -5187,7 +5271,11 @@
           const targets=targets293(s,true,h.target,true).filter(t=>t.target===h.target);
           if(!targets.length)result.error='Không tìm được làn ngoài cùng phù hợp';
           else{
-            const plan=taper293(s,true,h.target,targets,true);
+            let plan=taper293(s,true,h.target,targets,true);
+            if(!plan?.candidate&&/^Không đủ chỗ bo R=/.test(plan?.error||'')){
+              result.force343=true;
+              if(execute343)plan=forceMerge343(s,targets)||{error:'Không thể nắn an toàn tại điểm nhập · thử Trượt điểm nhập'};
+            }
             if(!plan?.candidate)result.error=plan?.detail298||plan?.error||'Không đủ chỗ vuốt nhập làn';
             else if(plan.before!==list||!plan.list.includes(plan.candidate)||!plan.ramp?.b?.edgeJoin283)result.error='Thiếu liên kết làn đích';
             else{result.plan=plan;result.delta=plan.candidate.h1-s.h1;}
@@ -5197,14 +5285,12 @@
       g.merge342=result;return result;
     }
     function mergeToast342(message){
-      const area=document.getElementById('toast-area');
-      if(area){const bottom=Math.max(48,...['tt-tl-toprow','corner-tl','corner-tr','btn-undo','btn-redo','build-version307'].map(id=>document.getElementById(id)?.getBoundingClientRect().bottom||0));area.style.setProperty('top',Math.ceil(bottom+8)+'px','important');}
       toast(message);
     }
     function executeTrim314(g,expected=false){
       if(!g?.trim){if(expected){mergeToast342('Chưa nhập được: Điểm nhập đã thay đổi · dựng lại cung');return true;}return false;}
       try{
-        const result=getMergeCandidate342(g);
+        const result=getMergeCandidate342(g,true);
         if(!result?.plan){mergeToast342('Chưa nhập được: '+(result?.error||'Không có phương án nhập làn'));return true;}
         matchTrim314=null;previewUntil305=0;lastTurnDir305=preTurnDir305=null;ghostMemo305=null;shownMerge342=null;
         if(!applyPenMerge287(result.plan,true))mergeToast342('Chưa nhập được: Không ghi được đốt nối');
@@ -5282,7 +5368,7 @@
             geometry.feedback={...feedback,kind:'merge341',color:'#4ade80',text:mergeText341(result.delta),bad:new Set(),
               hit:{...feedback.hit,edge:feedback.hit?.edge||join341.q.p,h:result.plan.candidate.h1,s:join341.target}};
           }else{
-            geometry.feedback={...feedback,kind:'mergeBlocked342',color:'#fbbf24',text:'Chưa nhập được: '+(result?.error||'Không có phương án nối')};
+            geometry.feedback={...feedback,kind:'mergeBlocked342',color:'#fbbf24',text:result?.force343?'Bấm nhập làn · Tự nắn Bézier':'Chưa nhập được: '+(result?.error||'Không có phương án nối')};
           }
         }
       }
@@ -7175,7 +7261,7 @@
       pendingSlope='flat';dir=null;ghostTurn=0;follow266=false;connectMode247=false;manualMerge301=null;
       connectA247=connectPreview247=auto245=autoResult245=aim=null;clearPicker252();
       commit(plan.list,stack.at(-1),false,explicit342);setTool('select');
-      if(explicit342){const d=plan.delta341;mergeToast342('Đã nhập làn vào '+fmt(s.h1)+' (Δh '+(d>=0?'+':'')+d.toFixed(2)+')');}
+      if(explicit342){lastFair343=s;const d=plan.delta341;mergeToast342(plan.fair343?'Đã nhập làn & tự nắn Bézier':'Đã nhập làn vào '+fmt(s.h1)+' (Δh '+(d>=0?'+':'')+d.toFixed(2)+')');}
       else toast(Math.abs(plan.delta341)<=.500001?mergeText341(plan.delta341):'Đã nhập làn '+fmt(s.h1));
       return true;
     }
@@ -10812,8 +10898,11 @@
         '<div class="arcs242"><button data-equal333 type="button" disabled title="Khớp cao độ mũi cung với nhánh lân cận">Bằng</button><button data-ruler316 aria-pressed="false">Thước</button><button data-sym315 aria-pressed="false">Thước tâm · Auto</button><button data-symequal315 aria-pressed="false">Chia đều 2 bên</button><button data-axis244 aria-pressed="true">Khóa trục ✓</button><button data-follow266 aria-pressed="false">Bám mép</button><button data-force314 aria-pressed="false">Cắt lố tự động</button><button data-median312 aria-pressed="true">Tự gộp 8↔4</button><button data-autoraise253>Tự động nâng cầu trên: Tắt</button>'+
         
         
-        '<div class="sweep315"><button data-sweep315="90">90°</button><button data-sweep315="180">180°</button><button data-sweep315="270">270°</button></div>'+
+        '<button type="button" data-fair343 aria-pressed="true">Tự nắn: Bật</button><button type="button" data-slide343 aria-pressed="false">Trượt điểm nhập: Tắt</button><button type="button" data-refair343>Nắn lại</button><div class="sweep315"><button data-sweep315="90">90°</button><button data-sweep315="180">180°</button><button data-sweep315="270">270°</button></div>'+
         '<div class="ramp315"><button data-ramp315="copy">Sao chép mẫu</button><button data-ramp315="mirror">Lật đối xứng</button></div></div>';
+      hud.querySelector('[data-fair343]').onclick=function(){autoFair343=!autoFair343;this.textContent='Tự nắn: '+(autoFair343?'Bật':'Tắt');this.setAttribute('aria-pressed',String(autoFair343));ghostMemo305=null;sync();};
+      hud.querySelector('[data-slide343]').onclick=function(){slideFair343=!slideFair343;this.textContent='Trượt điểm nhập: '+(slideFair343?'Bật':'Tắt');this.setAttribute('aria-pressed',String(slideFair343));ghostMemo305=null;sync();};
+      hud.querySelector('[data-refair343]').onclick=refair343;
       hud.querySelector('[data-anchor341]').onclick=function(){
         guide335.tip=!guide335.tip;this.textContent=guide335.tip?'Theo mũi':'Theo trục';refreshGuide335(true);sync();
       };
@@ -10943,6 +11032,7 @@
         mergeRow288+'<aside>'+[-.5,-.25,.25,.5].map(d=>'<button data-dh="'+d+'">'+(d>0?'+':'')+d+'</button>').join('')+
         '<button data-match>Nhắm đích</button><button data-lock>Khóa theo tầng</button><button data-sym315 aria-pressed="false">Thước tâm · Auto</button><button data-symequal315 aria-pressed="false">Chia đều 2 bên</button></aside><button aria-label="Đóng">×</button>';
       const [toggle,reverse,remove]=menu.querySelectorAll('button');
+      const fairButton343=document.createElement('button');fairButton343.textContent='Nắn lại';fairButton343.onclick=refair343;menu.querySelector('div').append(fairButton343);
       menu.querySelector('div').insertAdjacentHTML('afterend','<button type="button" data-overlap334></button><button type="button" data-auto338></button>');
       for(const panel of [hud,menu]){
         const action=panel.querySelector('[data-overlap334]'),toggleAuto=panel.querySelector('[data-auto338]');
@@ -36496,7 +36586,20 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const el = document.createElement('div');
     el.className = 'toast';
     el.textContent = msg;
+    if(msg.startsWith('Đã nhập làn & tự nắn')){el.style.color='#86efac';el.style.borderColor='#22c55e';}
     area.appendChild(el);
+    const rect=id=>document.getElementById(id)?.getBoundingClientRect();
+    const h=document.documentElement.clientHeight;
+    const top=Math.ceil(Math.max(48,...['tt-tl-toprow','corner-tr','btn-undo','btn-redo','build-version307'].map(id=>rect(id)?.bottom||0))+8);
+    const time=rect('bl-time-bar'),panel=document.getElementById('lane237');
+    const header=panel&&!panel.hidden?panel.querySelector('header')?.getBoundingClientRect():null;
+    const height=Math.max(36,area.getBoundingClientRect().height),bottom=Math.min(h-8,(time?.top||h-48)-8);
+    let y=top;
+    if(header&&y<header.bottom+8&&y+height>header.top-8)y=Math.max(top,Math.min(bottom-height,header.bottom+8));
+    if(header&&y<header.bottom+8&&y+height>header.top-8)y=Math.max(top,header.top-height-8);
+    area.style.setProperty('pointer-events','none','important');
+    area.style.setProperty('top',Math.ceil(y)+'px','important');
+    area.style.setProperty('bottom','auto','important');
     setTimeout(() => el.remove(), 3600);
   }
 
