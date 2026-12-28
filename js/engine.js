@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v322-continuous-elevation-curtain';
+    badge.id='build-version307';badge.textContent='v323-front-facing-elevation-curtain';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -8248,62 +8248,91 @@
     function roadDepth322(road){
       const pts=road.points;return pts.reduce((n,q)=>n+project(q.p,0)[1],0)/Math.max(1,pts.length);
     }
-    function curtainPaths322(roads){
+    // Camera-facing curtain: derive horizontal view direction from the projection.
+    function curtainCamera323(){
+      const o=project([0,0],0),x=delta(o,project([1,0],0)),y=delta(o,project([0,1],0));
+      return {dir:unit([x[1],y[1]]),key:[...x,...y].join(',')};
+    }
+    // Split at the zero of the linearly interpolated sampled normal dot product.
+    function curtainRuns323(a,b,lo,hi){
+      const eps=1e-10;
+      if(Math.abs(a)<eps)a=0;if(Math.abs(b)<eps)b=0;
+      if(hi-lo<=eps||(!a&&!b))return [];
+      const cuts=[lo,hi];
+      if(a*b<0){const t=a/(a-b);if(t>lo&&t<hi)cuts.splice(1,0,t);}
+      const runs=[];
+      for(let i=1;i<cuts.length;i++){
+        const l=cuts[i-1],r=cuts[i],d=a+(b-a)*(l+r)/2;
+        if(r-l>eps&&d!==0)runs.push({l,r,side:d>0?'right':'left'});
+      }
+      return runs;
+    }
+    function curtainPaths322(roads,camDir=curtainCamera323().dir){
       const bands=blueprintTiers322.map(t=>({tier:t,fill:new Path2D(),line:new Path2D(),used:false,hasLine:false}));
-      const footprint=new Path2D(),drops=new Path2D(),routeTravel=new Map(),dropKeys=new Set();
-      let used=false,hasDrops=false;
+      const footprint=new Path2D(),base=new Path2D(),drops=new Path2D(),routeTravel=new Map(),dropKeys=new Set();
+      let used=false,hasBase=false,hasDrops=false;
       const sorted=roads.filter(r=>r.points.length>1&&r.points.some(q=>deckSoffit322(q.h)>1e-8)).slice().sort((a,b)=>roadDepth322(a)-roadDepth322(b));
       for(const road of sorted){
         const pts=road.points,key=road.route||road.labelKey||road;
         let travel=routeTravel.get(key)||0;
-        // Input points are the actual sampled centerline, including dense arc vertices.
         for(let i=1;i<pts.length;i++){
           const a=pts[i-1],b=pts[i],len=dist(a.p,b.p);
           if(len<1e-9)continue;
           const za=a.h-deckThickness322,zb=b.h-deckThickness322;
-          const at=t=>mix(a.p,b.p,t),active=aboveTier322(za,zb,0);
+          const height=t=>a.h+(b.h-a.h)*t,soffit=t=>za+(zb-za)*t;
+          // Reuse the actual projected deck edge, including seam/taper offsets.
+          const at=(side,t,z)=>{const p=mix(road[side][i-1],road[side][i],t);p[1]+=(height(t)-z)*rise;return p;};
+          const active=aboveTier322(za,zb,0);
           if(active&&Math.max(za,zb)>1e-8&&active[1]-active[0]>1e-9){
             const [l,r]=active;
-            const edge=(side,t)=>{const p=mix(side[i-1],side[i],t);p[1]+=(a.h+(b.h-a.h)*t)*rise;return p;};
-            pathPoly322(footprint,[edge(road.left,l),edge(road.left,r),edge(road.right,r),edge(road.right,l)]);
+            // Full-width ground shadow only; no back-face curtain.
+            pathPoly322(footprint,[at('left',l,0),at('left',r,0),at('right',r,0),at('right',l,0)]);
             used=true;
-            for(const band of bands){
-              const tier=band.tier,strip=tierStrip322(za,zb,tier);
-              if(strip){
-                const p=at(strip[0].t),q=at(strip.at(-1).t);
-                pathPoly322(band.fill,[project(p,tier.lo),project(q,tier.lo),...strip.slice().reverse().map(k=>project(at(k.t),k.z))]);band.used=true;
+            const d0=dot(road.normals323[i-1],camDir),d1=dot(road.normals323[i],camDir);
+            const step=Math.max(4,PILLAR_SPACING);
+            for(const {side,l:u,r:v} of curtainRuns323(d0,d1,l,r)){
+              const topA=soffit(u),topB=soffit(v);
+              const point=(t,z)=>at(side,u+(v-u)*t,z);
+              // Separate subpaths: never connect the two sides across the deck.
+              pathLine322(base,point(0,0),point(1,0));hasBase=true;
+              for(const band of bands){
+                const tier=band.tier,strip=tierStrip322(topA,topB,tier);
+                if(strip){
+                  pathPoly322(band.fill,[point(strip[0].t,tier.lo),point(strip.at(-1).t,tier.lo),...strip.slice().reverse().map(k=>point(k.t,k.z))]);band.used=true;
+                }
+                const level=tier.lo,span=aboveTier322(topA,topB,level);
+                if(level>0&&span&&span[1]-span[0]>1e-9){
+                  pathLine322(band.line,point(span[0],level),point(span[1],level));band.hasLine=true;
+                }
               }
-              // Boundary gets the same color as the matching cage ring.
-              const level=tier.lo,span=aboveTier322(za,zb,level);
-              if(level>0&&span&&span[1]-span[0]>1e-9){
-                pathLine322(band.line,project(at(span[0]),level),project(at(span[1]),level));band.hasLine=true;
+              for(let d=Math.ceil((travel+len*u+1e-8)/step)*step;d<=travel+len*v+1e-8;d+=step){
+                const t=Math.max(u,Math.min(v,(d-travel)/len)),z=soffit(t);
+                if(z<=1e-8||Math.abs(d0+(d1-d0)*t)<=1e-10)continue;
+                const p=at(side,t,0),id=p.map(k=>Math.round(k*4)).join(':')+'@'+Math.round(z*4);
+                if(dropKeys.has(id))continue;dropKeys.add(id);
+                pathLine322(drops,p,at(side,t,z));hasDrops=true;
               }
             }
-          }
-          // One vertical every 2.5 world units, not one per tessellation edge.
-          const step=PILLAR_SPACING;
-          for(let d=Math.ceil((travel+1e-8)/step)*step;d<=travel+len+1e-8;d+=step){
-            const t=Math.max(0,Math.min(1,(d-travel)/len)),z=za+(zb-za)*t;
-            if(z<=1e-8)continue;
-            const p=at(t),id=p.map(v=>Math.round(v*4)).join(':')+'@'+Math.round(z*4);
-            if(dropKeys.has(id))continue;dropKeys.add(id);
-            pathLine322(drops,project(p,0),project(p,z));hasDrops=true;
           }
           travel+=len;
         }
         routeTravel.set(key,travel);
       }
-      return {bands,footprint,drops,used,hasDrops};
+      return {bands,footprint,base,drops,used,hasBase,hasDrops};
     }
     function paintCurtain322(ctx,paths,z){
       if(!paths.used)return;
       const u=1/Math.max(.001,z);
       ctx.save();try{
-        ctx.setLineDash([]);ctx.globalAlpha=.13;ctx.fillStyle=blueprintTiers322[0].color;ctx.fill(paths.footprint);
-        ctx.lineWidth=.8*u;ctx.lineJoin='round';ctx.lineCap='round';
-        for(const b of paths.bands)if(b.used){ctx.globalAlpha=.11;ctx.fillStyle=b.tier.color;ctx.fill(b.fill);}
-        for(const b of paths.bands)if(b.hasLine){ctx.globalAlpha=.76;ctx.strokeStyle=b.tier.color;ctx.stroke(b.line);}
-        if(paths.hasDrops){ctx.globalAlpha=.30;ctx.strokeStyle=blueprintTiers322[0].color;ctx.lineWidth=.65*u;ctx.stroke(paths.drops);}
+        ctx.shadowBlur=0;ctx.shadowColor='transparent';ctx.setLineDash([]);
+        ctx.globalAlpha=.06;ctx.fillStyle=blueprintTiers322[0].color;ctx.fill(paths.footprint);
+        ctx.lineWidth=1*u;ctx.lineJoin='round';ctx.lineCap='round';
+        // One nonzero fill per tier: overlapping same-tier polygons on loops
+        // do not accumulate alpha, including where the far half overlaps.
+        for(const b of paths.bands)if(b.used){ctx.globalAlpha=.08;ctx.fillStyle=b.tier.color;ctx.fill(b.fill);}
+        for(const b of paths.bands)if(b.hasLine){ctx.globalAlpha=.70;ctx.strokeStyle=b.tier.color;ctx.stroke(b.line);}
+        if(paths.hasBase){ctx.globalAlpha=.65;ctx.strokeStyle=blueprintTiers322[0].color;ctx.stroke(paths.base);}
+        if(paths.hasDrops){ctx.globalAlpha=.24;ctx.strokeStyle=blueprintTiers322[0].color;ctx.lineWidth=.65*u;ctx.stroke(paths.drops);}
       }finally{ctx.restore();}
     }
 
@@ -8385,7 +8414,8 @@
       }finally{ctx.restore();}
     }
     function blueprintPaths317(net){
-      const rev=[shadowCityRevision39,trafficRoadRevision38,shore201.revision,MAP_SIZE].join(':');
+      const camera=curtainCamera323();
+      const rev=[shadowCityRevision39,trafficRoadRevision38,shore201.revision,MAP_SIZE,camera.key].join(':');
       if(bp317.net===net&&bp317.grid===state.grid&&bp317.curves===state.curveRoads&&bp317.rev===rev&&bp317.paths)return bp317.paths;
       const roads=[],water=new Path2D(),buildings=new Path2D(),grid=new Path2D(),nodes=new Map(),routeMap=new Map();
       const pt=(p,h=0)=>project(p,h);
@@ -8408,7 +8438,7 @@
       function mark(q,connected){const k=node(q.p,q.h),old=nodes.get(k);nodes.set(k,{p:pt(q.p,q.h),connected:connected||old?.connected});}
       for(const l of net.lanes){
         const r=width(l.s)/2,points=l.pts;
-        roads.push({points,left:points.map(q=>pt(section(l,q,-r),q.h)),right:points.map(q=>pt(section(l,q,r),q.h)),r,kind:kindFor(l),route:routeMap.get(l),source:l.source,labelKey:laneKey250(l.source),directed:true});
+        roads.push({points,normals323:points.map(q=>normal(unit(q.dir))),left:points.map(q=>pt(section(l,q,-r),q.h)),right:points.map(q=>pt(section(l,q,r),q.h)),r,kind:kindFor(l),route:routeMap.get(l),source:l.source,labelKey:laneKey250(l.source),directed:true});
         if(points.length){mark(points[0],l.a.ins.length>0||l.a.outs.length>1);mark(points.at(-1),l.b.outs.length>0||l.b.ins.length>1||!!l.s.edgeTo283);}
       }
       for(const {x,y} of occupiedCells56()){
@@ -8420,12 +8450,12 @@
         for(const [dx,dy] of dirs){
           const p=[x,y],q=[x+dx*.5,y+dy*.5],z=gridHeight(q[0],q[1]),points=[{p,h},{p:q,h:Number.isFinite(z)?z:h}];
           const side=k=>points.map(a=>pt(add(a.p,[-dy,dx],k),a.h));
-          roads.push({points,left:side(-r),right:side(r),r,kind,route:'grid:'+c.type+':'+(dx?y:x),labelKey:'tile:'+x+':'+y,directed:false});
+          roads.push({points,normals323:points.map(()=>[-dy,dx]),left:side(-r),right:side(r),r,kind,route:'grid:'+c.type+':'+(dx?y:x),labelKey:'tile:'+x+':'+y,directed:false});
         }
       }
       for(const {c,g} of curveTopology215().items){
         const h=c.base243||0,points=g.nodes.map(q=>({p:q.p,h})),r=g.outer;
-        roads.push({points,left:g.nodes.map(q=>pt(curveOffset215(q,-r),h)),right:g.nodes.map(q=>pt(curveOffset215(q,r),h)),r,kind:'ramp',route:'curve:'+c.p0+':'+c.p2,labelKey:'curve:'+c.p0+':'+c.p2,directed:false});
+        roads.push({points,normals323:g.nodes.map(q=>unit(q.n)),left:g.nodes.map(q=>pt(curveOffset215(q,-r),h)),right:g.nodes.map(q=>pt(curveOffset215(q,r),h)),r,kind:'ramp',route:'curve:'+c.p0+':'+c.p2,labelKey:'curve:'+c.p0+':'+c.p2,directed:false});
       }
       // Broad phase in plan coordinates; split only the portions actually beneath a higher ribbon.
       const buckets=new Map(),cell=2;
@@ -8475,7 +8505,7 @@
       bp317.net=net;bp317.grid=state.grid;bp317.curves=state.curveRoads;bp317.rev=rev;bp317.key='';
       const {piers,ends}=pierCages321(net,roads);
       for(const {x,y} of occupiedCells56()){const c=state.grid[y]?.[x];if(!c||!isRoadType(c.type))continue;const m=roadMask(x,y);if(m&&!(m&(m-1)))ends.push({p:project([x,y],gridHeight(x,y)),h:gridHeight(x,y)});}
-      return bp317.paths={roads,water,buildings,grid,nodes,piers,ends,curtain:curtainPaths322(roads),cages:cagePaths322(piers)};
+      return bp317.paths={roads,water,buildings,grid,nodes,piers,ends,curtain:curtainPaths322(roads,camera.dir),cages:cagePaths322(piers)};
     }
     function blueprintRender317(ctx){
       const paths=blueprintPaths317(network()),cam=state.cam,z=cam.zoom;
