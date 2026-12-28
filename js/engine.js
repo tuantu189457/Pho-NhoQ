@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v321-pier-3d-frame-cage';
+    badge.id='build-version307';badge.textContent='v322-continuous-elevation-curtain';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -3146,6 +3146,7 @@
   // Modular one-way highways. All topology lives in grid space, including height.
   const lanes237 = (() => {
     const MAX_ELEVATION = 6, MAX_TIER_RISE_PER_TILE=.50, TIER_HEIGHT_PX=ISO_HH*.69, rise=TIER_HEIGHT_PX;
+    const deckThickness322=3.2/rise, deckSoffit322=h=>Math.max(0,h-deckThickness322);
     const MIN_OVERPASS_CLEARANCE=1.0,SNAP_TOLERANCE248=.35,SIDE_GAP248=.15,SHOULDER_SNAP260=.55;
     const quant248=h=>Math.round(Math.max(0,Math.min(MAX_ELEVATION,h))*4)/4;
     const GRADE_WARN246=.10, TIER_TO_TILE246=TIER_HEIGHT_PX/(2*ISO_HH), ARROW_END_CLEAR246=.8;
@@ -8016,7 +8017,7 @@
           const underside=night?'#202A38':'#273443';
           const skirt=!l.noSkirt247&&!l.s.arc242&&Math.min(l.s.h0,l.s.h1)===0&&Math.max(l.s.h0,l.s.h1)<=1&&!l.pillars?.some(p=>p.terminal246);
           const half=r+.034;
-          const bottomAt=q=>Math.max(0,q.h-3.2/rise);
+          const bottomAt=q=>deckSoffit322(q.h);
           const soffit=(k,pts=l.pts)=>pts.map(q=>project(edge(q,k*(q.contact259?.[k]||l.hidden.has(k)?r:half)),bottomAt(q)));
           band(soffit(-1),soffit(1),underside);
           if(skirt){
@@ -8044,7 +8045,7 @@
           if(l.flare)for(const {rows,lead} of l.flare.values()){
             const span=rows.filter(q=>q.x>=lead-1e-6);
             if(span.length>1)band(span.map(q=>project(q.rail,q.h)),span.map(q=>{
-              return project(q.rail,Math.max(0,q.h-3.2/rise));
+              return project(q.rail,deckSoffit322(q.h));
             }),underside);
           }
         }
@@ -8188,7 +8189,7 @@
 }
 
     // V317: presentation-only blueprint; no mutations of saved geometry or traffic.
-    const bp317={session:false,on:true,mode:0,net:null,grid:null,curves:null,rev:'',paths:null,canvas:null,key:''};
+    const bp317={session:false,on:true,curtain:true,mode:0,net:null,grid:null,curves:null,rev:'',paths:null,canvas:null,key:''};
     function elevationProfile318(){}
     function blueprintActive317(){
       const active=!state.undergroundView&&(state.tool==='lane237'||state.tool==='select'&&!!edit&&!!menu&&!menu.hidden&&!!(edit.s||edit.curve||isRoadType(edit.cell?.type)));
@@ -8201,32 +8202,124 @@
         const t=panel?.querySelector('[data-blueprint317]'),c=panel?.querySelector('[data-bpcolor317]');
         if(t){t.hidden=!bp317.session;t.textContent=active?'Khung dây':'Đầy đủ';t.setAttribute('aria-pressed',String(active));}
         if(c)c.hidden=true;
+        const curtain=panel?.querySelector('[data-curtain322]');if(curtain){curtain.hidden=!active;curtain.textContent='Màn tầng · '+(bp317.curtain?'Bật':'Tắt');curtain.setAttribute('aria-pressed',String(bp317.curtain));}
         const legend=panel?.querySelector('[data-legend318]');if(legend)legend.hidden=!active;
       }
       return active;
     }
     function blueprintToggle317(){blueprintActive317();bp317.on=!bp317.on;bp317.key='';if(bp317.on)bp317.paths=null;dirty313=true;blueprintButtons317();elevationProfile318();layout252();}
-    function blueprintInk317(h){
-      return h<.25?'#dceaf4':h<1.5?'#00e5ff':h<2.5?'#ff9800':'#e040fb';
+    // V322: one immutable table for HUD, deck ink, curtain and cage.
+    const blueprintTiers322=Object.freeze([
+      Object.freeze({name:'T0',lo:0,hi:.25,color:'#dceaf4'}),
+      Object.freeze({name:'T0.5–1',lo:.25,hi:1.5,color:'#00e5ff'}),
+      Object.freeze({name:'T2',lo:1.5,hi:2.5,color:'#ff9800'}),
+      Object.freeze({name:'T3+',lo:2.5,hi:Infinity,color:'#e040fb'})
+    ]);
+    const blueprintTier322=h=>blueprintTiers322.find(t=>h<t.hi)||blueprintTiers322.at(-1);
+    function blueprintInk317(h){return blueprintTier322(h).color;}
+    function toggleCurtain322(){bp317.curtain=!bp317.curtain;bp317.key='';dirty313=true;blueprintButtons317();}
+
+    // Cut the raw (unclamped) linear soffit against fixed world-Z levels.
+    // The interval ends exactly where the slope crosses a tier boundary.
+    function aboveTier322(a,b,z){
+      if(a<z&&b<z)return null;
+      if(a>=z&&b>=z)return [0,1];
+      const t=(z-a)/(b-a);
+      return a<z?[t,1]:[0,t];
+    }
+    function tierStrip322(a,b,tier){
+      const lo=tier.lo,hi=tier.hi,span=aboveTier322(a,b,lo);
+      if(!span||span[1]-span[0]<1e-9||Math.max(a,b)<=lo)return null;
+      const ts=span.slice(),d=b-a;
+      if(Number.isFinite(hi)&&Math.abs(d)>1e-10){
+        const t=(hi-a)/d;if(t>ts[0]&&t<ts[1])ts.splice(1,0,t);
+      }
+      return ts.map(t=>({t,z:Math.max(lo,Math.min(hi,a+d*t))}));
+    }
+    function pathLine322(path,a,b){path.moveTo(...a);path.lineTo(...b);}
+    function pathPoly322(path,points){
+      // Normalize winding so overlapping or reverse-direction lanes do not
+      // punch holes in the batched nonzero fill.
+      let area=0;for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length];area+=a[0]*b[1]-a[1]*b[0];}
+      if(Math.abs(area)<1e-8)return;
+      if(area<0)points.reverse();
+      path.moveTo(...points[0]);for(let i=1;i<points.length;i++)path.lineTo(...points[i]);path.closePath();
+    }
+    function roadDepth322(road){
+      const pts=road.points;return pts.reduce((n,q)=>n+project(q.p,0)[1],0)/Math.max(1,pts.length);
+    }
+    function curtainPaths322(roads){
+      const bands=blueprintTiers322.map(t=>({tier:t,fill:new Path2D(),line:new Path2D(),used:false,hasLine:false}));
+      const footprint=new Path2D(),drops=new Path2D(),routeTravel=new Map(),dropKeys=new Set();
+      let used=false,hasDrops=false;
+      const sorted=roads.filter(r=>r.points.length>1&&r.points.some(q=>deckSoffit322(q.h)>1e-8)).slice().sort((a,b)=>roadDepth322(a)-roadDepth322(b));
+      for(const road of sorted){
+        const pts=road.points,key=road.route||road.labelKey||road;
+        let travel=routeTravel.get(key)||0;
+        // Input points are the actual sampled centerline, including dense arc vertices.
+        for(let i=1;i<pts.length;i++){
+          const a=pts[i-1],b=pts[i],len=dist(a.p,b.p);
+          if(len<1e-9)continue;
+          const za=a.h-deckThickness322,zb=b.h-deckThickness322;
+          const at=t=>mix(a.p,b.p,t),active=aboveTier322(za,zb,0);
+          if(active&&Math.max(za,zb)>1e-8&&active[1]-active[0]>1e-9){
+            const [l,r]=active;
+            const edge=(side,t)=>{const p=mix(side[i-1],side[i],t);p[1]+=(a.h+(b.h-a.h)*t)*rise;return p;};
+            pathPoly322(footprint,[edge(road.left,l),edge(road.left,r),edge(road.right,r),edge(road.right,l)]);
+            used=true;
+            for(const band of bands){
+              const tier=band.tier,strip=tierStrip322(za,zb,tier);
+              if(strip){
+                const p=at(strip[0].t),q=at(strip.at(-1).t);
+                pathPoly322(band.fill,[project(p,tier.lo),project(q,tier.lo),...strip.slice().reverse().map(k=>project(at(k.t),k.z))]);band.used=true;
+              }
+              // Boundary gets the same color as the matching cage ring.
+              const level=tier.lo,span=aboveTier322(za,zb,level);
+              if(level>0&&span&&span[1]-span[0]>1e-9){
+                pathLine322(band.line,project(at(span[0]),level),project(at(span[1]),level));band.hasLine=true;
+              }
+            }
+          }
+          // One vertical every 2.5 world units, not one per tessellation edge.
+          const step=PILLAR_SPACING;
+          for(let d=Math.ceil((travel+1e-8)/step)*step;d<=travel+len+1e-8;d+=step){
+            const t=Math.max(0,Math.min(1,(d-travel)/len)),z=za+(zb-za)*t;
+            if(z<=1e-8)continue;
+            const p=at(t),id=p.map(v=>Math.round(v*4)).join(':')+'@'+Math.round(z*4);
+            if(dropKeys.has(id))continue;dropKeys.add(id);
+            pathLine322(drops,project(p,0),project(p,z));hasDrops=true;
+          }
+          travel+=len;
+        }
+        routeTravel.set(key,travel);
+      }
+      return {bands,footprint,drops,used,hasDrops};
+    }
+    function paintCurtain322(ctx,paths,z){
+      if(!paths.used)return;
+      const u=1/Math.max(.001,z);
+      ctx.save();try{
+        ctx.setLineDash([]);ctx.globalAlpha=.13;ctx.fillStyle=blueprintTiers322[0].color;ctx.fill(paths.footprint);
+        ctx.lineWidth=.8*u;ctx.lineJoin='round';ctx.lineCap='round';
+        for(const b of paths.bands)if(b.used){ctx.globalAlpha=.11;ctx.fillStyle=b.tier.color;ctx.fill(b.fill);}
+        for(const b of paths.bands)if(b.hasLine){ctx.globalAlpha=.76;ctx.strokeStyle=b.tier.color;ctx.stroke(b.line);}
+        if(paths.hasDrops){ctx.globalAlpha=.30;ctx.strokeStyle=blueprintTiers322[0].color;ctx.lineWidth=.65*u;ctx.stroke(paths.drops);}
+      }finally{ctx.restore();}
     }
 
-    // V321: cache projected 3D pier cages with blueprint geometry only.
+    // Cages use the exact same clipped soffit and fixed Z rings.
     function pierCage321(p,h,roadWidth){
+      const top=deckSoffit322(h);if(top<=1e-8)return null;
       const half=roadWidth*.165;
       const corners=[[-half,-half],[half,-half],[half,half],[-half,half]].map(d=>[p[0]+d[0],p[1]+d[1]]);
-      const levels=[0];
-      for(let k=1;k*.5<h-1e-7;k++)levels.push(k*.5);
-      levels.push(h);
-      const rings=levels.map(level=>({
-        points:corners.map(c=>project(c,level)),
-        color:level===0?'#dceaf4':level<=1?'#00e5ff':level<=2?'#ff9800':'#e040fb'
-      }));
-      return {corners,rings,base:project(p,0),top:project(p,h)};
+      const levels=[0,...blueprintTiers322.slice(1).map(t=>t.lo).filter(z=>z<top-1e-8),top];
+      const rings=levels.map(level=>({level,points:corners.map(c=>project(c,level)),color:blueprintInk317(level)}));
+      return {corners,rings,base:project(p,0),top:project(p,top)};
     }
     function pierCages321(net,roads){
       const piers=[],ends=[],cells=new Map(),endKeys=new Set(),candidates=[],seenNodes=new Set();
       const valid=q=>q&&validPoint307(q.p)&&Number.isFinite(q.h);
-      const offer=(q,priority,w)=>{if(valid(q)&&q.h>.1&&Number.isFinite(w)&&w>0)candidates.push({p:q.p.slice(),h:q.h,priority,w});};
+      const offer=(q,priority,w)=>{if(valid(q)&&deckSoffit322(q.h)>1e-8&&Number.isFinite(w)&&w>0)candidates.push({p:q.p.slice(),h:q.h,priority,w});};
       const mark=q=>{if(!valid(q))return;const k=node(q.p,q.h);if(!endKeys.has(k)){endKeys.add(k);ends.push({p:project(q.p,q.h),h:q.h});}};
       for(const l of net.lanes){
         for(const q of l.pillars||[])offer(q,q.terminal246?2:1,width(l.s));
@@ -8252,35 +8345,36 @@
           for(const p of cells.get(i+':'+j)||[])if(dist(p.p,q.p)<min){close=true;break;}
         if(close)continue;
         const k=x+':'+y;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(q);
-        piers.push(pierCage321(q.p,q.h,q.w));
+        const cage=pierCage321(q.p,q.h,q.w);if(cage)piers.push(cage);
       }
       return {piers,ends};
     }
-    function paintPierCages321(ctx,piers,z){
-      const u=1/Math.max(.001,z);
-      const line=(a,b)=>{ctx.moveTo(...a);ctx.lineTo(...b);};
-      ctx.save();try{
-        ctx.lineJoin='miter';ctx.lineCap='round';ctx.lineWidth=.85*u;
-        for(const {base,top,rings} of piers){
-          const low=rings[0].points,high=rings.at(-1).points;
-          // Draw the far corner and rear halves first; the core and front
-          // edges then sit in front of them in the isometric depth order.
-          ctx.globalAlpha=.35;ctx.strokeStyle='#c5d4df';
-          ctx.setLineDash([2.4*u,2.4*u]);ctx.beginPath();line(low[0],high[0]);ctx.stroke();
-          for(const {points:p,color} of rings){
-            ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(...p[1]);ctx.lineTo(...p[0]);ctx.lineTo(...p[3]);ctx.stroke();
-          }
-          ctx.setLineDash([]);
-          ctx.globalAlpha=.62;ctx.strokeStyle='#c5d4df';ctx.lineWidth=1.1*u;
-          ctx.beginPath();line(base,top);ctx.stroke();
-          ctx.globalAlpha=.9;ctx.lineWidth=.85*u;ctx.strokeStyle='#dceaf4';
-          ctx.beginPath();for(const k of [1,2,3])line(low[k],high[k]);ctx.stroke();
-          for(const {points:p,color} of rings){
-            ctx.globalAlpha=color==='#dceaf4'?.55:.9;ctx.strokeStyle=color;
-            ctx.beginPath();ctx.moveTo(...p[1]);ctx.lineTo(...p[2]);ctx.lineTo(...p[3]);ctx.stroke();
-          }
+    function cagePaths322(piers){
+      const colors=new Map(blueprintTiers322.map(t=>[t.color,{color:t.color,back:new Path2D(),front:new Path2D(),used:false}]));
+      const sorted=piers.slice().sort((a,b)=>a.base[1]-b.base[1]);
+      for(const {rings} of sorted){
+        for(let i=1;i<rings.length;i++){
+          const a=rings[i-1],b=rings[i],ink=colors.get(blueprintInk317((a.level+b.level)/2));ink.used=true;
+          pathLine322(ink.back,a.points[0],b.points[0]);
+          for(const k of [1,2,3])pathLine322(ink.front,a.points[k],b.points[k]);
         }
-      }finally{ctx.setLineDash([]);ctx.restore();}
+        for(const {points:p,color} of rings){
+          const ink=colors.get(color);ink.used=true;
+          ink.back.moveTo(...p[1]);ink.back.lineTo(...p[0]);ink.back.lineTo(...p[3]);
+          ink.front.moveTo(...p[1]);ink.front.lineTo(...p[2]);ink.front.lineTo(...p[3]);
+        }
+      }
+      return [...colors.values()].filter(b=>b.used);
+    }
+    function paintPierCages321(ctx,batches,z){
+      const u=1/Math.max(.001,z);
+      ctx.save();try{
+        ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=.85*u;
+        ctx.globalAlpha=.38;ctx.setLineDash([2.4*u,2.4*u]);
+        for(const b of batches){ctx.strokeStyle=b.color;ctx.stroke(b.back);}
+        ctx.setLineDash([]);ctx.globalAlpha=.9;
+        for(const b of batches){ctx.strokeStyle=b.color;ctx.stroke(b.front);}
+      }finally{ctx.restore();}
     }
     function paintStartPoints320(ctx){
       if(state.tool!=='lane237'||pen&&!compare319.on)return;
@@ -8377,16 +8471,16 @@
         for(const run of road.edgeRuns319||[])for(const side of [run.left,run.right]){run.path.moveTo(...side[0]);for(let i=1;i<side.length;i++)run.path.lineTo(...side[i]);}delete road.edgeRuns319;
         road.ink={edges,hiddenEdges,solid,dash,core,arrows};road.h=(first.h+last.h)/2;
       }
-      roads.sort((a,b)=>a.h-b.h);
+      roads.sort((a,b)=>a.h-b.h||roadDepth322(a)-roadDepth322(b));
       bp317.net=net;bp317.grid=state.grid;bp317.curves=state.curveRoads;bp317.rev=rev;bp317.key='';
       const {piers,ends}=pierCages321(net,roads);
       for(const {x,y} of occupiedCells56()){const c=state.grid[y]?.[x];if(!c||!isRoadType(c.type))continue;const m=roadMask(x,y);if(m&&!(m&(m-1)))ends.push({p:project([x,y],gridHeight(x,y)),h:gridHeight(x,y)});}
-      return bp317.paths={roads,water,buildings,grid,nodes,piers,ends};
+      return bp317.paths={roads,water,buildings,grid,nodes,piers,ends,curtain:curtainPaths322(roads),cages:cagePaths322(piers)};
     }
     function blueprintRender317(ctx){
       const paths=blueprintPaths317(network()),cam=state.cam,z=cam.zoom;
       const scale=Math.min(dpr,1.5),w=Math.max(1,Math.round(vw*scale)),h=Math.max(1,Math.round(vh*scale));
-      const key=[cam.x,cam.y,z,w,h,bp317.mode,bp317.rev].join(':');
+      const key=[cam.x,cam.y,z,w,h,bp317.mode,bp317.curtain,bp317.rev].join(':');
       if(!bp317.canvas)bp317.canvas=document.createElement('canvas');
       const cv=bp317.canvas;
       if(bp317.key!==key){
@@ -8396,13 +8490,15 @@
         g.lineWidth=.55/z;g.strokeStyle='#3a5364';g.stroke(paths.grid);
         g.fillStyle='#324f61';g.fill(paths.water);g.fillStyle='#40515c';g.fill(paths.buildings);
         g.lineCap='round';g.lineJoin='round';
+        if(bp317.curtain)paintCurtain322(g,paths.curtain,z);
+        paintPierCages321(g,paths.cages,z);
         for(const road of paths.roads){
           if(!road.ink)continue;
           const a=road.points[0],b=road.points.at(-1),p=project(a.p,a.h),q=project(b.p,b.h);
           let ink=blueprintInk317(a.h);
           if(Math.abs(a.h-b.h)>.001&&dist(p,q)>.001){
             ink=g.createLinearGradient(...p,...q);ink.addColorStop(0,blueprintInk317(a.h));
-            for(const level of [.5,1,2,3]){const t=(level-a.h)/(b.h-a.h);if(t>0&&t<1)ink.addColorStop(t,blueprintInk317(level));}
+            for(const tier of blueprintTiers322.slice(1)){const level=tier.lo,t=(level-a.h)/(b.h-a.h);if(t>0&&t<1)ink.addColorStop(t,tier.color);}
             ink.addColorStop(1,blueprintInk317(b.h));
           }
           g.strokeStyle=g.fillStyle=ink;
@@ -8412,7 +8508,6 @@
           g.globalAlpha=.38;g.lineWidth=1/z;g.setLineDash([6/z,5/z]);g.beginPath();g.stroke(road.ink.dash);g.beginPath();g.stroke(road.ink.hiddenEdges);g.setLineDash([]);
           g.globalAlpha=1;
         }
-        paintPierCages321(g,paths.piers,z);
         g.restore();bp317.key=key;
       }
       ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(cv,0,0,vw,vh);
@@ -9891,10 +9986,12 @@
         const host=panel===hud?hud.querySelector('.controls'):menu;
         t.style.cssText=c.style.cssText='font-size:10px;min-height:25px;max-width:100%;white-space:normal';
         host.append(t,c);
+        const curtain=document.createElement('button');curtain.type='button';curtain.dataset.curtain322='';curtain.hidden=true;curtain.textContent='Màn tầng · Bật';curtain.title='Bật/tắt màn cao độ dưới dầm';curtain.setAttribute('aria-pressed','true');curtain.style.cssText=t.style.cssText;curtain.onclick=toggleCurtain322;
+        (panel===hud?hud.querySelector('.arcs242'):menu).append(curtain);
         const result=document.createElement('div');result.dataset.compareResult319='';result.hidden=true;result.style.cssText='font:600 10px/1.3 monospace;white-space:normal;overflow-wrap:anywhere;padding:3px;grid-column:1/-1;flex:1 0 100%;background:#14212b;border-radius:5px';panel.append(result);
         const legend=document.createElement('div');legend.dataset.legend318='';legend.hidden=true;
         legend.style.cssText='display:flex;flex-wrap:nowrap;gap:4px;justify-content:center;min-width:0;max-width:100%;font:600 9px/1.25 monospace;pointer-events:none;white-space:nowrap;'+(panel===hud?'grid-column:1/-1':'flex:1 0 100%');
-        for(const [name,color] of [['T0','#dceaf4'],['T0.5–1','#00e5ff'],['T2','#ff9800'],['T3+','#e040fb']]){
+        for(const {name,color} of blueprintTiers322){
           const span=document.createElement('span');span.style.color=color;span.textContent='● '+name;legend.append(span);
         }
         if(panel===hud)hud.querySelector('.dpadHeader315').after(legend);else panel.append(legend);
