@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v331-no-wireframe';
+    badge.id='build-version307';badge.textContent='v332-fix-reverse-join-angle';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -3176,19 +3176,35 @@
     const theta244=d=>d?((Math.round(angle244(d)*100)/100)%360).toFixed(2)+'°':'—';
     const startDir244=s=>s.arc242?circular(s,0).dir:heading(s);
     const endDir244=s=>s.arc242?circular(s,1).dir:heading(s);
-    // v331 temporary join diagnostics: display only; preserve all validation thresholds.
-    function joinAngleDebug331(a,b,incoming,outgoing,zeroTurn=false){
-      const angle=Math.acos(Math.max(-1,Math.min(1,dot(incoming,outgoing))))/radians244;
-      const limit=Math.acos(TURN_LIMIT244)/radians244;
-      const pitch=(s,end)=>{
-        const dt=1e-4,p=sourcePoint247(s,end?1-dt:0),q=sourcePoint247(s,end?1:dt);
-        const run=dist(p.p,q.p);
-        return run>1e-9?Math.atan2((q.h-p.h)*TIER_TO_TILE246,run)/radians244:NaN;
-      };
-      const dp=Math.abs(pitch(a,true)-pitch(b,false));
-      const slope=Number.isFinite(dp)?dp.toFixed(2)+'°':'—';
-      const reason=zeroTurn?' | không có hướng rẽ (!turn)':'';
-      return 'Góc nối quá gắt (góc lệch '+angle.toFixed(2)+'° '+(angle>limit?'>':'≤')+' ngưỡng '+limit.toFixed(0)+'° | Δdốc '+slope+reason+')';
+    // V332: direction validation is horizontal; grade is a separate concern.
+    const joinAngle332=(incoming,outgoing)=>Math.acos(Math.max(-1,Math.min(1,dot(unit(incoming),unit(outgoing)))))/radians244;
+    function joinAngleError332(incoming,outgoing){
+      return 'Góc nối quá gắt (góc lệch '+joinAngle332(incoming,outgoing).toFixed(2)+'° > ngưỡng 135°)';
+    }
+    // Split pieces retain their source in memory only; no save-schema change.
+    const splitOrigin332=new WeakMap();
+    function belongsTo332(e,parent){
+      for(let source=e;source;source=splitOrigin332.get(source))if(source===parent)return true;
+      return false;
+    }
+    function reverseParents332(s,parts){
+      if(axisFlip316!==-1||!pen||!s.arc242?.auto281||s.h0!==pen.h||dist(s.from,pen.p)>=AXIS_EPS244)return null;
+      const axis=exitDirection();
+      if(!axis||dot(unit(axis),startDir244(s))>-.999)return null;
+      const roads=state.lanes237;
+      const parent=roads.includes(pen.s)?pen.s:
+        (pen.source251?roads.find(e=>laneKey250(e)===pen.source251):null)||stack.at(-1)?.s;
+      if(!parent||!roads.includes(parent))return null;
+      const at=closest247(parent,pen.p);
+      if(dist(at.p,pen.p)>=AXIS_EPS244||Math.abs(at.h-pen.h)>.125001||Math.abs(dot(at.tangent,axis))<.999)return null;
+      const members=new Set(parts.filter(e=>belongsTo332(e,parent)&&
+        ((e.h0===s.h0&&dist(e.from,s.from)<AXIS_EPS244)||(e.h1===s.h0&&dist(e.to,s.from)<AXIS_EPS244))));
+      return members.size?{members,axis}:null;
+    }
+    function reverseReference332(e,s,axis){
+      const tangent=e.h1===s.h0&&dist(e.to,s.from)<AXIS_EPS244?endDir244(e):startDir244(e);
+      // Orient the selected source tangent like the original pen, then flip it.
+      return tangent.map(x=>x*(dot(tangent,axis)>=0?-1:1));
     }
     const node = (p,h) => p.map(x=>Math.round(1e5*x)).join(',')+'@'+h;
     const project = (p,h=0) => {
@@ -4467,6 +4483,7 @@
             const [lo,hi]=arc.grade297;
             part.arc242.grade297=[lo+(hi-lo)*a.t,lo+(hi-lo)*b.t];
           }
+          splitOrigin332.set(part,e);
           return part;
         });
       });
@@ -4994,6 +5011,11 @@
       join.style.color=active?'#173f35':'';
       match.hidden=!active||Math.abs(g.trim.q.h-g.stroke.h1)<=.15;
     }
+    function missingGhostTarget332(g){
+      if(!g?.stroke?.arc242||g.trim||g.feedback?.kind!=='gap')return '';
+      const gap=g.feedback.gap?.gap;
+      return Number.isFinite(gap)?'Chưa chạm tuyến đích (còn '+gap.toFixed(1)+' ô)':'Chưa chạm tuyến đích · Chạm hướng để chốt cung tự do';
+    }
     function executeTrim314(g){
       if(!g?.trim)return false;
       const s=g.stroke,h=g.trim;
@@ -5037,7 +5059,7 @@
         const rows=[];
         for(let i=0;i<=N;i++){const a=sourcePoint247(best,i/N);if(!validFocus307(a))return null;rows.push(a);const p=project(a.p,a.h);if(i)path.lineTo(...p);else path.moveTo(...p);}
         let feedback=trim?trimFeedback314(hit,best):feedbackForArc310(f,best,rows),tail=null;
-        if(!forceTrim314&&!stack.length&&pen?.s&&raw.arc242&&!hit&&!under&&feedback.kind==='gap')feedback={...feedback,text:'Cung tự do',gap:null,color:'#79e69b'};
+        if(!forceTrim314&&!stack.length&&pen?.s&&raw.arc242&&!hit&&!under&&feedback.kind==='gap')feedback={...feedback,text:'Cung tự do',color:'#79e69b'};
         if(trim){tail=new Path2D();tail.moveTo(...project(end.p,end.h));for(let i=1;i<=12;i++){const a=sourcePoint247(raw,hit.t+(1-hit.t)*i/12);tail.lineTo(...project(a.p,a.h));}}
         else if(under&&feedback.kind!=='overlap'&&(!feedback.hit||feedback.hit.i<rows.length-1)){feedback={kind:'clear',color:'#79e69b',text:'Cung tự do · Qua khác tầng',mark:end,bad:new Set()};}
         geometry={path,end,rows,h:best.h1,stroke:best,feedback,tail,trim:trim?hit:null};
@@ -7021,9 +7043,18 @@
       }
       if(!normalize([s]).length)return 'Ngoài bản đồ';
       if(s.arc242?.axis&&spiral(s.arc242,0).radius<width(s)/2+.10)return 'R quá nhỏ cho bề rộng đường';
+      const reverse=reverseParents332(s,parts),start=startDir244(s);
       for(const e of parts){
-        if(e.h1===s.h0&&dist(e.to,s.from)<AXIS_EPS244&&dot(endDir244(e),startDir244(s))<TURN_LIMIT244)return joinAngleDebug331(e,s,endDir244(e),startDir244(s));
-        if(s.h1===e.h0&&dist(s.to,e.from)<AXIS_EPS244&&dot(endDir244(s),startDir244(e))<TURN_LIMIT244)return 'Góc khép vòng quá gắt';
+        if(reverse){
+          if(reverse.members.has(e)){
+            const reference=reverseReference332(e,s,reverse.axis);
+            if(dot(reference,start)<TURN_LIMIT244-1e-8)return joinAngleError332(reference,start);
+          }
+          // Other departure arms are not the selected parent; collision checks remain.
+        }else if(e.h1===s.h0&&dist(e.to,s.from)<AXIS_EPS244&&dot(endDir244(e),start)<TURN_LIMIT244-1e-8)
+          return joinAngleError332(endDir244(e),start);
+        if(s.h1===e.h0&&dist(s.to,e.from)<AXIS_EPS244&&dot(endDir244(s),startDir244(e))<TURN_LIMIT244-1e-8)
+          return joinAngleError332(endDir244(s),startDir244(e));
       }
       for(const e of parts){
         if(exempt.has(e))continue;
@@ -7041,12 +7072,13 @@
       // Multi-arm Y junctions retain their dedicated ramp geometry.
       for(const end of [0,1]){
         const p=end?s.to:s.from,h=end?s.h1:s.h0;
-        let arm=null,degree=0;
+        let arm=null,armSource=null,degree=0;
         for(const e of parts){
-          if(e.h0===h&&close245(e.from,p)){degree++;arm=startDir244(e);}
-          if(e.h1===h&&close245(e.to,p)){degree++;arm=endDir244(e).map(x=>-x);}
+          if(e.h0===h&&close245(e.from,p)){degree++;arm=startDir244(e);armSource=e;}
+          if(e.h1===h&&close245(e.to,p)){degree++;arm=endDir244(e).map(x=>-x);armSource=e;}
           if(degree>1)break;
         }
+        if(!end&&reverse?.members.has(armSource))continue;
         if(degree===1&&dot(arm,end?endDir244(s).map(x=>-x):startDir244(s))>-.5+1e-6)
           return 'Góc nối quá nhọn · Cần thêm chỗ bo';
       }
@@ -7460,7 +7492,8 @@
     }
     function offsetExit275(tail,s){
       const run=heading(s),incoming=endDir244(tail),turn=Math.sign(dot(normal(incoming),run));
-      if(!turn||dot(incoming,run)<TURN_LIMIT244-1e-8){toast(joinAngleDebug331(tail,s,incoming,run,!turn));return;}
+      if(dot(incoming,run)<TURN_LIMIT244-1e-8){toast(joinAngleError332(incoming,run));return;}
+      if(!turn){toast('Không cần bo lối ra · Chọn hướng khác');return;}
       const R=MIN_FILLET_RADIUS,roads=state.lanes237,removed=new Set();
       // The centre is R along the normal of the cut tangent. Solve for
       // tangency to the outgoing line, even if the cut falls inside a spiral.
@@ -8537,7 +8570,7 @@
         const sideA=outSide,sideB=-inSide;
         const ta=sideA?rotate(a.tangent,sideA*angle):a.tangent;
         const tb=sideB?rotate(b.tangent,sideB*angle):b.tangent;
-        const choices=[];
+        const choices=[];let gradeBlocked332=false;
         // Choose a broad single G2 curve, never concatenate straight chords.
         for(const f of [.18,.25,.34,.43,.55,.72,.95,1.2]){
           for(const g of [f,f*.75,f*1.3]){
@@ -8548,13 +8581,13 @@
             if(outSide&&a.s)e.edgeFrom283={p:a.p,h:a.h,side:outSide};
             if(inSide&&b.s)e.edgeTo283={p:b.p,h:b.h,side:inSide};
             const p=loopProfile278(arc242);
-            if(!p.valid||p.minRadius<minRadius||grade246(e)>GRADE_WARN246+1e-9)continue;
-            if(!normalize([e]).length)continue;
+            if(!p.valid||p.minRadius<minRadius||!normalize([e]).length)continue;
+            if(grade246(e)>GRADE_WARN246+1e-9){gradeBlocked332=true;continue;}
             choices.push({e,length:p.length});
           }
         }
         choices.sort((x,y)=>x.length-y.length);
-        if(!choices.length)return finish({error:'Cần thêm chỗ để bo vòng / giảm dốc',a,b});
+        if(!choices.length)return finish({error:gradeBlocked332?'Độ dốc quá lớn · Cần kéo dài đoạn nối (ngưỡng '+(GRADE_WARN246*100).toFixed(0)+'%)':'Cần thêm chỗ để bo vòng',a,b});
         // The hover path is geometry only. Exact collision validation is
         // mandatory on tap before any saved road or history is mutated.
         let error='Không đủ chỗ để nối';
@@ -9506,7 +9539,7 @@
       hud.querySelector('[data-follow266]').onclick=pressEdge269;
       hud.querySelector('[data-force314]').onclick=()=>{forceTrim314=!forceTrim314;matchTrim314=null;const b=hud.querySelector('[data-force314]');b.setAttribute('aria-pressed',String(forceTrim314));b.textContent='Cắt lố tự động'+(forceTrim314?' ✓':'');ghostMemo305=null;previewUntil305=Infinity;dirty313=true;sync();};
       hud.querySelector('[data-match314]').onclick=()=>{const g=pen&&ghostGeometry305(pen,target303(pen));if(!g?.trim)return;matchTrim314=g.trim.target;ghostMemo305=null;dirty313=true;sync();};
-      hud.querySelector('[data-connect247]').onclick=()=>{if(mirrorPreview315){toast('Chốt hoặc hủy mẫu trước');return;}if(connectMode247&&picker252?.mode==='connect'){const p=picker252,q=p.list[p.index];clearPicker252();if(live252(q))connectTap247(p.world,q);return;}const g=pen&&ghostGeometry305(pen,target303(pen));if(executeTrim314(g))return;follow266=false;dir=null;ghostTurn=0;if(!connectMode247&&clickMerge288(hud))return;manualMerge301=null;connectMode247=!connectMode247;connectA247=connectPreview247=null;failed249=null;clearPicker252();sync();};
+      hud.querySelector('[data-connect247]').onclick=()=>{if(mirrorPreview315){toast('Chốt hoặc hủy mẫu trước');return;}if(connectMode247&&picker252?.mode==='connect'){const p=picker252,q=p.list[p.index];clearPicker252();if(live252(q))connectTap247(p.world,q);return;}const g=pen&&ghostGeometry305(pen,target303(pen));if(executeTrim314(g))return;const missing=missingGhostTarget332(g);if(missing&&!connectMode247){toast(missing);return;}follow266=false;dir=null;ghostTurn=0;if(!connectMode247&&clickMerge288(hud))return;manualMerge301=null;connectMode247=!connectMode247;connectA247=connectPreview247=null;failed249=null;clearPicker252();sync();};
       hud.querySelector('[data-done]').onclick=()=>{if(mirrorPreview315&&!confirmRamp315())return;clearCompare319();setTool('select');};
       hud.querySelector('[data-undo]').onclick=undoRoadStep250;
       menu=document.createElement('section');menu.id='laneActions237';
