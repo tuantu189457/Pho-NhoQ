@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v345-clone-loop-and-force-snap';
+    badge.id='build-version307';badge.textContent='v346-arc-width-compare-and-aim-ray';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -4653,20 +4653,163 @@
     }
     const mergeText341=d=>'Khớp nhập làn · Δh '+(d>=0?'+':'')+d.toFixed(2);
     let ray341=null;
-    function drawRay341(ctx){
-      if(state.tool!=='lane237'||!pen||compare319.on)return;
-      const a=ray341?.a||pen,b=connectPreview247?.b||ray341?.b||adjacentFor333(pen,null);
-      const u=1/state.cam.zoom,top=project(a.p,a.h),ground=project(a.p,0);
-      ctx.save();ctx.setLineDash([]);ctx.beginPath();ctx.globalAlpha=1;
-      ctx.strokeStyle='#5deaff';ctx.lineWidth=1.6*u;
-      ctx.moveTo(...top);ctx.lineTo(...ground);
-      for(let i=0;i<=Math.abs(a.h)*4;i++){
-        const [x,y]=project(a.p,Math.sign(a.h)*i/4),w=(i%2?3:5)*u;
-        ctx.moveTo(x-w,y);ctx.lineTo(x+w,y);
+    // V346: read-only geometry measurements and cached world-space tangent ray.
+    let compareRD346=true,aimMemo346=null,arcMemo346=new WeakMap(),labels346=[];
+    function arcMetrics346(e){
+      if(!e?.arc242)return null;
+      if(arcMemo346.has(e))return arcMemo346.get(e);
+      const L=spanLength246(e);
+      if(!Number.isFinite(L)||L<=.025)return null;
+      const N=Math.max(12,Math.min(128,Math.ceil(L/.12)));
+      let a=sourcePoint247(e,0),sweep=0;
+      for(let i=1;i<=N;i++){
+        const b=sourcePoint247(e,i/N);
+        sweep+=Math.atan2(cross335(a.tangent,b.tangent),dot(a.tangent,b.tangent));a=b;
       }
-      ctx.stroke();
-      if(validFocus307(b))drawAdjacent333(ctx,a,b);
-      ctx.restore();ctx.beginPath();
+      const exact=e.arc242.center&&!e.arc242.axis&&!e.arc242.accel299;
+      const R=exact?dist(e.from,e.arc242.center):Math.abs(sweep)>.01?L/Math.abs(sweep):Infinity;
+      if(!Number.isFinite(R)||R<=.001)return null;
+      const q=sourcePoint247(e,.5),t=unit(q.tangent),center=exact?e.arc242.center:add(q.p,[-t[1],t[0]],Math.sign(sweep)*R);
+      const out={R,D:2*R,L,q,center,exact:!!exact};
+      arcMemo346.set(e,out);return out;
+    }
+    function pairMetrics346(a,b){
+      const A=arcMetrics346(a),B=arcMetrics346(b);
+      if(!A||!B)return null;
+      const dR=A.R-B.R,dD=A.D-B.D,dL=A.L-B.L;
+      return {A,B,dR,dD,dL,ok:Math.abs(dR)<=.050000001};
+    }
+    function arcPair346(){
+      if(!compareRD346)return null;
+      if(compare319.on){
+        const a=compare319.a?.source,b=compare319.b?.source;
+        return a&&b&&a!==b?pairMetrics346(a,b):null;
+      }
+      if(!guideActive335()||!guide335.cache?.next)return null;
+      const a=ray341?.a?.s||pen?.s||stack.at(-1)?.s,b=guide335.cache.next.source;
+      return a&&b&&a!==b?pairMetrics346(a,b):null;
+    }
+    function screen346(p){const z=state.cam.zoom;return [(p[0]-state.cam.x)*z+vw/2,(p[1]-state.cam.y)*z+vh/2];}
+    function label346(ctx,lines,color,preferred){
+      const u=1/state.cam.zoom;
+      ctx.save();
+      try{
+        ctx.font='700 '+11*u+'px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+        const w=Math.max(...lines.map(t=>ctx.measureText(t).width/u))+14,hh=lines.length*15+7;
+        if(w>vw-8||hh>vh-8)return false;
+        const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+        const p=preferred||[vw-12-w/2,24],xs=[p[0],vw-w/2-8,w/2+8,vw/2],ys=[p[1]];
+        for(let i=1;i<=Math.ceil(vh/22);i++)ys.push(p[1]-i*22,p[1]+i*22);
+        const obs=[...hudBounds306(),...labels346];
+        for(const y0 of ys)for(const x0 of xs){
+          const x=clamp(x0,w/2+4,vw-w/2-4),y=clamp(y0,hh/2+4,vh-hh/2-4);
+          const r={left:x-w/2,right:x+w/2,top:y-hh/2,bottom:y+hh/2};
+          if(obs.some(o=>r.left<o.right+4&&r.right>o.left-4&&r.top<o.bottom+4&&r.bottom>o.top-4))continue;
+          labels346.push(r);
+          const X=state.cam.x+(x-vw/2)*u,Y=state.cam.y+(y-vh/2)*u;
+          ctx.globalAlpha=1;ctx.fillStyle='#14212b';ctx.strokeStyle=color;ctx.lineWidth=u;
+          ctx.fillRect(X-w*u/2,Y-hh*u/2,w*u,hh*u);ctx.strokeRect(X-w*u/2,Y-hh*u/2,w*u,hh*u);
+          ctx.fillStyle=color;lines.forEach((t,i)=>ctx.fillText(t,X,Y+(i-(lines.length-1)/2)*15*u));return true;
+        }
+        return false;
+      }finally{ctx.restore();}
+    }
+    function drawArcCompare346(ctx,pair){
+      const {A,B,dR,dD,dL,ok}=pair,u=1/state.cam.zoom,color=ok?'#4ade80':'#e040fb';
+      ctx.save();
+      try{
+        ctx.strokeStyle=ctx.fillStyle=color;ctx.globalAlpha=1;ctx.lineWidth=1.5*u;ctx.setLineDash([]);
+        for(const m of [A,B]){
+          const a=project(m.center,m.q.h),b=project(m.q.p,m.q.h),v=delta(a,b),n=norm(v)>1e-8?normal(unit(v)):[0,1];
+          ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);
+          for(const p of [a,b]){ctx.moveTo(...add(p,n,-4*u));ctx.lineTo(...add(p,n,4*u));}
+          ctx.stroke();ctx.beginPath();ctx.arc(...a,2.5*u,0,Math.PI*2);ctx.fill();
+        }
+      }finally{ctx.setLineDash([]);ctx.restore();}
+      const f=x=>x.toFixed(2),sg=x=>(x>=0?'+':'')+f(x);
+      const p=screen346(mix(project(A.q.p,A.q.h),project(B.q.p,B.q.h),.5));
+      label346(ctx,[
+        'R₁ '+f(A.R)+' | R₂ '+f(B.R)+' · ΔR '+sg(dR),
+        'D₁ '+f(A.D)+' | D₂ '+f(B.D)+' · ΔD '+sg(dD),
+        'L₁ '+f(A.L)+' | L₂ '+f(B.L)+' · ΔL '+sg(dL),
+        ...(ok?['BẰNG ĐỘ RỘNG']:[]),
+        ...(!A.exact||!B.exact?['R hiệu dụng (cung chuyển tiếp)']:[])
+      ],color,[p[0],p[1]-48]);
+    }
+    function raySegment346(p,v,a,b){
+      const w=delta(a,b),q=delta(p,a),d=cross335(v,w);
+      if(Math.abs(d)<1e-9){
+        if(Math.abs(cross335(q,v))>1e-6)return null;
+        const t0=dot(q,v),t1=dot(delta(p,b),v),t=Math.min(t0,t1)>.04?Math.min(t0,t1):Math.max(t0,t1);
+        return t>.04?{t,k:Math.abs(t-t0)<1e-7?0:1}:null;
+      }
+      const t=cross335(q,w)/d,k=cross335(q,v)/d;
+      return t>.04&&k>=-1e-8&&k<=1+1e-8?{t,k:clamp247(k)}:null;
+    }
+    function aimHit346(a,v){
+      const limit=14,list=state.lanes237,key=[...a.p,a.h,...v,lid340].join(':');
+      if(aimMemo346?.list===list&&aimMemo346.key===key&&aimMemo346.source===a.s&&aimMemo346.pen===pen)return aimMemo346.hit;
+      let hit=null,near=null;
+      const end=add(a.p,v,limit),lo=[Math.min(a.p[0],end[0])-.2,Math.min(a.p[1],end[1])-.2],hi=[Math.max(a.p[0],end[0])+.2,Math.max(a.p[1],end[1])+.2];
+      const tail=stack.at(-1)?.s;
+      for(const e of localSources278({from:lo,to:hi})){
+        if(e===a.s||e===pen?.s||e===tail)continue;
+        const N=e.arc242?Math.max(12,Math.min(128,Math.ceil(spanLength246(e)/.10))):1;
+        let q=sourcePoint247(e,0);
+        for(let i=1;i<=N;i++){
+          const b=sourcePoint247(e,i/N),j=raySegment346(a.p,v,q.p,b.p);
+          if(j&&j.t<=limit){
+            const h=q.h+(b.h-q.h)*j.k,p=add(a.p,v,j.t),dh=h-a.h;
+            if(lid340||h>ROOF340){
+              const direction=norm(delta(q.p,b.p))>1e-8?unit(delta(q.p,b.p)):v;
+              const ok=Math.abs(dh)<=.150000001&&(!e.oneWay||dot(direction,v)>=Math.cos(135*Math.PI/180));
+              const m={p,h,d:j.t,dh,ok};
+              if(!near||m.d<near.d)near=m;
+              if(ok&&(!hit||m.d<hit.d))hit=m;
+            }
+          }
+          q=b;
+        }
+      }
+      const result=hit||near;aimMemo346={list,key,source:a.s,pen,hit:result};return result;
+    }
+    function drawAim346(ctx,a){
+      if(!validFocus307(a))return;
+      const raw=a===pen?exitDirection():a.tangent;
+      if(!validPoint307(raw)||norm(raw)<1e-8)return;
+      const v=unit(raw),hit=aimHit346(a,v),u=1/state.cam.zoom;
+      const p=project(a.p,a.h),q=project(hit?.p||add(a.p,v,14),a.h),color=hit?.ok?'#4ade80':'#00e5ff';
+      ctx.save();
+      try{
+        ctx.globalAlpha=1;ctx.strokeStyle=ctx.fillStyle=color;ctx.lineWidth=2*u;ctx.setLineDash([7*u,5*u]);
+        ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...q);ctx.stroke();ctx.setLineDash([]);
+        if(hit){
+          const target=project(hit.p,hit.h);
+          if(Math.abs(hit.dh)>.001){ctx.setLineDash([3*u,4*u]);ctx.beginPath();ctx.moveTo(...q);ctx.lineTo(...target);ctx.stroke();ctx.setLineDash([]);}
+          ctx.beginPath();ctx.arc(...target,3.5*u,0,Math.PI*2);ctx.fill();
+          const at=screen346(target);
+          label346(ctx,['Còn '+hit.d.toFixed(2)+' ô · '+fmt303(hit.h)+(Math.abs(hit.dh)>.005?' · Δh '+(hit.dh>=0?'+':'')+hit.dh.toFixed(2):'')],color,[at[0],at[1]-20]);
+        }
+      }finally{ctx.setLineDash([]);ctx.restore();}
+    }
+
+    function drawRay341(ctx){
+      if(cityView173||state.undergroundView||compare319.on||state.tool!=='lane237'||!pen)return;
+      const a=ray341?.a||pen,b=connectPreview247?.b||ray341?.b||adjacentFor333(pen,null);
+      const u=1/state.cam.zoom,top=project(a.p,a.h),ground=project(a.p,0),pair=arcPair346();
+      ctx.save();try{
+        ctx.setLineDash([]);ctx.beginPath();ctx.globalAlpha=1;
+        ctx.strokeStyle='#5deaff';ctx.lineWidth=1.6*u;
+        ctx.moveTo(...top);ctx.lineTo(...ground);
+        for(let i=0;i<=Math.abs(a.h)*4;i++){
+          const [x,y]=project(a.p,Math.sign(a.h)*i/4),w=(i%2?3:5)*u;
+          ctx.moveTo(x-w,y);ctx.lineTo(x+w,y);
+        }
+        ctx.stroke();
+        if(pair)drawArcCompare346(ctx,pair);
+        else if(validFocus307(b))drawAdjacent333(ctx,a,b);
+        drawAim346(ctx,a);
+      }finally{ctx.setLineDash([]);ctx.restore();ctx.beginPath();}
     }
     function drawAdjacent333(ctx,a,b){
       const p=project(a.p,a.h),q=project(b.p,b.h),u=1/state.cam.zoom,info=compareLabel333(a,b);
@@ -4676,12 +4819,7 @@
       line(p,q);
       const chord=delta(p,q),n=norm(chord)>1e-8?normal(unit(chord)):[0,1];
       for(const v of [p,q])line(add(v,n,-5*u),add(v,n,5*u));
-      ctx.font='700 '+11*u+'px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-      const w=ctx.measureText(info.text).width+12*u,h=19*u,mid=mix(p,q,.5);
-      const x=Math.max(state.cam.x-vw*u/2+w/2+4*u,Math.min(state.cam.x+vw*u/2-w/2-4*u,mid[0]));
-      const y=Math.max(state.cam.y-vh*u/2+h/2+4*u,Math.min(state.cam.y+vh*u/2-h/2-4*u,mid[1]-15*u));
-      ctx.fillStyle='#14212b';ctx.fillRect(x-w/2,y-h/2,w,h);ctx.strokeRect(x-w/2,y-h/2,w,h);
-      ctx.fillStyle=info.color;ctx.fillText(info.text,x,y);ctx.restore();
+      const m=screen346(mix(p,q,.5));label346(ctx,[info.text],info.color,[m[0],m[1]-15]);ctx.restore();
     }
     function drawRampGhost333(ctx,g,u){
       const s=g.stroke;if(!s?.arc242||Math.abs(s.h1-s.h0)<.005||g.rows.length<2)return;
@@ -5591,6 +5729,7 @@
         if(round){ctx.beginPath();ctx.arc(...box.p,13*u,0,Math.PI*2);ctx.fill();ctx.lineWidth=2*u;ctx.stroke();}
         else{ctx.fillRect(box.x,box.y,w,hh);ctx.strokeRect(box.x,box.y,w,hh);}
         ctx.globalAlpha=1;ctx.fillStyle='#f8fafc';ctx.fillText(value,...box.p);
+        labels346.push({left:sx([box.x,0]),top:sy([0,box.y]),right:sx([box.x+box.w,0]),bottom:sy([0,box.y+box.h])});
         return {p:box.p,w:w/u};
       }
       function dim(point,offset){
@@ -5692,10 +5831,11 @@
       ctx.font='bold 11px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
       const w=ctx.measureText(label).width+12;
       const sx=(x-state.cam.x)*z+vw/2,sy=(y-state.cam.y)*z+vh/2;
-      const tierOnly=/^T\d+$/.test(label),nearVersion=tierOnly&&sx>vw*.55&&sy+dy<120;
+      const tierOnly=/^T-?\d+(?:\.\d+)?$/.test(label),nearVersion=tierOnly&&sx>vw*.55&&sy+dy<120;
       if(nearVersion)dy=Math.max(dy,122-sy);
       const preferred=nearVersion?-w-10:7;
       const left=Math.max(4-sx,Math.min(preferred,vw-sx-w-4));
+      if(tierOnly)labels346.push({left:sx+left,right:sx+left+w,top:sy+dy,bottom:sy+dy+19});
       ctx.fillStyle='rgba(22,42,49,.91)';ctx.fillRect(left,dy,w,19);
       ctx.fillStyle=color;ctx.fillText(label,left+6,dy+10);ctx.restore();
     }
@@ -6277,6 +6417,7 @@
       const active=guideActive335(),g=active?guide335.cache:null,q=g?.next,chip=hud.querySelector('[data-guidechip335]');
       const label=!guide335.on?'Mẫu: Tắt':!pen?'Mẫu: Chọn điểm tách':g?.pieces.length?'Mẫu: '+g.pieces.length+' đốt'+(guideMatch335()?' · KHỚP':''):'Mẫu: Chưa thấy — bấm Chọn mẫu';
       if(chip.textContent!==label)chip.textContent=label;
+      const rd=hud.querySelector('[data-rd346]');if(rd){rd.setAttribute('aria-pressed',String(compareRD346));rd.disabled=!g?.next&&!compare319.on;}
       const toggle=hud.querySelector('[data-guide335]');toggle.textContent=guide335.on?'Bật':'Tắt';toggle.setAttribute('aria-pressed',String(guide335.on));
       const pick=hud.querySelector('[data-guidepick335]');pick.textContent=guide335.picking?'Chạm mẫu…':'Chọn mẫu';
       pick.setAttribute('aria-pressed',String(guide335.picking));pick.disabled=!pen||follow266||connectMode247;
@@ -6315,22 +6456,8 @@
       }finally{ctx.setLineDash([]);ctx.restore();}
       if(!guide335.tip){ctx.save();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(...project(q.start,q.hStart),4*u,0,Math.PI*2);ctx.fill();ctx.restore();}
       const label=(match?'KHỚP':'Mẫu')+' · R '+(Number.isFinite(q.R)?q.R.toFixed(2):'—')+' · L '+g.total.toFixed(2)+' · '+g.pieces.length+' đốt';
-      ctx.save();ctx.font='bold '+11*u+'px system-ui';ctx.textBaseline='middle';ctx.textAlign='center';
-      const w=ctx.measureText(label).width+14*u,px=w/u,side=hud.getBoundingClientRect().left<vw/2?1:-1;
-      const minY=Math.max(12,(document.getElementById('build-version307')?.getBoundingClientRect().bottom||52)+8)+10;
-      const obstacles=hudBounds306().slice(),a=ray341?.a,b=ray341?.b;
-      const screen=p=>[(p[0]-state.cam.x)/u+vw/2,(p[1]-state.cam.y)/u+vh/2];
-      if(validFocus307(a)){
-        const p=screen(project(a.p,a.h));obstacles.push({left:p[0]-45,right:p[0]+45,top:p[1]-66,bottom:p[1]-25});
-        if(validFocus307(b)){const m=screen(mix(project(a.p,a.h),project(b.p,b.h),.5)),mw=ctx.measureText(mergeText341(b.h-a.h)).width/u+20;obstacles.push({left:m[0]-mw/2-10,right:m[0]+mw/2+10,top:m[1]-36,bottom:m[1]+4});}
-      }
-      let at=null;
-      for(let y=minY;y<=vh-14&&!at;y+=24)for(const sign of [side,-side,0]){
-        const x=vw/2+sign*Math.max(0,vw/2-px/2-12);
-        if(!obstacles.some(r=>x+px/2+4>r.left&&x-px/2-4<r.right&&y+14>r.top&&y-14<r.bottom)){at=[x,y];break;}
-      }
-      if(at){const x=state.cam.x+(at[0]-vw/2)*u,y=state.cam.y+(at[1]-vh/2)*u;ctx.fillStyle='#132535';ctx.fillRect(x-w/2,y-10*u,w,20*u);ctx.fillStyle=match?'#4ade80':'#00e5ff';ctx.fillText(label,x,y);}
-      ctx.restore();
+      const minY=Math.max(24,(document.getElementById('build-version307')?.getBoundingClientRect().bottom||52)+18);
+      label346(ctx,[label],match?'#4ade80':'#00e5ff',[vw-12-ctx.measureText(label).width*state.cam.zoom/2,minY]);
     }
 
     function drawRampPreview315(ctx){
@@ -10443,7 +10570,7 @@
       const {a,b,m}=compare319;if(!a)return;
       const u=1/state.cam.zoom;
       if(b){
-        drawAdjacent333(ctx,a,b);
+        const pair=arcPair346();if(pair)drawArcCompare346(ctx,pair);else drawAdjacent333(ctx,a,b);
         const el=(state.tool==='lane237'?hud:menu)?.querySelector('[data-compare-result319]');
         if(el){
           const info=compareLabel333(a,b),label=m?'d₁ '+m.d1.toFixed(2)+' | d₂ '+m.d2.toFixed(2)+' · '+(Math.abs(m.d2-m.d1)<=.050000001?'= BẰNG NHAU':'Lệch '+signed316(m.d2-m.d1)+' ô')+(Math.abs(m.lateral)>.05?' · Ngang '+signed316(m.lateral):''):'';
@@ -10727,7 +10854,7 @@
       ctx.restore();
     }
     function ghost(ctx,night){
-      ray341=null;
+      ray341=null;labels346=[];
       if(!state.undergroundView)drawOverlap334(ctx);
       updateHandles245();updateGauge303();
       if(state.undergroundView)return;
@@ -11128,7 +11255,7 @@
         '<div class="round245 length309"><label for="length309">Chiều dài</label><input id="length309" data-length309 type="range" min="0.5" max="12" step="0.05" value="1.5" aria-label="Chiều dài đoạn đường"><span data-lengthlabel309>L=1.50 ô</span></div>'+
         '<div class="guideRow335"><div class="guideStatus336" data-guidechip335 role="status">Mẫu: Chưa thấy — bấm Chọn mẫu</div>'+
         '<button type="button" data-guide335 aria-pressed="true">Bật</button><button type="button" data-guidepick335>Chọn mẫu</button><button type="button" data-guideapply335>Áp mẫu</button><button type="button" data-stamp345>Đúc giống mẫu</button></div>'+
-        '<div class="guideRow335"><button type="button" data-guidemode335="T0">Qua trục</button><button type="button" data-guidemode335="180">180°</button><button type="button" data-anchor341>Theo trục</button></div>'+
+        '<div class="guideRow335"><button type="button" data-guidemode335="T0">Qua trục</button><button type="button" data-guidemode335="180">180°</button><button type="button" data-anchor341>Theo trục</button><button type="button" data-rd346 aria-pressed="true" title="So bán kính, đường kính và chiều dài cung">So R/D</button></div>'+
         '<div class="ramp315 confirm315"><button data-commit315 hidden>Chốt mẫu</button><button data-cancel315 hidden>Hủy mẫu</button></div>'+
         '<div class="lane-width bottomRow331"><button data-advanced245 aria-expanded="false">Nâng cao ▸</button><button data-compare319 type="button" aria-pressed="false">So 2 điểm</button><button data-overlap334 type="button">Tách chồng lấn (0)</button><button type="button" data-auto338></button></div></div>'+
         '<div class="arcs242"><button data-equal333 type="button" disabled title="Khớp cao độ mũi cung với nhánh lân cận">Bằng</button><button data-ruler316 aria-pressed="false">Thước</button><button data-sym315 aria-pressed="false">Thước tâm · Auto</button><button data-symequal315 aria-pressed="false">Chia đều 2 bên</button><button data-axis244 aria-pressed="true">Khóa trục ✓</button><button data-follow266 aria-pressed="false">Bám mép</button><button data-force314 aria-pressed="false">Cắt lố tự động</button><button data-median312 aria-pressed="true">Tự gộp 8↔4</button><button data-autoraise253>Tự động nâng cầu trên: Tắt</button>'+
@@ -11142,6 +11269,7 @@
       hud.querySelector('[data-anchor341]').onclick=function(){
         guide335.tip=!guide335.tip;this.textContent=guide335.tip?'Theo mũi':'Theo trục';refreshGuide335(true);sync();
       };
+      hud.querySelector('[data-rd346]').onclick=function(){compareRD346=!compareRD346;this.setAttribute('aria-pressed',String(compareRD346));dirty313=true;sync();};
       hud.querySelector('[data-guideapply335]').onclick=applyGuide335;
       hud.querySelector('[data-stamp345]').onclick=stampGuide345;
       hud.querySelector('[data-guide335]').onclick=()=>{guide335.on=!guide335.on;guide335.picking=false;refreshGuide335(true);dirty313=true;sync();};
