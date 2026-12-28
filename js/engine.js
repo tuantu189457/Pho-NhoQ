@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v298-direct-auto-merge';
+    badge.textContent='v299-auto-accel-lane';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3232,7 +3232,18 @@
     }
     // Integrate the exact piecewise-linear curvature in arc length. Keep
     // the integral in local coordinates so cuts and reversals reuse the same spiral.
+    const accelProfiles299=new WeakMap();
+    function accelProfile299(a){
+      let f=accelProfiles299.get(a.accel299);
+      if(!f){f=path240(a.accel299.rows);accelProfiles299.set(a.accel299,f);}
+      return f;
+    }
+    function accelPoint299(a,t){
+      const f=accelProfile299(a),q=f.sample(a.lo+(a.hi-a.lo)*t),forward=unit([q.hx,q.hy]);
+      return {p:add([q.gx,q.gy],normal(forward),a.offset266||0),dir:forward.map(x=>x*Math.sign(a.hi-a.lo)),h:q.h,length:f.length*Math.abs(a.hi-a.lo),radius:a.accel299.radius-Math.abs(a.offset266||0)};
+    }
     function spiral(a,t){
+      if(a.accel299)return accelPoint299(a,t);
       if(a.loop278)return loopPoint278(a,t);
       const angle=a.degrees*Math.PI/180,z=a.transition264??EULER_ZONE,L=a.radius*angle/(1-z);
       const theta=u=>a.turn*angle/(1-z)*(u<z?u*u/(2*z):u>1-z?1-z-(1-u)**2/(2*z):u-z/2);
@@ -3273,6 +3284,10 @@
         const [lo,hi]=arc.grade297||[arc.lo,arc.hi];
         u=(easeGrade297(lo+(hi-lo)*u)-easeGrade297(lo))/(easeGrade297(hi)-easeGrade297(lo)||1);
       }
+      if(arc.accel299){
+        const {p,dir,h}=accelPoint299(arc,t);
+        return {p,dir,h:t===0?s.h0:t===1?s.h1:h,gx:p[0],gy:p[1],hx:dir[0],hy:dir[1]};
+      }
       if(arc.axis){
         const {p,dir}=spiral(arc,t);
         const h=s.h0+(s.h1-s.h0)*u;
@@ -3288,6 +3303,12 @@
     function validArc(s){
       const {center,turn}=s.arc242;
       const a=s.arc242;
+      if(a.accel299){
+        const m=a.accel299,point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
+        if(!Array.isArray(m.rows)||m.rows.length<3||m.rows.length>1200||!m.rows.every(q=>point(q.p)&&point(q.dir)&&Number.isFinite(q.h))||
+          !Number.isFinite(m.radius)||m.radius<width(s)/2+.10||![a.lo,a.hi].every(t=>Number.isFinite(t)&&t>=0&&t<=1)||a.lo===a.hi)return false;
+        return dist(accelPoint299(a,0).p,s.from)<1e-5&&dist(accelPoint299(a,1).p,s.to)<1e-5;
+      }
       if(a.loop278){
         const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
         if(!point(a.origin)||!point(a.axis)||!Array.isArray(a.loop278)||a.loop278.length!==6||!a.loop278.every(point)||
@@ -3641,6 +3662,12 @@
         const mouthWidth=Math.min(width(ramp.s),width(mainOut.s)/count(mainOut.s));
         const blend=Math.min(ramp.length,Math.max(.6,reach*.65));
         for(const q of ramp.pts){
+          if(ramp.s.arc242?.accel299){
+            const a=ramp.s.arc242,m=a.accel299,d=(a.lo+(a.hi-a.lo)*q.d/ramp.length)*accelProfile299(a).length;
+            const f=easeGrade297(clamp247(d/Math.max(.2,m.join+m.straight*.30)));
+            q.edgeTaper283=1+(m.lw/width(ramp.s)-1)*f;
+            continue;
+          }
           const d=incoming?ramp.length-q.d:q.d;
           if(d>blend)continue;
           const t=d/blend,f=t*t*(3-2*t);
@@ -5356,7 +5383,7 @@
     function corridor295(target){
       const rows=[],seen=new Set();
       let lane=target.lane,d=-target.q.t*lane.length;
-      while(lane&&!seen.has(lane)&&d<4.2){
+      while(lane&&!seen.has(lane)&&d<10.5){
         seen.add(lane);
         rows.push({lane,start:d,end:d+lane.length});
         d+=lane.length;
@@ -5438,6 +5465,71 @@
       if(a)prefix.arc242=a.axis?{...a,hi:a.lo+(a.hi-a.lo)*t}:{...a,span:(a.span||1)*t};
       return prefix;
     }
+    // V299: a monotone tangent sweep, real shoulder lane and separate taper.
+    // The persisted samples are shared by traffic, collision, paint and reload.
+    function accelSweep299(start,run,to,axis,side,lock){
+      const v=delta(start,to),cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
+      const den=cross(run,axis);
+      let a;
+      if(Math.abs(den)>.015){
+        const k=cross(v,axis)/den,remain=dot(add(v,run,-k),axis);
+        if(k>.045&&remain>.045&&dot(run,axis)>=-1e-7){
+          const c=add([0,0],run,k),cp=Array.from({length:6},(_,i)=>
+            add(add([0,0],c,2*i*(5-i)/20),v,i*(i-1)/20));
+          a={axis:run,origin:start,lo:0,hi:1,turn:1,degrees:90,radius:1,loop278:cp};
+        }
+      }
+      if(!a)a=sweep297(start,run,to,axis,side,lock);
+      if(!a)return null;
+      const f=loopProfile278(a);
+      let sign=0;
+      for(let i=0;i<f.n;i++){
+        const x=unit(f.velocity(i/f.n)),y=unit(f.velocity((i+1)/f.n)),z=cross(x,y);
+        if(Math.abs(z)<.00025)continue;
+        if(sign&&Math.sign(z)!==sign)return null;
+        sign=Math.sign(z);
+      }
+      return a;
+    }
+    function accelPlan299(start,run,target,route,goal,branch){
+      const {entry,straight,taper}=goal.accel299,side=target.side;
+      const main=entry.lane.s,axis=entry.end.tangent,lw=width(main)/count(main);
+      const offset=width(main)/2+lw/2-.009;
+      const mouth=add(entry.end.p,normal(axis),side*offset);
+      const arc=accelSweep299(start,run,mouth,axis,side,target.lock);
+      if(!arc||checkSweep297(arc,target,entry.walked,run))return null;
+      const f=loopProfile278(arc);
+      if(!f.valid||f.minRadius<width(branch)/2+.10)return null;
+      const rows=[],guide=[],n=Math.max(16,Math.ceil(f.length/.065));
+      for(let i=0;i<=n;i++){
+        const q=loopPoint278(arc,i/n);
+        rows.push({p:q.p,dir:q.dir,h:entry.end.h});
+      }
+      const join=path240(rows).length,span=goal.station-entry.station,steps=Math.ceil(span/.06);
+      for(let i=0;i<=steps;i++){
+        const d=span*i/steps,hit=i===steps?goal:route.at(entry.station+d);
+        if(!hit)return null;
+        const q=hit.end,r=width(hit.lane.s)/2,w=width(hit.lane.s)/count(hit.lane.s);
+        if(Math.abs(w-lw)>.001||dot(q.tangent,axis)<.80||target.lock&&(!hit.lane.mate||hit.lane.inner!==-side))return null;
+        const u=clamp247((d-straight)/taper),z=easeGrade297(u);
+        const off=(r+w/2-.009)*(1-z)+(r-w/2)*z;
+        const p=add(q.p,normal(q.tangent),side*off);
+        if(target.lock&&target.lock.distance(p)<=0)return null;
+        if(i)rows.push({p,dir:q.tangent,h:q.h});
+        guide.push({p:add(q.p,normal(q.tangent),side*(r-.012)),dir:q.tangent,h:q.h});
+      }
+      let radius=f.minRadius;
+      for(let i=n+1;i<rows.length-1;i++)rows[i].dir=unit(delta(rows[i-1].p,rows[i+1].p));
+      for(let i=1;i<rows.length;i++){
+        const a=rows[i-1],b=rows[i],d=dist(a.p,b.p),angle=Math.acos(Math.max(-1,Math.min(1,dot(a.dir,b.dir))));
+        if(d<1e-6||dot(a.dir,b.dir)<.90||dot(b.dir,axis)<-1e-7)return null;
+        if(angle>1e-5)radius=Math.min(radius,d/angle);
+      }
+      if(radius<width(branch)/2+.10)return null;
+      // JSON-safe finite radius for completely straight approaches.
+      const meta={rows,guide,join,straight,taper,side,lw,radius:Math.min(10000,radius)};
+      return {axis:run,origin:start,lo:0,hi:1,turn:1,degrees:90,radius:1,accel299:meta};
+    }
     function taper293(original,manual=false,preferred=null,resolved=null){
       const list=state.lanes237,placed=list.includes(original);
       const targets=resolved||targets293(original,manual,preferred);
@@ -5467,8 +5559,22 @@
         // Retry at a different station or with more approach length instead
         // of rejecting a whole arm on the first bad chord or tight radius.
         if(!goals.length)rejected(0,'Không có cạnh đủ dài để tách nút','corridor295.at');
-        const retreats=[0,.2,.35,.5,.65,.8,.84,.86,.95,1.1,1.25,1.4,1.55,1.7,1.85,2,2.2,2.4];
-        for(const retreat of retreats){
+        const accelGoals=[];
+        for(const start of [.75,1.35,2,2.7,3.3]){
+          const entry=route.at(start,true);
+          if(!entry)continue;
+          for(const [straight,taper] of [[3.2,2],[2.5,1.5],[4,2.5]]){
+            if(entry.station+straight+taper>route.total-.04)continue;
+            const goal=route.at(entry.station+straight+taper,true);
+            if(goal&&Math.abs(goal.station-entry.station-straight-taper)<.06)
+              accelGoals.push({...goal,accel299:{entry,straight,taper:goal.station-entry.station-straight}});
+          }
+        }
+        const span299=spanLength246(original);
+        const retreats=[span299*.28,span299*.35,span299*.20,0,.2,.35,.5,.65,.8,.84,.86,.95,1.1,1.25,1.4,1.55,1.7,1.85,2,2.2,2.4].filter(d=>d<span299-.12);
+        // First exhaust proper acceleration lanes; retain the old one-tap
+        // merge only for genuinely short receiving decks or impossible geometry.
+        for(const pass of [accelGoals,goals])for(const retreat of retreats){
           const s=prefix295(original,retreat);
           if(!s)break;
           const run=endDir244(s);
@@ -5479,17 +5585,17 @@
           // tip was already over the shoulder at a different elevation.
           // Keep the original curve unless a short retreat is necessary; the
           // sampled same-side sweep, rather than a shoulder-distance gate, decides.
-          for(const goal of goals){
+          for(const goal of pass){
             const {lane,end,walked}=goal,axis=end.tangent;
             const length=goal.station;
             if(length<=0&&!retreat){rejected(1,'Hết đường tại điểm nhập','corridor295.total');continue;}
             const to=add(end.p,normal(axis),side*width(lane.s)*(count(lane.s)-1)/(2*count(lane.s)));
             const start=s.to;
-            const arc242=sweep297(start,run,to,axis,side,target.lock);
+            const arc242=goal.accel299?accelPlan299(start,run,target,route,goal,s):sweep297(start,run,to,axis,side,target.lock);
             if(!arc242)continue;
-            const issue=checkSweep297(arc242,target,walked,run);
+            const issue=arc242.accel299?'':checkSweep297(arc242,target,walked,run);
             if(issue){rejected(4,issue,'checkSweep297');continue;}
-            const profile=loopProfile278(arc242);
+            const profile=arc242.accel299?accelProfile299(arc242):loopProfile278(arc242);
             // Split only the vertical profile of a long arc. Both pieces keep
             // the original center, turn and exact parameter range in XY.
             const span=spanLength246(s),tail=Math.min(span,2.4);
@@ -5509,6 +5615,16 @@
             // Carriageway pairing must not flip the last parallel approach
             // into an opposing span and detach it from its own connector.
             if(!last.arc242)approach[approach.length-1]={...approach.at(-1),approach293:true,axis244:true};
+            if(arc242.accel299){
+              const m=arc242.accel299,dh=approach.at(-1).h1-m.rows[0].h;
+              let d=0;
+              for(let i=0;i<m.rows.length;i++){
+                if(i)d+=dist(m.rows[i-1].p,m.rows[i].p);
+                m.rows[i].h+=dh*(1-easeGrade297(clamp247(d/(m.join+Math.min(1.2,m.straight)))));
+              }
+              m.rows.at(-1).h=end.h;
+              accelProfiles299.delete(m);
+            }
             const candidate={from:start,to,h0:approach.at(-1).h1,h1:end.h,laneCount:count(s),oneWay:true,
               roadClass:'highway',axis244:true,exactHeight287:true,arc242,taper293:true,edgeTo283:{p:end.p,h:end.h,side}};
             const pieces=[...approach,candidate];
@@ -6457,6 +6573,30 @@
         if(!joint||seen.has(node))continue;
         seen.add(node);
         const {ramp,through,incoming,side}=joint;
+        if(ramp.s.arc242?.accel299){
+          const m=ramp.s.arc242.accel299,branch=ramp.pts,open=(q,k)=>{(q.edgeOpen283??={})[k]=true;delete q.contact259?.[k];};
+          let main=through,seenMain=new Set(),d=0;
+          while(main&&!seenMain.has(main)&&d<ramp.length+1){
+            seenMain.add(main);
+            for(const q of main.pts){
+              const edge=add(q.p,normal(q.dir),side*width(main.s)/2);
+              let nearest=null,best=Infinity;
+              for(const p of branch){
+                const r=width(ramp.s)*(p.edgeTaper283??1)/2;
+                const gap=dist(edge,p.p);
+                if(gap<best&&Math.abs(p.h-q.h)<.18&&dot(p.dir,q.dir)>.88){best=gap;nearest=p;}
+              }
+              if(nearest&&best<width(ramp.s)*(nearest.edgeTaper283??1)/2+.09&&nearest.d>Math.max(0,m.join-.4)){
+                open(q,side);open(nearest,-side);nearest.mouth292=true;
+              }
+            }
+            d+=main.length;main=through295(main,side,true,seenMain);
+          }
+          for(const q of branch)if(q.d>=m.join+.05&&q.d<=ramp.length&&Math.abs(q.h-(m.guide[Math.min(m.guide.length-1,Math.max(0,Math.round((q.d-m.join)/.06)))]?.h??q.h))<.18){
+            open(q,-side);q.mouth292=true;
+          }
+          continue;
+        }
         function arms(first){
           const visited=new Set();
           let l=first;
@@ -6694,6 +6834,27 @@
       return groups;
     }
     function gore276(ctx,l,night){
+      // White chevrons and a dashed lane boundary use the receiver's
+      // stored shoulder, not distorted offsets from the curving branch.
+      const m=l.s.arc242?.accel299;
+      if(m){
+        ctx.save();ctx.strokeStyle=HIGHWAY_LANE_LINE_COLOR;ctx.lineWidth=.75;ctx.lineJoin='round';ctx.lineCap='round';
+        const draw=points=>{ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.stroke();};
+        const guide=path240(m.guide);
+        for(let d=.12;d<guide.length-.10;d+=.38){
+          const a=guide.sample(d/guide.length),b=guide.sample(Math.min(1,(d+.20)/guide.length));
+          draw([project([a.gx,a.gy],a.h),project([b.gx,b.gy],b.h)]);
+        }
+        for(let d=.12;d<.55;d+=.20){
+          const t=Math.max(0,(m.join-d)/l.length),q=l.sample(t),p=[q.gx,q.gy],v=[q.hx,q.hy],n=normal(v);
+          const a=add(p,n,-m.side*m.lw*.30),tip=add(a,v,.08);
+          draw([project(add(a,n,.035),q.h),project(tip,q.h),project(add(a,n,-.035),q.h)]);
+        }
+        const q=l.sample(clamp247((m.join+m.straight*.52)/l.length)),p=[q.gx,q.gy],v=[q.hx,q.hy],n=normal(v);
+        const arrow=([x,y])=>project(add(add(p,v,x),n,y*m.lw),q.h);
+        draw([[.18,0],[.02,.27],[.02,.09],[-.16,.09],[-.16,-.09],[.02,-.09],[.02,-.27],[.18,0]].map(arrow));
+        ctx.restore();return;
+      }
       // White chevrons at both acute Y noses follow the same 3D ribbon.
       for(const n of [l.a,l.b]){
         const j=n.loopJoin278;
@@ -7237,6 +7398,10 @@
     // The exact full-network check is retained before committing.
     let sourceBuckets278=null;
     function sourceBounds278(s){
+      if(s.arc242?.accel299){
+        const p=s.arc242.accel299.rows.map(q=>q.p),pad=Math.abs(s.arc242.offset266||0);
+        return [Math.min(...p.map(q=>q[0]))-pad,Math.min(...p.map(q=>q[1]))-pad,Math.max(...p.map(q=>q[0]))+pad,Math.max(...p.map(q=>q[1]))+pad];
+      }
       if(s.arc242?.loop278){
         const p=s.arc242.loop278.map(q=>add(s.arc242.origin,q,1)),pad=Math.abs(s.arc242.offset266||0);
         return [Math.min(...p.map(q=>q[0]))-pad,Math.min(...p.map(q=>q[1]))-pad,Math.max(...p.map(q=>q[0]))+pad,Math.max(...p.map(q=>q[1]))+pad];
