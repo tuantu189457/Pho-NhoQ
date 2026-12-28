@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.textContent='v291-preserve-arc';
+    badge.textContent='v292-clean-merge-seam';
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);right:8px;left:auto;transform:none;padding:2px 5px;background:rgba(30,35,40,.65);color:#fff;font:10px monospace;z-index:9999;pointer-events:none;border-radius:3px';
     document.body.appendChild(badge);
   }
@@ -3612,14 +3612,6 @@
     // Outer-lane mouths retain a centerline topology node and a physical
     // lane-center endpoint. Open only the actual sides in the local taper.
     function edgeGeometry283(nodes){
-      const mark=(l,n,k,reach,others)=>{
-        if(!k)return;
-        for(const q of l.pts){
-          if((l.a===n?q.d:l.length-q.d)>reach)continue;
-          if(others.some(o=>o.pts.some(p=>Math.abs(p.h-q.h)<.075&&dist(p.p,q.p)<=spacing(l.s,o.s)+.065)))
-            (q.edgeOpen283??={})[k]=true;
-        }
-      };
       for(const n of nodes.values()){
         const entry=n.ins.find(l=>l.s.edgeTo283&&l.b===n);
         const exit=n.outs.find(l=>l.s.edgeFrom283&&l.a===n);
@@ -3644,12 +3636,12 @@
           const t=d/blend,f=t*t*(3-2*t);
           q.edgeTaper283=mouthWidth/width(ramp.s)+(1-mouthWidth/width(ramp.s))*f;
         }
-        mark(forward,n,j.side,Math.min(.45,reach),[ramp]);
+
         // Follow short main-road spans back from the merge nose.
         let l=through,at=n,walked=0;
         const seen=new Set();
         while(l&&!seen.has(l)&&walked<reach){
-          seen.add(l);related.set(l,walked);mark(l,at,j.side,reach-walked,[ramp]);
+          seen.add(l);related.set(l,walked);
           walked+=l.length;
           at=incoming?l.a:l.b;
           if(at.ins.length!==1||at.outs.length!==1)break;
@@ -3657,13 +3649,6 @@
           if(next.inner===j.side||dot(l.dir,next.dir)<.9)break;
           l=next;
         }
-        mark(ramp,n,-j.side,reach,[...related.keys()].filter(l=>l!==ramp));
-        // Mouth is physically inside the outer lane. Ensure both ramp
-        // edge lines terminate at the mouth instead of drawing a stub.
-        for(const q of ramp.pts)if((incoming?ramp.length-q.d:q.d)<=.18){
-          (q.edgeOpen283??={})[-1]=true;q.edgeOpen283[1]=true;
-        }
-        for(const l of [mainIn,mainOut])for(const q of l.pts)if((l.a===n?q.d:l.length-q.d)<=.18)(q.edgeOpen283??={})[j.side]=true;
         // Incoming cars continue onto the outer lane, then gradually return
         // to the normal traffic centerline within the actual outgoing deck.
         if(incoming&&mainOut.length>.12){
@@ -4114,6 +4099,7 @@
     function network(){
       if(cache?.list!==state.lanes237){
         cache=lastBuilt277?.list===state.lanes237?lastBuilt277:build(state.lanes237);
+        mouths292(cache.lanes);
         cache.dividers276=dividers276(cache.lanes);
         for(const l of cache.lanes){
           const box=l.bounds277={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
@@ -5243,7 +5229,7 @@
           const angle=-side*15*radians244,c=Math.cos(angle),v=Math.sin(angle);
           const tangent=[q.tangent[0]*c-q.tangent[1]*v,q.tangent[0]*v+q.tangent[1]*c];
           for(const f of (limits288?[.18,.26,.36,.48,.65,.85,1.05]:[.18,.26,.36,.48,.65,.85])){
-            for(const ratio286 of (recovery286||s.arc242?[.55,.8,1.15]:[.8])){
+            for(const ratio286 of (recovery286||s.arc242?[.55,.8,.90,1.15]:[.8,.90])){
             const u=Math.max(.12,length*f),w=Math.max(.12,length*f*ratio286);
             const cp=[[0,0],add([0,0],start,u/2),add([0,0],start,u),add(chord,tangent,-w),add(chord,tangent,-w/2),chord];
             const arc242={axis:start,origin:s.from,lo:0,hi:1,turn:1,degrees:90,radius:Math.max(.3,width(s)/2+.1),loop278:cp};
@@ -5256,7 +5242,7 @@
             let deviation=0;
             for(const t of [.2,.4,.6,.8])deviation+=dist(sourcePoint247(s,t).p,sourcePoint247(candidate,t).p);
             if(deviation>(limits288?Math.max(3.2,length*.95):Math.max(2.4,length*.75)))continue;
-            options.push({candidate,rank:dist(s.to,to)+deviation*.35+Math.abs(q.h-s.h1)*.5});
+            options.push({candidate,rank:dist(s.to,to)+(ratio286===.90?-.025:0)+deviation*.35+Math.abs(q.h-s.h1)*.5});
             }
           }
         }
@@ -6254,6 +6240,112 @@
     }
 
     // A single horizontal cross-section drives asphalt, guardrails and paint.
+    // Build render-only ribbons once per network. Walk past split spans until
+    // the two facing edges separate, without changing saved arcs or car paths.
+    function mouths292(lanes){
+      const seen=new Set();
+      for(const lane of lanes)for(const node of [lane.a,lane.b]){
+        const joint=node.loopJoin278;
+        if(!joint||seen.has(node))continue;
+        seen.add(node);
+        const {ramp,through,incoming,side}=joint;
+        function arms(first){
+          const visited=new Set();
+          let l=first;
+          while(l&&!visited.has(l)){
+            visited.add(l);
+            const n=incoming?l.a:l.b;
+            if(n.ins.length!==1||n.outs.length!==1||n.sharp244)break;
+            l=(incoming?n.ins:n.outs)[0];
+          }
+          return visited;
+        }
+        // Parallel shoulder infill would otherwise extend both ribbons before
+        // the contact test, creating a false median across shallow Y joins.
+        const branch=arms(ramp),road=arms(through);
+        function clearContacts(group,k,opposite){
+          let last=0,start=0;
+          for(const l of group){
+            for(let i=0;i<l.pts.length;i++){
+              const q=l.pts[incoming?l.pts.length-1-i:i];
+              const d=start+(incoming?l.length-q.d:q.d);
+              if(d>last+joint.reach+1)return;
+              if(opposite.has(q.contact259?.[k]?.other)){
+                delete q.contact259[k];
+                last=d;
+              }
+            }
+            start+=l.length;
+          }
+        }
+        clearContacts(branch,-side,road);
+        clearContacts(road,side,branch);
+        function* chain(group,k){
+          let start=0;
+          for(const l of group){
+            const r=width(l.s)/2;
+            for(let i=0;i<l.pts.length;i++){
+              const q=l.pts[incoming?l.pts.length-1-i:i];
+              yield {q,l,d:start+(incoming?l.length-q.d:q.d),p:section(l,q,k*r)};
+            }
+            start+=l.length;
+          }
+        }
+        const main=[],source=chain(road,side);
+        let cursor=1,stop=0,done=false,closed=false;
+        const open=(q,k)=>{(q.edgeOpen283??={})[k]=true;};
+        const rows=[];
+        for(const row of chain(branch,-side)){
+          const {q,l,d,p}=row;
+          while(!done&&(!main.length||main.at(-1).d<d+1)){
+            const next=source.next();done=next.done;
+            if(!done)main.push(next.value);
+          }
+          while(cursor<main.length-1&&main[cursor].d<d-1.5)cursor++;
+          // Match the outside shoulder and its normal at the throat. Smooth
+          // the last part of the offset independently of the Auto-Arc radius.
+          const u=clamp247(d/Math.min(1.1,Math.max(.45,ramp.length*.55)));
+          if(u<1){
+            let i=1;
+            while(i<main.length-1&&main[i].d<d)i++;
+            const a=main[i-1],b=main[i],t=clamp247((d-a.d)/(b.d-a.d||1));
+            q.flush292={side,p:mix(a.p,b.p,t),dir:unit(mix(a.q.dir,b.q.dir,t)),f:u*u*(3-2*u)};
+          }
+          if(closed){
+            if(u>=1)break;
+            continue;
+          }
+          let best=Infinity,hit;
+          for(let i=cursor;i<main.length;i++){
+            const a=main[i-1],b=main[i],v=delta(a.p,b.p);
+            if(b.d-a.d<1e-8)continue;
+            const t=clamp247(dot(delta(a.p,p),v)/(dot(v,v)||1));
+            const edge=mix(a.p,b.p,t),gap=dist(p,edge);
+            if(gap>=best)continue;
+            best=gap;
+            hit={edge,dir:unit(mix(a.q.dir,b.q.dir,t)),h:a.q.h+(b.q.h-a.q.h)*t,d:a.d+(b.d-a.d)*t};
+          }
+          if(!hit)break;
+          const outward=normal(hit.dir).map(x=>x*side);
+          const separation=dot(delta(hit.edge,p),outward);
+          if(separation>.028||best>width(l.s)+.15||Math.abs(q.h-hit.h)>.36||
+             (done&&d>main.at(-1).d+width(l.s))){
+            closed=true;
+            if(u>=1)break;
+            continue;
+          }
+          open(q,-side);q.mouth292=true;
+          stop=Math.max(stop,hit.d);
+          rows.push({inner:project(add(p,normal(q.dir),side*.045),q.h),
+                     outer:project(add(hit.edge,outward,-.045),hit.h)});
+        }
+        for(const m of main)if(m.d<=stop+.035)open(m.q,side);
+        if(rows.length>1){
+          (ramp.bridges292??=[]).push(rows);
+          joint.nose292=stop;
+        }
+      }
+    }
     function section(l,q,k){
       const r=width(l.s)/2,t=q.d/l.length;
       function shoulder(n,f){
@@ -6263,7 +6355,10 @@
       const shift=shoulder(l.a,t)+shoulder(l.b,1-t);
       const seam=Math.abs(k)>r*.5?Math.max(l.inner===Math.sign(k)?(l.seam258||0):0,q.contact259?.[Math.sign(k)]?.extension||0):0;
       const offset=k*(q.edgeTaper283??1)+Math.sign(k)*(shift+seam),cap=q.offsetCap244??Infinity;
-      return add(q.p,normal(unit(q.dir)),Math.max(-cap,Math.min(cap,offset)));
+      const point=add(q.p,normal(unit(q.dir)),Math.max(-cap,Math.min(cap,offset)));
+      const m=q.flush292;
+      if(!m||k*m.side<r*.5)return point;
+      return mix(add(m.p,normal(m.dir),k-m.side*r),point,m.f);
     }
     function pierBlocked244(p){
       return [p,add(p,[1,0],.14),add(p,[-1,0],.14),add(p,[0,1],.14),add(p,[0,-1],.14)].some(pt=>{
@@ -6285,12 +6380,7 @@
   ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
   for(const k of [-1,1])if(!l.hidden.has(k)){
     const trim=n=>{
-      if(n.edgeJoin283)return 0;
-      const j=n.loopJoin278;
-      if(j){
-        if(j.ramp===l&&k===-j.side||j.through===l&&k===j.side)return Math.min(.95,j.reach/l.length);
-        return 0;
-      }
+      if(n.loopJoin278)return 0;
       return junction(n)&&(!n.openSide||n.openSide===k||!!l.merge)?Math.min(.43,(twoLaneAsphaltWidth()/2+.035)/l.length):0;
     };
     const lo=trim(l.a),hi=1-trim(l.b);
@@ -6384,12 +6474,12 @@
       for(const n of [l.a,l.b]){
         const j=n.loopJoin278;
         if(!j||j.ramp!==l)continue;
-        const atEnd=n===l.b,limit=Math.min(j.reach,l.length*.40);
+        const atEnd=n===l.b,limit=Math.min(j.nose292??j.reach,l.length*.95);
         ctx.save();ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle=HIGHWAY_LANE_LINE_COLOR;ctx.lineWidth=.9;
-        for(let d=.3;d<limit-.12;d+=.25){
+        for(let d=Math.max(.12,limit-.64);d<limit-.055;d+=.20){
           const q=l.sample(atEnd?1-d/l.length:d/l.length);
           const p=[q.gx,q.gy],dir=[q.hx,q.hy],v=normal(dir);
-          const base=add(p,v,-j.side*width(l.s)*.40),tip=add(base,dir,atEnd?-.10:.10);
+          const base=add(p,v,-j.side*width(l.s)*.28),tip=add(base,dir,atEnd?-.10:.10);
           const a=project(add(base,v,.045),q.h),b=project(tip,q.h),c=project(add(base,v,-.045),q.h);
           ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.lineTo(...c);ctx.stroke();
         }
@@ -6500,7 +6590,7 @@
             band(side(-half,0,true),side(half,0,true),underside);
           }
           for(const [n,q] of [[l.a,l.pts[0]],[l.b,l.pts.at(-1)]]){
-            if(l.slice277||n.ins.length+n.outs.length!==1||q.h<=0||l.merge)continue;
+            if(l.slice277||n.loopJoin278||n.ins.length+n.outs.length!==1||q.h<=0||l.merge)continue;
             const cap=h=>[-1,1].map(k=>project(edge(q,k*(q.contact259?.[k]?r:half)),h));
             band(cap(q.h),cap(skirt?0:bottomAt(q)),night?'#293645':'#344252');
           }
@@ -6525,13 +6615,20 @@
             }),underside);
           }
         }
+        return;
+      }
+      if(pass==='rim'){
         for(const k of [-1,1])if(!l.hidden.has(k))for(const run of exposed259(l,k))
           band(side(k*(r+.042),0,false,run),side(k*(r-.008),0,false,run),night?'#A5B4C4':'#CBD5E1');
         return;
       }
       const asphalt=tyMode110?noirRoadFill116('road'):state.colorMode?(night?'#333E4B':'#3C4552'):'#e0e0d8';
-      const color=l.s.h0===l.s.h1?asphalt:hexShade(asphalt,Math.sign(l.s.h1-l.s.h0)*5);
+      const color=l.bridges292||l.s.h0===l.s.h1?asphalt:hexShade(asphalt,Math.sign(l.s.h1-l.s.h0)*5);
       const junction=n=>n.sharp244||n.ins.length+n.outs.length>2;
+      if(pass==='bridge'){
+        for(const rows of l.bridges292)band(rows.map(q=>q.inner),rows.map(q=>q.outer),asphalt);
+        return;
+      }
       if(pass==='surface'){
         const a=side(-r),b=side(r);
         band(a,b,color);
@@ -6541,7 +6638,7 @@
         }
         if(l.merge)return;
         for(const [n,p,h] of [[l.a,l.s.from,l.s.h0],[l.b,l.s.to,l.s.h1]]){
-          if(l.slice277||n.edgeJoin283||!junction(n)&&n.ins.length+n.outs.length!==1)continue;
+          if(l.slice277||n.loopJoin278||!junction(n)&&n.ins.length+n.outs.length!==1)continue;
           const radius=Math.max(...n.ins.concat(n.outs).map(o=>width(o.s)))/2;if(!junction(n)&&deck)continue;
           line(Array.from({length:24},(_,i)=>project(add(p,[Math.cos(i*Math.PI/12),Math.sin(i*Math.PI/12)],radius),h)),color);
         }
@@ -6567,6 +6664,9 @@
       }
       if(pass==='rails'){
         if(deck)drawExposedRails259(ctx,l,night,r,edge,line,ink,junction);
+        return;
+      }
+      if(pass==='gore'){
         gore276(ctx,l,night);return;
       }
       const lanes=count(l.s),halfLane=r/lanes;
@@ -6607,10 +6707,10 @@
               const r=width(l.s)/2;
               const trim=Math.min(l.length*.49,r+.10);
               const k=i===0?-r+.012:0;
-              if(i===0&&q.edgeOpen283?.[-1]||i>0&&((l.a.edgeJoin283?.ramp===l&&q.d<.28)||(l.b.edgeJoin283?.ramp===l&&l.length-q.d<.28))){started=false;continue;}
+              if(i===0?q.edgeOpen283?.[-1]:q.mouth292){started=false;continue;}
               const inside=l.merge&&(l.merge.side>0||i>0);
-              const cutStart=l.a.sharp244||l.a.ins.length+l.a.outs.length>2&&!l.a.openSide||l.a.openSide===-1&&i===0||inside&&!l.merge.incoming;
-              const cutEnd=l.b.sharp244||l.b.ins.length+l.b.outs.length>2&&!l.b.openSide||l.b.openSide===-1&&i===0||inside&&l.merge.incoming;
+              const cutStart=l.a.sharp244||l.a.ins.length+l.a.outs.length>2&&!l.a.openSide||!l.a.loopJoin278&&l.a.openSide===-1&&i===0||inside&&!l.merge.incoming;
+              const cutEnd=l.b.sharp244||l.b.ins.length+l.b.outs.length>2&&!l.b.openSide||!l.b.loopJoin278&&l.b.openSide===-1&&i===0||inside&&l.merge.incoming;
               if(l.length-(cutStart?trim:0)-(cutEnd?trim:0)<.16||(cutStart&&q.d<trim)||(cutEnd&&l.length-q.d<trim)){
                 started=false;continue;
               }
@@ -6682,9 +6782,11 @@
           draw(ctx,l,night,'base');
           if(lower.length)ctx.restore();
         }
-        for(const pass of ['surface','details'])for(const l of group)draw(ctx,l,night,pass);
+        for(const l of group)draw(ctx,l,night,'surface');
+        for(const l of group)if(l.bridges292)draw(ctx,l,night,'bridge');
+        for(const pass of ['rim','rails','details'])for(const l of group)draw(ctx,l,night,pass);
         stripes(ctx,group);
-        for(const l of group)draw(ctx,l,night,'rails');
+        for(const l of group)if(l.merge||l.bridges292)draw(ctx,l,night,'gore');
 
       }
       function crossingShadows247(group){
