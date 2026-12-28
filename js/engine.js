@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v326-sparse-elevation-stations';
+    badge.id='build-version307';badge.textContent='v327-grid-aligned-elevation-stations';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -8270,184 +8270,184 @@
       }
       return runs;
     }
-    // V324: sample the connected route by arc length, not by subdivision count
-    // or screen depth. Reverse-oriented pieces share the same sampling phase.
-    function curtainPhases324(roads){
-      const groups=new Map(),phases=new Map();
-      const key=q=>[...q.p,q.h].map(v=>Math.round(v*1e5)).join(':');
-      for(const road of roads){
-        const route=road.route||road.labelKey||road;
-        if(!groups.has(route))groups.set(route,new Map());
-        const graph=groups.get(route),pts=road.points;
-        let length=0;for(let i=1;i<pts.length;i++)length+=dist(pts[i-1].p,pts[i].p);
-        const a=key(pts[0]),b=key(pts.at(-1)),edge={road,a,b,length};
-        for(const k of new Set([a,b])){if(!graph.has(k))graph.set(k,[]);graph.get(k).push(edge);}
-      }
-      for(const graph of groups.values()){
-        const visited=new Set();
-        const walk=root=>{
-          const queue=[[root,0]];visited.add(root);
-          for(let i=0;i<queue.length;i++){
-            const [node,offset]=queue[i];
-            for(const e of graph.get(node)){
-              if(phases.has(e.road))continue;
-              const forward=e.a===node,next=forward?e.b:e.a;
-              phases.set(e.road,{offset:forward?offset:offset+e.length,sign:forward?1:-1});
-              if(!visited.has(next)){visited.add(next);queue.push([next,offset+e.length]);}
-            }
-          }
-        };
-        for(const [node,edges] of graph)if(edges.length===1&&!visited.has(node))walk(node);
-        for(const node of graph.keys())if(!visited.has(node))walk(node);
-      }
-      return phases;
+    // V327: tile boundaries use k-.5, exactly as blueprintPaths317 draws them.
+    const gridOrigin327=-.5,stationEps327=1e-7;
+    function stationStride327(zoom){
+      const o=gridToIso(0,0),x=gridToIso(1,0),y=gridToIso(0,1);
+      const px=Math.min(Math.hypot(x.x-o.x,x.y-o.y),Math.hypot(y.x-o.x,y.y-o.y))*zoom;
+      return px>=38?1:px>=19?2:4;
+    }
+    function ground327(p){const q=gridToIso(...p);return [q.x,q.y];}
+    // Recover the continuous world XY of the actual rendered shoulder, not a
+    // rounded isoToGrid cell or the lane centre. Undo the road/deck Z offset.
+    function edgeWorld327(road,side,i){
+      const p=road[side][i],h=road.points[i].h;
+      const o=project([0,0],0),x=delta(o,project([1,0],0)),y=delta(o,project([0,1],0));
+      const a=p[0]-o[0],b=p[1]-o[1]+h*rise,det=x[0]*y[1]-x[1]*y[0];
+      return [(a*y[1]-b*y[0])/det,(x[0]*b-x[1]*a)/det];
+    }
+    function frontRuns327(d0,d1,l,r){
+      // An exactly edge-on ribbon has no preferred side; use one stable side.
+      if(Math.abs(d0)<1e-10&&Math.abs(d1)<1e-10)return r-l>1e-10?[{l,r,side:'right'}]:[];
+      return curtainRuns323(d0,d1,l,r);
     }
     function curtainPaths322(roads,camDir=curtainCamera323().dir){
-      const bands=blueprintTiers322.filter(t=>t.hi>t.lo).map(t=>({tier:t,fill:new Path2D(),ticks:new Path2D(),used:false,hasTicks:false}));
-      const columns=[];
-      const footprint=new Path2D(),base=new Path2D(),tickKeys=new Set();
-      let used=false,hasBase=false;
-      const step=.56,eps=1e-8;
-      const sorted=roads.filter(r=>r.points.length>1&&r.points.some(q=>deckSoffit322(q.h)>eps)).slice().sort((a,b)=>roadDepth322(a)-roadDepth322(b));
-      const phases=curtainPhases324(sorted);
-      for(const road of sorted){
-        const pts=road.points,{offset,sign}=phases.get(road);
-        let travel=0,lastBase=null,lastSide=null;
-        for(let i=1;i<pts.length;i++){
-          const a=pts[i-1],b=pts[i],len=dist(a.p,b.p);
-          if(len<1e-9)continue;
-          const za=a.h-deckThickness322,zb=b.h-deckThickness322;
-          const height=t=>a.h+(b.h-a.h)*t,soffit=t=>za+(zb-za)*t;
-          const at=(side,t,z)=>{const p=mix(road[side][i-1],road[side][i],t);p[1]+=(height(t)-z)*rise;return p;};
-          const active=aboveTier322(za,zb,0);
-          if(active&&Math.max(za,zb)>eps&&active[1]-active[0]>1e-9){
-            const [l,r]=active;
-            pathPoly322(footprint,[at('left',l,0),at('left',r,0),at('right',r,0),at('right',l,0)]);
-            used=true;
-            const d0=dot(road.normals323[i-1],camDir),d1=dot(road.normals323[i],camDir);
-            const runs=curtainRuns323(d0,d1,l,r);
-            if(!runs.length){lastBase=null;lastSide=null;}
-            for(const {side,l:u,r:v} of runs){
-              const topA=soffit(u),topB=soffit(v),point=(t,z)=>at(side,u+(v-u)*t,z);
-              // Preserve dash continuity across samples, but never join opposite edges.
-              const start=point(0,0),end=point(1,0);
-              if(lastSide!==side||!lastBase||dist(lastBase,start)>1e-6)base.moveTo(...start);
-              base.lineTo(...end);lastBase=end;lastSide=side;hasBase=true;
-              for(const band of bands){
-                const tier=band.tier,strip=tierStrip322(topA,topB,tier);
-                if(strip){
-                  pathPoly322(band.fill,[point(strip[0].t,tier.lo),point(strip.at(-1).t,tier.lo),...strip.slice().reverse().map(k=>point(k.t,k.z))]);band.used=true;
-                }
-              }
-              const dA=offset+sign*(travel+len*u),dB=offset+sign*(travel+len*v);
-              const first=Math.ceil((Math.min(dA,dB)-eps)/step),last=Math.floor((Math.max(dA,dB)+eps)/step);
-              for(let n=first;n<=last;n++){
-                const t=Math.max(u,Math.min(v,((n*step-offset)*sign-travel)/len)),z=soffit(t);
-                if(z<=eps||Math.abs(d0+(d1-d0)*t)<=1e-10)continue;
-                const p=at(side,t,0),id=p.map(k=>Math.round(k*1e4)).join(':')+'@'+Math.round(z*1e4);
-                if(tickKeys.has(id))continue;tickKeys.add(id);
-                // Every piece uses the same XY; only world Z changes.
-                for(const band of bands){
-                  const {lo,hi}=band.tier,top=Math.min(z,hi);
-                  if(top>lo+eps){
-                    pathLine322(band.ticks,at(side,t,lo),at(side,t,top));band.hasTicks=true;
-                  }
-                }
-                columns.push({p,top:at(side,t,z),z});
-              }
-            }
-            if(r<1-eps){lastBase=null;lastSide=null;}
-          }else{lastBase=null;lastSide=null;}
-          travel+=len;
-        }
-      }
-      return {bands,footprint,base,columns,used,hasBase};
-    }
-    function paintCurtain322(ctx,paths,z){
-      if(!paths.used)return;
-      const u=1/Math.max(.001,z);
-      ctx.save();try{
-        ctx.shadowBlur=0;ctx.shadowColor='transparent';ctx.setLineDash([]);
-        ctx.globalAlpha=.035;ctx.fillStyle=blueprintTiers322[0].color;ctx.fill(paths.footprint);
-        for(const b of paths.bands)if(b.used){ctx.globalAlpha=.045;ctx.fillStyle=b.tier.color;ctx.fill(b.fill);}
-        // Neutral dashed ground projection only. No continuous colored level lines.
-        ctx.lineJoin='round';ctx.lineCap='butt';
-        if(paths.hasBase){
-          ctx.globalAlpha=.45;ctx.strokeStyle=blueprintTiers322[0].color;ctx.lineWidth=.65*u;
-          ctx.setLineDash([3*u,3*u]);ctx.stroke(paths.base);ctx.setLineDash([]);
-        }
-        // Paint under the road ink, using a thinner/lighter stroke even than hidden road edges.
-        ctx.globalAlpha=.20;ctx.lineWidth=1*u;
-        for(const b of paths.bands){
-          ctx.strokeStyle=b.tier.color;
-          if(b.hasTicks)ctx.stroke(b.ticks);
-        }
-      }finally{ctx.restore();}
-    }
-
-    // V326: station candidates are independent of background curtain ticks.
-    function elevationStations326(roads){
-      const out=[],ends=new Map(),eps=1e-7;
-      const offer=(road,p,h,priority,label=false)=>{
-        if(h<=eps)return;
-        out.push({world:p,p:project(p,h),base:project(p,0),h,route:road.route||road,priority,label});
-      };
+      const base=new Path2D();let hasBase=false;
       for(const road of roads){
         const pts=road.points;if(pts.length<2)continue;
-        let previous=0;
+        let lastBase=null,lastSide=null;
+        for(let i=1;i<pts.length;i++){
+          const a=pts[i-1],b=pts[i],za=a.h-deckThickness322,zb=b.h-deckThickness322;
+          const active=aboveTier322(za,zb,0);
+          if(!active||Math.max(za,zb)<=stationEps327){lastBase=null;lastSide=null;continue;}
+          const d0=dot(road.normals323[i-1],camDir),d1=dot(road.normals323[i],camDir);
+          for(const {side,l,r} of frontRuns327(d0,d1,...active)){
+            const p=edgeWorld327(road,side,i-1),q=edgeWorld327(road,side,i);
+            const begin=ground327(mix(p,q,l)),end=ground327(mix(p,q,r));
+            if(lastSide!==side||!lastBase||dist(lastBase,begin)>1e-6)base.moveTo(...begin);
+            base.lineTo(...end);lastBase=end;lastSide=side;hasBase=true;
+          }
+          if(active[1]<1-stationEps327){lastBase=null;lastSide=null;}
+        }
+      }
+      return {base,hasBase};
+    }
+    function paintCurtain322(ctx,paths,z){
+      if(!paths.hasBase)return;
+      const u=1/Math.max(.001,z);
+      ctx.save();try{
+        ctx.globalAlpha=.45;ctx.strokeStyle=blueprintTiers322[0].color;ctx.lineWidth=.65*u;
+        ctx.setLineDash([3*u,3*u]);ctx.stroke(paths.base);
+      }finally{ctx.restore();}
+    }
+    // Enumerate grid-line intersections on one sampled shoulder chord.  The
+    // shoulder is piecewise linear in the renderer, so these are exact hits on
+    // the visible geometry, including tight arcs and variable-width tapers.
+    function gridHits327(a,b,l,r,stride){
+      const out=[],eps=stationEps327,d=delta(a,b),len=Math.hypot(...d);
+      if(len<eps)return out;
+      for(let axis=0;axis<2;axis++){
+        if(Math.abs(d[axis])<eps)continue; // parallel/coincident family
+        const v=a[axis]+d[axis]*l,w=a[axis]+d[axis]*r;
+        const first=Math.ceil((Math.min(v,w)-gridOrigin327-eps)/stride);
+        const last=Math.floor((Math.max(v,w)-gridOrigin327+eps)/stride);
+        for(let k=first;k<=last;k++){
+          const line=gridOrigin327+k*stride,t=(line-a[axis])/d[axis];
+          if(t<l-eps||t>r+eps)continue;
+          const p=mix(a,b,Math.max(l,Math.min(r,t)));p[axis]=line;
+          out.push({t,p,axis,score:Math.abs(d[axis])/len});
+        }
+      }
+      return out.sort((a,b)=>a.t-b.t||b.score-a.score);
+    }
+    function elevationStations327(roads,stride,camDir=curtainCamera323().dir){
+      const out=[],ends=new Map(),eps=stationEps327;
+      const offer=(road,p,h,priority,label=false,axis=null,score=0,along=0)=>{
+        if(h<-eps)return;
+        out.push({world:p,p:project(p,Math.max(0,h)),base:ground327(p),h:Math.max(0,h),
+          route:road.route||road,priority,label,axis,score,along});
+      };
+      for(const road of roads){
+        const pts=road.points;if(pts.length<2||!pts.some(q=>q.h>eps))continue;
+        let previous=0,travel=0;
         for(let i=1;i<pts.length;i++){
           const a=pts[i-1],b=pts[i],len=dist(a.p,b.p),dh=b.h-a.h;
           if(len<eps)continue;
+          const d0=dot(road.normals323[i-1],camDir),d1=dot(road.normals323[i],camDir);
+          const runs=frontRuns327(d0,d1,0,1);
+          const edges={left:[edgeWorld327(road,'left',i-1),edgeWorld327(road,'left',i)],
+            right:[edgeWorld327(road,'right',i-1),edgeWorld327(road,'right',i)]};
+          const at=t=>{const side=d0+(d1-d0)*t>=0?'right':'left';return mix(...edges[side],t);};
           const slope=Math.abs(dh)<eps?0:Math.sign(dh);
-          if(i>1&&slope!==previous)offer(road,a.p,a.h,3,true);
+          if(i>1&&slope!==previous)offer(road,at(0),a.h,3,true,null,0,travel);
           previous=slope;
-          for(let j=0,n=Math.max(1,Math.ceil(len/.5));j<n;j++){
-            const t=j/n;offer(road,mix(a.p,b.p,t),a.h+dh*t,1);
+          for(const {side,l,r} of runs){
+            for(const hit of gridHits327(...edges[side],l,r,stride)){
+              const t=Math.max(0,Math.min(1,hit.t)),h=a.h+dh*t;
+              if(h<=eps)continue;
+              // At a front-face switch select only the same deterministic side.
+              if(Math.abs(d0+(d1-d0)*t)<1e-10&&side==='left')continue;
+              offer(road,hit.p,h,1,false,hit.axis,hit.score,travel+len*t);
+            }
           }
           if(slope)for(const h of [.5,1,1.5,2,3]){
             const t=(h-a.h)/dh;
-            if(t>=-eps&&t<=1+eps)offer(road,mix(a.p,b.p,Math.max(0,Math.min(1,t))),h,4,true);
+            if(t>=-eps&&t<=1+eps){const u=Math.max(0,Math.min(1,t));offer(road,at(u),h,4,true,null,0,travel+len*u);}
           }
-        }
-        for(const [q,next] of [[pts[0],pts[1]],[pts.at(-1),pts.at(-2)]]){
-          const key=String(road.route||road.labelKey)+':'+node(q.p,q.h);
-          const entry=ends.get(key)||{road,q,slopes:[]};
-          entry.slopes.push(Math.sign(next.h-q.h));ends.set(key,entry);
+          for(const [index,q,next,t] of [[0,a,b,0],[pts.length-1,b,a,1]]){
+            if((t===0&&i!==1)||(t===1&&i!==pts.length-1))continue;
+            const p=at(t);
+            // Artificial half-tile grid fragments are not real road ends.
+            if(road.directed||road.kind==='ramp'||road.route==='preview327'){
+              offer(road,p,q.h,3,true,null,0,travel+len*t);continue;
+            }
+            const key=String(road.route||road.labelKey)+':'+node(q.p,q.h);
+            const entry=ends.get(key)||{road,q,p,slopes:[]};
+            entry.slopes.push(Math.sign(next.h-q.h));ends.set(key,entry);
+          }
+          travel+=len;
         }
       }
-      for(const {road,q,slopes} of ends.values()){
-        if(slopes.length!==2||slopes[0]+slopes[1]!==0)offer(road,q.p,q.h,3,true);
+      for(const {road,q,p,slopes} of ends.values()){
+        if(slopes.length!==2||slopes[0]+slopes[1]!==0)offer(road,p,q.h,3,true);
       }
-      return out;
+      return out.sort((a,b)=>a.along-b.along);
     }
-    function paintStations326(ctx,roads,zoom){
-      const u=1/Math.max(.001,zoom),active=focus277(),candidates=roads.slice();
+    function previewStations327(l,stride){
+      if(!l?.pts||l.pts.length<2)return [];
+      const points=l.pts,r=width(l.s)/2;
+      const side=k=>points.map(q=>project(l.a?.ins&&l.b?.ins?section(l,q,k):add(q.p,normal(unit(q.dir)),k),q.h));
+      return elevationStations327([{points,left:side(-r),right:side(r),
+        normals323:points.map(q=>normal(unit(q.dir))),route:'preview327',directed:true}],stride);
+    }
+    function paintStations327(ctx,roads,zoom,stride){
+      const u=1/Math.max(.001,zoom),candidates=roads.slice();
       if(state.tool==='lane237'&&pen&&preview?.list===state.lanes237&&preview.l?.pts?.length){
-        for(const q of elevationStations326([{points:preview.l.pts,route:'preview326'}]))candidates.push({...q,priority:q.priority+5});
+        for(const q of previewStations327(preview.l,stride))candidates.push({...q,priority:q.priority+5});
       }
-      if(active&&validPoint307(active.p)&&Number.isFinite(active.h)&&active.h>1e-7)
-        candidates.push({world:active.p,p:project(active.p,active.h),base:project(active.p,0),h:active.h,route:'active326',priority:10,label:true});
-      const kept=[],labels=[],cells=new Map(),routeCells=new Map();
+      const kept=[],labels=[],cells=new Map(),routeCells=new Map(),unique=new Set();
       const nearby=(map,p,size)=>{
         const x=Math.floor(p[0]/size),y=Math.floor(p[1]/size),out=[];
         for(let i=x-1;i<=x+1;i++)for(let j=y-1;j<=y+1;j++)out.push(...(map.get(i+':'+j)||[]));
         return out;
       };
       const put=(map,p,size,q)=>{const k=Math.floor(p[0]/size)+':'+Math.floor(p[1]/size);if(!map.has(k))map.set(k,[]);map.get(k).push(q);};
-      candidates.sort((a,b)=>b.priority-a.priority||b.base[1]-a.base[1]);
+      candidates.sort((a,b)=>b.priority-a.priority||b.score-a.score||a.along-b.along);
       for(const q of candidates){
-        if(!visible306(q.p,20))continue;
-        const p=[q.p[0]+7*u,q.p[1]-7*u];
-        if(nearby(cells,p,16*u).some(k=>dist(k.draw,p)<16*u))continue;
+        if(!visible306(q.p,20)&&!visible306(q.base,20))continue;
+        const key=node(q.world,Math.round(q.h*1e6)/1e6);
+        if(unique.has(key))continue;
+        const p=q.p,mandatory=q.priority%5!==1;
         let route=routeCells.get(q.route);if(!route){route=new Map();routeCells.set(q.route,route);}
-        if(q.priority%5===1&&nearby(route,p,48*u).some(k=>dist(k.draw,p)<48*u||dist(k.world,q.world)<1.8))continue;
-        const item={...q,draw:p};kept.push(item);put(cells,p,16*u,item);put(route,p,48*u,item);
+        // Screen-space distance only removes optional grid hits, never moves one.
+        if(!mandatory&&(nearby(route,q.base,22*u).some(k=>dist(k.base,q.base)<22*u)||nearby(cells,p,16*u).some(k=>dist(k.draw,p)<16*u)))continue;
+        const item={...q,draw:p};kept.push(item);unique.add(key);put(cells,p,16*u,item);put(route,q.base,22*u,item);
+      }
+      const bands=blueprintTiers322.filter(t=>t.hi>t.lo).map(t=>({tier:t,path:new Path2D(),used:false}));
+      const anchors=new Path2D(),glints=new Path2D();
+      for(const q of kept){
+        const z=deckSoffit322(q.h);
+        if(z>stationEps327){
+          for(const b of bands){
+            const {lo,hi}=b.tier,top=Math.min(z,hi);
+            if(top<=lo+stationEps327)continue;
+            pathLine322(b.path,lo===0?q.base:project(q.world,lo),project(q.world,top));b.used=true;
+          }
+        }
+        pathLine322(anchors,[q.base[0]-2*u,q.base[1]],[q.base[0]+2*u,q.base[1]]);
+        pathLine322(anchors,[q.base[0],q.base[1]-2*u],[q.base[0],q.base[1]+2*u]);
+        if(q.axis!==null){
+          const axis=1-q.axis,a=q.world.slice(),b=q.world.slice();
+          a[axis]-=.23;b[axis]+=.23;pathLine322(glints,ground327(a),ground327(b));
+        }
       }
       ctx.save();try{
-        ctx.shadowBlur=0;ctx.shadowColor='transparent';ctx.setLineDash([]);
+        ctx.setLineDash([]);ctx.lineWidth=u;ctx.lineCap='butt';
+        ctx.globalAlpha=.20;ctx.strokeStyle=blueprintTiers322[0].color;ctx.stroke(glints);
+        ctx.globalAlpha=.58;for(const b of bands)if(b.used){ctx.strokeStyle=b.tier.color;ctx.stroke(b.path);}
+        ctx.globalAlpha=.75;ctx.strokeStyle=blueprintTiers322[0].color;ctx.stroke(anchors);
         for(const q of kept){
           const [x,y]=q.draw,r=2.4*u,color=blueprintInk317(q.h),hollow=blueprintTier322(q.h).hollow;
-          ctx.globalAlpha=.32;ctx.strokeStyle=color;ctx.lineWidth=u;ctx.beginPath();ctx.moveTo(...q.base);ctx.lineTo(...q.p);ctx.stroke();
           ctx.globalAlpha=.96;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);
           ctx.strokeStyle='#121c24';ctx.lineWidth=.8*u;
           if(hollow){ctx.fillStyle='#243746';ctx.fill();ctx.stroke();ctx.strokeStyle=color;ctx.lineWidth=u;ctx.stroke();}
@@ -8457,7 +8457,7 @@
         const labeledRoutes=new Set();
         for(const q of kept){
           const exact=[.5,1,1.5,2,3].some(h=>Math.abs(h-q.h)<1e-7);
-          if(!exact||(!q.label&&labeledRoutes.has(q.route)))continue;
+          if(!q.label&&(!exact||labeledRoutes.has(q.route)))continue;
           const x=q.draw[0],y=q.draw[1]-13*u,label=String(Number(q.h.toFixed(2))),w=ctx.measureText(label).width+6*u;
           if(labels.some(p=>dist(p,[x,y])<40*u)||nearby(cells,[x,y],16*u).some(k=>k!==q&&Math.abs(k.draw[0]-x)<w/2+3*u&&Math.abs(k.draw[1]-y)<9*u))continue;
           labels.push([x,y]);labeledRoutes.add(q.route);
@@ -8491,8 +8491,8 @@
       }finally{ctx.restore();}
     }
     function blueprintPaths317(net){
-      const camera=curtainCamera323();
-      const rev=[shadowCityRevision39,trafficRoadRevision38,shore201.revision,MAP_SIZE,camera.key].join(':');
+      const camera=curtainCamera323(),stride=stationStride327(state.cam.zoom);
+      const rev=[shadowCityRevision39,trafficRoadRevision38,shore201.revision,MAP_SIZE,camera.key,stride].join(':');
       if(bp317.net===net&&bp317.grid===state.grid&&bp317.curves===state.curveRoads&&bp317.rev===rev&&bp317.paths)return bp317.paths;
       const roads=[],water=new Path2D(),buildings=new Path2D(),grid=new Path2D(),nodes=new Map(),routeMap=new Map();
       const pt=(p,h=0)=>project(p,h);
@@ -8582,7 +8582,7 @@
       bp317.net=net;bp317.grid=state.grid;bp317.curves=state.curveRoads;bp317.rev=rev;bp317.key='';
       const ends=blueprintEnds325(net,roads);
       for(const {x,y} of occupiedCells56()){const c=state.grid[y]?.[x];if(!c||!isRoadType(c.type))continue;const m=roadMask(x,y);if(m&&!(m&(m-1)))ends.push({p:project([x,y],gridHeight(x,y)),h:gridHeight(x,y)});}
-      return bp317.paths={roads,water,buildings,grid,nodes,ends,curtain:curtainPaths322(roads,camera.dir),stations: elevationStations326(roads)};
+      return bp317.paths={roads,water,buildings,grid,nodes,ends,curtain:curtainPaths322(roads,camera.dir),stride,stations:elevationStations327(roads,stride,camera.dir)};
     }
     function blueprintRender317(ctx){
       const paths=blueprintPaths317(network()),cam=state.cam,z=cam.zoom;
@@ -8617,7 +8617,7 @@
         g.restore();bp317.key=key;
       }
       ctx.setTransform(dpr,0,0,dpr,0,0);ctx.drawImage(cv,0,0,vw,vh);
-      ctx.save();try{ctx.translate(vw/2,vh/2);ctx.scale(z,z);ctx.translate(-cam.x,-cam.y);lanes237.ghost(ctx,false);if(bp317.curtain)paintStations326(ctx,paths.stations,z);}finally{ctx.restore();}
+      ctx.save();try{ctx.translate(vw/2,vh/2);ctx.scale(z,z);ctx.translate(-cam.x,-cam.y);lanes237.ghost(ctx,false);if(bp317.curtain)paintStations327(ctx,paths.stations,z,paths.stride);}finally{ctx.restore();}
     }
 
     function paint(ctx,night,visible,cars=null){
