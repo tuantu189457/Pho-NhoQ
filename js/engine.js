@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   if(new URLSearchParams(location.search).has('v')){
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v314-clean-ui-mirror-ramp';
+    badge.id='build-version307';badge.textContent='v315-declutter-dpad-ui';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -5142,7 +5142,7 @@
           if(i===0&&info&&!follow266&&t.h<=MAX_ELEVATION)hitLaser304(1,info.p,Math.max(42,info.w+8),30);
         }
       }
-      if(ghost?.feedback){refreshTrim314(ghost);const a=ghost.feedback.mark,top=project(a.p,a.h),d={x:top[0],top,base:top,offset:1};label(d,ghost.feedback.text,ghost.feedback.color);if(sliderActive305&&sliderOutput311){if(sliderOutput311.textContent!==ghost.feedback.text)sliderOutput311.textContent=ghost.feedback.text;if(sliderOutput311.style.color!==ghost.feedback.color)sliderOutput311.style.color=ghost.feedback.color;}}
+      if(ghost?.feedback){refreshTrim314(ghost);const a=ghost.feedback.mark,top=project(a.p,a.h),d={x:top[0],top,base:top,offset:1};label(d,ghost.feedback.text,ghost.feedback.color);if(sliderActive305&&sliderOutput311){const short315=compactStatus315(ghost.feedback.text,ghost);if(sliderOutput311.textContent!==short315)sliderOutput311.textContent=short315;if(sliderOutput311.style.color!==ghost.feedback.color)sliderOutput311.style.color=ghost.feedback.color;}}
       ctx.restore();
     }
     const tierColor279=k=>tierColors279[Math.min(6,Math.max(0,k))];
@@ -5354,9 +5354,9 @@
           const right=Math.min(viewW-8,money?money.left-10:viewW-8,wallet?wallet.left-10:viewW-8);
           const gap=right-left,folded=hud.classList.contains('dockFold282');
           const advanced=hud.classList.contains('advanced245');
-          const needed=folded?132:advanced?620:430;
+          const needed=folded?132:356;
           const fits=gap>=needed;
-          const width=Math.max(1,Math.min(fits?gap:viewW-toolbarMin-8,folded?160:advanced?690:580));
+          const width=Math.max(1,Math.min(fits?gap:viewW-toolbarMin-8,folded?160:356));
           const bottom=Math.max(bottomClearance252(),52,...[speed,money,wallet].filter(r=>r&&r.top>=0&&r.top<viewH).map(r=>viewH-r.top+10));
           const center=fits?Math.max(toolbarMin,left):Math.max(toolbarMin,(viewW-width)/2);
            const strip=document.getElementById('left-strip');
@@ -8814,7 +8814,7 @@
       closeInspector();editor(hit);return true;
     }
     function reset(){
-      mirrorPreview315=null;quickSweep315=0;
+      mirrorPreview315=null;quickSweep315=0;advanced245=false;
       clearPicker252();
       matchTrim314=null;preTurnDir305=lastTurnDir305=null;sliderActive305=false;sliderDirty311=sliderRadiusDirty311=false;feedbackMemo311=null;previewUntil305=0;ghostMemo305=guideMemo305=targetMemo305=sourceMemo306=null;
       edit=aim=null;aimMode=false;ghostTurn=0;pen=null;pendingSlope='flat';dir=null;laneCount=2;shortStep=false;setLength309(DPAD_NORMAL300);stack=[];selected=null;auto245=autoResult245=drag245=null;clearHandles245();
@@ -8834,11 +8834,15 @@
       else{feedbackMemo311=null;sync();}
       return true;
     }
+    function compactStatus315(text,g){
+      if(g?.trim&&g.feedback?.text===text){const h=g.trim,dh=h.q.h-g.stroke.h1;return Math.abs(dh)<=.15+1e-8?'Đã cắt '+h.cut.toFixed(1)+' ô · Dính mép':'Đã cắt '+h.cut.toFixed(1)+' ô · Δh '+(dh>=0?'+':'')+dh.toFixed(2);}
+      return text.replace(' · Bấm Nhập làn',' · Nhập làn').replace('Gần sườn cầu · Bấm Nối','Gần mép · Nối').replace('Chạm tuyến muốn nhập làn','Chạm tuyến nhập làn').replace('Bám mép · Tự tìm đường gần nhất','Chọn mép đường');
+    }
     function sync(){
       const started278=performance.now();preview=null;
       if(!hud)return;
       network();updateGlass277();
-      hud.hidden=state.tool!=='lane237';updateGauge303();
+      const wasHidden315=hud.hidden;hud.hidden=state.tool!=='lane237';if(wasHidden315&&!hud.hidden)advanced245=false;updateGauge303();
       const output=hud.querySelector('output'),d=exitDirection();
       const next=pen&&(dir!==null?draft():ghostTurn?arcDraft(ghostTurn):null), nominalLen=dpadLength300();
       const ghost310=pen&&state.tool==='lane237'&&!follow266&&!connectMode247?ghostGeometry305(pen,target303(pen)):null;
@@ -8890,7 +8894,7 @@
       const advanced=hud.querySelector('[data-advanced245]');
       advanced.textContent=advanced245?'Nâng cao ▾':'Nâng cao ▸';
       advanced.setAttribute('aria-expanded',String(advanced245));
-       const median312=hud.querySelector('[data-median312]');median312.textContent=autoMedian312?'Tự gộp 8↔4 & bỏ dải ✓':'Tự gộp 8↔4: Tắt';median312.setAttribute('aria-pressed',String(autoMedian312));
+       const median312=hud.querySelector('[data-median312]');median312.textContent='Tự gộp 8↔4'+(autoMedian312?' ✓':'');median312.setAttribute('aria-pressed',String(autoMedian312));
       if(state.tool!=='lane237')clearHandles245();
       const merge287=!connectMode247&&!follow266&&dir===null&&!ghostTurn?penMerge287():null;
       if(ghost310?.feedback)output.textContent=ghost310.feedback.text;
@@ -8900,31 +8904,23 @@
       if(measured?.arc242?.auto281&&spanLength246(measured)<nominalLen-1e-6)output.textContent+=' · L thực '+spanLength246(measured).toFixed(2)+' ô';
       output.style.color=ghost310?.feedback?.color||(preview?.error||merge287?.error||steep?'#ffb879':'#8BFFB0');
       refreshMerge288(hud);refreshTrim314(ghost310);
-      if(picker252?.mode==='connect'&&connectMode247)output.textContent='Nối · Xác nhận tuyến đang sáng';
+      if(picker252?.mode==='connect'&&connectMode247)output.textContent='Nối · Chọn tuyến';
       if(mirrorPreview315){output.textContent=mirrorPreview315.error||((mirrorPreview315.mirror?'Lật đối xứng':'Sao chép mẫu')+' · '+mirrorPreview315.pieces.length+' đốt · Bấm Chốt mẫu');output.style.color=mirrorPreview315.error?'#ff525d':'#8BFFB0';}
       for(const b of hud.querySelectorAll('[data-ramp315]'))b.disabled=!pen||follow266||connectMode247;
       hud.querySelector('[data-commit315]').hidden=!mirrorPreview315;hud.querySelector('[data-commit315]').disabled=!!mirrorPreview315?.error;
       hud.querySelector('[data-cancel315]').hidden=!mirrorPreview315;
       for(const b of hud.querySelectorAll('[data-sweep315]')){b.disabled=!pen||follow266||connectMode247||!d;b.setAttribute('aria-pressed',String(+b.dataset.sweep315===quickSweep315));}
+      output.title=output.textContent;output.textContent=compactStatus315(output.textContent,ghost310);
+      const forceButton315=hud.querySelector('[data-force314]');forceButton315.setAttribute('aria-pressed',String(forceTrim314));forceButton315.textContent='Cắt lố tự động'+(forceTrim314?' ✓':'');
       layout252();
       const axisButton=hud.querySelector('[data-axis244]');
       if(axisButton){axisButton.setAttribute('aria-pressed',String(axisLock244));axisButton.textContent=axisLock244?'Khóa trục ✓':'Khóa trục';}
       refreshStep250();
-      const ready=!!exitDirection();
-      for(const b of hud.querySelectorAll('[data-angle]'))b.setAttribute('aria-pressed',String(+b.dataset.angle===degrees));
-      for(const b of hud.querySelectorAll('[data-arc]')){
-        b.textContent=(+b.dataset.arc<0?'↺ ':'↻ ')+degrees+'°';
-        b.setAttribute('aria-label',(+b.dataset.arc<0?'Rẽ trái ':'Rẽ phải ')+degrees+' độ');
-      }
-      for(const b of hud.querySelectorAll('[data-arc]'))b.disabled=!ready||follow266;
-      for(const b of hud.querySelectorAll('[data-radius]'))b.setAttribute('aria-pressed',String(+b.dataset.radius===radius));
       hud.querySelector('[data-round301]').value=String(Math.round(roundSlider301*1000));
       hud.querySelector('[data-radiuslabel301]').textContent='R='+radius301().toFixed(2)+' ô';
       hud.querySelector('[data-length309]').max=String(Math.max(maxLength315(),Math.ceil(dpadLength300()*20)/20));
       hud.querySelector('[data-length309]').value=String(dpadLength300());
       hud.querySelector('[data-lengthlabel309]').textContent='L='+dpadLength300().toFixed(2)+' ô';
-      for(const b of hud.querySelectorAll('[data-step]'))
-        b.setAttribute('aria-pressed',String(follow266?(b.dataset.step==='short')===shortStep:dpadLength300()===(b.dataset.step==='short'?DPAD_SHORT300:DPAD_NORMAL300)));
       for(const b of hud.querySelectorAll('[data-count]'))
         b.setAttribute('aria-pressed',String(Number(b.dataset.count)===laneCount));
       for(const b of hud.querySelectorAll('[data-grade]')){
@@ -8938,16 +8934,19 @@
     }
     function init(){
       hud=document.createElement('section');hud.id='lane237';
-      hud.innerHTML='<div class="compass"></div><div class="controls"><div class="lane-width"><output></output>'+
-        '<button data-step="short">Ngắn</button><button data-step="normal">Chuẩn</button>'+
-        '<button data-count="2">2 làn</button><button data-count="1">1 làn</button></div>'+
-        '<div><button data-grade="up">Đẩy lên</button><button data-grade="flat">Giữ ngang</button><button data-grade="down">Hạ thấp</button></div><button data-raise249 hidden>Nâng vượt</button>'+
-        '<div><button data-undo>Lùi 1 đốt</button><button data-axis244 aria-pressed="true">Khóa trục ✓</button><button data-connect247>Nối</button><button data-force314 aria-pressed="false">Cắt lố & Dính mép</button><button data-match314 hidden>Khớp cao độ</button><button data-follow266 aria-pressed="false">Bám mép</button><button data-done>Xong</button></div>'+
-        mergeRow288+'<div class="edge273"><button data-nextedge268 hidden>Bám tiếp →</button><button data-stopedge269 hidden>Thoát bám mép</button></div><div class="round245"><label for="round301">Bo gấp</label><input id="round301" data-round301 type="range" min="0" max="1000" step="1" value="350" aria-label="Bán kính bo góc"><span data-radiuslabel301></span></div><div class="round245 length309"><label for="length309">Chiều dài</label><input id="length309" data-length309 type="range" min="0.5" max="6" step="0.05" value="1.5" aria-label="Chiều dài đoạn đường"><span data-lengthlabel309>L=1.50 ô</span></div><div class="sweep315"><button data-sweep315="90">90°</button><button data-sweep315="180">180°</button><button data-sweep315="270">270°</button></div><div class="ramp315"><button data-ramp315="copy">Sao chép mẫu</button><button data-ramp315="mirror">Lật đối xứng</button><button data-commit315 hidden>Chốt mẫu</button><button data-cancel315 hidden>Hủy mẫu</button></div>'+
+      hud.innerHTML='<header class="dpadHeader315"><output></output></header><div class="compass"></div><div class="controls">'+
+        '<div class="lane-width"><button data-count="2">2 làn</button><button data-count="1">1 làn</button></div>'+
+        '<div class="mainRow315"><button data-grade="up">Đẩy lên</button><button data-grade="flat">Giữ ngang</button><button data-grade="down">Hạ thấp</button></div>'+
+        '<div class="mainRow315"><button data-undo>Lùi 1 đốt</button><button data-connect247>Nối</button><button data-done>Xong</button></div>'+
+        '<button data-raise249 hidden>Nâng vượt</button><button data-match314 hidden>Khớp cao độ</button>'+
+        mergeRow288+'<div class="edge273"><button data-nextedge268 hidden>Bám tiếp →</button><button data-stopedge269 hidden>Thoát bám mép</button></div>'+
+        '<div class="round245"><label for="round301">Bo gấp</label><input id="round301" data-round301 type="range" min="0" max="1000" step="1" value="350" aria-label="Bán kính bo góc"><span data-radiuslabel301></span></div>'+
+        '<div class="round245 length309"><label for="length309">Chiều dài</label><input id="length309" data-length309 type="range" min="0.5" max="6" step="0.05" value="1.5" aria-label="Chiều dài đoạn đường"><span data-lengthlabel309>L=1.50 ô</span></div>'+
+        '<div class="ramp315 confirm315"><button data-commit315 hidden>Chốt mẫu</button><button data-cancel315 hidden>Hủy mẫu</button></div>'+
         '<button data-advanced245 aria-expanded="false">Nâng cao ▸</button></div>'+
-        '<div class="arcs242"><button data-median312 aria-pressed="true">Tự gộp 8↔4 & bỏ dải</button><button data-autoraise253>Tự động nâng cầu trên: Tắt</button><div><button data-arc="-1" aria-label="Rẽ trái tròn 90 độ">↺ 90°</button><button data-arc="1" aria-label="Rẽ phải tròn 90 độ">↻ 90°</button></div>'+
-        '<div>'+BENDS243.map(v=>'<button data-angle="'+v+'">'+v+'°</button>').join('')+'</div>'+
-        '<div><b>R</b>'+CLOVER_RADII.map(v=>'<button data-radius="'+v+'">'+v.toFixed(1)+'</button>').join('')+'</div></div>';
+        '<div class="arcs242"><button data-axis244 aria-pressed="true">Khóa trục ✓</button><button data-follow266 aria-pressed="false">Bám mép</button><button data-force314 aria-pressed="false">Cắt lố tự động</button><button data-median312 aria-pressed="true">Tự gộp 8↔4</button><button data-autoraise253>Tự động nâng cầu trên: Tắt</button>'+
+        '<div class="sweep315"><button data-sweep315="90">90°</button><button data-sweep315="180">180°</button><button data-sweep315="270">270°</button></div>'+
+        '<div class="ramp315"><button data-ramp315="copy">Sao chép mẫu</button><button data-ramp315="mirror">Lật đối xứng</button></div></div>';
       for(const b of hud.querySelectorAll('[data-sweep315]'))b.onclick=()=>presetSweep315(+b.dataset.sweep315);
       for(const b of hud.querySelectorAll('[data-ramp315]'))b.onclick=()=>makeRampPreview315(b.dataset.ramp315==='mirror');
       hud.querySelector('[data-commit315]').onclick=confirmRamp315;
@@ -8961,7 +8960,7 @@
          cache=lastBuilt277=null;curveTrafficCaches221[0]=null;markRoadYardDirty();layer65.key='';sync();
        };
        hud.querySelector('[data-autoraise253]').onclick=()=>{autoRaise253=!autoRaise253;sync();};
-      hud.querySelector('[data-advanced245]').onclick=()=>{advanced245=!advanced245;ghostTurn=0;sync();};
+      hud.querySelector('[data-advanced245]').onclick=()=>{advanced245=!advanced245;sync();};
       const slider305=hud.querySelector('[data-round301]'),lengthSlider309=hud.querySelector('[data-length309]');
        const radiusLabel311=hud.querySelector('[data-radiuslabel301]'),lengthLabel311=hud.querySelector('[data-lengthlabel309]');
        sliderOutput311=hud.querySelector('output');
@@ -8988,21 +8987,6 @@
        handleLayer245=document.createElement('div');handleLayer245.id='cornerLayer245';handleLayer245.hidden=true;
       document.body.append(handleLayer245);
       const css245=document.createElement('style');
-      css245.textContent='#lane237 [data-match314][hidden]{display:none!important}#lane237 [data-follow266][hidden]{display:none!important}#lane237 [data-stopedge269][hidden]{display:none!important}#lane237 [data-nextedge268][hidden]{display:none!important}#lane237 [data-nextedge268]{min-height:42px;background:#9ce6c7;color:#173f35;font-weight:800;touch-action:manipulation;width:100%}'+
-        '#lane237 [data-raise249][hidden]{display:none!important}#lane237 [data-raise249]{background:#f5ca84;color:#392c1b;border:1px solid #fff0c2;font-weight:800}'+
-        '#lane237:not(.advanced245) .arcs242,#lane237:not(.advanced245) [data-step],#lane237:not(.advanced245) [data-axis244],#lane237:not(.advanced245) .aux-axis{display:none!important}'+
-        '#lane237:not(.advanced245) .compass{grid-template:40px 12px 40px/42px 12px 42px;gap:1px}'+
-        '#lane237:not(.advanced245) .lane-width{display:flex;flex-wrap:wrap}#lane237:not(.advanced245) .lane-width output{flex:1 0 100%;text-align:center}'+
-        '#lane237 .round245{display:flex;align-items:center;gap:5px;white-space:nowrap;font-size:11px}#lane237 .round245 input{width:110px;min-width:52px;flex:1;accent-color:#a7e8cf;touch-action:none}'+
-        '#lane237 [data-advanced245]{min-height:24px;padding:2px 6px;background:transparent;color:#fff;border:1px solid #ffffff50;font-size:10px}'+
-        '@media(orientation:portrait){#lane237.advanced245{max-height:55dvh;overflow-y:auto;gap:3px;padding:4px}#lane237.advanced245 .controls{gap:3px}#lane237.advanced245 .controls button,#lane237.advanced245 .arcs242 button{min-height:28px;padding:2px 4px}#lane237.advanced245 .lane-width output{white-space:normal}}'+
-        '#cornerLayer245{position:fixed;inset:0;z-index:1350;pointer-events:none}#cornerLayer245[hidden]{display:none}'+
-        '#cornerLayer245 .corner245{position:absolute;width:30px;height:30px;padding:0;transform:translate(-50%,-50%);border:0;background:transparent;pointer-events:auto;touch-action:none;cursor:grab}'+
-        '#cornerLayer245 .corner245:after{content:"";position:absolute;inset:7px;background:#ffdc8a;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 5px #253b43bb}'+
-        '@media(max-height:420px) and (orientation:landscape){#lane237:not(.advanced245){flex-wrap:nowrap;gap:6px}#lane237:not(.advanced245) .controls{gap:3px}#lane237:not(.advanced245) .compass{grid-template:34px 8px 34px/36px 8px 36px}#lane237:not(.advanced245) .compass button{width:36px;height:34px;min-height:0}#lane237:not(.advanced245) .controls button{min-height:25px;padding:2px 5px}}';
-      css245.textContent+='#lane237:not(.following273) .edge273,#lane237.following273 .round245{display:none!important}'+
-        '#lane237.following273 .edge273 button{flex:1 1 0;width:auto;min-width:0;min-height:34px;padding:3px;font-size:11px;white-space:nowrap}';
-      css245.textContent+='#laneActions237 [data-dh][hidden]{display:none!important}#lane237{padding-block:4px;gap:4px}#lane237 .controls{gap:3px}#lane237 .lane-width output{margin-top:3px;padding-top:3px;line-height:1.3}#laneActions237{padding-block:4px}#laneActions237 aside{gap:3px}';
       // v282: collapse presentation only; never reset the pen, slope or build mode.
       const dockToggle282=document.createElement('button');
       dockToggle282.type='button';dockToggle282.dataset.dock282='';
@@ -9020,46 +9004,13 @@
         layout252();
       };
       hud.append(dockToggle282);
-      css245.textContent+=
-        '#lane237{width:max-content;min-width:0;top:auto!important;right:auto!important;overscroll-behavior:contain;box-sizing:border-box}'+
-        '#lane237:not(.dockFold282){padding-right:38px!important;align-items:center;justify-content:center;flex-wrap:wrap;overflow-x:auto}'+
-        '#lane237:not(.dockFold282) .controls{min-width:0;max-width:100%;flex:1 1 214px}'+
-        '#lane237:not(.dockFold282) .controls>div{flex-wrap:wrap}'+
-        '#lane237:not(.dockFold282) .controls button{min-width:0;padding-inline:5px;min-height:28px}'+
-        '#lane237:not(.dockFold282) .compass{flex:0 0 auto}'+
-        '#lane237:not(.dockFold282) .lane-width output{white-space:normal;overflow-wrap:anywhere}'+
-        '#lane237:not(.dockFold282) .arcs242{max-width:100%}'+
-        '#lane237:not(.dockFold282) .arcs242>div{flex-wrap:wrap;justify-content:center}'+
-        '#lane237:not(.dockFold282) .round245{min-width:0;max-width:100%}'+
-        '#lane237:not(.dockFold282) .round245 input{width:80px;min-width:40px}'+
-        '#lane237 [data-dock282]{position:absolute;top:5px;right:5px;width:29px;min-height:28px;padding:0;border:1px solid #ffffff60;background:#526a74;color:#fff;font:800 16px/1 system-ui;z-index:2;touch-action:manipulation}'+
-        '#lane237.dockNarrow282:not(.dockFold282){padding:24px 5px 5px!important;gap:3px;align-items:center}'+
-        '#lane237.dockNarrow282:not(.dockFold282) [data-dock282]{top:2px;right:4px;min-height:22px;height:22px}'+
-        '#lane237.dockNarrow282:not(.dockFold282) .controls{flex-basis:195px}'+
-        '#lane237.dockFold282{padding:3px!important;gap:0!important;border-radius:999px;overflow:visible!important;min-height:0!important;justify-content:center}'+
-        '#lane237.dockFold282>:not([data-dock282]){display:none!important}'+
-        '#lane237.dockFold282 [data-dock282]{position:static;width:auto;min-height:32px;padding:4px 12px;border-radius:999px;font:700 11px system-ui;background:#9de5cd;color:#123e37;border:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}'+
-        '#lane237[hidden]{display:none!important}';
-      css245.textContent+=' #lane237 [data-mergerow288][hidden],#laneActions237 [data-mergerow288][hidden]{display:none!important} #lane237 [data-mergerow288],#laneActions237 [data-mergerow288]{display:flex!important;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%;padding:3px 0} #laneActions237 [data-mergerow288]{flex:1 0 100%} #lane237 [data-merge288],#laneActions237 [data-merge288]{background:#9de5cd;color:#123e37;border:1px solid #c8ffe4;border-radius:8px;font-weight:900;min-height:36px;padding:5px 9px;touch-action:manipulation} #lane237 [data-merge288]:disabled,#laneActions237 [data-merge288]:disabled{opacity:.65} [data-mergerow288] span{flex:1;min-width:65px;font:700 11px/1.35 system-ui;white-space:normal;overflow-wrap:anywhere}';
-      css245.textContent+='#lane237:not(.dockFold282) .round245{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;white-space:normal}#lane237 .round245 button{min-height:26px;padding:2px 5px}#lane237:not(.dockFold282) .controls{min-width:0}'+
-        '@media(orientation:landscape){#lane237:not(.dockFold282){padding:4px 31px 4px 4px!important;gap:4px;flex-wrap:nowrap;align-items:center}#lane237:not(.dockFold282) .controls{flex:1 1 auto;gap:2px}#lane237:not(.dockFold282) .controls>div{gap:2px;flex-wrap:nowrap}#lane237:not(.dockFold282) .controls button{min-height:23px;padding:2px 4px;font-size:10px;white-space:nowrap}#lane237:not(.dockFold282) .lane-width{display:flex;flex-wrap:nowrap}#lane237:not(.dockFold282) .lane-width output{flex:1 1 auto;min-width:0;margin:0;padding:0;font-size:10px}#lane237:not(.dockFold282) .compass{flex-shrink:0;grid-template:32px 6px 32px/34px 6px 34px}#lane237:not(.dockFold282) .compass button{width:34px;height:32px;min-height:0}#lane237.advanced245:not(.dockFold282){flex-wrap:wrap}#lane237.advanced245 .arcs242{width:100%;gap:3px}#lane237.advanced245 .arcs242 button{min-height:24px;font-size:10px}}';
-      css245.textContent+='#lane237:not(.dockFold282) .round245{display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:0}#lane237:not(.dockFold282) .round245 input{flex:1 1 100px;min-width:45px;width:100px;margin:0;touch-action:none}#lane237 [data-radiuslabel301]{font-variant-numeric:tabular-nums;flex:none;min-width:56px;text-align:right}#lane237:not(.dockFold282) .controls>div{flex-wrap:wrap}#lane237:not(.dockFold282) .controls button{flex:0 0 auto;white-space:nowrap;min-width:max-content;padding-inline:7px;overflow:visible;text-overflow:clip}#lane237:not(.dockFold282) .lane-width output{flex:1 0 100%;min-width:0}#lane237.dockNarrow282:not(.dockFold282){padding:4px 30px 4px 5px!important;gap:4px}#lane237.dockNarrow282:not(.dockFold282) .controls{flex:1 1 190px}';
-      css245.textContent+='#lane237:not(.dockFold282),#laneActions237{padding-top:19px!important;max-width:calc(100vw - 12px)!important} [data-grip302]{position:absolute;left:50%;top:0;transform:translateX(-50%);width:68px;height:17px;text-align:center;line-height:16px;letter-spacing:4px;cursor:grab;touch-action:none;user-select:none;color:#cbd5e1;z-index:5} #lane237.dockFold282 [data-grip302]{display:none!important} #lane237[data-drag302]{top:auto}';
-      css245.textContent+='@media(orientation:portrait){#lane237:not(.dockFold282){width:calc(100vw - 12px);padding:19px 5px 5px!important;gap:3px;box-sizing:border-box}#lane237:not(.dockFold282) .controls{flex:1 1 190px;min-width:0;max-width:100%}#lane237:not(.dockFold282) .controls>div{max-width:100%;flex-wrap:wrap}#lane237:not(.dockFold282) .controls button{min-width:0;max-width:100%;padding-inline:5px;white-space:normal;overflow-wrap:anywhere}#lane237:not(.dockFold282) .round245{gap:3px;flex-wrap:wrap}#lane237:not(.dockFold282) .round245 input{min-width:35px;flex:1 1 50px}#lane237:not(.dockFold282) [data-radiuslabel301]{min-width:48px}#laneActions237{box-sizing:border-box;max-width:calc(100vw - 12px)!important}}';
-      css245.textContent+='#lane237 .sweep315,#lane237 .ramp315{display:flex;gap:3px;flex-wrap:wrap}#lane237 .sweep315 button,#lane237 .ramp315 button{min-height:23px;padding:2px 5px;font-size:10px;flex:1 0 auto}#lane237 .ramp315 [hidden],#lane237.following273 .sweep315,#lane237.following273 .ramp315{display:none!important}';
-       css245.textContent+='#lane237:not(.dockFold282) .round245.length309{display:flex;flex-wrap:nowrap;gap:3px;min-height:18px}#lane237 [data-lengthlabel309]{font-variant-numeric:tabular-nums;flex:none;min-width:58px;text-align:right}#lane237 .length309 label{flex:none}#lane237 .length309 input{min-width:35px;pointer-events:auto}#lane237.following273 .round245.length309{display:none!important}';
-      css245.textContent+='#lane237{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(23,35,45,.96)!important;touch-action:manipulation}#lane237:not(.dockFold282) .round245 input[type=range]{touch-action:pan-x!important;min-height:32px;pointer-events:auto}';
+      css245.textContent="\n#lane237{box-sizing:border-box;width:356px;min-width:0;top:auto!important;right:auto!important;overscroll-behavior:contain;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(23,35,45,.96)!important;touch-action:manipulation;gap:5px;padding:5px;border-radius:12px}\n#lane237[hidden],#lane237 [hidden],#laneActions237 [hidden]{display:none!important}\n#lane237:not(.dockFold282){display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;justify-content:stretch;overflow-wrap:anywhere}\n#lane237 .dpadHeader315{grid-column:1/-1;box-sizing:border-box;width:100%;min-width:0;min-height:26px;padding:3px 30px 3px 31px;display:flex;align-items:center;justify-content:center;text-align:center}\n#lane237 .dpadHeader315 output{white-space:normal;overflow-wrap:anywhere;line-height:1.25;font-size:10px;min-width:0;color:#8bffb0}\n#lane237:not(.dockFold282) .compass{display:grid;grid-template:36px 36px/36px 36px;gap:4px;place-items:center;align-self:center;min-width:0}\n#lane237:not(.dockFold282) .compass button{width:36px;height:36px;min-height:0;padding:0;font:800 22px/1 sans-serif;border-radius:8px}\n#lane237:not(.dockFold282) .controls{display:grid;gap:4px;min-width:0;max-width:100%;width:100%;box-sizing:border-box}\n#lane237:not(.dockFold282) .controls>.lane-width,#lane237:not(.dockFold282) .controls>.mainRow315{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;min-width:0;width:100%;box-sizing:border-box}\n#lane237:not(.dockFold282) .controls>.mainRow315{grid-template-columns:repeat(3,minmax(0,1fr))}\n#lane237:not(.dockFold282) .controls button,#lane237:not(.dockFold282) .arcs242 button{box-sizing:border-box;min-width:0;max-width:100%;margin:0;min-height:28px;padding:3px 4px;white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip;font-size:10px;line-height:1.2;border-radius:7px}\n#lane237 .controls .lane-width button{width:100%}\n#lane237 .controls>.round245{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px;width:100%;min-width:0;box-sizing:border-box;font-size:10px;white-space:normal}\n#lane237 .round245 label{white-space:normal;line-height:1.15}\n#lane237 .round245 input[type=range]{width:100%;min-width:0;margin:0;min-height:28px;accent-color:#a7e8cf;touch-action:pan-x!important;pointer-events:auto}\n#lane237 [data-radiuslabel301],#lane237 [data-lengthlabel309]{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;font-size:10px}\n#lane237 [data-advanced245]{min-height:24px!important;padding:2px 6px!important;background:transparent;color:#fff;border:1px solid #ffffff50}\n#lane237:not(.advanced245) .arcs242,#lane237:not(.following273) .edge273,#lane237.following273 .round245,#lane237.following273 .sweep315,#lane237.following273 .arcs242 .ramp315{display:none!important}\n#lane237.advanced245:not(.dockFold282) .arcs242{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;width:100%;min-width:0;max-width:100%;box-sizing:border-box;align-items:stretch;justify-content:flex-start;padding-top:5px;border-top:1px solid #ffffff30}\n#lane237 .arcs242>button{flex:1 1 95px;min-width:0}\n#lane237 .arcs242>div,#lane237 .confirm315,#lane237 .edge273{display:flex;flex-wrap:wrap;gap:6px;width:100%;min-width:0;max-width:100%;box-sizing:border-box}\n#lane237 .arcs242>div>button,#lane237 .confirm315>button,#lane237 .edge273>button{flex:1 1 0}\n#lane237 .confirm315:not(:has(button:not([hidden]))){display:none}\n#lane237 [data-nextedge268]{background:#9ce6c7;color:#173f35;font-weight:800;touch-action:manipulation}\n#lane237 [data-raise249]{background:#f5ca84;color:#392c1b;border:1px solid #fff0c2;font-weight:800}\n#lane237 [data-dock282]{position:absolute;top:5px;right:5px;width:26px;min-height:25px;padding:0;border:1px solid #ffffff60;background:#526a74;color:#fff;font:800 16px/1 system-ui;z-index:2;touch-action:manipulation}\n#lane237.dockFold282{display:flex;width:max-content;padding:3px!important;gap:0!important;border-radius:999px;overflow:visible!important;min-height:0!important;justify-content:center}\n#lane237.dockFold282>:not([data-dock282]){display:none!important}\n#lane237.dockFold282 [data-dock282]{position:static;width:auto;min-height:32px;padding:4px 12px;border-radius:999px;font:700 11px system-ui;background:#9de5cd;color:#123e37;border:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}\n[data-grip302]{position:absolute;left:50%;top:0;transform:translateX(-50%);width:68px;height:17px;text-align:center;line-height:16px;letter-spacing:4px;cursor:grab;touch-action:none;user-select:none;color:#cbd5e1;z-index:5}\n#lane237 [data-grip302]{left:5px;top:5px;transform:none;width:26px;height:25px;line-height:25px;letter-spacing:1px}\n#lane237.dockFold282 [data-grip302]{display:none!important}\n#laneActions237{padding-block:4px;padding-top:19px!important;max-width:calc(100vw - 12px)!important;box-sizing:border-box}\n#laneActions237 aside{gap:3px}\n#lane237 [data-mergerow288],#laneActions237 [data-mergerow288]{display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%;padding:3px 0}\n#laneActions237 [data-mergerow288]{flex:1 0 100%}\n#lane237 [data-merge288],#laneActions237 [data-merge288]{background:#9de5cd;color:#123e37;border:1px solid #c8ffe4;border-radius:8px;font-weight:900;min-height:36px;padding:5px 9px;touch-action:manipulation}\n#lane237 [data-merge288]:disabled,#laneActions237 [data-merge288]:disabled{opacity:.65}\n[data-mergerow288] span{flex:1;min-width:65px;font:700 11px/1.35 system-ui;white-space:normal;overflow-wrap:anywhere}\n#cornerLayer245{position:fixed;inset:0;z-index:1350;pointer-events:none}#cornerLayer245[hidden]{display:none}\n#cornerLayer245 .corner245{position:absolute;width:30px;height:30px;padding:0;transform:translate(-50%,-50%);border:0;background:transparent;pointer-events:auto;touch-action:none;cursor:grab}\n#cornerLayer245 .corner245:after{content:\"\";position:absolute;inset:7px;background:#ffdc8a;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 5px #253b43bb}\n@media(max-width:330px){#lane237:not(.dockFold282){grid-template-columns:60px minmax(0,1fr);gap:3px;padding:4px}#lane237:not(.dockFold282) .compass{grid-template:28px 28px/28px 28px;gap:3px}#lane237:not(.dockFold282) .compass button{width:28px;height:28px;font-size:19px}#lane237 .controls>.round245{grid-template-columns:minmax(0,1fr) auto}#lane237 .round245 input{grid-row:2;grid-column:1/-1}}\n@media(max-height:420px) and (orientation:landscape){#lane237:not(.dockFold282) .controls{gap:3px}#lane237:not(.dockFold282) .controls button{min-height:24px}#lane237 .round245 input[type=range]{min-height:22px}}\n";
        document.head.append(css245);
-      for(const b of hud.querySelectorAll('[data-arc]')){
-        b.onpointerenter=b.onpointerdown=()=>{ghostTurn=+b.dataset.arc;sync();};
-        b.onclick=()=>quarter(+b.dataset.arc);
-      }
-      for(const b of hud.querySelectorAll('[data-angle]'))b.onclick=()=>{degrees=+b.dataset.angle;ghostTurn||=1;sync();};
-      for(const b of hud.querySelectorAll('[data-radius]'))b.onclick=()=>{radius=+b.dataset.radius;ghostTurn||=1;sync();};
       directions.forEach(([x,y],i)=>{
+        if(i%2===0)return;
         const b=document.createElement('button');b.textContent='↑↗→↘↓↙←↖'[i];b.dataset.dir=i;
-        b.style.gridArea=(y+2)+' / '+(x+2);
-        b.className=i%2?'grid-axis':'aux-axis';
+        b.style.gridArea=(y<0?1:2)+' / '+(x<0?1:2);
+        b.className='grid-axis';
         // Tap places exactly one stroke; hold 150 ms previews without placing on release.
         let down305=0,held305=false,pointer305=null;
         b.title='Chạm để xây · Giữ để xem trước';
@@ -9079,11 +9030,8 @@
         b.onclick=e=>{
           if(held305&&e.detail!==0){held305=false;return;}
           held305=false;preTurnDir305=null;previewUntil305=0;sliderActive305=false;sliderDirty311=sliderRadiusDirty311=false;feedbackMemo311=null;dirty313=true;place(i);
-        };hud.firstChild.append(b);
+        };hud.querySelector('.compass').append(b);
       });
-      for(const b of hud.querySelectorAll('[data-step]'))b.onclick=()=>{
-        shortStep=b.dataset.step==='short';setLength309(shortStep?DPAD_SHORT300:DPAD_NORMAL300);arcMemo281=ghostMemo305=null;failed249=null;sync();
-      };
       for(const b of hud.querySelectorAll('[data-count]'))b.onclick=()=>{
         laneCount=Number(b.dataset.count);autoRadius245=radius301();arcMemo281=null;
         if(pen?.anchor){
@@ -9095,7 +9043,7 @@
       for(const b of hud.querySelectorAll('[data-grade]'))b.onclick=()=>{dir=null;ghostTurn=0;if(b.dataset.grade!=='flat')follow266=false;pendingSlope=b.dataset.grade;matchTrim314=null;ghostMemo305=null;failed249=null;sync();};
       hud.querySelector('[data-axis244]').onclick=()=>{axisLock244=!axisLock244;sync();};
       hud.querySelector('[data-follow266]').onclick=pressEdge269;
-      hud.querySelector('[data-force314]').onclick=()=>{forceTrim314=!forceTrim314;matchTrim314=null;const b=hud.querySelector('[data-force314]');b.setAttribute('aria-pressed',String(forceTrim314));b.textContent='Cắt lố & Dính mép'+(forceTrim314?' ✓':'');ghostMemo305=null;previewUntil305=Infinity;dirty313=true;sync();};
+      hud.querySelector('[data-force314]').onclick=()=>{forceTrim314=!forceTrim314;matchTrim314=null;const b=hud.querySelector('[data-force314]');b.setAttribute('aria-pressed',String(forceTrim314));b.textContent='Cắt lố tự động'+(forceTrim314?' ✓':'');ghostMemo305=null;previewUntil305=Infinity;dirty313=true;sync();};
       hud.querySelector('[data-match314]').onclick=()=>{const g=pen&&ghostGeometry305(pen,target303(pen));if(!g?.trim)return;matchTrim314=g.trim.target;ghostMemo305=null;dirty313=true;sync();};
       hud.querySelector('[data-connect247]').onclick=()=>{if(mirrorPreview315){toast('Chốt hoặc hủy mẫu trước');return;}if(connectMode247&&picker252?.mode==='connect'){const p=picker252,q=p.list[p.index];clearPicker252();if(live252(q))connectTap247(p.world,q);return;}const g=pen&&ghostGeometry305(pen,target303(pen));if(executeTrim314(g))return;follow266=false;dir=null;ghostTurn=0;if(!connectMode247&&clickMerge288(hud))return;manualMerge301=null;connectMode247=!connectMode247;connectA247=connectPreview247=null;failed249=null;clearPicker252();sync();};
       hud.querySelector('[data-done]').onclick=()=>{if(mirrorPreview315&&!confirmRamp315())return;setTool('select');};
