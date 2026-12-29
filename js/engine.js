@@ -70,7 +70,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v381-tunnel-heads';
+    badge.id='build-version307';badge.textContent='v382-open-ramps';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -4501,6 +4501,7 @@
              close245(l.s.to,l.source.to)&&Math.abs(l.s.h1-l.source.h1)<1e-6)
             cache.free296.add(l.source);
         }
+        ramps382(cache.lanes);
         mouths292(cache.lanes);
         committedRelane312(cache.lanes);
         if(cache.lanes.some(l=>l.s.rampConnector334||l.s.flare337||l.s.overlapMain334))markOverlap334(cache.lanes);
@@ -10478,7 +10479,7 @@
     function pickRange380(world){
       const f=[world.x,world.y],pad=HIT_RADIUS_PX/state.cam.zoom;let best;
       for(const l of visible277()){
-        if(!isBore340(l.s))continue;
+        if(!isBore340(l.s)||l.ramp382)continue;
         const rows=cutRows340(l);
         for(let i=1;i<rows.length;i++){
           const a=rows[i-1],b=rows[i];
@@ -10506,7 +10507,7 @@
           if(!answer||cost<answer.cost)answer={cost,path:[...x.path,[b.l,lo,hi]]};
         }
         for(const l of [...x.node.ins,...x.node.outs]){
-          if(l===a.l||l===b.l||!isBore340(l.s)||Math.max(l.s.h0,l.s.h1)>ROOF340+1e-7)continue;
+          if(l===a.l||l===b.l||l.ramp382||!isBore340(l.s)||Math.max(l.s.h0,l.s.h1)>ROOF340+1e-7)continue;
           put(x.node===l.a?l.b:l.a,x.cost+l.length,[...x.path,[l,0,1]]);
         }
       }
@@ -10554,6 +10555,31 @@
       if(!applyRange380(path)){toast('Hai điểm quá gần nhau');return true;}
       endRange380();return true;
     }
+    // Follow descending grades from the surface, in either traffic direction.
+    // Flat underground links keep their saved lid intervals.
+    function ramps382(lanes){
+      const todo=[];
+      for(const l of lanes){
+        l.ramp382=false;
+        if(isBore340(l.s)&&Math.max(l.s.h0,l.s.h1)>=0)todo.push(l);
+      }
+      while(todo.length){
+        const l=todo.pop();if(l.ramp382)continue;
+        l.ramp382=true;
+        const end=l.s.h0<l.s.h1?l.a:l.b;
+        for(const o of [...end.ins,...end.outs]){
+          if((o.a===end?o.s.h1-o.s.h0:o.s.h0-o.s.h1)<-1e-6)todo.push(o);
+        }
+      }
+    }
+    function coveredEdge382(l,q){
+      if(lid340||q.h>ROOF340+1e-6)return false;
+      const end=q.d<1e-6?l.a:q.d>l.length-1e-6?l.b:null;
+      if(!end)return true;
+      const others=[...end.ins,...end.outs].filter(o=>o!==l&&isBore340(o.s));
+      return others.length>0&&others.every(o=>!o.ramp382&&
+        !openRanges380(o).some(([a,b])=>o.a===end?a<1e-6:b>1-1e-6));
+    }
     function visibleTunnelRuns380(l){
       const cuts=cutRows340(l),ranges=openRanges380(l),bounds=ranges.flat().map(t=>t*l.length),rows=[];
       for(const b of cuts){
@@ -10566,7 +10592,7 @@
       }
       const runs=[];let run=null;
       for(let i=1;i<rows.length;i++){
-        const a=rows[i-1],b=rows[i],h=(a.h+b.h)/2,t=(a.d+b.d)/(2*l.length),open=lid340||ranges.some(([lo,hi])=>t>=lo&&t<=hi);
+        const a=rows[i-1],b=rows[i],h=(a.h+b.h)/2,t=(a.d+b.d)/(2*l.length),open=lid340||l.ramp382||ranges.some(([lo,hi])=>t>=lo&&t<=hi);
         if(h>1e-7||!open&&h<ROOF340+1e-7){run=null;continue;}
         if(!run){run=[];runs.push(run);run.push(a);}run.push(b);
       }
@@ -10623,7 +10649,7 @@
       const key=Number(lid340);
       if(cache[key])return cache[key];
       const shape=cache[key]={},r=width(l.s)/2;
-      const runs=visibleTunnelRuns380(l);shape.partial=!lid340&&openRanges380(l).length>0;
+      const runs=visibleTunnelRuns380(l);shape.partial=!lid340&&(l.ramp382||openRanges380(l).length>0);
       const path=(name,points,close=false)=>{
         const p=shape[name]??=new Path2D();
         p.moveTo(...points[0]);for(let i=1;i<points.length;i++)p.lineTo(...points[i]);
@@ -10637,9 +10663,18 @@
       if(lid340)path('mask',rows.map(q=>pt(q,-r-.10)).concat(rows.map(q=>pt(q,r+.10)).reverse()),true);
       for(let j=1;j<count(l.s);j++)path('divider',edge(r*(2*j/count(l.s)-1)));
       for(const sign of [-1,1]){
-        const k=sign*r,outer=sign*(r+.07);
-        const top=rows.map(q=>pt(q,outer,Math.min(.035,q.h+(lid340?.27:1))));
+        const k=sign*r,outer=sign*(r+.055);
+        if(!lid340&&sign===l.inner&&l.mate){
+          path('median',edge(k));path('line',edge(k*.88));continue;
+        }
+        const top=rows.map(q=>pt(q,outer,lid340?Math.min(.035,q.h+.27):.035));
         path('wall',edge(k).concat(top.slice().reverse()),true);
+        if(!lid340){
+          path('base',edge(k));
+          path('rail',rows.map(q=>pt(q,outer,.15)));
+          for(const q of rows)if(Math.floor(q.d*2)!==Math.floor((q.d-.055)*2))
+            path('upright',[pt(q,outer,.035),pt(q,outer,.15)]);
+        }
         path('coping',top);path('light',edge(k*.98));path('line',edge(k*.84));
       }
       let next=1;
@@ -10657,56 +10692,41 @@
         if(lid340&&(q===l.pts[0]||q===l.pts.at(-1))){
           const p=pt(q,0);(shape.nodes??=[]).push(p);
         }
-        if(q.h!==ROOF340||inside.h<=ROOF340)continue;
-        // The portal plane clips the sprite, including its shadow and headlights.
-        const A=pt(q,-r),B=pt(q,r),v=unit(delta(A,B)),n=normal(v);
-        const side=Math.sign(dot(n,delta(A,pt(inside,0))))||1;
-        const a=add(A,v,-256),b=add(B,v,256);
-        path('clip',[a,b,add(b,n,side*512),add(a,n,side*512)],true);
-        // Build each bore in the local cross-section of the ramp.
+        if(!coveredEdge382(l,q))continue;
         const out=unit(delta(q.p,inside.p));
-        const at=(k,h,d=0)=>project(add(section(l,q,k),out,d),q.h+h);
-        const arch=(w,h,d)=>Array.from({length:13},(_,i)=>{
-          const t=Math.PI*i/12;
-          return at(-w*Math.cos(t),h-.32+.32*Math.sin(t),d);
-        });
-        const outer=arch(r+.055,1.04,0),inner=arch(r*.94,.84,0),back=arch(r+.055,1.04,-.48);
-        const facing=at(0,0,.1)[1]>at(0,0)[1];
-        const face=(name,points)=>path(name,points,true);
-        const slab=(arc,w,d)=>[at(-w,0,d),...arc,at(w,0,d)];
-        face('shell',slab(back,r+.055,-.48));
-        for(const i of [0,12]){
-          const k=(i?1:-1)*(r+.055);
-          face('flank',[at(k,0),outer[i],back[i],at(k,0,-.48)]);
+        const at=(k,h,d=0)=>project(add(section(l,q,k),out,d),h);
+        const w=r+.048;
+        // Thin slab at the ground plane. Surface streets render over it.
+        if(at(0,0,.1)[1]>at(0,0)[1])
+          path('mouth',[pt(q,-r),pt(q,r),at(r,0),at(-r,0)],true);
+        else if(runs.length===1){
+          const a=at(-w,0),b=at(w,0),v=unit(delta(a,b)),n=normal(v);
+          const d=Math.sign(dot(n,delta(a,at(0,0,.1))))*4096;
+          const left=add(a,v,-4096),right=add(b,v,4096);
+          if(d)path('cutPlane',[left,right,add(right,n,d),add(left,n,d)],true);
         }
-        face('vault',[...outer,...back.slice().reverse()]);
-        path('rim',back);
-        if(facing){
-          face('mouth',slab(outer,r+.055,0));
-          face('bore',slab(inner,r*.94,0));
-          path('shade',inner);
-          for(const sign of [-1,1]){
-            const k=sign*r*.81;
-            path('lamp',[at(k,.33),at(k,.49)]);
-            path('stud',[at(k,.09),at(k,.17)]);
-          }
+        path('lip',[at(-w,.035),at(w,.035),at(w,.035,-.12),at(-w,.035,-.12)],true);
+        path('rim',[at(-w,.035),at(w,.035)]);
+        for(let i=0;i<4;i++){
+          const d=.1*i;
+          path('shade'+i,[at(-r,q.h,d),at(r,q.h,d),at(r,q.h,d+.1),at(-r,q.h,d+.1)],true);
         }
-        path('rim',outer);
       }
       }
       return shape;
     }
     function gates340(ctx,view){
-      ctx.save();ctx.setLineDash([]);ctx.lineJoin='round';
+      ctx.save();ctx.setLineDash([]);
       for(const l of view.bores){
-        const s=tunnelShape340(l);
-        if(!s.vault)continue;
-        const fill=(key,col)=>{if(s[key]){ctx.fillStyle=col;ctx.fill(s[key]);}};
-        const line=(key,col,w)=>{if(s[key]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.stroke(s[key]);}};
-        fill('shell','#687783');fill('flank','#4c5b67');fill('vault','#96a5ac');
-        fill('mouth','#d4dad9');fill('bore','#101b26');
-        line('shade','#394853',1.25);line('rim','#485864',1.8);line('rim','#e6ece9',.85);
-        line('lamp','#ffb23d',1.5);line('stud','#fff3b9',1.2);
+        const s=tunnelShape340(l);if(!s.lip)continue;
+        ctx.save();if(s.cutPlane)ctx.clip(s.cutPlane);ctx.clip(s.road);
+        for(let i=0;i<4;i++){
+          ctx.fillStyle='rgba(10,20,31,'+(.72-i*.18)+')';ctx.fill(s['shade'+i]);
+        }
+        ctx.restore();
+        if(s.mouth){ctx.fillStyle='#101b26';ctx.fill(s.mouth);}
+        ctx.fillStyle='#c6c5b7';ctx.fill(s.lip);
+        ctx.strokeStyle='#505a60';ctx.lineWidth=1.35;ctx.stroke(s.rim);
       }
       ctx.restore();
     }
@@ -10761,21 +10781,29 @@
       if(!view.bores.length)return;
       ctx.save();ctx.lineCap='butt';
       const shapes=view.bores.map(tunnelShape340);
+      function paintShape(s,key,outline=false){
+        if(!s[key])return;
+        if(s.cutPlane){ctx.save();ctx.clip(s.cutPlane);}
+        if(outline)ctx.stroke(s[key]);else ctx.fill(s[key]);
+        if(s.cutPlane)ctx.restore();
+      }
       function stroke(name,color,w,dash=[]){
         ctx.setLineDash(dash);ctx.lineWidth=w;ctx.strokeStyle=color;
-        for(const s of shapes)if(s[name])ctx.stroke(s[name]);
+        for(const s of shapes)paintShape(s,name,true);
       }
       // Source-over with 76% opaque asphalt leaves 24% of the existing
       // terrain and all surface road types, confined to the actual excavation.
       ctx.fillStyle=night?'#202938':'#364451';
       ctx.globalAlpha=lid340?.76:1;
-      for(const s of shapes)if(s.road)ctx.fill(s.road);
+      for(const s of shapes)paintShape(s,'road');
       ctx.globalAlpha=1;
-      ctx.fillStyle=night?'#58636e':'#98a5ab';
-      for(const s of shapes)if(s.wall)ctx.fill(s.wall);
-      stroke('coping','#56616e',2.6);stroke('coping','#ccd4d8',1.25);
       stroke('light','#fff4ab',1,[2,7]);stroke('line','#f8ce69',.55);
       stroke('divider','#f6f8fc',.72,[3,3]);stroke('arrow','#fff',.85);
+      ctx.fillStyle=night?'#58636e':lid340?'#98a5ab':'#ccc5a9';
+      for(const s of shapes)paintShape(s,'wall');
+      stroke('base','#665f50',1.15);stroke('median','#acb09e',1.8);
+      stroke('upright','#606b74',.75);stroke('rail','#636e73',.8);
+      stroke('coping','#56616e',2.6);stroke('coping','#ccd4d8',1.25);
       if(lid340){
         stroke('rib','#baf5ff66',.45);
         stroke('road','#acf3ff',.55,[3,3]);
@@ -10787,14 +10815,9 @@
       for(const car of cars.sort((a,b)=>a.sy-b.sy)){
         const shape=car.owner&&tunnelShape340(car.owner);
         if(!lid340&&shape?.partial&&!shape.road)continue;
-        if(!lid340&&!shape?.partial&&!shape?.clip&&car.z<=ROOF340)continue;
+        if(!lid340&&!shape?.partial&&car.z<=ROOF340)continue;
         ctx.save();
-        if(!lid340&&shape?.partial){ctx.clip(shape.road);}
-        else if(!lid340&&shape?.clip){
-          if(car.z<ROOF340-.16){ctx.restore();continue;}
-          ctx.clip(shape.clip);
-          ctx.globalAlpha=clamp247((car.z-ROOF340+.16)/.16);
-        }
+        if(!lid340&&shape?.partial){ctx.clip(shape.road);if(shape.cutPlane)ctx.clip(shape.cutPlane);}
         trafficDrawVehicle(ctx,car,night);ctx.restore();
       }
       if(lid340)capture340(ctx,view,shapes);
@@ -10871,8 +10894,8 @@
       }
       if(!cars){
         paintTunnel340(ctx,net.view277,belowCars,night);
-        deckLayer(net.view277.ground,0);paintMedian261(ctx,medianLevels261.get(0),night);
         if(!lid340)gates340(ctx,net.view277);
+        deckLayer(net.view277.ground,0);paintMedian261(ctx,medianLevels261.get(0),night);
         for(const group of net.view277.levels.values())for(const l of group)draw(ctx,l,night,'shadow');
       }else{
         const levels=net.view277.levels,carLevels=new Map();
