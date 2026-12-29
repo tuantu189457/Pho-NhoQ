@@ -70,7 +70,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v392-metro-flex';
+    badge.id='build-version307';badge.textContent='v393-mini-metro';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -16801,7 +16801,7 @@
     if(!isInBounds(tx,ty))return null;
     return {...gridToIso(tx,ty),tx,ty,axis,h,f,k,key:'sky:'+axis+':'+f+':'+k,sky:true,cells:[]};
   }
-  let end392=null,bend392=0,s392=false,level392=7.5,panel392;
+  let end392=null,bend392=0,level392=7.5,panel392;
   const lift392=p=>{const q=gridToIso(p.tx,p.ty);return {x:q.x,y:q.y-p.z*lanes237.rise};};
   const node392=p=>[p.tx,p.ty,p.z].map(x=>x.toFixed(4)).join(',');
   function ends392(m){
@@ -16836,9 +16836,9 @@
     };
     const a=control(start,1),b=control(end,-1);
     function pos(t){
-      const u=1-t,amp=bend392*L*(s392?.00165:.0035);
+      const u=1-t,amp=bend392*L*.0035;
       const profile=4*t*u*(start.locked?2*t:1)*(end.locked?2*u:1);
-      const off=profile*amp*(s392?(2*t-1)*2.6:1);
+      const off=profile*amp;
       return {tx:u**3*start.tx+3*t*u*u*a[0]+3*t*t*u*b[0]+t**3*end.tx-uy*off,
         ty:u**3*start.ty+3*t*u*u*a[1]+3*t*t*u*b[1]+t**3*end.ty+ux*off,z:start.z+(end.z-start.z)*t*t*(3-2*t)};
     }
@@ -16848,7 +16848,7 @@
     }
     const count=Math.max(1,Math.ceil(length-1e-6)),points=[],tiles=[];
     let error='',j=1;
-    const route=[node392(start),node392(end),bend392,Number(s392)].join('/');
+    const route=[node392(start),node392(end),bend392,0].join('/');
     for(let i=0;i<=count*8;i++){
       const d=i*length/(count*8);
       while(j<128&&samples[j]<d)j++;
@@ -16895,8 +16895,7 @@
     }
     if(!hit&&!isInBounds(tx,ty))return toast('Chọn điểm trong bản đồ');
     if(!anchor390){
-      if(panel392)panel392.querySelector('select').selectedIndex=0;
-      anchor390=hit||{tx,ty,z:level392};bend392=0;s392=false;end392=null;
+      anchor390=hit||{tx,ty,z:level392};bend392=0;end392=null;
       updateModeBanner('Chạm điểm cuối');return;
     }
     end392=hit||{tx,ty,z:end392?.z??anchor390.z};
@@ -16904,34 +16903,48 @@
   }
   function controls392(){
     if(!panel392){
-      panel392=document.createElement('div');
-      panel392.id='rail392';
-      panel392.style.cssText='position:fixed;bottom:calc(50px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:130;max-width:94vw;background:#20363af5;color:white;border:1px solid #92c3b9;border-radius:12px;padding:6px;box-shadow:0 3px 10px #0004;font:600 12px system-ui;touch-action:none';
-      panel392.innerHTML='<style>#rail392 button,#rail392 select{border:1px solid #73908f;border-radius:7px;background:#42565d;color:white;height:32px;font:bold 12px system-ui;padding:0 8px}#rail392 button:disabled{opacity:.4}#rail392 div{display:flex;align-items:center;gap:5px;white-space:nowrap}#rail392 input{width:105px;accent-color:#88e3c8;flex:1;min-width:50px}#rail392 output{flex:1;text-align:center}</style><div><select aria-label="Chỉnh cao độ"><option>Cả đoạn</option><option>Đầu A</option><option>Đầu B</option></select><button data-step="-1">Hạ</button><output></output><button data-step="1">Nâng</button></div><div style="margin-top:5px"><button id="shape392">Cung</button><label for="bend392">Bo</label><input id="bend392" type="range" min="-100" max="100" value="0"><button id="flat392">Thẳng</button></div>';
-      document.body.appendChild(panel392);
-      const sel=panel392.querySelector('select');
-      for(const b of panel392.querySelectorAll('[data-step]'))b.onclick=()=>{
-        const targets=sel.selectedIndex===1?[anchor390]:sel.selectedIndex===2?[end392]:[anchor390,end392];
-        const step=Number(b.dataset.step)*.25;
-        if(targets.some(q=>q.locked||q.z+step<1||q.z+step>10))return toast('Giữ đầu nối · Độ cao T1 đến T10');
-        for(const q of targets)q.z+=step;
+      const p=panel392=document.createElement('div');
+      p.id='rail392';
+      p.innerHTML=`<style>
+        #rail392:not([hidden]){display:flex;align-items:center;gap:5px;position:fixed;bottom:calc(52px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:130;width:min(326px,95vw);box-sizing:border-box;background:#22333cf7;color:#fff;border:1px solid #94adad;border-radius:11px;padding:5px 6px;box-shadow:0 3px 10px #0003;font:700 12px system-ui;touch-action:none;user-select:none}
+        #rail392 button{background:#90e1cb;color:#143f39;border:1px solid #b9f2df;border-radius:7px;height:35px;padding:0 9px;font:700 12px system-ui}
+        #rail392 button:disabled{opacity:.4}
+        #rail392 input{flex:1;min-width:40px;width:80px;height:32px;accent-color:#90e1cb;touch-action:none}
+        #rail392 output{color:#abf5d5;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums;cursor:grab;padding:9px 0}
+        #rail392 output:before{content:"⋮";color:white;padding-right:3px}
+      </style><label for="bend392">Uốn</label><input id="bend392" type="range" min="-100" max="100" value="0" aria-label="Uốn ray trái hoặc phải"><button data-step="-1">Hạ</button><output title="Kéo để di chuyển bảng"></output><button data-step="1">Nâng</button>`;
+      document.body.appendChild(p);
+      const grip=p.querySelector('output');
+      let drag;
+      grip.onpointerdown=e=>{
+        const r=p.getBoundingClientRect();drag=[e.clientX-r.left,e.clientY-r.top];grip.setPointerCapture(e.pointerId);
+      };
+      grip.onpointermove=e=>{
+        if(!drag)return;
+        p.style.transform='none';p.style.bottom='auto';
+        p.style.left=Math.max(0,Math.min(innerWidth-p.offsetWidth,e.clientX-drag[0]))+'px';
+        p.style.top=Math.max(0,Math.min(innerHeight-p.offsetHeight,e.clientY-drag[1]))+'px';
+      };
+      grip.onlostpointercapture=()=>{drag=null;};
+      window.addEventListener('resize',()=>{drag=null;p.removeAttribute('style');});
+      for(const b of p.querySelectorAll('[data-step]'))b.onclick=()=>{
+        if(!plan187?.sky)return;
+        for(const q of [anchor390,end392])if(!q.locked)q.z+=Number(b.dataset.step)*.25;
         refresh392();
       };
-      panel392.querySelector('input').oninput=e=>{bend392=+e.target.value;refresh392();};
-      panel392.querySelector('#shape392').onclick=()=>{s392=!s392;if(!bend392)bend392=25;refresh392();};
-      panel392.querySelector('#flat392').onclick=()=>{s392=false;bend392=0;refresh392();};
+      p.querySelector('input').oninput=e=>{
+        bend392=Math.abs(+e.target.value)<4?0:+e.target.value;refresh392();
+      };
     }
     panel392.hidden=!(skyMode390&&plan187?.sky&&anchor390&&end392);
     if(panel392.hidden)return;
-    const sel=panel392.querySelector('select');
-    sel.options[0].disabled=!!(anchor390.locked||end392.locked);
-    sel.options[1].disabled=!!anchor390.locked;sel.options[2].disabled=!!end392.locked;
-    if(sel.options[sel.selectedIndex]?.disabled)sel.selectedIndex=anchor390.locked?2:1;
-    for(const b of panel392.querySelectorAll('[data-step]'))b.disabled=!!(anchor390.locked&&end392.locked);
-    panel392.querySelector('#flat392').textContent=anchor390.locked||end392.locked?'Đặt lại':'Thẳng';
-    panel392.querySelector('output').textContent='T'+anchor390.z+' → T'+end392.z;
+    const targets=[anchor390,end392].filter(q=>!q.locked);
+    for(const b of panel392.querySelectorAll('[data-step]')){
+      const dz=Number(b.dataset.step)*.25;
+      b.disabled=!targets.length||targets.some(q=>q.z+dz<1||q.z+dz>10);
+    }
+    panel392.querySelector('output').textContent='T'+anchor390.z+(anchor390.z===end392.z?'':'→'+end392.z);
     panel392.querySelector('input').value=bend392;
-    panel392.querySelector('#shape392').textContent=s392?'Chữ S':'Cung';
   }
   function geometry392(a){
     if(a.art392)return a.art392;
