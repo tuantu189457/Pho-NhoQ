@@ -70,7 +70,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v385-street-mural';
+    badge.id='build-version307';badge.textContent='v386-tunnel-shoulders';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -10677,12 +10677,27 @@
     function splitSurface340(l){
       return l.above340??={...l,pts:cutRows340(l).filter(q=>q.h>=0),arrows:l.arrows?.filter(a=>a.every(q=>q.h>=0))};
     }
+    // Reserve shoulders inside the saved footprint. Opposing carriageways
+    // share a median, so only the outside of each gets a stopping strip.
+    function tunnelSection386(l){
+      if(l.section386)return l.section386;
+      const r=width(l.s)/2,n=count(l.s),inner=l.mate?l.inner:0;
+      const reserve=Math.min(.16,r*(inner?.54:.32));
+      const lo=-r+(inner===-1?.018:reserve),hi=r-(inner===1?.018:reserve);
+      const pitch=(hi-lo)/n;
+      return l.section386={lo,hi,pitch,inner,offset:j=>lo+j*pitch};
+    }
+    function tunnelPalette386(night){
+      return night?{road:'#202938',wall:'#58636e',shoulder:'#303c4d'}:
+        {road:'#364451',wall:'#ccc5a9',shoulder:'#52606a'};
+    }
     function tunnelShape340(l){
       let cache=geometry340.get(l);
       if(!cache)geometry340.set(l,cache=[]);
       const key=Number(lid340);
       if(cache[key])return cache[key];
       const shape=cache[key]={},r=width(l.s)/2;
+      const {lo,hi,pitch,inner,offset}=tunnelSection386(l);
       const runs=visibleTunnelRuns380(l);shape.partial=!lid340&&(l.ramp382||openRanges380(l).length>0);
       const path=(name,points,close=false)=>{
         const p=shape[name]??=new Path2D();
@@ -10719,12 +10734,15 @@
         path('opening383',rim(-1).concat(rim(1).reverse()),true);
       }
       if(lid340)path('mask',rows.map(q=>pt(q,-r-.10)).concat(rows.map(q=>pt(q,r+.10)).reverse()),true);
-      for(let j=1;j<count(l.s);j++)path('divider',edge(r*(2*j/count(l.s)-1)));
+      for(let j=1;j<count(l.s);j++)path('divider',edge(offset(j)));
       for(const sign of [-1,1]){
         const k=sign*r,outer=sign*(r+.055);
-        if(!lid340&&sign===l.inner&&l.mate){
-          path('median',edge(k));path('line',edge(k*.88));continue;
+        const boundary=sign<0?lo:hi;
+        if(sign===inner){
+          path('median',edge(k));path('line',edge(boundary));continue;
         }
+        path('shoulder386',edge(k).concat(edge(boundary).reverse()),true);
+        path('white386',edge(boundary));
         const top=rows.map(q=>pt(q,outer,lid340?Math.min(.035,q.h+.27):.035));
         path('wall',edge(k).concat(top.slice().reverse()),true);
         if(!lid340){
@@ -10755,16 +10773,18 @@
           for(const q of rows)if(Math.floor(q.d*2)!==Math.floor((q.d-.055)*2))
             path('upright',[pt(q,outer,.035),pt(q,outer,.15)]);
         }
-        path('coping',top);path('light',edge(k*.98));path('line',edge(k*.84));
+        path('coping',top);
       }
-      let next=1;
+      let next=rows[0].d+.74;
       for(const q of rows){
-        if(q.d<next)continue;
-        next+=2.3;
+        if(q.d<next||rows.at(-1).d-q.d<.46)continue;
+        next=q.d+2.3;
         const v=unit(q.dir),p=q.p;
-        for(const k of Array.from({length:count(l.s)},(_,j)=>r*((2*j+1)/count(l.s)-1))){
+        for(let j=0;j<count(l.s);j++){
+          const k=offset(j+.5),a=pitch*.22;
           const at=(x,y)=>project(add(add(p,v,x),normal(v),k+y),q.h);
-          path('arrow',[at(-.1,-.068),at(.11,0),at(-.1,.068)]);
+          path('arrow',[at(-.012,-a),at(.05,0),at(-.012,a)]);
+          path('arrow',[at(-.08,0),at(.045,0)]);
         }
         path('rib',[pt(q,-r),pt(q,r)]);
       }
@@ -10785,17 +10805,19 @@
           path('asphalt385',[P(-1,0),P(1,0),P(1,0,depth),P(-1,0,depth)],true);
           for(const sign of [-1,1]){
             const base=P(sign,0),d=delta(base,P(sign,0,.1)),across=delta(base,P(0,0));
-            if(d[0]*across[0]>0){
+            if(sign!==inner&&d[0]*across[0]>0){
               path('lining385',[base,P(sign,0,depth),P(sign,.92,depth),P(sign,.92)],true);
               path('trim385',[P(sign,.24),P(sign,.24,depth)]);
               for(const f of [.08,.53])path('lamp385',[P(sign,.73,depth*f),P(sign,.73,depth*(f+.25))]);
             }
-            path('edge385',[P(.86*sign,0),P(.86*sign,0,depth)]);
+            const x=(sign<0?lo:hi)/r;
+            if(sign!==inner)path('strip386',[P(sign,0),P(x,0),P(x,0,depth),P(sign,0,depth)],true);
+            path(sign===inner?'edge385':'white386inside',[P(x,0),P(x,0,depth)]);
             path('lamp385',[P(.62*sign,.89),P(.34*sign,.89)]);
           }
           for(let j=1;j<count(l.s);j++){
-            const x=2*j/count(l.s)-1;
-            for(const f of [.03,.55])path('dash385',[P(x,0,depth*f),P(x,0,depth*(f+.28))]);
+            const x=offset(j)/r;
+            path('dash385',[P(x,0),P(x,0,depth)]);
           }
         }
         path('lip',[at(-w,.035),at(w,.035),at(w,.035,-.12),at(-w,.035,-.12)],true);
@@ -10814,18 +10836,20 @@
         const s=tunnelShape340(l);if(!s.lip)continue;
         ctx.save();ctx.clip(s.road);
         for(let i=0;i<4;i++){
-          ctx.fillStyle='rgba(10,20,31,'+(.42-i*.1)+')';ctx.fill(s['shade'+i]);
+          ctx.fillStyle='rgba(10,20,31,'+(.10-i*.025)+')';ctx.fill(s['shade'+i]);
         }
         ctx.restore();
         if(s.mouth){
           ctx.save();ctx.clip(s.mouth);
           const fill=(k,c)=>{if(s[k]){ctx.fillStyle=c;ctx.fill(s[k]);}};
           const line=(k,c,w)=>{if(s[k]){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.stroke(s[k]);}};
-          fill('mouth',night?'#1c2c42':'#2c4051');
-          fill('lining385',night?'#425269':'#778997');
-          fill('asphalt385',night?'#2a3542':'#465361');
-          line('edge385','#d5ba73',.55);line('dash385','#dae1e4',.6);
-          line('trim385','#ffbc56',.95);
+          const colors=tunnelPalette386(night);
+          fill('mouth',colors.road);fill('lining385',colors.wall);
+          fill('asphalt385',colors.road);fill('strip386',colors.shoulder);
+          line('edge385','#f8ce69',.55);line('white386inside','#f4f5f1',.9);
+          ctx.setLineDash([3,3]);line('dash385','#f6f8fc',.65);ctx.setLineDash([]);
+          line('trim385','#ff9e49',.85);
+          ctx.fillStyle='rgba(10,20,31,.11)';ctx.fill(s.mouth);
           line('lamp385','#ffcf714d',2.4);line('lamp385','#fff2bb',1.1);
           ctx.restore();
         }
@@ -10905,13 +10929,15 @@
       }
       // Source-over with 76% opaque asphalt leaves 24% of the existing
       // terrain and all surface road types, confined to the actual excavation.
-      ctx.fillStyle=night?'#202938':'#364451';
+      const colors=tunnelPalette386(night);ctx.fillStyle=colors.road;
       ctx.globalAlpha=lid340?.76:1;
       for(const s of shapes)paintShape(s,'road');
       ctx.globalAlpha=1;
-      stroke('light','#fff4ab',1,[2,7]);stroke('line','#f8ce69',.55);
-      stroke('divider','#f6f8fc',.72,[3,3]);stroke('arrow','#fff',.85);
-      ctx.fillStyle=night?'#58636e':lid340?'#98a5ab':'#ccc5a9';
+      ctx.fillStyle=colors.shoulder;
+      for(const s of shapes)paintShape(s,'shoulder386');
+      stroke('white386','#f4f5f1',.9);stroke('line','#f8ce69',.55);
+      stroke('divider','#f6f8fc',.65,[3,3]);stroke('arrow','#fff',.64);
+      ctx.fillStyle=lid340?'#98a5ab':colors.wall;
       for(const s of shapes)paintShape(s,'wall');
       if(!lid340)for(const s of shapes)if(s.river385){
         ctx.save();ctx.clip(s.wall);
@@ -12447,6 +12473,13 @@
           if(profile&&!l.smooth339&&!l.edgeTravel283&&!l.merge){
             const [lo,hi]=profileAt334(profile.rows,t)||[-width(s)/2,width(s)/2];
             const p=add([q.gx,q.gy],normal(unit([q.hx,q.hy])),(lo+hi)/2);
+            return {...q,gx:p[0],gy:p[1]};
+          }
+          if(isBore340(s)&&!l.merge&&!l.edgeTravel283&&q.h<0){
+            const {offset,inner}=tunnelSection386(l);
+            const j=Math.floor((count(s)-(inner===1?1:0))/2);
+            const shift=offset(j+.5)*clamp247(-q.h/.25);
+            const p=add([q.gx,q.gy],normal(unit([q.hx,q.hy])),shift);
             return {...q,gx:p[0],gy:p[1]};
           }
           if(!l.taper313)return q;
