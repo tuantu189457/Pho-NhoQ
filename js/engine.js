@@ -12161,6 +12161,19 @@
       }
       return all?[...candidates.values()]:best;
     }
+    // Area erase uses ground-grid coordinates, not elevated screen projections.
+    function eraseArea377(rect){
+      const seen=new Set(),out=[];
+      for(const l of network().lanes){
+        if(seen.has(l.source)||isBore340(l.s)||Math.abs(l.source.h0||0)>.001||Math.abs(l.source.h1||0)>.001)continue;
+        for(let i=1;i<l.pts.length;i++){
+          const a=l.pts[i-1],b=l.pts[i];
+          if(Math.abs(a.h)>.001||Math.abs(b.h)>.001||!eraseSegment377(a.p,b.p,rect))continue;
+          seen.add(l.source);out.push({laneCut:{kind:'lane',s:l.source,h:0,d:0,inside:true,p:a.p}});break;
+        }
+      }
+      return out;
+    }
     function erasePicker252(world){
       if(state.undergroundView||eraseMode==='decor'){clearPicker252();return false;}
       const strips=[...erasePick250(world,true),...curveErasePick219(world,true)];
@@ -12186,7 +12199,7 @@
       ctx.restore();
     }
     const matches=(edge,end,s)=>Math.abs(dot(delta(edge.p,end.p),normal(edge.dir)))<width(s)*.72;
-    return {paintLens367,dragLayer355:()=>!!activeDraft.layer,priority340,halfGrid,buildGridVisible360,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost,rise,normalize,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
+    return {paintLens367,dragLayer355:()=>!!activeDraft.layer,priority340,halfGrid,buildGridVisible360,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost,rise,normalize,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,eraseArea377,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
   })();
 
   function curveDrawer215(grid){
@@ -15323,6 +15336,7 @@
   let eraseMode = 'all'; // 'all' = Phá hiện vật | 'decor' = Xóa vật trang trí
   let pendingEraseTiles = []; // Pending erase selection awaiting ✓ confirm
   let curveEraseDrag219=null,eraseHover250=null;
+  let eraseAreaDrag377=null,eraseAreas377=[];
   const DECOR_TILE_TYPES = new Set([
     'forest', 'park', 'fountain_park', 'playground', 'plaza', 'flower_bed',
     'bench', 'hedge', 'tree', 'bush', 'pond', 'gazebo', 'utility_pole', 'street_lamp', 'sidewalk_parking'
@@ -34516,7 +34530,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       ctx.restore();
     }
 
-    if (!(state.tool==='erase'&&eraseHover250)&&!mlActive235()&&!metroTool187(state.tool)&&previewTile && (state.tool === 'erase' || state.tool === 'move' || state.tool === 'power_line' || state.tool === 'water_pipe' || BUILDINGS[state.tool])) {
+    if (!(state.tool==='erase'&&(eraseHover250||eraseAreaDrag377?.dragged))&&!mlActive235()&&!metroTool187(state.tool)&&previewTile && (state.tool === 'erase' || state.tool === 'move' || state.tool === 'power_line' || state.tool === 'water_pipe' || BUILDINGS[state.tool])) {
       const { tx, ty } = previewTile;
       if (tx >= 0 && ty >= 0 && tx < MAP_SIZE && ty < MAP_SIZE) {
         const isPending = !!state.pendingTile;
@@ -35490,7 +35504,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(stroke201)previewWater201(ctx);
     drawUtilitySlots(ctx,isVis);
     drawPreviewOverlay(ctx, isNight);
-    curvePreview215(ctx,isNight);lanes237.ghost(ctx,isNight);paintErase250(ctx);
+    curvePreview215(ctx,isNight);lanes237.ghost(ctx,isNight);paintErase250(ctx);paintEraseArea377(ctx);
 
     ctx.restore(); // end world transform
 
@@ -36646,6 +36660,87 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       keep(cursor,hi);count+=intervals.length;
     }return {out,count};
   }
+  // v377: drag two opposite grid corners; a tap retains the precision picker.
+  function eraseRect377(a,b){
+    const clamp=v=>Math.max(0,Math.min(MAP_SIZE-1,v));
+    return {x0:clamp(Math.min(a.tx,b.tx)),y0:clamp(Math.min(a.ty,b.ty)),x1:clamp(Math.max(a.tx,b.tx)),y1:clamp(Math.max(a.ty,b.ty))};
+  }
+  function eraseSegment377(a,b,r){
+    let lo=0,hi=1;
+    for(let i=0;i<2;i++){
+      const min=(i?r.y0:r.x0)-.5,max=(i?r.y1:r.x1)+.5,d=b[i]-a[i];
+      if(Math.abs(d)<1e-9){if(a[i]<min||a[i]>max)return false;continue;}
+      const u=(min-a[i])/d,v=(max-a[i])/d;
+      lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));
+      if(lo>hi)return false;
+    }
+    return true;
+  }
+  function paintEraseArea377(ctx){
+    if(state.tool!=='erase')return;
+    const rects=eraseAreaDrag377?.dragged?[...eraseAreas377,eraseAreaDrag377.rect]:eraseAreas377;
+    if(!rects.length)return;
+    ctx.save();
+    for(const r of rects){
+      isoFootprintPath(ctx,r.x0,r.y0,r.x1-r.x0+1,r.y1-r.y0+1,0);
+      ctx.fillStyle='rgba(255,55,55,.29)';ctx.fill();
+      ctx.strokeStyle='rgba(255,45,45,.95)';ctx.lineWidth=1.7/state.cam.zoom;ctx.stroke();
+      ctx.beginPath();
+      const line=(x0,y0,x1,y1)=>{const a=gridToIso(x0,y0),b=gridToIso(x1,y1);ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);};
+      for(let x=r.x0;x<r.x1;x++)line(x+.5,r.y0-.5,x+.5,r.y1+.5);
+      for(let y=r.y0;y<r.y1;y++)line(r.x0-.5,y+.5,r.x1+.5,y+.5);
+      ctx.strokeStyle='rgba(255,75,75,.85)';ctx.lineWidth=.85/state.cam.zoom;ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function queueEraseArea377(r){
+    const before=pendingEraseTiles.length, additions=[];
+    const ground=new Set(),fixtures=new Set(),rails=new Set(),lanes=new Set(),curves=new Map();
+    for(const p of pendingEraseTiles){
+      if(p.laneCut){lanes.add(p.laneCut.s);continue;}
+      if(p.curveCut){if(!curves.has(p.curveCut.c))curves.set(p.curveCut.c,new Set());curves.get(p.curveCut.c).add(p.curveCut.k);continue;}
+      if(p.metroKey){rails.add(p.metroKey);continue;}
+      if(p.areaFixture){fixtures.add(p.areaFixture);continue;}
+      const o=state.undergroundView?null:getOrigin(p.tx,p.ty);
+      ground.add((o?.x??p.tx)+','+(o?.y??p.ty));
+    }
+    for(let y=r.y0;y<=r.y1;y++)for(let x=r.x0;x<=r.x1;x++){
+      if(state.undergroundView){
+        const key=x+','+y;if(!ground.has(key)&&canEraseTile(x,y)){ground.add(key);additions.push({tx:x,ty:y,areaGround:true});}
+        continue;
+      }
+      const o=getOrigin(x,y);
+      if(o&&(eraseMode!=='decor'||isDecorEntity(o.cell?.type))&&!debt81(o.cell)){
+        const key=o.x+','+o.y;
+        if(!ground.has(key)){ground.add(key);additions.push({tx:o.x,ty:o.y,areaGround:true});}
+      }
+    }
+    if(!state.undergroundView){
+      for(const f of state.streetFixtures||[])if(f.tx>=r.x0&&f.tx<=r.x1&&f.ty>=r.y0&&f.ty<=r.y1&&!fixtures.has(f)){
+        fixtures.add(f);additions.push({tx:f.tx,ty:f.ty,areaFixture:f});
+      }
+      if(eraseMode!=='decor'){
+        // Bridges, ramps and tunnels are intentionally left to the precision tap picker.
+        for(const p of lanes237.eraseArea377(r))if(!lanes.has(p.laneCut.s)){lanes.add(p.laneCut.s);additions.push(p);}
+        for(const {c,g} of curveTopology215().items){
+          if(Math.abs(c.base243||0)>.001)continue;
+          const base=g.base||g,start=g.clip?.[0]||0,end=g.clip?.[1]??base.total,n=Math.max(1,Math.ceil((end-start)/(g.roadType==='double'?1.5:1)));
+          const seen=curves.get(c)||new Set();curves.set(c,seen);
+          for(let j=1;j<g.nodes.length;j++){
+            const a=g.nodes[j-1],b=g.nodes[j];
+            if(!eraseSegment377(a.p,b.p,r))continue;
+            const k=Math.min(n-1,Math.max(0,Math.floor((a.s+b.s)*.5/g.total*n)));
+            if(seen.has(k))continue;
+            seen.add(k);const from=start+(end-start)*k/n,to=start+(end-start)*(k+1)/n;
+            additions.push({curveCut:{c,k,a:from,b:to,preview:curveClip219(base,from,to,false)}});
+          }
+        }
+      }
+    }
+    for(const p of additions)pendingEraseTiles.push(p);
+    if(pendingEraseTiles.length>before){eraseAreas377.push(r);playSfx('click');}
+    refreshEraseBanner();
+  }
   function getEraseBannerText() {
     const base = (eraseMode === 'decor') ? 'Xóa vật trang trí' : 'Phá hiện vật';
     if (!pendingEraseTiles.length) return base;
@@ -36661,7 +36756,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
   }
   function clearPendingErase() {
-    pendingEraseTiles = [];curveEraseDrag219=null;eraseHover250=null;
+    pendingEraseTiles = [];curveEraseDrag219=null;eraseHover250=null;eraseAreaDrag377=null;eraseAreas377=[];
     if (state.tool === 'erase') refreshEraseBanner();
   }
   function queuePendingErase(tx, ty, worldPt = null) {
@@ -36698,7 +36793,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const list = pendingEraseTiles.slice();
     const cut=curveErasePlan219(state.curveRoads||[],list);
     if(cut.out.length>128){toast('Quá giới hạn 128 đoạn cong. Hãy xóa bớt đoạn trước.');return;}
-    pendingEraseTiles = [];curveEraseDrag219=null;
+    pendingEraseTiles = [];curveEraseDrag219=null;eraseAreaDrag377=null;eraseAreas377=[];
     pushUndoSnapshot();
     const laneCuts=new Set(list.filter(p=>p.laneCut).map(p=>p.laneCut.s));
     const laneCount=state.lanes237.filter(s=>laneCuts.has(s)).length;
@@ -36725,7 +36820,12 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         if (u.power || u.water) { u.power = false; u.water = false; count++; }
         continue;
       }
-      if (!item.gridCut252 && Array.isArray(state.streetFixtures)) {
+      if(item.areaFixture){
+         const i=state.streetFixtures?.indexOf(item.areaFixture)??-1;
+         if(i>=0){const rem=state.streetFixtures.splice(i,1)[0];markRoadYardDirty();totalRef+=Math.floor((BUILDINGS[rem.kind]?.cost||5)*.5);count++;}
+         continue;
+       }
+       if (!item.areaGround && !item.gridCut252 && Array.isArray(state.streetFixtures)) {
         let fIdx = -1, bestDist = Infinity;
         for (let i = 0; i < state.streetFixtures.length; i++) {
           const f = state.streetFixtures[i];
@@ -37152,9 +37252,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       dragStart = { x: e.clientX, y: e.clientY };
       camStart = { x: state.cam.x, y: state.cam.y };
       curveEraseDrag219=null;
-      if(state.tool==='erase'&&!cityView173){
-        const hit=infrastructurePick250(screenToWorld(e.clientX,e.clientY));eraseHover250=hit;
-        if(hit)curveEraseDrag219={id:e.pointerId,first:hit,last:hit,x:e.clientX,y:e.clientY,dragged:false};
+      if(state.tool==='erase'&&!cityView173&&!zoneState.active){
+        const a=screenToTile(e.clientX,e.clientY);
+        eraseAreaDrag377={id:e.pointerId,anchor:a,rect:eraseRect377(a,a),dragged:false};
+        return;
       }
       if(tool201(state.tool)){stroke201={cells:new Map()};dragWater201(e);return;}
       if (zoneState.active) {
@@ -37188,7 +37289,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         placeUnderground(tx, ty, state.tool);
       }
     } else if (activePointers.size === 2) {
-      curveEraseDrag219=null;
+      curveEraseDrag219=null;eraseAreaDrag377=null;eraseHover250=null;
       if(drag187&&roadDragging){plan187=null;updateModeBanner(bName(state.tool),false);}
       stroke201=null;
       drag187=null;
@@ -37203,7 +37304,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
   canvas.addEventListener('pointermove', (e) => {
     if(activePointers.size<2){
-      if(state.tool==='erase'&&!cityView173&&!lanes237.pickerActive252())eraseHover250=infrastructurePick250(screenToWorld(e.clientX,e.clientY));
+      if(state.tool==='erase'&&!cityView173&&!eraseAreaDrag377&&!lanes237.pickerActive252())eraseHover250=infrastructurePick250(screenToWorld(e.clientX,e.clientY));
       state.hoverTile = mlActive235()?mlInput235(screenToWorld(e.clientX,e.clientY)):screenToTile(e.clientX, e.clientY);
       if(state.tool==='forest')treeHover164=treePick164(state.hoverTile.tx,state.hoverTile.ty,screenToWorld(e.clientX,e.clientY),state.pendingRoads||[]);
       else if(movingTree165())treeHover164=treeMoveTarget165(state.hoverTile.tx,state.hoverTile.ty,screenToWorld(e.clientX,e.clientY));
@@ -37264,6 +37365,15 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const dx = e.clientX - dragStart.x;
     const dy = e.clientY - dragStart.y;
 
+    if(eraseAreaDrag377&&state.tool==='erase'&&activePointers.size===1&&eraseAreaDrag377.id===e.pointerId){
+      const d=eraseAreaDrag377;
+      if(d.dragged||Math.hypot(dx,dy)>8){
+        if(!d.dragged){d.dragged=true;lanes237.clearPicker252();eraseHover250=null;}
+        d.rect=eraseRect377(d.anchor,screenToTile(e.clientX,e.clientY));
+        isDragging=true;isPanning=false;
+      }
+      return;
+    }
     if(curveEraseDrag219&&state.tool==='erase'&&activePointers.size===1&&curveEraseDrag219.id===e.pointerId){
       const d=curveEraseDrag219;
       if(d.dragged||Math.hypot(dx,dy)>8){
@@ -37356,6 +37466,11 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const wasSingle = activePointers.size === 1, wasPinch61=activePointers.size===2&&activePointers.has(e.pointerId);
     activePointers.delete(e.pointerId);
     canvas.classList.remove('dragging');
+    const area=eraseAreaDrag377;eraseAreaDrag377=null;
+    if(area?.id===e.pointerId&&wasSingle&&state.tool==='erase'&&(area.dragged||Math.hypot(e.clientX-dragStart.x,e.clientY-dragStart.y)>8)){
+      lanes237.clearPicker252();eraseHover250=null;isDragging=false;isPanning=false;
+      queueEraseArea377(eraseRect377(area.anchor,screenToTile(e.clientX,e.clientY)));return;
+    }
     const cutDrag=curveEraseDrag219;curveEraseDrag219=null;
     if(cutDrag?.dragged&&wasSingle){isDragging=false;isPanning=false;return;}
     if(wasPinch61||isDragging)lanes237.clearPicker252();
@@ -37404,7 +37519,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
   });
   canvas.addEventListener('pointercancel', (e) => {
-    curveEraseDrag219=null;
+    curveEraseDrag219=null;eraseAreaDrag377=null;
     stroke201=null;
     if(drag187&&roadDragging){plan187=null;updateModeBanner(bName(state.tool),false);}
     drag187=null;roadDragging=false;
@@ -37831,6 +37946,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     plan187=null;drag187=null;
     if(retiredCommercial161.has(t)||(t===NOIR_BANK144.id&&!tyMode110))t='select';
     if(t!=='curve215')curveReset215();
+    eraseAreaDrag377=null;eraseAreas377=[];
     if(t!=='erase')eraseHover250=null;
     state.tool = t;lanes237.reset();
     treeHover164=null;
