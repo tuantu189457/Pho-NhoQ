@@ -70,7 +70,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v382-open-ramps';
+    badge.id='build-version307';badge.textContent='v383-ground-cut';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -10660,6 +10660,11 @@
       const edge=k=>rows.map(q=>pt(q,k));
       if(rows.length<2)continue;
       path('road',edge(-r).concat(edge(r).reverse()),true);
+      if(!lid340){
+        // The excavation stops at ground level regardless of pavement depth.
+        const rim=sign=>rows.map(q=>pt(q,sign*(r+(l.mate&&l.inner===sign?(l.seam258||0):.055)),0));
+        path('opening383',rim(-1).concat(rim(1).reverse()),true);
+      }
       if(lid340)path('mask',rows.map(q=>pt(q,-r-.10)).concat(rows.map(q=>pt(q,r+.10)).reverse()),true);
       for(let j=1;j<count(l.s);j++)path('divider',edge(r*(2*j/count(l.s)-1)));
       for(const sign of [-1,1]){
@@ -10699,12 +10704,6 @@
         // Thin slab at the ground plane. Surface streets render over it.
         if(at(0,0,.1)[1]>at(0,0)[1])
           path('mouth',[pt(q,-r),pt(q,r),at(r,0),at(-r,0)],true);
-        else if(runs.length===1){
-          const a=at(-w,0),b=at(w,0),v=unit(delta(a,b)),n=normal(v);
-          const d=Math.sign(dot(n,delta(a,at(0,0,.1))))*4096;
-          const left=add(a,v,-4096),right=add(b,v,4096);
-          if(d)path('cutPlane',[left,right,add(right,n,d),add(left,n,d)],true);
-        }
         path('lip',[at(-w,.035),at(w,.035),at(w,.035,-.12),at(-w,.035,-.12)],true);
         path('rim',[at(-w,.035),at(w,.035)]);
         for(let i=0;i<4;i++){
@@ -10719,14 +10718,13 @@
       ctx.save();ctx.setLineDash([]);
       for(const l of view.bores){
         const s=tunnelShape340(l);if(!s.lip)continue;
-        ctx.save();if(s.cutPlane)ctx.clip(s.cutPlane);ctx.clip(s.road);
+        ctx.save();ctx.clip(s.road);
         for(let i=0;i<4;i++){
           ctx.fillStyle='rgba(10,20,31,'+(.72-i*.18)+')';ctx.fill(s['shade'+i]);
         }
         ctx.restore();
         if(s.mouth){ctx.fillStyle='#101b26';ctx.fill(s.mouth);}
-        ctx.fillStyle='#c6c5b7';ctx.fill(s.lip);
-        ctx.strokeStyle='#505a60';ctx.lineWidth=1.35;ctx.stroke(s.rim);
+
       }
       ctx.restore();
     }
@@ -10783,13 +10781,22 @@
       const shapes=view.bores.map(tunnelShape340);
       function paintShape(s,key,outline=false){
         if(!s[key])return;
-        if(s.cutPlane){ctx.save();ctx.clip(s.cutPlane);}
         if(outline)ctx.stroke(s[key]);else ctx.fill(s[key]);
-        if(s.cutPlane)ctx.restore();
       }
       function stroke(name,color,w,dash=[]){
         ctx.setLineDash(dash);ctx.lineWidth=w;ctx.strokeStyle=color;
         for(const s of shapes)paintShape(s,name,true);
+      }
+      // Adjacent lanes and consecutive spans share one hole. Clip once so the
+      // foreground soil hides walls, markings, portal shadows and vehicles alike.
+      if(!lid340){
+        if(view.geometry383!==geometry340){
+          view.geometry383=geometry340;
+          view.opening383=new Path2D();
+          for(const s of shapes)if(s.opening383)view.opening383.addPath(s.opening383);
+        }
+        ctx.save();ctx.clip(view.opening383);
+        ctx.fillStyle=night?'#161e28':'#27323b';ctx.fill(view.opening383);
       }
       // Source-over with 76% opaque asphalt leaves 24% of the existing
       // terrain and all surface road types, confined to the actual excavation.
@@ -10802,8 +10809,6 @@
       ctx.fillStyle=night?'#58636e':lid340?'#98a5ab':'#ccc5a9';
       for(const s of shapes)paintShape(s,'wall');
       stroke('base','#665f50',1.15);stroke('median','#acb09e',1.8);
-      stroke('upright','#606b74',.75);stroke('rail','#636e73',.8);
-      stroke('coping','#56616e',2.6);stroke('coping','#ccd4d8',1.25);
       if(lid340){
         stroke('rib','#baf5ff66',.45);
         stroke('road','#acf3ff',.55,[3,3]);
@@ -10817,9 +10822,18 @@
         if(!lid340&&shape?.partial&&!shape.road)continue;
         if(!lid340&&!shape?.partial&&car.z<=ROOF340)continue;
         ctx.save();
-        if(!lid340&&shape?.partial){ctx.clip(shape.road);if(shape.cutPlane)ctx.clip(shape.cutPlane);}
+        if(!lid340&&shape?.partial){ctx.clip(shape.road);}
         trafficDrawVehicle(ctx,car,night);ctx.restore();
       }
+      if(!lid340){
+        gates340(ctx,view);
+        ctx.restore();
+        ctx.fillStyle=night?'#737977':'#c6c5b7';
+        for(const s of shapes)if(s.lip)ctx.fill(s.lip);
+        stroke('rim','#505a60',1.15);
+      }
+      stroke('upright','#606b74',.75);stroke('rail','#636e73',.8);
+      stroke('coping','#56616e',2.6);stroke('coping','#ccd4d8',1.25);
       if(lid340)capture340(ctx,view,shapes);
       ctx.restore();
     }
@@ -10894,7 +10908,6 @@
       }
       if(!cars){
         paintTunnel340(ctx,net.view277,belowCars,night);
-        if(!lid340)gates340(ctx,net.view277);
         deckLayer(net.view277.ground,0);paintMedian261(ctx,medianLevels261.get(0),night);
         for(const group of net.view277.levels.values())for(const l of group)draw(ctx,l,night,'shadow');
       }else{
