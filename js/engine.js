@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v373-tap-curve-params';
+    badge.id='build-version307';badge.textContent='v374-fixed-curve-ends';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -6823,6 +6823,7 @@
       const plan=mergeParts344(state.lanes237,{end:a.p2,lane:{source:a.p2.s},cuts},{},[s]);
       if(!plan)return toast(lastObstacle348?obstacleText348(lastObstacle348):'Kiểm tra lại điểm nối');
       plan.snap345=!points.length;
+      if(a.forceCircle370&&(dist(plan.candidate.from,pen.p)>1e-7||dist(plan.candidate.to,a.p2.p)>1e-7||plan.candidate.h0!==pen.h||plan.candidate.h1!==a.p2.h))return toast('Hai đầu đã khóa · không thể nối');
       applyPenMerge287(plan);
     }
     function tapAction355(action){
@@ -11714,6 +11715,10 @@
       boForm373.style.cssText='display:none;flex-basis:100%;width:100%;box-sizing:border-box;flex-wrap:wrap;gap:4px;align-items:center;padding:5px;border:1px solid #64748b;border-radius:6px;color:#fff;font:11px system-ui';
       boForm373.innerHTML='<label style="display:flex;align-items:center;gap:3px">Góc (°) <input type="number" inputmode="decimal" data-ba373 min="3" max="270" step="any" style="width:62px;color:#111;background:#fff"></label><label style="display:flex;align-items:center;gap:3px">D (ô) <input type="number" inputmode="decimal" data-bd373 min="0" step="any" style="width:62px;color:#111;background:#fff"></label><div data-bs373 style="width:100%;font-size:11px"></div><button type="button" data-bc373>Lấy thông số</button><button type="button" data-bapply373>Áp dụng</button><button type="button" data-bclose373>Đóng</button>';
       boBox373.appendChild(boForm373);
+      boBox373.style.setProperty('grid-column','1 / -1','important');boBox373.style.setProperty('width','100%','important');boBox373.style.setProperty('max-width','none','important');boBox373.style.setProperty('min-width','0','important');
+      for(const btn of boBox373.querySelectorAll('button')){btn.style.setProperty('white-space','nowrap','important');btn.style.setProperty('flex','0 0 auto','important');}
+      for(const label of boForm373.querySelectorAll('label')){label.style.setProperty('white-space','nowrap','important');label.style.setProperty('flex','1 1 110px','important');label.style.setProperty('min-width','0','important');}
+      boForm373.style.setProperty('flex','0 0 100%','important');boForm373.style.setProperty('max-width','none','important');
       const ba373=boForm373.querySelector('[data-ba373]'),bd373=boForm373.querySelector('[data-bd373]'),bs373=boForm373.querySelector('[data-bs373]'),apply373=boForm373.querySelector('[data-bapply373]');
       const read373=()=>{
         const angle=ba373.valueAsNumber,D=bd373.valueAsNumber,R=D/2,rad=angle*Math.PI/180;
@@ -11723,18 +11728,17 @@
       };
       const refresh373=()=>{
         const p=read373(),b=activeDraft.p2;
-        const fixed=!!(b?.s||b?.edge354||b?.head276||b?.anchor||b?.tangent);
-        const mismatch=!!(pen&&b&&Math.abs(dist(pen.p,b.p)-p.chord)>1e-5);
-        const blocked=fixed&&mismatch;
-        bs373.textContent=!p.ok?'Nhập góc 3–270° và D hợp lệ':blocked?'Hai đầu không khớp: cần khoảng cách '+p.chord.toFixed(3)+' ô': 'R='+p.R.toFixed(3)+' ô · L='+(p.R*p.rad).toFixed(3)+' ô'+(mismatch?' · Dời đầu tự do':'');
+        const mismatch=!!(pen&&b&&Math.abs(dist(pen.p,b.p)-p.chord)>.015);
+        const blocked=mismatch;
+        bs373.textContent=!p.ok?'Nhập góc 3–270° và D hợp lệ':blocked?'Hai đầu không khớp: cần khoảng cách '+p.chord.toFixed(2)+' ô': 'R='+p.R.toFixed(2)+' ô · L='+(p.R*p.rad).toFixed(2)+' ô';
         apply373.disabled=!p.ok||!pen||!b||blocked;
       };
       const show373=open=>{
         boForm373.style.display=open?'flex':'none';boButton373.setAttribute('aria-expanded',String(open));
         if(open){
           const a=activeDraft,s=a.shape?.stroke;
-          if(circle354(s)){ba373.value=String(Number(((s.arc242.span||1)*90).toFixed(8)));bd373.value=String(Number((2*dist(s.from,s.arc242.center)).toFixed(8)));}
-          else{ba373.value='180';bd373.value=pen&&a.p2?String(Number(dist(pen.p,a.p2.p).toFixed(8))):'';}
+          if(circle354(s)){ba373.value=String(Number(((s.arc242.span||1)*90).toFixed(1)));bd373.value=String(Number((2*dist(s.from,s.arc242.center)).toFixed(2)));}
+          else{ba373.value='180';bd373.value=pen&&a.p2?String(Number(dist(pen.p,a.p2.p).toFixed(2))):'';}
           refresh373();
         }
         layout252();
@@ -11744,26 +11748,26 @@
       ba373.oninput=bd373.oninput=refresh373;
       boForm373.querySelector('[data-bc373]').onclick=()=>{
         if(!(lastArcR>0&&lastArcL>0))return toast('Chọn cung có sẵn và lấy R trước');
-        ba373.value=String(Number((lastArcL/lastArcR*180/Math.PI).toFixed(8)));bd373.value=String(Number((2*lastArcR).toFixed(8)));refresh373();
+        ba373.value=String(Number((lastArcL/lastArcR*180/Math.PI).toFixed(1)));bd373.value=String(Number((2*lastArcR).toFixed(2)));refresh373();
       };
       apply373.onclick=()=>{
         const a=activeDraft,b=a.p2,p=read373();
         if(!p.ok||!pen||!b)return toast('Chấm đủ hai đầu cung trước');
         if(edgeEnabled354||a.refChain||pen.edge354||b.edge354)return toast('Tắt Mép trước khi đặt thông số chính xác');
         const oldChord=dist(pen.p,b.p);if(oldChord<.05)return toast('Hai đầu quá gần');
-        const mismatch=Math.abs(oldChord-p.chord)>1e-5;
-        if(mismatch&&(b.s||b.edge354||b.head276||b.anchor||b.tangent))return toast('Không dời đầu nối đã gắn');
-        const axis=unit(delta(pen.p,b.p)),to=mismatch?add(pen.p,axis,p.chord):b.p;
+        if(Math.abs(oldChord-p.chord)>.015)return toast('Hai đầu đã khóa: góc và D không khớp');
+        const axis=unit(delta(pen.p,b.p)),to=b.p;
+        const actualR=oldChord/(2*Math.sin(p.rad/2)),actualH=actualR*(1-Math.cos(p.rad/2));
         if(!isInBounds(...to.map(Math.round)))return toast('Cung nằm ngoài bản đồ');
         const side=a.curveSide||side358(pen.p,b.p,a.p1?.p||mix(pen.p,b.p,.5))||1;
-        const mid=add(mix(pen.p,to,.5),normal(axis),-side*p.h);
+        const mid=add(mix(pen.p,to,.5),normal(axis),-side*actualH);
         const arc=circleThrough358(pen.p,to,mid);
-        if(!arc||Math.abs((arc.span||1)*90-p.angle)>1e-5||Math.abs(dist(pen.p,arc.center)-p.R)>1e-5||!validArc({from:pen.p,to,h0:pen.h,h1:b.h,laneCount,arc242:arc}))return toast('Thông số vượt giới hạn cung hoặc số làn');
-        const old={...a};
-        a.p2=mismatch?{p:to,h:b.h}:b;a.straight=false;a.forceCircle370=true;a.preferCircle358=true;a.radiusMatch365=false;a.perfectArc358=null;a.curveSide=side;
+        if(!arc||Math.abs((arc.span||1)*90-p.angle)>1e-5||Math.abs(dist(pen.p,arc.center)-actualR)>1e-5||!validArc({from:pen.p,to,h0:pen.h,h1:b.h,laneCount,arc242:arc}))return toast('Thông số vượt giới hạn cung hoặc số làn');
+        const old={...a},p0=pen.p.slice(),p2=b.p.slice(),h0=pen.h,h2=b.h;
+        a.p2=b;a.straight=false;a.forceCircle370=true;a.preferCircle358=true;a.radiusMatch365=false;a.perfectArc358=null;a.curveSide=side;
         a.p1={p:mid,h:(pen.h+b.h)/2};buildTap355();
         const result=a.shape?.stroke;
-        if(!circle354(result)||Math.abs(dist(result.from,result.arc242.center)-p.R)>1e-5||Math.abs((result.arc242.span||1)*90-p.angle)>1e-5){Object.assign(a,old);tapUI355();return toast('Không thể giữ chính xác cung này');}
+        if(!circle354(result)||dist(result.from,p0)>1e-7||dist(result.to,p2)>1e-7||result.h0!==h0||result.h1!==h2||Math.abs(dist(result.from,result.arc242.center)-actualR)>1e-5||Math.abs((result.arc242.span||1)*90-p.angle)>1e-5){Object.assign(a,old);tapUI355();return toast('Không thể giữ chính xác cung này');}
         show373(false);tapUI355();
       };
       for(const ev of ['pointerdown','pointermove','pointerup','touchstart','touchmove','touchend'])boForm373.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
@@ -11795,7 +11799,7 @@
       };
       const showParams372=open=>{
         paramBox372.style.display=open?'flex':'none';paramButton372.setAttribute('aria-expanded',String(open));
-        if(open){angle372.value=String(Number((sweep309(dpadLength300(),radius301())*180/Math.PI).toFixed(8)));diameter372.value=String(Number((2*radius301()).toFixed(8)));refreshParams372();}
+        if(open){angle372.value=String(Number((sweep309(dpadLength300(),radius301())*180/Math.PI).toFixed(1)));diameter372.value=String(Number((2*radius301()).toFixed(2)));refreshParams372();}
         layout252();
       };
       paramButton372.onclick=()=>showParams372(paramBox372.style.display==='none');
@@ -11803,7 +11807,7 @@
       angle372.oninput=diameter372.oninput=refreshParams372;
       paramBox372.querySelector('[data-copy372]').onclick=()=>{
         if(!(lastArcR>0&&lastArcL>0)){toast('Chọn cung có sẵn và bấm Lấy R trước');return;}
-        diameter372.value=String(Number((2*lastArcR).toFixed(8)));angle372.value=String(Number((lastArcL/lastArcR*180/Math.PI).toFixed(8)));refreshParams372();
+        diameter372.value=String(Number((2*lastArcR).toFixed(2)));angle372.value=String(Number((lastArcL/lastArcR*180/Math.PI).toFixed(1)));refreshParams372();
       };
       paramBox372.querySelector('[data-apply372]').onclick=()=>{
         const p=params372();if(!p.ok)return;
