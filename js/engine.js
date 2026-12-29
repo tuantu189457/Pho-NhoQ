@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v358-3tap-flip-lock-keep-side';
+    badge.id='build-version307';badge.textContent='v358-3tap-flip-lock-perfect-arc';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -6008,7 +6008,7 @@
     let cycle353=null;
     // The pen is P0 for both editors. Handles and the sampled path belong to
     // the draft only; no lane or undo entry is created while moving them.
-    const activeDraft={three:false,get p0(){return pen;},p1:null,p2:null,straight:false,height:0,shape:null,drag:null,rayHitTarget:null,rayMemo357:null,curveSide:0,p0DirSign:1,p2DirSign:1,preferCircle358:false};
+    const activeDraft={three:false,get p0(){return pen;},p1:null,p2:null,straight:false,height:0,shape:null,drag:null,rayHitTarget:null,rayMemo357:null,curveSide:0,p0DirSign:1,p2DirSign:1,preferCircle358:false,circularSubSpan:null,perfectArc358:null};
     // During a drag the existing RAF composites just the changing handles
     // over the paused map. The normal renderer still owns camera changes.
     function dragFrame355(){
@@ -6037,7 +6037,7 @@
     }
     function clearHandles355(){
       dropLayer355();
-      Object.assign(activeDraft,{p1:null,p2:null,straight:false,shape:null,drag:null,move:null,imported:null,rayHitTarget:null,rayMemo357:null,curveSide:0,p0DirSign:1,p2DirSign:1,preferCircle358:false,axisOverride358:false});
+      Object.assign(activeDraft,{p1:null,p2:null,straight:false,shape:null,drag:null,move:null,imported:null,rayHitTarget:null,rayMemo357:null,curveSide:0,p0DirSign:1,p2DirSign:1,preferCircle358:false,axisOverride358:false,circularSubSpan:null,perfectArc358:null});
     }
     function ground355(world,h){
       const x=world.x/ISO_HW,y=(world.y+ROAD_Z+h*rise)/ISO_HH;
@@ -6169,6 +6169,7 @@
       a.curveSide=side358(s.from,s.to,m.p)||a.curveSide||1;
       a.p0DirSign=pen?.tangent&&dot(pen.tangent,sourcePoint247(s,0).tangent)<0?-1:1;
       a.p2DirSign=1;a.axisOverride358=false;a.preferCircle358=!!s.arc242?.center;
+      a.perfectArc358=null;refreshCircular358();
     }
     function circleWithCenter358(from,to,center,turn){
       const x=delta(center,from),y=delta(center,to),r=norm(x);
@@ -6180,7 +6181,7 @@
     }
     function circleThrough358(from,to,F){
       const v=delta(from,to),L=norm(v),u=unit(v),n=normal(u),w=delta(from,F),x=dot(w,u),y=dot(w,n);
-      if(L<.05||Math.abs(y)<.015)return null;
+      if(L<.05||Math.abs(L*y)<1e-4)return null;
       const center=add(mix(from,to,.5),n,(x*x+y*y-L*x)/(2*y));
       return circleWithCenter358(from,to,center,-Math.sign(y));
     }
@@ -6234,12 +6235,121 @@
       }
       return best||fallback;
     }
+
+    // The engine's center/turn/span representation evaluates a true circle
+    // analytically at every station, including sweeps greater than 90 degrees.
+    // No single cubic approximation, extra save schema, or RAF curvature scan.
+    function curvatureSpan358(s){
+      const rows=Array.from({length:29},(_,i)=>sourcePoint247(s,i/28));
+      const lengths=[0],ks=[];
+      for(let i=1;i<rows.length;i++)lengths.push(lengths[i-1]+dist(rows[i-1].p,rows[i].p));
+      for(let i=1;i<28;i++){
+        const a=delta(rows[i-1].p,rows[i].p),b=delta(rows[i].p,rows[i+1].p);
+        const k=2*dot(normal(a),b)/(norm(a)*norm(b)*norm(add(a,b,1))||1);
+        ks.push(Math.abs(k)>=1/18&&Math.abs(k)<=1/.85?k:0);
+      }
+      const median=values=>{const v=values.slice().sort((a,b)=>a-b),m=v.length>>1;return v.length%2?v[m]:(v[m-1]+v[m])/2;};
+      let best=null,bestLength=0;
+      // Bounded 27 samples, computed only on draft edits; not on paint.
+      for(let i=0;i<ks.length;i++){
+        if(!ks[i])continue;
+        const v=[];
+        for(let j=i;j<ks.length;j++){
+          if(!ks[j]||Math.sign(ks[j])!==Math.sign(ks[i]))break;
+          v.push(ks[j]);const m=median(v);
+          if(v.some(k=>Math.abs(k-m)>.14*Math.abs(m)))continue;
+          const startIdx=i,endIdx=j+2,len=lengths[endIdx]-lengths[startIdx];
+          const sweep=v.reduce((sum,k,n)=>sum+Math.abs(k)*(lengths[i+n+2]-lengths[i+n])/2,0);
+          if(sweep<25*Math.PI/180||len<=bestLength)continue;
+          bestLength=len;best={startIdx,endIdx,R_med:1/Math.abs(m),isFullArc:false,rows};
+        }
+      }
+      if(best){
+        const arc=circleThrough358(s.from,s.to,rows[14].p);
+        const radial=arc?Math.max(...rows.map(q=>Math.abs(dist(arc.center,q.p)-dist(arc.center,s.from))))/dist(arc.center,s.from):Infinity;
+        best.isFullArc=bestLength/Math.max(1e-9,lengths[28])>=.88||radial<=.08;
+        if(best.isFullArc){best.startIdx=0;best.endIdx=28;}
+      }
+      return best;
+    }
+    function refreshCircular358(){
+      const a=activeDraft,g=a.shape;
+      a.circularSubSpan=g&&!a.straight?curvatureSpan358(g.stroke):null;
+      if(!g||!a.circularSubSpan)return;
+      const span=a.circularSubSpan,rows=span.rows.slice(span.startIdx,span.endIdx+1);
+      const path=new Path2D(),r=width(g.stroke)/2;
+      let roadWidth=0;
+      rows.forEach((q,i)=>{
+        const p=project(q.p,q.h),n=normal(unit(q.tangent));
+        if(i)path.lineTo(...p);else path.moveTo(...p);
+        roadWidth+=dist(project(add(q.p,n,-r),q.h),project(add(q.p,n,r),q.h));
+      });
+      span.path=path;span.roadWidth=roadWidth/rows.length;
+    }
+    function paintCircular358(ctx,u){
+      const span=activeDraft.circularSubSpan;
+      if(!span?.path)return;
+      const full=span.isFullArc,colors=full?
+        ['rgba(52, 211, 153, 0.18)','rgba(52, 211, 153, 0.34)','rgba(110, 231, 183, 0.78)']:
+        ['rgba(56, 189, 248, 0.14)','rgba(56, 189, 248, 0.26)','rgba(125, 211, 252, 0.55)'];
+      const extra=full?[22,12,4]:[18,10,4];
+      ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.globalAlpha=1;
+      for(let i=0;i<3;i++){ctx.lineWidth=span.roadWidth+extra[i]*u;ctx.strokeStyle=colors[i];ctx.stroke(span.path);}
+      ctx.restore();
+    }
+    function perfectCircle358(s,free,F){
+      const a=activeDraft,from=s.from,to=s.to,zoom=state.cam.zoom;
+      const old=a.perfectArc358;
+      const same=old&&dist(old.from,from)<1e-6&&dist(old.to,to)<1e-6;
+      const near=(error,px,R,exit=false)=>error<=(exit?.10:.08)*R||px<=(exit?12:10);
+      const midH=(s.h0+s.h1)/2;
+      const candidate=arc=>{
+        if(!arc||!validArc({...s,arc242:arc}))return null;
+        const m=sourcePoint247({...s,arc242:arc},.5).p,R=dist(arc.center,from);
+        if(side358(from,to,m)!==a.curveSide)return null;
+        return {arc,m,R,err:dist(m,F),px:dist(project(m,midH),project(F,midH))*zoom};
+      };
+      if(same){
+        const q=candidate(old.arc);
+        if(q&&near(q.err,q.px,q.R,true))return old.arc;
+        a.perfectArc358=null;return null;
+      }
+      a.perfectArc358=null;
+      // Compare the free curve, not just the three points (which always
+      // define a circle). The midpoint check prevents snapping away from F.
+      const q=candidate(circleThrough358(from,to,F));
+      let chosen=null;
+      if(q&&near(q.err,q.px,q.R)){
+        let error=0,px=0;
+        for(let i=1;i<28;i++){
+          const p=sourcePoint247({...s,arc242:free},i/28);
+          const v=delta(q.arc.center,p.p),radial=add(q.arc.center,unit(v),q.R);
+          error=Math.max(error,Math.abs(norm(v)-q.R));
+          px=Math.max(px,dist(project(p.p,p.h),project(radial,p.h))*zoom);
+        }
+        if(near(error,px,q.R))chosen=q;
+      }
+      // A small angular detent permits a genuinely round half-circle
+      // even when a free quadratic cannot approximate a 180-degree arc.
+      if(!chosen){
+        const L=dist(from,to),n=normal(unit(delta(from,to))),mid=mix(from,to,.5);
+        for(const angle of [90,120,150,180,210,240,270]){
+          const h=L/2*Math.tan(angle*Math.PI/720);
+          const p=add(mid,n,-a.curveSide*h),v=candidate(circleThrough358(from,to,p));
+          if(v&&near(v.err,v.px,v.R)&&(!chosen||v.err<chosen.err))chosen=v;
+        }
+      }
+      if(!chosen)return null;
+      a.perfectArc358={from:from.slice(),to:to.slice(),arc:chosen.arc,R:chosen.R};
+      if(a.drag?.index===1&&typeof navigator!=='undefined')navigator.vibrate?.(10);
+      return chosen.arc;
+    }
     function buildTap355(retry=0){
       const a=activeDraft,b=a.p2;
       if(a.imported){draft353=false;lastTurnDir305=preTurnDir305=null;clearAim349();}
-      a.shape=a.imported=null;
+      a.shape=a.imported=null;a.circularSubSpan=null;
       if(!pen||!b||dist(pen.p,b.p)<.05)return;
-      if(edgeEnabled354&&pen.edge354&&b.edge354&&pen.edge354.s===b.edge354.s&&pen.edge354.side===b.edge354.side){const g=parallel356(pen,b);if(g&&!overlap356(g)){a.shape=g;a.p1=g.mid;}return;}
+      if(edgeEnabled354&&pen.edge354&&b.edge354&&pen.edge354.s===b.edge354.s&&pen.edge354.side===b.edge354.side){const g=parallel356(pen,b);if(g&&!overlap356(g)){a.shape=g;a.p1=g.mid;refreshCircular358();}a.perfectArc358=null;return;}
       const from=pen.p,to=b.p,v=delta(from,to),axis=unit(v);
       let bend=a.straight||!a.p1?mix(from,to,.5):a.p1.p;
       if(!a.straight){
@@ -6249,7 +6359,7 @@
       const start=a.straight?null:direction358(pen,false,axis,bend,a.curveSide,a.p0DirSign,a.axisOverride358);
       const end=a.straight?null:direction358(b,true,axis,bend,a.curveSide,a.p2DirSign);
       if(start)a.p0DirSign=start.sign;if(end)a.p2DirSign=end.sign;
-      const s={from,to,h0:pen.h,h1:b.h,laneCount,oneWay:true,roadClass:'highway',axis244:true,exactHeight287:true};
+      const s={from,to,h0:pen.h,h1:b.h,laneCount,oneWay:true,roadClass:'highway',axis244:true,exactHeight287:true,float355:true};
       const score=arc=>{
         if(!arc)return Infinity;
         const test={...s,arc242:arc};
@@ -6261,11 +6371,16 @@
       };
       let arc=null;
       if(!a.straight&&a.preferCircle358){
-        const choices=[circleThrough358(from,to,bend),start&&circleDir358(from,to,start.dir,false),end&&circleDir358(from,to,end.dir,true)];
+        const choices=[circleThrough358(from,to,bend)];
         let best=Infinity;
         for(const q of choices){const x=score(q);if(x<best){best=x;arc=q;}}
       }
-      if(!arc)arc=bezierArc358(from,to,bend,start,end,a.straight?0:a.curveSide);
+      if(!arc){
+        arc=bezierArc358(from,to,bend,start,end,a.straight?0:a.curveSide);
+        if(!a.straight&&a.drag?.index===1)arc=perfectCircle358(s,arc,bend)||arc;
+        else if(!a.straight&&a.perfectArc358){const q=circleThrough358(from,to,bend);if(q&&validArc({...s,arc242:q}))arc=q;}
+      }
+      if(a.straight)a.perfectArc358=null;
       s.arc242=arc;
       const profile=arc.loop278?loopProfile278(arc):null;
       if(profile&&!profile.valid)return;
@@ -6283,15 +6398,16 @@
       if(!a.straight){
         if(profile){
           const t=profile.lengths[128]/profile.length;
-          a.p1={p:bend.slice(),h:sourcePoint247(s,t).h};
+          const mid=sourcePoint247(s,t);a.p1={p:mid.p.slice(),h:mid.h};
         }else{const mid=sourcePoint247(s,.5);a.p1={p:mid.p.slice(),h:mid.h};}
       }
       a.shape={stroke:s,rows,end:rows.at(-1),warn:(profile?profile.minRadius:dist(from,arc.center))<.85||grade246(s)>GRADE_WARN246,
         feedback:{text:'',color:'#8bffb0'}};
+      refreshCircular358();
       if(edgeEnabled354){
         const hit=overlap356(a.shape);
         if(hit){
-          a.shape=null;
+          a.shape=null;a.circularSubSpan=null;a.perfectArc358=null;
           if(a.p1&&!a.straight&&a.drag?.index!==1&&retry<3){
             const ref=pen.edge354||b.edge354,side=ref?.s===hit.e?ref.side:Math.sign(dot(delta(hit.p.p,a.p1.p),hit.n))||1;
             const p=lockedPoint358(from,to,add(hit.p.p,hit.n,side*hit.d*(1.2+.7*retry)),a.curveSide);
@@ -6303,6 +6419,7 @@
     function flipTap358(action){
       const a=activeDraft;if(!pen||!a.p2||!a.p1||a.straight)return;
       const from=pen.p,to=a.p2.p,n=normal(unit(delta(from,to)));
+      if(a.perfectArc358){a.preferCircle358=true;a.perfectArc358=null;}
       if(action==='flip'){
         a.curveSide=-(a.curveSide||side358(from,to,a.p1.p)||1);
         a.p1={...a.p1,p:add(a.p1.p,n,-2*dot(n,delta(from,a.p1.p)))};
@@ -6316,8 +6433,7 @@
         if(arc){
           const s={from,to,h0:pen.h,h1:a.p2.h,arc242:arc,laneCount};
           const m=sourcePoint247(s,.5);
-          a.curveSide=side358(from,to,m.p)||a.curveSide;
-          a.p1={p:m.p,h:m.h};a.preferCircle358=true;
+          if(side358(from,to,m.p)===a.curveSide){a.p1={p:m.p,h:m.h};a.preferCircle358=true;}
         }
       }
       buildTap355();
@@ -6388,7 +6504,7 @@
       const hit=a.rayHitTarget,chip=hud.querySelector('[data-apply349]');
       chip.hidden=!hit;
       if(hit){chip.textContent='Đặt = '+rayTier357(hit.h);chip.style.color=chip.style.borderColor=getTierColor(hit.h);}
-      const text=(!pen?'1/3 Chấm đầu':a.p2?(hit?'Kéo · Xong':'Kéo P0/P1/P2 · Xong'):a.p1||a.straight?'3/3 Chấm cuối':'2/3 Chấm uốn')+(ref?' · Mép '+fmt(ref.h):'')+(a.shape?.warn?' · ⚠ Dốc/bo':'');edgeButtons356();
+      const text=(!pen?'1/3 Chấm đầu':a.p2?(hit?'Kéo · Xong':'Kéo P0/P1/P2 · Xong'):a.p1||a.straight?'3/3 Chấm cuối':'2/3 Chấm uốn')+(ref?' · Mép '+fmt(ref.h):'')+(a.circularSubSpan?.isFullArc?' · Tròn R='+a.circularSubSpan.R_med.toFixed(2)+' ô':'')+(a.shape?.warn?' · ⚠ Dốc/bo':'');edgeButtons356();
       const out=hud.querySelector('output');
       if(out.textContent!==text)out.textContent=out.title=text;
       out.style.color='#fff';
@@ -6403,6 +6519,7 @@
     function moveTap355(i,world){
       const a=activeDraft;
       const old0=pen?.p,old2=a.p2?.p,old1=a.p1?.p;
+      if(i!==1&&a.perfectArc358){a.preferCircle358=true;a.perfectArc358=null;}
       if(i===0){
         clearAim349();stack=[];cycle353=null;
         pen=snapPoint355(world,pen?.h??a.height,pen?.edge354||a.p2?.edge354);
@@ -6454,10 +6571,10 @@
       if(action==='edge'){edgeEnabled354=!edgeEnabled354;try{localStorage.setItem(edgeKey354,edgeEnabled354?'1':'0');}catch{}edgeButtons356();if(!edgeEnabled354){for(const q of [pen,a.p1,a.p2])if(q)delete q.edge354;}else if(pen&&!pen.head276){const w=project(pen.p,pen.h);pen=tapDock356({x:w[0],y:w[1]})||pen;}buildTap355();tapUI355();return;}
       if(action==='lanes'){laneCount=3-laneCount;if(edgeEnabled354){if(pen?.edge354)pen=edgePoint356(pen.edge354);if(a.p2?.edge354)a.p2=edgePoint356(a.p2.edge354);}}
       else if(action==='back'){
-        if(a.p2){a.p2=null;a.curveSide=0;a.axisOverride358=false;}
+        if(a.p2){a.p2=null;a.curveSide=0;a.axisOverride358=false;a.perfectArc358=null;}
         else if(a.p1||a.straight){a.p1=null;a.straight=false;a.curveSide=0;a.preferCircle358=false;}
         else pen=null;
-      }else if(action==='straight'){a.straight=true;a.p1=null;a.curveSide=0;a.preferCircle358=false;a.axisOverride358=false;}
+      }else if(action==='straight'){a.straight=true;a.p1=null;a.curveSide=0;a.preferCircle358=false;a.axisOverride358=false;a.perfectArc358=null;}
       else{
         const h=a.p2?.h??a.height;
         a.height=quant248(snapH(h)+(action==='up'?.5:-.5));
@@ -6504,15 +6621,15 @@
     function paintTap355(ctx,handles){
       const a=activeDraft,u=1/state.cam.zoom,g=a.shape;
       ctx.save();
-      if(g)paintArc310(ctx,g,u);
+      if(g){if(handles&&a.three)paintCircular358(ctx,u);paintArc310(ctx,g,u);}
       const ref=edgeEnabled354&&(pen?.edge354||a.p2?.edge354);if(ref&&state.lanes237.includes(ref.s)){ctx.strokeStyle='#22d3ee';ctx.lineWidth=1.5*u;ctx.stroke(tapGuide356(ref));}
       if(handles){
         for(const q of [pen,a.p1,a.p2])plumbTap357(ctx,q,u);
         if(a.three&&a.p2&&a.rayHitTarget&&a.rayMemo357?.list===state.lanes237)drawGaugeWorld303(ctx,a.p2,a.rayHitTarget,true);
         const pts=[pen,a.p1,a.p2].map(q=>q&&project(q.p,q.h));
-        if(a.p1&&a.drag?.index===1){
+        if(a.p1&&a.drag?.index===1&&a.drag.moved){
           ctx.beginPath();ctx.moveTo(...pts[0]);ctx.lineTo(...pts[1]);if(pts[2])ctx.lineTo(...pts[2]);
-          ctx.lineWidth=1.3*u;ctx.strokeStyle='#f8fafc';ctx.setLineDash([5*u,5*u]);ctx.stroke();ctx.setLineDash([]);
+          ctx.lineWidth=.9*u;ctx.strokeStyle='rgba(248,250,252,.72)';ctx.setLineDash([5*u,5*u]);ctx.stroke();ctx.setLineDash([]);
         }
         pts.forEach((p,i)=>{
           if(!p)return;
