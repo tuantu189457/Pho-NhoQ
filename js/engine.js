@@ -70,7 +70,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v388-rounded-lids';
+    badge.id='build-version307';badge.textContent='v389-portal-seam';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -10814,14 +10814,14 @@
       // A shallow bow across the full paired opening, tangent at the median.
       const start=rows[0],end=rows.at(-1),span=end.d-start.d;
       const radius=Math.min(.24,span*.28,(inner?2:1)*r*.68);
-      const widthAt=sign=>sign*(r+(sign===inner?(l.seam258||0):.055));
+      const widthAt=sign=>sign*(r+(sign===inner?0:.055));
       const cap388=(q,next,h,back=0)=>{
         const v=unit(delta(q.p,next.p)),points=[];
         for(let j=0;j<=24;j++){
-          const t=j/24,x=widthAt(-1)*(1-t)+widthAt(1)*t;
+          const t=j/24,x=mix(section(l,q,widthAt(-1)),section(l,q,widthAt(1)),t);
           const u=inner?(inner===1?1-t:t):Math.abs(2*t-1);
           const bow=radius*(1-Math.sqrt(Math.max(0,1-u*u)));
-          points.push(project(add(section(l,q,x),v,bow-back),h));
+          points.push(project(add(x,v,bow-back),h));
         }
         return points;
       };
@@ -10907,26 +10907,38 @@
         const w=r+.048;
         // Thin slab at the ground plane. Surface streets render over it.
         if(at(0,0,.1)[1]>at(0,0)[1]){
-          path('mouth',[pt(q,-r),pt(q,r),at(r,0),at(-r,0)],true);
+          // A recessed road projects sideways across the median at this camera angle.
+          // Keep each opening separate until its matching carriageway is known.
+          const portal={lane:l,seam:inner?at(widthAt(inner),0):null,h:q.h};
+          (shape.portals389??=[]).push(portal);
+          function draw389(key,points,close=false){
+            const p=portal[key]??=new Path2D();
+            p.moveTo(...points[0]);for(let i=1;i<points.length;i++)p.lineTo(...points[i]);
+            if(close)p.closePath();
+          }
+          const left=inner===-1?widthAt(-1):-r,right=inner===1?widthAt(1):r;
+          draw389('mouth',[at(left,q.h),at(right,q.h),at(right,0),at(left,0)],true);
           // Recessed lining, pavement and luminaires in portal-local coordinates.
           const P=(x,y,t=0)=>at(x*r,q.h*(1-y),-t);
-          const depth=Math.max(.14,Math.min(.75,-q.h*.45));
-          path('asphalt385',[P(-1,0),P(1,0),P(1,0,depth),P(-1,0,depth)],true);
+          const across389=unit(delta(P(-1,0),P(1,0))),axis389=normal(across389);
+          const depth=Math.max(.14,Math.min(1.8,Math.abs(dot(axis389,delta(P(0,0),P(0,1))))/
+            Math.max(.001,Math.abs(dot(axis389,delta(P(0,0),P(0,0,1)))))+.025));
+          draw389('asphalt385',[P(-1,0),P(1,0),P(1,0,depth),P(-1,0,depth)],true);
           for(const sign of [-1,1]){
             const base=P(sign,0),d=delta(base,P(sign,0,.1)),across=delta(base,P(0,0));
-            if(sign!==inner&&d[0]*across[0]>0){
-              path('lining385',[base,P(sign,0,depth),P(sign,.92,depth),P(sign,.92)],true);
-              path('trim385',[P(sign,.24),P(sign,.24,depth)]);
-              for(const f of [.08,.53])path('lamp385',[P(sign,.73,depth*f),P(sign,.73,depth*(f+.25))]);
+            if(d[0]*across[0]>0){
+              draw389(sign===inner?'innerWall':'lining385',[base,P(sign,0,depth),P(sign,.92,depth),P(sign,.92)],true);
+              draw389(sign===inner?'innerTrim':'trim385',[P(sign,.24),P(sign,.24,depth)]);
+              for(const f of [.08,.53])draw389(sign===inner?'innerLamp':'lamp385',[P(sign,.73,depth*f),P(sign,.73,depth*(f+.25))]);
             }
             const x=(sign<0?lo:hi)/r;
-            if(sign!==inner)path('strip386',[P(sign,0),P(x,0),P(x,0,depth),P(sign,0,depth)],true);
-            path(sign===inner?'edge385':'white386inside',[P(x,0),P(x,0,depth)]);
-            path('lamp385',[P(.62*sign,.89),P(.34*sign,.89)]);
+            if(sign!==inner)draw389('strip386',[P(sign,0),P(x,0),P(x,0,depth),P(sign,0,depth)],true);
+            draw389(sign===inner?'edge385':'white386inside',[P(x,0),P(x,0,depth)]);
+            draw389('lamp385',[P(.62*sign,.89),P(.34*sign,.89)]);
           }
           for(let j=1;j<count(l.s);j++){
             const x=offset(j)/r;
-            path('dash385',[P(x,0),P(x,0,depth)]);
+            draw389('dash385',[P(x,0),P(x,0,depth)]);
           }
         }
         const curve=cap388(q,inside,.035);
@@ -10940,6 +10952,24 @@
       }
       return shape;
     }
+    function portalGroups389(view){
+      if(view.portalRev389===geometry340)return view.portals389;
+      const bySource=new Map(),groups=[];
+      for(const l of view.bores){
+        const list=tunnelShape340(l).portals389;
+        if(list)bySource.set(l.s,list);
+      }
+      const done=new Set();
+      for(const list of bySource.values())for(const p of list){
+        if(done.has(p))continue;
+        const mate=p.seam&&bySource.get(p.lane.mate?.s)?.find(o=>o.seam&&!done.has(o)&&
+          Math.abs(o.h-p.h)<.025&&dist(o.seam,p.seam)<.8);
+        const mouth=new Path2D(p.mouth);
+        if(mate){mouth.addPath(mate.mouth);done.add(mate);}
+        done.add(p);groups.push({mouth,parts:mate?[p,mate]:[p]});
+      }
+      view.portalRev389=geometry340;return view.portals389=groups;
+    }
     function gates340(ctx,view,night){
       ctx.save();ctx.setLineDash([]);
       for(const l of view.bores){
@@ -10949,21 +10979,24 @@
           ctx.fillStyle='rgba(10,20,31,'+(.10-i*.025)+')';ctx.fill(s['shade'+i]);
         }
         ctx.restore();
-        if(s.mouth){
-          ctx.save();ctx.clip(s.mouth);
-          const fill=(k,c)=>{if(s[k]){ctx.fillStyle=c;ctx.fill(s[k]);}};
-          const line=(k,c,w)=>{if(s[k]){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.stroke(s[k]);}};
-          const colors=tunnelPalette386(night);
-          fill('mouth',colors.road);fill('lining385',colors.wall);
-          fill('asphalt385',colors.road);fill('strip386',colors.shoulder);
-          line('edge385','#f8ce69',.55);line('white386inside','#f4f5f1',.9);
-          ctx.setLineDash([3,3]);line('dash385','#f6f8fc',.65);ctx.setLineDash([]);
-          line('trim385','#ff9e49',.85);
-          ctx.fillStyle='rgba(10,20,31,.11)';ctx.fill(s.mouth);
-          line('lamp385','#ffcf714d',2.4);line('lamp385','#fff2bb',1.1);
-          ctx.restore();
-        }
-
+      }
+      const colors=tunnelPalette386(night);
+      for(const {mouth,parts} of portalGroups389(view)){
+        ctx.save();ctx.clip(mouth);
+        const fill=(key,c)=>{ctx.fillStyle=c;for(const p of parts)if(p[key])ctx.fill(p[key]);};
+        const line=(key,c,w)=>{ctx.strokeStyle=c;ctx.lineWidth=w;for(const p of parts)if(p[key])ctx.stroke(p[key]);};
+        ctx.fillStyle=colors.road;ctx.fill(mouth);
+        fill('asphalt385',colors.road);fill('strip386',colors.shoulder);
+        fill('lining385',colors.wall);
+        if(parts.length===1)fill('innerWall',colors.wall);
+        line('edge385','#f8ce69',.55);line('white386inside','#f4f5f1',.9);
+        ctx.setLineDash([3,3]);line('dash385','#f6f8fc',.65);ctx.setLineDash([]);
+        line('trim385','#ff9e49',.85);
+        if(parts.length===1)line('innerTrim','#ff9e49',.85);
+        ctx.fillStyle='rgba(10,20,31,.09)';ctx.fill(mouth);
+        line('lamp385','#ffcf714d',2.4);line('lamp385','#fff2bb',1.1);
+        if(parts.length===1)line('innerLamp','#fff2bb',1.1);
+        ctx.restore();
       }
       ctx.restore();
     }
