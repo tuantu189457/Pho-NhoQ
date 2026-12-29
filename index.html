@@ -46,6 +46,20 @@ html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) button:disabled{pointer-e
 @media(orientation:landscape){html body #tt-tl{max-height:calc(100dvh - 92px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important;gap:3px!important}html body #left-strip{max-height:100%;gap:3px!important}html body #left-strip .strip-btn{height:32px!important;width:34px!important;min-height:32px!important}html body #strip-build{height:34px!important;width:36px!important}}
 
 </style>
+<style>
+/* v374: compact 3-tap curve layout; no changes to road geometry. */
+html body #lane237.three355{grid-template-columns:minmax(0,1fr);width:min(400px,calc(100vw - 12px))!important;align-content:start;box-sizing:border-box;overflow-wrap:normal}
+html body #lane237.three355 > [data-bopanel370]{grid-column:1/-1;min-width:0;width:100%;box-sizing:border-box;align-content:start;gap:3px!important;padding:2px!important}
+html body #lane237.three355 > [data-bopanel370] > span{flex:0 0 100%;white-space:normal;overflow-wrap:break-word;line-height:1.2}
+html body #lane237.three355 > [data-bopanel370] > button{flex:0 0 auto;white-space:nowrap;min-height:26px;padding:2px 5px;font-size:10px}
+html body #lane237.three355 > [data-bopanel370] > div{flex:0 0 100%;min-width:0;gap:4px!important;padding:4px!important;overflow-wrap:normal}
+html body #lane237.three355 > [data-bopanel370] > div > label{flex:1 1 104px;min-width:0;white-space:nowrap;justify-content:space-between;gap:4px!important}
+html body #lane237.three355 > [data-bopanel370] input[type=number]{flex:1 1 62px;min-width:0;width:62px!important;max-width:100%;box-sizing:border-box;height:28px;margin:0;padding:2px 4px;border:1px solid #64748b;border-radius:4px;font:14px system-ui;touch-action:manipulation}
+html body #lane237.three355 [data-bs373]{flex:0 0 100%;line-height:1.25;overflow-wrap:break-word}
+html body #lane237.three355 > [data-bopanel370] > div > button{flex:1 1 auto;white-space:nowrap;min-height:28px;padding:2px 5px;font-size:11px}
+html body #lane237.three355 [data-bapply373]:not(:disabled){background:#167568;color:#fff}
+@media (orientation:landscape){html body #lane237.three355{width:min(400px,calc(100vw - 58px))!important}}
+</style>
 </head>
 <body class="is-loading">
 <div id="boot-error151" hidden role="alert" style="position:fixed;inset:0;z-index:100000;background:#f7f1e4;color:#493e34;display:none;place-items:center;padding:20px;text-align:center;font:600 15px/1.5 system-ui,sans-serif;">
