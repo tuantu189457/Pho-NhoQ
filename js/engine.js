@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v364-clean-multi-merge-junction';
+    badge.id='build-version307';badge.textContent='v364-3tap-smooth-offset-no-lag';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -5653,7 +5653,7 @@
     }
     // Solve the longitudinal coordinate on the projected strip. The lateral
     // axis comes from the world normal and includes no vertical component.
-    function pick(world,includeBuildings=true,all=false,anchor=false){
+    function pick(world,includeBuildings=true,all=false,anchor=false,nearLanes=null,roadsOnly=false){
       const f=[world.x,world.y],pad=all?HIT_RADIUS_PX/state.cam.zoom:Math.min(7,4/state.cam.zoom);
       let best;const candidates=new Map();
       function offer(o){
@@ -5665,7 +5665,7 @@
         if(!best||o.inside>best.inside||o.inside===best.inside&&
            (o.h>best.h+.0001||Math.abs(o.h-best.h)<=.0001&&o.d<best.d))best=o;
       }
-      for(const l of network().lanes){
+      for(const l of nearLanes||network().lanes){
         let hit;
         for(let i=1;i<l.pts.length;i++){
           const a=l.pts[i-1],b=l.pts[i],p=project(a.p,a.h),v=delta(p,project(b.p,b.h)),w=delta(p,f);
@@ -5682,6 +5682,7 @@
         const t=hit.t<.0001?0:hit.t>.9999?1:hit.t,q=l.sample(t);
         offer({...hit,t,p:[q.gx,q.gy],h:q.h,tangent:[q.hx,q.hy],s:l.source});
       }
+      if(roadsOnly)return all?[...candidates.values()]:best;
       if(includeBuildings&&!best?.inside){
         const it=pickNoirBuilding131(world);
         if(it&&!isRoadType(it.cell.type))offer({p:[it.x,it.y],h:it.cell.base243||0,d:0,inside:1,cell:it.cell});
@@ -5904,10 +5905,10 @@
       const q=sourcePoint247(s,t),n=normal(q.tangent);
       return {...q,edge:add(q.p,n,side*width(s)/2),center:add(q.p,n,side*spacing(s,{laneCount}))};
     }
-    function pickEdge354(finger,pxLimit=32,worldLimit=1.6){
+    function pickEdge354(finger,pxLimit=32,worldLimit=1.6,nearLanes=null){
       const z=state.cam.zoom;
       let best=null,score=Infinity;
-      for(const lane of network().lanes){
+      for(const lane of nearLanes||network().lanes){
         const s=lane.source;
         if(!lid340&&Math.max(s.h0,s.h1)<=ROOF340)continue;
         for(const side of [-1,1]){
@@ -5946,10 +5947,10 @@
       if(!lid340&&q.h<=ROOF340)return null;
       return {p:q.center,h:q.h,tangent:q.tangent,edge354:best};
     }
-    function nextEdge354(ref,sign,seen){
+    function nextEdge354(ref,sign,seen,sources=null){
       const q=edgeAt354(ref.s,sign>0?1:0,ref.side);
       let best=null,alignment=.99999;
-      for(const s of localSources278({from:q.p,to:q.p})){
+      for(const s of (sources||localSources278({from:q.p,to:q.p}))){
         if(seen.has(s)||count(s)!==count(ref.s))continue;
         for(const t of [0,1]){
           if(dist(t?s.to:s.from,q.p)>1e-5||Math.abs((t?s.h1:s.h0)-q.h)>1e-5)continue;
@@ -6040,7 +6041,7 @@
     let cycle353=null;
     // The pen is P0 for both editors. Handles and the sampled path belong to
     // the draft only; no lane or undo entry is created while moving them.
-    const activeDraft={three:false,get p0(){return pen;},p1:null,p2:null,straight:false,height:0,shape:null,drag:null,rayHitTarget:null,rayMemo357:null,curveSide:0,p0DirSign:1,p2DirSign:1,preferCircle358:false,circularSubSpan:null,perfectArc358:null};
+    const activeDraft={three:false,get p0(){return pen;},p1:null,p2:null,straight:false,height:0,shape:null,drag:null,rayHitTarget:null,rayMemo357:null,curveSide:0,p0DirSign:1,p2DirSign:1,preferCircle358:false,circularSubSpan:null,perfectArc358:null,refChain:null};
     // During a drag the existing RAF composites just the changing handles
     // over the paused map. The normal renderer still owns camera changes.
     function dragFrame355(){
@@ -6069,7 +6070,7 @@
     }
     function clearHandles355(){
       dropLayer355();
-      Object.assign(activeDraft,{p1:null,p2:null,straight:false,shape:null,drag:null,move:null,imported:null,rayHitTarget:null,rayMemo357:null,curveSide:0,p0DirSign:1,p2DirSign:1,preferCircle358:false,axisOverride358:false,circularSubSpan:null,perfectArc358:null});
+      Object.assign(activeDraft,{p1:null,p2:null,straight:false,shape:null,drag:null,move:null,imported:null,rayHitTarget:null,rayMemo357:null,curveSide:0,p0DirSign:1,p2DirSign:1,preferCircle358:false,axisOverride358:false,circularSubSpan:null,perfectArc358:null,refChain:null});
     }
     function ground355(world,h){
       const x=world.x/ISO_HW,y=(world.y+ROAD_Z+h*rise)/ISO_HH;
@@ -6089,8 +6090,49 @@
       return miss(t)<miss(near.t)?sourcePoint247(s,t):near;
     }
     const guideCache356=new WeakMap(),stationCache356=new WeakMap();
+    function tapDragging364(){return !!activeDraft.drag&&!activeDraft.drag.final;}
+    function dragCache364(){return tapDragging364()?activeDraft.drag.nearbySegCache:null;}
+    function makeDragCache364(){
+      const a=activeDraft,points=[pen,a.p1,a.p2,...(a.shape?.rows||[])].filter(Boolean).map(q=>q.p);
+      const b=[Math.min(...points.map(p=>p[0])),Math.min(...points.map(p=>p[1])),Math.max(...points.map(p=>p[0])),Math.max(...points.map(p=>p[1]))];
+      const near=state.lanes237.filter(s=>{
+        if(!lid340&&Math.max(s.h0,s.h1)<=ROOF340)return false;
+        const x=sourceBounds278(s),p=5+width(s)/2;
+        return x[0]<=b[2]+p&&x[2]>=b[0]-p&&x[1]<=b[3]+p&&x[3]>=b[1]-p;
+      });
+      const set=new Set(near),net=network();
+      return {sources:near,set,lanes:near.flatMap(s=>net.bySource296.get(s)||[]),heads:heads276().filter(q=>set.has(q.s)),offsets:new Map()};
+    }
+    function tapAt364(s,t,side){
+      const q=edgeAt354(s,t,side);
+      return {...q,center:add(q.center,normal(q.tangent),side*.04)};
+    }
+    function reachTap364(ref,sign){
+      const out=[],seen=new Set();
+      let r={...ref,sign};
+      while(r&&!seen.has(r.s)&&out.length<64){
+        seen.add(r.s);out.push(r);
+        r=nextEdge354(r,r.sign,seen,dragCache364()?.sources||null);
+      }
+      return out;
+    }
+    function chainTap364(r,k){
+      if(!r||!k)return null;
+      for(const sign of [1,-1]){
+        const chain=reachTap364(r,sign),out=[];
+        for(const q of chain){
+          if(q.s===k.s&&q.side===k.side&&(k.t-q.t)*q.sign>=-1e-7){
+            out.push({...q,end:k.t});return out.filter(x=>Math.abs(x.end-x.t)>1e-7);
+          }
+          out.push({...q,end:q.sign>0?1:0});
+        }
+      }
+      return null;
+    }
+    function screenMiss364(v,f){return Math.hypot((v[0]-f[0])/ISO_HW,(v[1]-f[1])/ISO_HH)/Math.SQRT2;}
+
     function edgePoint356(ref){
-      const q=edgeAt354(ref.s,ref.t,ref.side);
+      const q=tapAt364(ref.s,ref.t,ref.side);
       return {p:q.center,h:q.h,tangent:q.tangent,edge354:{s:ref.s,t:ref.t,side:ref.side}};
     }
     function edgeStations356(s){
@@ -6099,18 +6141,41 @@
       return rows;
     }
     function tapDock356(world,ref){
-      const f=[world.x,world.y];
-      if(ref&&state.lanes237.includes(ref.s)){
-        const n=edgeStations356(ref.s).length-1,miss=t=>{const q=edgeAt354(ref.s,t,ref.side);return dist(project(q.edge,q.h),f);};
-        let t=0,d=Infinity;
-        for(let i=0;i<=n;i++){const x=miss(i/n);if(x<d){d=x;t=i/n;}}
-        let lo=Math.max(0,t-1/n),hi=Math.min(1,t+1/n);
-        for(let i=0;i<24;i++){const a=(2*lo+hi)/3,b=(lo+2*hi)/3;if(miss(a)<miss(b))hi=b;else lo=a;}
-        if(miss((lo+hi)/2)<d)t=(lo+hi)/2;
-        const q=edgeAt354(ref.s,t,ref.side),e=delta(project(q.edge,q.h),f);
-        if((norm(e)*state.cam.zoom<=42||Math.hypot(e[0]/ISO_HW,e[1]/ISO_HH)/Math.SQRT2<=1.8)&&(lid340||q.h>ROOF340))return edgePoint356({...ref,t});
+      const f=[world.x,world.y],cache=dragCache364(),locked=!!activeDraft.refChain;
+      if(ref&&(cache?cache.set.has(ref.s):state.lanes237.includes(ref.s))){
+        const refs=[...reachTap364(ref,1),...reachTap364(ref,-1)],seen=new Set();
+        let best=null;
+        for(const q of refs){
+          if(seen.has(q.s))continue;seen.add(q.s);
+          const n=edgeStations356(q.s).length-1;
+          let sides=cache?.offsets.get(q.s),rows=sides?.get(q.side);
+          if(!rows){
+            rows=Array.from({length:n+1},(_,i)=>{
+              const x=tapAt364(q.s,i/n,q.side);
+              return {h:x.h,c:project(x.center,x.h),e:project(x.edge,x.h)};
+            });
+            if(cache){if(!sides){sides=new Map();cache.offsets.set(q.s,sides);}sides.set(q.side,rows);}
+          }
+          for(let i=0;i<rows.length;i++){
+            const x=rows[i];if(!lid340&&x.h<=ROOF340)continue;
+            const d=screenMiss364(x.c,f),score=locked?d:Math.min(d,screenMiss364(x.e,f));
+            if(!best||score<best.score)best={s:q.s,side:q.side,t:i/n,n,score};
+          }
+        }
+        if(best){
+          const {s,side,n}=best;
+          const miss=t=>{const q=tapAt364(s,t,side),d=screenMiss364(project(q.center,q.h),f);return locked?d:Math.min(d,screenMiss364(project(q.edge,q.h),f));};
+          let lo=Math.max(0,best.t-1/n),hi=Math.min(1,best.t+1/n);
+          for(let i=0;i<10;i++){const a=(2*lo+hi)/3,b=(lo+2*hi)/3;if(miss(a)<miss(b))hi=b;else lo=a;}
+          const t=(lo+hi)/2;if(miss(t)<best.score){best.t=t;best.score=miss(t);}
+          const q=tapAt364(s,best.t,side);
+          if(best.score<=(locked?1:1.8)&&(lid340||q.h>ROOF340))return edgePoint356(best);
+        }
+        if(locked)return null;
       }
-      return pickEdge354(f,42,1.8);
+      if(locked)return null;
+      const hit=pickEdge354(f,42,1.8,cache?.lanes||null);
+      return hit?edgePoint356(hit.edge354):null;
     }
     function tapGuide356(ref){
       let m=guideCache356.get(ref.s);if(!m){m=new Map();guideCache356.set(ref.s,m);}
@@ -6119,31 +6184,46 @@
       for(let i=0;i<=n;i++){const q=edgeAt354(ref.s,i/n,ref.side),v=project(q.edge,q.h);if(i)p.lineTo(...v);else p.moveTo(...v);}
       m.set(ref.side,p);return p;
     }
-    function parallel356(a,b){
-      const r=a.edge354,k=b.edge354;
-      if(!r||!k||r.s!==k.s||r.side!==k.side||!state.lanes237.includes(r.s)||Math.abs(k.t-r.t)<1e-6)return null;
-      const sign=Math.sign(k.t-r.t),n=Math.max(2,Math.min(1599,Math.ceil(Math.abs(k.t-r.t)*spanLength246(r.s)/.025))),rows=[];
-      for(let i=0;i<=n;i++){
-        const q=edgeAt354(r.s,r.t+(k.t-r.t)*i/n,r.side),dir=q.tangent.map(v=>v*sign);
-        if(!lid340&&q.h<=ROOF340||rows.length&&dot(delta(rows.at(-1).p,q.center),dir)<=1e-9)return null;
-        rows.push({p:q.center,h:q.h,dir});
+    function parallel356(a,b,chain=chainTap364(a.edge354,b.edge354)){
+      if(!chain?.length)return null;
+      const rows=[],seen=new Set(),total=chain.reduce((sum,q)=>sum+Math.abs(q.end-q.t)*spanLength246(q.s),0);
+      const step=Math.max(.025,total/1450);
+      for(const r of chain){
+        seen.add(r.s);
+        const s=r.s,n=Math.max(1,Math.ceil(Math.abs(r.end-r.t)*spanLength246(s)/step)),offset=spacing(s,{laneCount})+.04;
+        if(circle354(s)){
+          const q=sourcePoint247(s,r.t),radial=delta(s.arc242.center,q.p);
+          if(dot(radial,normal(q.tangent))*r.side<0&&norm(radial)<=offset+1e-6)return null;
+        }
+        for(let i=0;i<=n;i++){
+          const q=tapAt364(s,r.t+(r.end-r.t)*i/n,r.side),dir=q.tangent.map(v=>v*r.sign);
+          if(!lid340&&q.h<=ROOF340)return null;
+          const last=rows.at(-1);
+          if(last){
+            const d=delta(last.p,q.center);
+            if(norm(d)<1e-7){if(Math.abs(last.h-q.h)>1e-5||dot(last.dir,dir)<.999)return null;continue;}
+            if(dot(d,dir)<=1e-9||dot(d,last.dir)<=1e-9)return null;
+          }
+          rows.push({p:q.center,h:q.h,dir});
+        }
       }
-      const f=rows[0],l=rows.at(-1),stroke={from:f.p,to:l.p,h0:f.h,h1:l.h,laneCount,oneWay:true,roadClass:'highway',axis244:true,isOffsetCurve:true,follow266:true,seam275:0,exactHeight287:true,float355:true};
-      if(sign>0)stroke.flow240='same';
-      if(circle354(r.s)&&!r.s.arc242.grade297&&!r.s.arc242.ease294&&!r.s.arc242.edgeLift354){
-        const arc=r.s.arc242;if(dist(f.p,arc.center)<=width(stroke)/2+.10)return null;
-        stroke.arc242={center:arc.center.slice(),turn:arc.turn*sign,span:(arc.span||1)*Math.abs(k.t-r.t)};
-      }else stroke.arc242={axis:f.dir,lo:0,hi:1,edgeRows354:rows};
-      dockPlans354.set(stroke,{seen:new Set([r.s]),last:{...k,sign}});
-      const pts=rows.map(q=>({p:q.p,h:q.h,tangent:q.dir})),mid=sourcePoint247(stroke,.5);
-      return {stroke,rows:pts,end:pts.at(-1),mid:{p:mid.p,h:mid.h},parallel356:true,edge354:{path:tapGuide356(r),h:f.h},feedback:{text:'Mép '+fmt(f.h),color:'#22d3ee'}};
+      if(rows.length<2||rows.length>1600)return null;
+      const f=rows[0],l=rows.at(-1),last=chain.at(-1);
+      const stroke={from:f.p,to:l.p,h0:f.h,h1:l.h,laneCount,oneWay:true,roadClass:'highway',axis244:true,isOffsetCurve:true,follow266:true,seam275:0,exactHeight287:true,float355:true,
+        arc242:{axis:f.dir,lo:0,hi:1,edgeRows354:rows}};
+      if(chain[0].sign>0)stroke.flow240='same';
+      const dense=rows.map(q=>({p:q.p,h:q.h,tangent:q.dir})),mid=sourcePoint247(stroke,.5);
+      const warn=rows.some((q,i)=>i>0&&Math.abs(q.h-rows[i-1].h)*TIER_TO_TILE246/Math.max(1e-9,dist(q.p,rows[i-1].p))>GRADE_WARN246);
+      dockPlans354.set(stroke,{seen,last:{s:last.s,t:last.end,side:last.side,sign:last.sign}});
+      return {stroke,rows:dense,end:dense.at(-1),mid:{p:mid.p,h:mid.h},parallel356:true,refChain:chain,edge354:{path:tapGuide356(chain[0]),h:f.h},warn,feedback:{text:'Mép '+fmt(f.h),color:'#22d3ee'}};
     }
     function overlap356(g){
       const skip=dockPlans354.get(g.stroke)?.seen;
-      for(const e of localSources278(g.stroke)){
+      for(const e of dragCache364()?.sources||localSources278(g.stroke)){
         if(skip?.has(e))continue;
         const rows=edgeStations356(e),d=spacing(e,g.stroke);
-        for(const q of g.rows){
+        const samples=tapDragging364()&&g.rows.length>17?Array.from({length:17},(_,i)=>g.rows[Math.round(i*(g.rows.length-1)/16)]):g.rows;
+        for(const q of samples){
           for(let i=1;i<rows.length;i++){
             const a=rows[i-1],b=rows[i],v=delta(a.p,b.p),t=dot(delta(a.p,q.p),v)/(dot(v,v)||1);
             if(t<0&&i===1||t>1&&i===rows.length-1)continue;
@@ -6164,14 +6244,15 @@
     function snapPoint355(world,h,ref=null){
       const finger=[world.x,world.y],distance=q=>dist(project(q.p,q.h),finger)*state.cam.zoom;
       let best=null,d=edgeEnabled354?16.000001:28.001;
-      for(const q of heads276()){
+      if(edgeEnabled354&&ref){const dock=tapDock356(world,ref);if(dock)return dock;if(activeDraft.refChain)return ground355(world,h);}
+      for(const q of dragCache364()?.heads||heads276()){
         if(!lid340&&q.h<=ROOF340)continue;
         const px=distance(q);
         if(px<d){best=q;d=px;}
       }
       if(best)return {...best};
       if(edgeEnabled354)return tapDock356(world,ref)||ground355(world,h);
-      for(const hit of pick(world,false,true,true)){
+      for(const hit of pick(world,false,true,true,dragCache364()?.lanes||null,!!dragCache364())){
         if(!hit.s)continue;
         const q=station355(hit,finger),px=distance(q);
         if(px<d&&(lid340||q.h>ROOF340)){best=q;d=px;}
@@ -6306,6 +6387,7 @@
     }
     function refreshCircular358(){
       const a=activeDraft,g=a.shape;
+      if(tapDragging364()){a.circularSubSpan=null;return;}
       a.circularSubSpan=g&&!a.straight?curvatureSpan358(g.stroke):null;
       if(!g||!a.circularSubSpan)return;
       const span=a.circularSubSpan,rows=span.rows.slice(span.startIdx,span.endIdx+1);
@@ -6381,7 +6463,9 @@
       if(a.imported){draft353=false;lastTurnDir305=preTurnDir305=null;clearAim349();}
       a.shape=a.imported=null;a.circularSubSpan=null;
       if(!pen||!b||dist(pen.p,b.p)<.05)return;
-      if(edgeEnabled354&&pen.edge354&&b.edge354&&pen.edge354.s===b.edge354.s&&pen.edge354.side===b.edge354.side){const g=parallel356(pen,b);if(g&&!overlap356(g)){a.shape=g;a.p1=g.mid;refreshCircular358();}a.perfectArc358=null;return;}
+      const chain=edgeEnabled354?chainTap364(pen.edge354,b.edge354):null;
+      if(chain?.length){const g=parallel356(pen,b,chain);if(g&&!overlap356(g)){a.shape=g;a.p1=g.mid;a.refChain=chain;refreshCircular358();}a.perfectArc358=null;return;}
+      a.refChain=null;
       const from=pen.p,to=b.p,v=delta(from,to),axis=unit(v);
       let bend=a.straight||!a.p1?mix(from,to,.5):a.p1.p;
       if(!a.straight){
@@ -6409,7 +6493,7 @@
       }
       if(!arc){
         arc=bezierArc358(from,to,bend,start,end,a.straight?0:a.curveSide);
-        if(!a.straight&&a.drag?.index===1)arc=perfectCircle358(s,arc,bend)||arc;
+        if(!a.straight&&a.drag?.index===1&&!tapDragging364())arc=perfectCircle358(s,arc,bend)||arc;
         else if(!a.straight&&a.perfectArc358){const q=circleThrough358(from,to,bend);if(q&&validArc({...s,arc242:q}))arc=q;}
       }
       if(a.straight)a.perfectArc358=null;
@@ -6426,7 +6510,7 @@
           arc.taperLength352=Math.min(3.2,spanLength246(s)*.6);
         }
       }
-      const rows=Array.from({length:49},(_,i)=>sourcePoint247(s,i/48));
+      const samples=tapDragging364()?16:48,rows=Array.from({length:samples+1},(_,i)=>sourcePoint247(s,i/samples));
       if(!a.straight){
         if(profile){
           const t=profile.lengths[128]/profile.length;
@@ -6493,7 +6577,7 @@
       const a=activeDraft;
       if(!edgeEnabled354){
         const finger=[world.x,world.y];
-        const direct=pick(world,false,true,false).filter(q=>q.s&&q.inside&&(lid340||q.h>ROOF340))
+        const direct=pick(world,false,true,false,dragCache364()?.lanes||null,!!dragCache364()).filter(q=>q.s&&q.inside&&(lid340||q.h>ROOF340))
           .sort((x,y)=>x.d-y.d||y.h-x.h)[0];
         if(direct){
           const q=station355(direct,finger);
@@ -6564,9 +6648,9 @@
       }
       const direction=tapDirection359();
       if(norm(direction)<.000001){a.rayHitTarget=a.rayMemo357=null;return;}
-      const key=[...b.p,...direction,lid340,edgeEnabled354,b.s?laneKey250(b.s):'',b.edge354?laneKey250(b.edge354.s):''].join(':');
+      const key=[...b.p,...direction,lid340,edgeEnabled354,!!dragCache364(),b.s?laneKey250(b.s):'',b.edge354?laneKey250(b.edge354.s):''].join(':');
       if(a.rayMemo357?.list===state.lanes237&&a.rayMemo357.key===key)return;
-      a.rayHitTarget=rayHits349(b.p,direction,false,true,b.s||b.edge354?.s)[0]||null;
+      a.rayHitTarget=rayHits349(b.p,direction,false,true,b.s||b.edge354?.s,dragCache364()?.sources||null)[0]||null;
       a.rayMemo357={list:state.lanes237,key};
     }
     function applyTapHeight357(){
@@ -6610,6 +6694,13 @@
         pen=snapPoint355(world,pen?.h??a.height,pen?.edge354||a.p2?.edge354);
         if(!a.p2)a.height=pen.h;
       }else if(i===1){
+        if(edgeEnabled354&&a.refChain&&a.shape?.parallel356){
+          const f=[world.x,world.y],rows=a.shape.rows;
+          let miss=Infinity;
+          for(let j=1;j<rows.length;j++){const p=project(rows[j-1].p,rows[j-1].h),q=project(rows[j].p,rows[j].h),v=delta(p,q),t=clamp247(dot(delta(p,f),v)/(dot(v,v)||1));miss=Math.min(miss,screenMiss364(mix(p,q,t),f));}
+          if(miss<=1){tapUI355();return;}
+          a.refChain=null;delete pen.edge354;if(a.p2)delete a.p2.edge354;
+        }
         a.p1=ground355(world,a.p1?.h??pen.h);a.straight=false;a.preferCircle358=false;a.axisOverride358=false;
         if(a.p2){const side=side358(pen.p,a.p2.p,a.p1.p);if(side)a.curveSide=side;}
       }else {a.p2=snapEnd357(world);if(a.p2.s||a.p2.edge354)a.height=a.p2.h;}
@@ -6636,12 +6727,12 @@
       }
       const s=g.stroke,points=[pen,a.p2].filter(q=>q.s);
       if(g.rows.some(q=>!isInBounds(...q.p.map(Math.round))))return toast('Ngoài bản đồ');
-      if(g.parallel356){if(!edgeEnabled354||!state.lanes237.includes(pen.edge354.s))return toast('Đường đã thay đổi');const before=state.lanes237;accept(s,true);if(before!==state.lanes237)setTool('select');return;}
+      if(g.parallel356){if(!edgeEnabled354||!g.refChain?.every(q=>state.lanes237.includes(q.s)))return toast('Đường đã thay đổi');const before=state.lanes237;accept(s,true);if(before!==state.lanes237)setTool('select');return;}
       if(edgeEnabled354&&overlap356(g))return toast('Hai mặt đường chồng nhau');
       if(!lid340&&points.some(q=>q.h<=ROOF340))return toast('Mở nắp hầm để nối');
       if(points.some(q=>!state.lanes237.includes(q.s)))return toast('Đường đã thay đổi');
       if([s.from,s.to].some(p=>!isInBounds(...p.map(Math.round))))return toast('Ngoài bản đồ');
-      if(state.lanes237.some(e=>dist(e.from,s.from)<.01&&dist(e.to,s.to)<.01&&Math.abs(e.h0-s.h0)<.03&&dist(sourcePoint247(e,.5).p,g.rows[24].p)<.01))return toast('Đoạn đường đã có');
+      if(state.lanes237.some(e=>dist(e.from,s.from)<.01&&dist(e.to,s.to)<.01&&Math.abs(e.h0-s.h0)<.03&&dist(sourcePoint247(e,.5).p,sourcePoint247(s,.5).p)<.01))return toast('Đoạn đường đã có');
       lastObstacle348=null;
       const cuts=points.map(q=>({p:q.p,h:q.h,exact287:true,receiver352:q.s}));
       const plan=mergeParts344(state.lanes237,{end:a.p2,lane:{source:a.p2.s},cuts},{},[s]);
@@ -6653,7 +6744,7 @@
       const a=activeDraft;
       if(action==='done')return endTap355();
       if(action==='flip'||action==='axis'){flipTap358(action);tapUI355();return;}
-      if(action==='edge'){edgeEnabled354=!edgeEnabled354;try{localStorage.setItem(edgeKey354,edgeEnabled354?'1':'0');}catch{}edgeButtons356();if(!edgeEnabled354){for(const q of [pen,a.p1,a.p2])if(q)delete q.edge354;}else if(pen&&!pen.head276){const w=project(pen.p,pen.h);pen=tapDock356({x:w[0],y:w[1]})||pen;}buildTap355();tapUI355();return;}
+      if(action==='edge'){edgeEnabled354=!edgeEnabled354;try{localStorage.setItem(edgeKey354,edgeEnabled354?'1':'0');}catch{}edgeButtons356();if(!edgeEnabled354){a.refChain=null;for(const q of [pen,a.p1,a.p2])if(q)delete q.edge354;}else if(pen&&!pen.head276){const w=project(pen.p,pen.h);pen=tapDock356({x:w[0],y:w[1]})||pen;}buildTap355();tapUI355();return;}
       if(action==='lanes'){laneCount=3-laneCount;if(edgeEnabled354){if(pen?.edge354)pen=edgePoint356(pen.edge354);if(a.p2?.edge354)a.p2=edgePoint356(a.p2.edge354);}}
       else if(action==='back'){
         if(a.p2){a.p2=null;a.curveSide=0;a.axisOverride358=false;a.perfectArc358=null;}
@@ -6752,7 +6843,7 @@
         if(index<0)return;
         e.preventDefault();e.stopImmediatePropagation();canvas.setPointerCapture(e.pointerId);
         const q=[pen,a.p1,a.p2][index],p=project(q.p,q.h);
-        a.drag={id:e.pointerId,index,x:e.clientX,y:e.clientY,dx:index===1?0:p[0]-world.x,dy:index===1?0:p[1]-world.y};dirty313=true;
+        a.drag={id:e.pointerId,index,x:e.clientX,y:e.clientY,dx:index===1?0:p[0]-world.x,dy:index===1?0:p[1]-world.y,pendingDragPt:null,dragDirty:false,nearbySegCache:makeDragCache364()};dirty313=true;
       },true);
       const move=e=>{
         if(a.drag?.id!==e.pointerId)return;
@@ -6768,8 +6859,8 @@
         a.drag.moved=true;
         const w=screenToWorld(e.clientX,e.clientY);
         w.x+=a.drag.dx;w.y+=a.drag.dy;
-        if(e.type==='pointermove'){a.move=w;dirty313=true;return;}
-        if(e.type==='pointerup')moveTap355(a.drag.index,w);
+        if(e.type==='pointermove'){a.drag.pendingDragPt=w;a.drag.dragDirty=true;dirty313=true;return;}
+        if(e.type==='pointerup'){a.drag.final=true;a.drag.dragDirty=false;moveTap355(a.drag.index,w);}
         dropLayer355();a.move=a.drag=null;queueSync348();
       };
       for(const type of ['pointermove','pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,move,true);
@@ -10132,7 +10223,7 @@
     }
     function aimDirection349(){return exitDirection()||unit(step(lastTurnDir305??1));}
     function clearAim349(){aim349=null;elevation349=null;}
-    function rayHits349(origin,run,edges=false,tap357=false,ignore359=null){
+    function rayHits349(origin,run,edges=false,tap357=false,ignore359=null,nearSources=null){
       const limit=14,far=add(origin,run,limit),near=origin;
       const query={from:near,to:far,h0:0,h1:0,laneCount:2},bounds=sourceBounds278(query),net=network(),seen=new Set(),hits=[];
       const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
@@ -10154,7 +10245,7 @@
         if(k< -1e-7||k>1.0000001||t<.01||t>limit)return null;
         return {t,p:add(origin,run,t),h:ha+(hb-ha)*clamp247(k)};
       }
-      for(const source of localSources278(query)){
+      for(const source of nearSources||localSources278(query)){
         const b=sourceBounds278(source),pad=width(source)/2+1;
         if(b[0]-pad>bounds[2]||b[1]-pad>bounds[3]||b[2]+pad<bounds[0]||b[3]+pad<bounds[1])continue;
         for(const l of net.bySource296.get(source)||[]){
@@ -10576,8 +10667,10 @@
     let sliderDirty311=false,sliderRadiusDirty311=false,syncPending348=false;
     function queueSync348(){syncPending348=true;dirty313=true;}
     function serviceSlider311(){
-      if(activeDraft.drag&&activeDraft.move){
-        moveTap355(activeDraft.drag.index,activeDraft.move);activeDraft.move=null;
+      const drag=activeDraft.drag;
+      if(drag?.dragDirty){
+        const p=drag.pendingDragPt;drag.dragDirty=false;drag.pendingDragPt=null;
+        if(p)moveTap355(drag.index,p);
         return dragFrame355();
       }
       const pending=syncPending348;syncPending348=false;
