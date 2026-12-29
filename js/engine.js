@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v363-rollback-clean-edge';
+    badge.id='build-version307';badge.textContent='v364-clean-multi-merge-junction';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -4410,6 +4410,7 @@
         mouths292(cache.lanes);
         committedRelane312(cache.lanes);
         if(cache.lanes.some(l=>l.s.rampConnector334||l.s.flare337||l.s.overlapMain334))markOverlap334(cache.lanes);
+        cache.junctionClusters364=junctionClusters364(cache.lanes);
         cache.dividers276=dividers276(cache.lanes.filter(l=>!isBore340(l.s)));
         for(const l of cache.lanes){
           const box=l.bounds277={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
@@ -8892,11 +8893,193 @@
         return !isInBounds(i,j)||!!(c&&isRoadType(c.type))||!!obstacleAt348(pt,0,.02)||curveReserve215(i,j)||diagReserve204(i,j);
       });
     }
+
+    // V364: presentation-only junction clusters. Rebuilt with network(), never
+    // from paint/rAF. All distances/heights are world-space, before projection.
+    function junctionClusters364(lanes){
+      const radius=1.6,eps=.35,key=(x,y)=>x+','+y;
+      const bins=new Map(),nodes=new Map(),clusters=[],pieces=new Map();
+      const layer=l=>l.floor?l.paintZ:0;
+      const cells=(box,fn)=>{
+        for(let x=Math.floor(box[0]/radius);x<=Math.floor(box[2]/radius);x++)
+          for(let y=Math.floor(box[1]/radius);y<=Math.floor(box[3]/radius);y++)fn(key(x,y));
+      };
+      const bbox=points=>[Math.min(...points.map(p=>p[0])),Math.min(...points.map(p=>p[1])),Math.max(...points.map(p=>p[0])),Math.max(...points.map(p=>p[1]))];
+      const expand=(b,r)=>[b[0]-r,b[1]-r,b[2]+r,b[3]+r];
+      const put=(map,k,v)=>{if(!map.has(k))map.set(k,[]);map.get(k).push(v);};
+      const near=(map,b)=>{const set=new Set();cells(b,k=>{for(const v of map.get(k)||[])set.add(v);});return set;};
+      const sq=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2;
+      const inside=(p,poly)=>{
+        let hit=false;
+        for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+          const a=poly[i],b=poly[j];
+          if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+        }
+        return hit;
+      };
+      const hull=points=>{
+        const a=points.slice().sort((p,q)=>p[0]-q[0]||p[1]-q[1]),out=[];
+        const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+        for(let pass=0;pass<2;pass++){
+          const chain=[];
+          for(const p of a){while(chain.length>1&&cross(chain.at(-2),chain.at(-1),p)<=1e-9)chain.pop();chain.push(p);}
+          chain.pop();out.push(...chain);a.reverse();
+        }
+        return out;
+      };
+      const path=(poly,h)=>{const p=new Path2D();if(poly.length<3)return p;poly.forEach((v,i)=>{const q=project(v,h);i?p.lineTo(...q):p.moveTo(...q);});p.closePath();return p;};
+      const usable=lanes.filter(l=>!isBore340(l.s)&&l.pts.length>1&&l.length>1e-6);
+      for(const l of usable){
+        l.junction364=null;
+        for(const q of l.pts){delete q.clear364;delete q.edge364;}
+        for(const [n,end] of [[l.a,false],[l.b,true]]){
+          if(n.ins.length+n.outs.length<3)continue;
+          const q=end?l.pts.at(-1):l.pts[0];
+          if(!nodes.has(n))nodes.set(n,{n,arms:[],p:q.p,h:q.h});
+          nodes.get(n).arms.push({l,q,end});
+        }
+      }
+      // Pick the actual saved anchor (where available); offset branch tips
+      // are not necessarily coincident with the receiving carriageway.
+      for(const v of nodes.values()){
+        const ref=v.arms.find(a=>!(a.end?a.l.s.edgeTo283:a.l.s.edgeFrom283))||v.arms[0];
+        v.p=ref.q.p;v.h=ref.q.h;
+        cells(bbox([v.p]),k=>put(bins,k,v));
+      }
+      const visited=new Set();
+      for(const v of nodes.values()){
+        if(visited.has(v))continue;
+        const members=[v];visited.add(v);let lo=v.h,hi=v.h;
+        for(const a of members)for(const b of near(bins,expand(bbox([a.p]),radius))){
+          if(visited.has(b)||sq(a.p,b.p)>radius*radius||Math.max(hi,b.h)-Math.min(lo,b.h)>=eps)continue;
+          visited.add(b);members.push(b);lo=Math.min(lo,b.h);hi=Math.max(hi,b.h);
+        }
+        // Ordinary isolated three-arm merges keep their existing narrow gore.
+        if(members.length===1&&members[0].arms.length<4)continue;
+        const box=bbox(members.map(v=>v.p)),span=Math.hypot(box[2]-box[0],box[3]-box[1])/2;
+        const cluster={members,bbox:box,halfSpan:span,segments:new Set(),clearZone:new Map(),aprons:new Map(),lo,hi};
+        clusters.push(cluster);
+        for(const n of members){
+          const groups=new Map();
+          for(const a of n.arms)if(Math.abs(a.q.h-n.h)<eps)put(groups,layer(a.l),a);
+          for(const [z,arms] of groups){
+            if(arms.length<2)continue;
+            const apron=(extra)=>{
+              const points=[];
+              for(const a of arms){
+                const {l,q,end}=a,r=width(l.s)/2+extra;
+                points.push(section(l,q,-r),section(l,q,r),q.p);
+                const adjacent=l.pts[end?l.pts.length-2:1];
+                if(adjacent&&Math.abs(adjacent.h-n.h)<eps&&sq(adjacent.p,q.p)<.25**2)
+                  points.push(section(l,adjacent,-r),section(l,adjacent,r));
+              }
+              return hull(points);
+            };
+            const inner=apron(0),outer=apron(.042);
+            if(inner.length>=3){
+              const item={poly:inner,h:n.h,z,box:bbox(inner),inner:path(inner,n.h),outer:path(outer,n.h)};
+              put(cluster.aprons,z,item);cells(expand(item.box,.02),k=>put(pieces,k,item));
+            }
+          }
+          for(const a of n.arms){
+            if(Math.abs(a.q.h-n.h)>=eps)continue;
+            const {l,q,end}=a,r=width(l.s)/2,dir=q.dir.map(x=>x*(end?-1:1));
+            let desired=Math.max(span+.12,r+.10);
+            for(const b of n.arms){
+              if(b===a||Math.abs(b.q.h-q.h)>=eps)continue;
+              const d=b.q.dir.map(x=>x*(b.end?-1:1)),cos=dot(dir,d);
+              if(cos<-.92)continue;
+              const sin=Math.abs(dir[0]*d[1]-dir[1]*d[0]);
+              desired=Math.max(desired,Math.max(r,width(b.l.s)/2)/Math.max(sin,.35));
+            }
+            const trim=Math.min(desired,Math.max(l.length*.8,Math.min(l.length,.18)));
+            const zone=cluster.clearZone.get(l)||{start:0,end:0};
+            zone[end?'end':'start']=Math.max(zone[end?'end':'start'],trim);
+            cluster.clearZone.set(l,zone);cluster.segments.add(l);
+          }
+        }
+        cluster.bbox=expand(box,Math.max(1.25,span+.5,...members.flatMap(n=>n.arms.map(a=>width(a.l.s)/2+.25))));
+      }
+      if(!clusters.length)return clusters;
+      const clusterBins=new Map();
+      for(const c of clusters)cells(c.bbox,k=>put(clusterBins,k,c));
+      // Index the actual ribbon quadrilaterals only in cluster neighborhoods.
+      // This catches the opposite carriageway and short continuation segments
+      // without welding a T2 crossing to a T0 cluster.
+      for(const l of usable){
+        const r=width(l.s)/2,z=layer(l);
+        for(let i=1;i<l.pts.length;i++){
+          const a=l.pts[i-1],b=l.pts[i],poly=[section(l,a,-r),section(l,b,-r),section(l,b,r),section(l,a,r)];
+          const box=bbox(poly),h=(a.h+b.h)/2;
+          if(![...near(clusterBins,box)].some(c=>h>c.lo-eps&&h<c.hi+eps))continue;
+          const item={l,poly,h,a,b,z,box};
+          cells(box,k=>put(pieces,k,item));
+        }
+      }
+      const local=(c,p,h)=>c.members.some(n=>Math.abs(n.h-h)<eps&&sq(n.p,p)<=Math.max(.55,c.halfSpan+.45)**2);
+      const covered=(l,q,p)=>{
+        for(const o of near(pieces,bbox([p]))){
+          if(o.l===l||o.z!==layer(l)||!inside(p,o.poly))continue;
+          let h=o.h;
+          if(o.a){
+            const v=delta(o.a.p,o.b.p),t=clamp247(dot(delta(o.a.p,p),v)/(dot(v,v)||1));
+            h=o.a.h+(o.b.h-o.a.h)*t;
+          }
+          if(Math.abs(q.h-h)<eps)return true;
+        }
+        return false;
+      };
+      for(const l of usable){
+        const r=width(l.s)/2,clear=[],edge=[],related=new Set();
+        for(const q of l.pts){
+          let cut=false,active=false;
+          for(const c of near(clusterBins,expand(bbox([q.p]),r+.05))){
+            if(q.h<=c.lo-eps||q.h>=c.hi+eps)continue;
+            const z=c.clearZone.get(l);
+            const endpoint=z&&((z.start>0&&q.d<=z.start+.001)||(z.end>0&&l.length-q.d<=z.end+.001));
+            const close=local(c,q.p,q.h);
+            if(!endpoint&&!close)continue;
+            active=true;cut=true;related.add(c);c.segments.add(l);
+          }
+          if(!active){clear.push(false);edge.push(false);continue;}
+          q.clear364=cut;clear.push(cut);
+          for(const k of [-1,1]){
+            if(covered(l,q,section(l,q,k*(r-.012)))||covered(l,q,section(l,q,k*(r+.018))))
+              (q.edge364??={})[k]=true;
+          }
+          edge.push(!!q.edge364);
+        }
+        if(!related.size)continue;
+        const clips=[];
+        // Cache local projected throat masks for legacy flare/gore paths.
+        // Apply each hole separately so overlapping masks never toggle parity.
+        for(let i=0;i<clear.length;i++){
+          if(!clear[i])continue;
+          const first=Math.max(0,i-1);while(i+1<clear.length&&clear[i+1])i++;
+          const rows=l.pts.slice(first,Math.min(l.pts.length,i+2));
+          if(rows.length<2)continue;
+          const p=new Path2D();p.rect(-1e6,-1e6,2e6,2e6);
+          const poly=rows.map(q=>project(section(l,q,-r-.24),q.h)).concat(rows.slice().reverse().map(q=>project(section(l,q,r+.24),q.h)));
+          p.moveTo(...poly[0]);for(const q of poly.slice(1))p.lineTo(...q);p.closePath();clips.push(p);
+        }
+        const arrows=(l.arrows||[]).filter(triple=>triple.every(q=>![...related].some(c=>{
+          const p=[q.gx,q.gy],z=c.clearZone.get(l);
+          if(local(c,p,q.h))return true;
+          if(!z||q.h<=c.lo-eps||q.h>=c.hi+eps)return false;
+          // Triple endpoints are the complete arrow extent, including samples
+          // crossing a short span boundary.
+          return l.pts.some((v,i)=>clear[i]&&sq(v.p,p)<.23**2);
+        })));
+        l.junction364={clusters:related,clips,arrows};
+      }
+      return clusters;
+    }
+
     function exposed259(l,k){
   const runs=[];let run=null;
   for(let i=1;i<l.pts.length;i++){
     const a=l.pts[i-1],b=l.pts[i];
-    if((a.contact259?.[k]||a.edgeOpen283?.[k])&&(b.contact259?.[k]||b.edgeOpen283?.[k])){run=null;continue;}
+    if(a.edge364?.[k]||b.edge364?.[k]||(a.contact259?.[k]||a.edgeOpen283?.[k])&&(b.contact259?.[k]||b.edgeOpen283?.[k])){run=null;continue;}
     if(!run){run=[a];runs.push(run);}
     run.push(b);
   }
@@ -8941,7 +9124,7 @@
           if(!medianSide263(l,side))continue;
           let run=null;
           for(const q of l.pts){
-            const c=q.edgeOpen283?.[side]?null:q.contact259?.[side],other=c?.other||l.mate;
+            const c=q.clear364||q.edgeOpen283?.[side]?null:q.contact259?.[side],other=c?.other||l.mate;
             if(!c){run=null;continue;}
             const primary=other&&!!l.s.isOffsetCurve!==!!other.s.isOffsetCurve?
               l.s.isOffsetCurve:!other||index.get(l)<index.get(other);
@@ -8961,6 +9144,7 @@
       for(const run of runs)if(run.pts.length>1){
         const level=run.deck?run.level:0;
         for(const [edge,sign] of [[run.first,-1],[run.last,1]]){
+          if(edge.q.clear364||run.l.junction364&&run.l.pts.some(q=>q.clear364&&Math.abs(q.d-edge.q.d)<.30))continue;
           const points=splitGore312(run.l,edge.q,edge.c,sign);if(!points)continue;
           if(!groups.has(level))groups.set(level,[]);
           (groups.get(level).gore312??=[]).push(...points);
@@ -9119,10 +9303,13 @@
         };
         traceLane277(ink,l,night,pass);
       }
+      const clips=(pass==='details'||pass==='gore')?l.junction364?.clips:null;
+      if(clips?.length){ctx.save();for(const clip of clips)ctx.clip(clip,'evenodd');}
       for(const op of ops){
         if(op.width){ctx.strokeStyle=op.color;ctx.lineWidth=op.width;ctx.lineCap=l.smooth339||l.unified352?'butt':op.cap;ctx.lineJoin='round';ctx.stroke(op.path);}
         else{ctx.fillStyle=op.color;ctx.fill(op.path);}
       }
+      if(clips?.length)ctx.restore();
       tintLane302(ctx,l,pass);
     }
     function traceLane277(ctx,l,night,pass){
@@ -9259,7 +9446,7 @@
       const lanes=count(l.s),halfLane=r/lanes;
       if(!l.arrows||l.smooth339||l.approach339||l.s.rampConnector334||l.s.flare337||l.s.taper293||l.taper313)return;
       // Follow the same centerline and height interpolation on ramps and curves.
-      for(const [a,q,b] of l.arrows)for(let i=0;i<lanes;i++){
+      for(const [a,q,b] of l.junction364?.arrows??l.arrows)for(let i=0;i<lanes;i++){
         const offset=(2*i+1-lanes)*halfLane;
         const arrow=([x,y])=>{
           const n=normal(unit([q.hx,q.hy]));
@@ -9300,6 +9487,7 @@
               const r=width(l.s)/2;
               const trim=Math.min(l.length*.49,r+.10);
               const k=i===0?-r+.012:0;
+              if(i===0?q.edge364?.[-1]:q.clear364){started=false;continue;}
               if(i===0&&q.lead339?.[-1]!=null||l.s.rampConnector334||q.connector334&&(k<q.connector334[0]+.015||k>q.connector334[1]-.015)||l.taper313&&q.d>l.length-l.taper313.reach|| (i===0?(q.edgeOpen283?.[-1]||q.contact259?.[-1]?.open312):q.mouth292||l.s.arc242?.accel299&&q.d>=l.s.arc242.accel299.join-.08)){started=false;continue;}
               const inside=l.merge&&(l.merge.side>0||i>0);
               const cutStart=l.a.sharp244||l.a.ins.length+l.a.outs.length>2&&!l.a.openSide||!l.a.loopJoin278&&l.a.openSide===-1&&i===0||inside&&!l.merge.incoming;
@@ -9569,13 +9757,20 @@
           draw(ctx,l,night,'base');
           if(lower.length)ctx.restore();
         }
+        const clusters364=new Set();
+        for(const l of group)for(const c of l.junction364?.clusters||[])clusters364.add(c);
+        const apron364=(outer)=>{ctx.fillStyle=outer?(night?'#A5B4C4':'#CBD5E1'):(tyMode110?noirRoadFill116('road'):state.colorMode?(night?'#333E4B':'#3C4552'):'#e0e0d8');for(const c of clusters364)for(const a of c.aprons.get(h)||[])ctx.fill(outer?a.outer:a.inner);};
+        for(const l of group)if(l.junction364){draw(ctx,l,night,'rim');draw(ctx,l,night,'rails');}
+        apron364(true);
         for(const l of group)draw(ctx,l,night,'surface');
         for(const l of group)if(l.bridges292)draw(ctx,l,night,'bridge');
         for(const l of group)if(l.deck352){
           ctx.fillStyle=tyMode110?noirRoadFill116('road'):state.colorMode?(night?'#333E4B':'#3C4552'):'#e0e0d8';
           ctx.fill(l.deck352.union);
         }
-        for(const pass of ['rim','rails','details'])for(const l of group)draw(ctx,l,night,pass);
+        apron364(false);
+        for(const pass of ['rim','rails'])for(const l of group)if(!l.junction364)draw(ctx,l,night,pass);
+        for(const l of group)draw(ctx,l,night,'details');
         stripes(ctx,group);
         for(const l of group)if(l.deck352||l.merge||l.bridges292||l.nose339||l.s.flare337?.nose)draw(ctx,l,night,'gore');
 
