@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v362-audit-fix-edge-dock-repel';
+    badge.id='build-version307';badge.textContent='v362-edge-repel-straight-symmetry';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -4871,6 +4871,7 @@
         ctx.save();ctx.lineCap='butt';ctx.strokeStyle='#ffbf55';ctx.lineWidth=1.65*u;ctx.stroke(g.solved354);ctx.restore();if(active359)paintDraftEdges359(ctx,g,u);return;
       }
       const rows=g.rows;if(!rows||rows.length<2)return;
+      paintSym362(ctx,g.symInfo,u);
       if(!g.paint349){
         const r=width(g.stroke)/2,edge=k=>rows.map(q=>project(add(q.p,normal(unit(q.tangent)),k*r),q.h));
         const left=edge(-1),right=edge(1),center=rows.map(q=>project(q.p,q.h));
@@ -4901,7 +4902,7 @@
       if(active359)paintDraftEdges359(ctx,g,u);
       if(edgeEnabled354&&g.repelRef361){ctx.strokeStyle='#2563eb';ctx.lineWidth=3*u;ctx.stroke(tapGuide356(g.repelRef361));}
       if(count(g.stroke)>1){ctx.lineWidth=1.4*u;ctx.strokeStyle='#f8f4dc';ctx.setLineDash([4*u,4*u]);ctx.stroke(p.center);ctx.setLineDash([]);}
-      ctx.restore();
+      ctx.restore();paintSym362(ctx,g.symInfo,u,true);
     }
     function visibleTargets306(f){
       const out=[];
@@ -5503,6 +5504,7 @@
       let geometry=null;
       if(rejected)best=rejected;
       if(best){
+        const symmetry=straightSym362(best,!rejected,false,null,'straight');best=symmetry.stroke;
         const solved=freeRepel361(best),raw=solved.stroke,N=Math.max(24,Math.min(192,Math.ceil(spanLength246(raw)/.035))),rawRows=sample361(raw,N);
         best=raw;
         const {hit,under}=solved.repelled361||solved.blocked361?{}:inspectTrim314(raw,rawRows);
@@ -5531,8 +5533,8 @@
           feedback={...feedback,kind:'merge341',text:mergeText341(hit341.h-end.h),color:'#4ade80',bad:new Set()};
         }
         const crossing=under&&(!hit||under.t<hit.t)?under:null;
-        geometry={path,end,rows,h:best.h1,stroke:best,feedback,tail,trim:join341,crossing,direction353:preTurnDir305??lastTurnDir305};
-        if(solved.repelled361||solved.blocked361){geometry={...geometry,...solved,path,trim:null,crossing:null,direction353:preTurnDir305??lastTurnDir305};join341=null;}
+        geometry={path,end,rows,h:best.h1,stroke:best,feedback,tail,trim:join341,crossing,direction353:preTurnDir305??lastTurnDir305,symInfo:best===symmetry.stroke?symmetry.info:straightSym362(best).info};
+        if(solved.repelled361||solved.blocked361){geometry={...geometry,...solved,path,trim:null,crossing:null,direction353:preTurnDir305??lastTurnDir305,symInfo:straightSym362(solved.stroke).info};join341=null;}
         if(!solved.repelled361&&!solved.blocked361&&!join341&&feedback.kind==='hit'&&hit341?.s){
           join341=geometry.trim={target:hit341.s,q:{p:hit341.p,h:hit341.h},cut:0};
         }
@@ -6035,7 +6037,9 @@
       }
       const points=rows.map(q=>({p:q.p,h:q.h,tangent:q.dir}));
       let g={stroke,rows:points,end:points.at(-1),edge354:{path,start:project(first.edge,first.h),h:first.h},feedback:{color:'#67e8f9',text:'Mép '+fmt(first.h)}};
-      g=repel361(g,ref);if(!g.repelRef361)g.repelRef361=ref;
+      const symmetry=straightSym362(g.stroke,true,false,null,'straight');
+      if(symmetry.snapped){const points=sample361(symmetry.stroke);g={...g,stroke:symmetry.stroke,rows:points,end:points.at(-1)};}
+      g=repel361(g,ref);if(!g.repelRef361)g.repelRef361=ref;g.symInfo=g.stroke===symmetry.stroke?symmetry.info:straightSym362(g.stroke).info;
       const obstacle=roadObstacle348(g.stroke,g.rows);
       if(obstacle)g.feedback={obstacle348:obstacle,color:'#ff7869',text:obstacleText348(obstacle)};
       if(!g.blocked361)dockPlans354.set(g.stroke,{seen,last:dist(g.stroke.to,stroke.to)<.025?last:null});
@@ -6123,6 +6127,147 @@
       for(let i=0;i<=n;i++){const q=edgeAt354(ref.s,i/n,ref.side),v=project(q.edge,q.h);if(i)p.lineTo(...v);else p.moveTo(...v);}
       m.set(ref.side,p);return p;
     }
+
+    // V362: symmetry cache belongs to the active editor, never to saved roads.
+    function straight362(s){
+      if(!s||dist(s.from,s.to)<.04)return false;
+      if(!s.arc242)return true;
+      const u=heading(s);
+      return [0,.125,.25,.5,.75,.875,1].every(t=>{const q=sourcePoint247(s,t);return dot(u,q.tangent)>.99&&Math.abs(dot(delta(s.from,q.p),normal(u)))<.025;});
+    }
+    function chain362(s,exclude=null){
+      if(!straight362(s))return null;
+      const axis=heading(s),origin=s.from,station=p=>dot(delta(origin,p),axis),seen=new Set([s]),pieces=[s],marks=[];
+      let lo=sourcePoint247(s,0),hi=sourcePoint247(s,1);
+      const adjacent=q=>localSources278({from:q.p,to:q.p}).filter(e=>e!==exclude&&!seen.has(e)&&
+        (dist(e.from,q.p)<.035&&Math.abs(e.h0-q.h)<.035||dist(e.to,q.p)<.035&&Math.abs(e.h1-q.h)<.035));
+      for(const side of [-1,1]){
+        let q=side<0?lo:hi,prev=s;
+        for(let i=0;i<256;i++){
+          const all=adjacent(q),x=station(q.p),next=all.find(e=>straight362(e)&&Math.abs(dot(axis,heading(e)))>.99&&
+            [e.from,e.to].every(p=>Math.abs(dot(delta(origin,p),normal(axis)))<.04)&&
+            (side<0?Math.min(station(e.from),station(e.to))<x-.035:Math.max(station(e.from),station(e.to))>x+.035));
+          const slope=e=>(e.h1-e.h0)/(station(e.to)-station(e.from)||1);
+          if(!next||all.some(e=>e!==next)||Math.abs(slope(prev)-slope(next))>.025)marks.push(x);
+          if(!next)break;
+          pieces.push(next);seen.add(next);
+          const a=sourcePoint247(next,0),b=sourcePoint247(next,1);
+          q=(station(a.p)-station(b.p))*side>0?a:b;prev=next;
+          if(side<0)lo=q;else hi=q;
+        }
+      }
+      const spans=pieces.map(s=>({s,a:station(s.from),b:station(s.to)})).sort((a,b)=>Math.min(a.a,a.b)-Math.min(b.a,b.b));
+      const point=x=>{
+        const k=spans.find(e=>x>=Math.min(e.a,e.b)-1e-6&&x<=Math.max(e.a,e.b)+1e-6);
+        if(k)return {...sourcePoint247(k.s,clamp247((x-k.a)/(k.b-k.a))),s:k.s};
+        const q=x<station(lo.p)?lo:hi;return {...q,p:add(origin,axis,x),s:q.s};
+      };
+      return {s,axis,origin,station,spans,seen,marks,lo:station(lo.p),hi:station(hi.p),point};
+    }
+    function crossings362(c,exclude=null){
+      const from=c.point(c.lo).p,to=c.point(c.hi).p,found=[];
+      const cross=(a,b)=>{
+        const hit=intersection249(from,to,a.p,b.p);if(!hit)return;
+        const p=mix(from,to,hit.t),x=c.station(p),q=c.point(x),h=a.h+(b.h-a.h)*hit.k;
+        if(h<=ROOF340||q.h<=ROOF340||Math.abs(q.h-h)<.85-1e-7)return;
+        if(!found.some(v=>Math.abs(v-x)<.035))found.push(x);
+      };
+      for(const e of localSources278({from,to})){
+        if(c.seen.has(e)||e===exclude)continue;
+        const rows=e.arc242?edgeStations356(e):[sourcePoint247(e,0),sourcePoint247(e,1)];
+        for(let i=1;i<rows.length;i++)cross(rows[i-1],rows[i]);
+      }
+      if(state.grid){
+        const seen=new Set(),n=Math.max(1,Math.ceil(dist(from,to)*2));
+        for(let i=0;i<=n;i++){
+          const p=mix(from,to,i/n),x=Math.round(p[0]),y=Math.round(p[1]);
+          for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+            const gx=x+dx,gy=y+dy,key=gx+':'+gy;if(seen.has(key))continue;seen.add(key);
+            const a=state.grid[gy]?.[gx];if(!a||!isRoadType(a.type))continue;
+            for(const [ox,oy] of [[1,0],[0,1]]){
+              const b=state.grid[gy+oy]?.[gx+ox];if(!b||!isRoadType(b.type))continue;
+              cross({p:[gx,gy],h:a.base243||0},{p:[gx+ox,gy+oy],h:b.base243||0});
+            }
+          }
+        }
+      }
+      return found;
+    }
+    const symKey362=p=>p.map(x=>Math.round(x*100)).join('/');
+    function lockSym362(kind,key,error,enter,enabled=true){
+      const locks=activeDraft.symLocks362||(activeDraft.symLocks362={}),old=locks[kind];
+      const locked=enabled&&error<=(old===key?Math.max(.22,enter):enter)+1e-8;
+      if(locked){if(!old&&typeof navigator!=='undefined')navigator.vibrate?.(10);locks[kind]=key;}
+      else delete locks[kind];
+      return locked;
+    }
+    function infoSym362(c,pivot,left,right,balanced,existing=false){
+      const n=normal(c.axis),mid=c.point(pivot),r=width(mid.s||c.s)/2,path=new Path2D(),clip=new Path2D();
+      const cuts=[left,pivot,right,...c.spans.flatMap(v=>[v.a,v.b]).filter(x=>x>left&&x<right)].sort((a,b)=>a-b);
+      cuts.forEach((x,i)=>{const q=c.point(x),p=project(q.p,q.h);if(i)path.lineTo(...p);else path.moveTo(...p);});
+      clip.rect(-1e6,-1e6,2e6,2e6);
+      // Existing asphalt stays untouched; the new asphalt is drawn on top.
+      for(const v of c.spans){
+        if(!existing&&!state.lanes237.includes(v.s))continue;
+        const a=Math.max(left,Math.min(v.a,v.b)),b=Math.min(right,Math.max(v.a,v.b));if(b<=a)continue;
+        const A=c.point(a),B=c.point(b),w=width(v.s)/2,ps=[project(add(A.p,n,-w),A.h),project(add(B.p,n,-w),B.h),project(add(B.p,n,w),B.h),project(add(A.p,n,w),A.h)];
+        clip.moveTo(...ps[0]);for(const p of ps.slice(1))clip.lineTo(...p);clip.closePath();
+      }
+      const roadWidth=dist(project(add(mid.p,n,-r),mid.h),project(add(mid.p,n,r),mid.h));
+      return {path,clip,roadWidth,mid,n,r,balanced,existing,worldPivot:mid.p.slice(),left:pivot-left,right:right-pivot};
+    }
+    function straightSym362(s,allow=false,fixedEnd=false,exclude=null,kind='straight'){
+      const c=chain362(s,exclude);if(!c){if(allow)delete (activeDraft.symLocks362||{})[kind];return {stroke:s,info:null};}
+      const center=(c.lo+c.hi)/2,cs=crossings362(c,exclude),pivot=cs.sort((a,b)=>Math.abs(a-center)-Math.abs(b-center))[0]??center;
+      const crossing=cs.length>0,L=pivot-c.lo,R=c.hi-pivot,error=Math.abs(L-R),tol=Math.max(.14,.05*Math.max(L,R));
+      let snapped=false,stroke=s,hi=c.hi,chain=c;
+      if(allow){
+        snapped=lockSym362(kind,symKey362(c.point(pivot).p),error,tol,crossing&&!fixedEnd&&!s.arc242?.edgeRows354&&Math.abs(c.station(s.to)-c.hi)<.035&&L>.05&&pivot+L>.05);
+        if(snapped&&Math.abs(pivot+L-c.hi)>1e-7){
+          hi=pivot+L;stroke={...s,to:add(c.origin,c.axis,hi)};if(s.arc242)delete stroke.arc242;
+          chain={...c,spans:c.spans.map(v=>v.s===s?{s:stroke,a:v.a,b:hi}:v),
+            point:x=>x>=-1e-7?{...sourcePoint247(stroke,clamp247(x/(hi||1))),s:stroke}:c.point(x)};
+        }
+      }
+      return {stroke,info:infoSym362(chain,pivot,c.lo,hi,!crossing||snapped||error<=1e-5),crossing,snapped};
+    }
+    function branchSym362(q,kind){
+      const s=q?.s||q?.edge354?.s,c=chain362(s);if(!c){delete (activeDraft.symLocks362||{})[kind];return q;}
+      const x=c.station(q.edge354?sourcePoint247(s,q.edge354.t).p:q.p);
+      const cs=crossings362(c).sort((a,b)=>Math.abs(a-x)-Math.abs(b-x));
+      for(const pivot of cs){
+        const side=Math.sign(x-pivot);if(!side)continue;
+        const opp=c.marks.filter(v=>(v-pivot)*side<-.035).sort((a,b)=>Math.abs(a-pivot)-Math.abs(b-pivot))[0];
+        if(opp===undefined)continue;
+        const L=Math.abs(opp-pivot),target=pivot+side*L;
+        if(target<c.lo-1e-6||target>c.hi+1e-6)continue;
+        const locked=lockSym362(kind,symKey362(c.point(pivot).p)+':'+symKey362(c.point(opp).p)+':'+side,Math.abs(Math.abs(x-pivot)-L),Math.max(.18,.05*L));
+        let hit=q;
+        if(locked){
+          const p=c.point(target);
+          hit=q.edge354?edgePoint356({s:p.s,t:p.t,side:q.edge354.side*(dot(heading(s),heading(p.s))<0?-1:1)}):{...p,s:p.s};
+        }
+        const cur=locked?target:x;
+        return {...hit,sym362:infoSym362(c,pivot,Math.min(opp,cur),Math.max(opp,cur),locked,true)};
+      }
+      delete (activeDraft.symLocks362||{})[kind];return q;
+    }
+    function paintSym362(ctx,info,u,marker=false){
+      if(!info)return;
+      ctx.save();ctx.globalAlpha=1;ctx.lineCap='round';ctx.lineJoin='round';
+      if(marker){
+        const q=info.mid,a=project(add(q.p,info.n,-info.r),q.h),b=project(add(q.p,info.n,info.r),q.h),d=unit(delta(a,b));
+        ctx.beginPath();ctx.moveTo(...add(a,d,-3*u));ctx.lineTo(...add(b,d,3*u));
+        ctx.strokeStyle='#f8fafc';ctx.lineWidth=4*u;ctx.stroke();ctx.strokeStyle='#101318';ctx.lineWidth=2*u;ctx.stroke();
+      }else if(info.balanced){
+        ctx.clip(info.clip,'evenodd');
+        const colors=['rgba(52, 211, 153, 0.18)','rgba(52, 211, 153, 0.34)','rgba(110, 231, 183, 0.80)'];
+        for(let i=0;i<3;i++){ctx.strokeStyle=colors[i];ctx.lineWidth=info.roadWidth+[20,11,4][i]*u;ctx.stroke(info.path);}
+      }
+      ctx.restore();
+    }
+    const clearanceTriggered362=(distance,halfWidths,gap)=>distance<halfWidths-OVERLAP_EPS361&&Math.abs(gap)<MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249;
+
     // V361: XY-only nearest station; compare heights at the projected station.
     function nearest361(e,p){
       if(!e.arc242){const v=delta(e.from,e.to),t=clamp247(dot(delta(e.from,p),v)/(dot(v,v)||1)),q=sourcePoint247(e,t);return {...q,distance:dist(q.p,p)};}
@@ -6159,7 +6304,7 @@
       const hits=[];
       for(const e of sources){
         const p=nearest361(e,q.p);
-        if(!p||!lid340&&p.h<=ROOF340||Math.abs(q.h-p.h)>=EDGE_HEIGHT361)continue;
+        if(!p||!lid340&&p.h<=ROOF340||lid340&&p.h<=-.9&&q.h>ROOF340||Math.abs(q.h-p.h)>=EDGE_HEIGHT361)continue;
         const d=edgeSpacing361(e,s)+EDGE_GAP361,n=normal(p.tangent);
         if(p.distance>=d-(strict?0:.002))continue;
         if([pen,activeDraft.p2].some(x=>x?.s===e&&Math.abs(x.h-p.h)<.025&&dist(x.p,q.p)<d+.12&&Math.abs(dot(q.tangent,p.tangent))>.97))continue;
@@ -6208,12 +6353,13 @@
         const mid=sourcePoint247(stroke,.5),h=sourcePoint247(edgeRef.s,edgeRef.t).h;
         if(activeDraft.three&&activeDraft.curveSide&&side358(stroke.from,stroke.to,mid.p)!==activeDraft.curveSide)return null;
         return {...g,stroke,rows:pts,end:pts.at(-1),mid:{p:mid.p,h:mid.h},repelled361:true,repelRef361:edgeRef,
-          edge354:{path:tapGuide356(edgeRef),h},warn:grade246(stroke)>GRADE_WARN246,
+          edge354:{path:tapGuide356(edgeRef),start:project(edgeAt354(edgeRef.s,edgeRef.t,edgeRef.side).edge,h),h},warn:grade246(stroke)>GRADE_WARN246,
           feedback:{...g.feedback,text:'Mép '+fmt(h),color:'#60a5fa',bad:new Set()}};
       };
       const e=edgeRef.s,q=nearest361(e,s.from),side=edgeRef.side;
       if(q&&Math.abs(dot(original[0].tangent,q.tangent))>.96&&Math.abs(q.h-s.h0)<EDGE_HEIGHT361){
-        const target=edgeSpacing361(e,s)+EDGE_GAP361+.008,from=add(q.p,normal(q.tangent),side*target);
+        const required=edgeSpacing361(e,s)+EDGE_GAP361+.008,actual=dot(delta(q.p,s.from),normal(q.tangent))*side;
+        const target=Math.max(required,actual),from=add(q.p,normal(q.tangent),side*target);
         if(dist(from,s.from)<.15&&(!fixed0||dist(from,s.from)<.002)&&!fixed1){
           const sign=dot(original[0].tangent,q.tangent)>=0?1:-1,L=spanLength246(s),candidate={...s,...flags,from};
           if(circle354(e)){
@@ -6566,11 +6712,16 @@
       return chosen.arc;
     }
     function buildTap355(retry=0){
-      const a=activeDraft,b=a.p2;
+      const a=activeDraft;let b=a.p2;
       if(a.imported){draft353=false;lastTurnDir305=preTurnDir305=null;clearAim349();}
-      a.shape=a.imported=null;a.circularSubSpan=null;
-      if(!pen||!b||dist(pen.p,b.p)<.05)return;
-      if(edgeEnabled354&&pen.edge354&&b.edge354){const g=parallel356(pen,b);if(g){a.shape=g;a.p1=g.mid;a.perfectArc358=null;refreshCircular358();return;}}
+      a.shape=a.imported=null;a.circularSubSpan=null;a.symInfo=null;
+      if(!pen||!b||dist(pen.p,b.p)<.05){a.symInfo=b?.sym362||pen?.sym362||null;return;}
+      let symmetry=null;
+      if(a.straight){
+        symmetry=straightSym362({from:pen.p,to:b.p,h0:pen.h,h1:b.h,laneCount},true,!!(b.s||b.edge354||b.head276),null,'straight');
+        if(symmetry.snapped)b=a.p2={...b,p:symmetry.stroke.to};
+      }
+      if(edgeEnabled354&&pen.edge354&&b.edge354){const g=parallel356(pen,b);if(g){a.shape=g;a.p1=g.mid;a.perfectArc358=null;g.symInfo=straightSym362(g.stroke).info;a.symInfo=b.sym362||pen.sym362||g.symInfo;refreshCircular358();return;}}
       const from=pen.p,to=b.p,v=delta(from,to),axis=unit(v);
       let bend=a.straight||!a.p1?mix(from,to,.5):a.p1.p;
       if(!a.straight){
@@ -6630,6 +6781,8 @@
         if(a.shape.repelled361){a.p1=a.shape.mid;a.p2={...b,p:a.shape.stroke.to,h:a.shape.stroke.h1};if(dist(pen.p,a.shape.stroke.from)>.001)pen={...pen,p:a.shape.stroke.from,h:a.shape.stroke.h0};a.perfectArc358=null;}
         refreshCircular358();
       }
+      a.shape.symInfo=a.straight&&!a.shape.repelled361?symmetry?.info:straightSym362(a.shape.stroke).info;
+      a.symInfo=b.sym362||pen.sym362||a.shape.symInfo||null;
     }
     function flipTap358(action){
       const a=activeDraft;if(!pen||!a.p2||!a.p1||a.straight)return;
@@ -6791,12 +6944,12 @@
       if(i!==1&&a.perfectArc358){a.preferCircle358=true;a.perfectArc358=null;}
       if(i===0){
         clearAim349();stack=[];cycle353=null;
-        pen=snapPoint355(world,pen?.h??a.height,pen?.edge354||a.p2?.edge354);
+        pen=branchSym362(snapPoint355(world,pen?.h??a.height,pen?.edge354||a.p2?.edge354),'tap0');
         if(!a.p2)a.height=pen.h;
       }else if(i===1){
         a.p1=ground355(world,a.p1?.h??pen.h);if(edgeEnabled354&&farEdge361(pen.edge354||a.p2?.edge354,a.p1.p))releaseEdge361();a.straight=false;a.preferCircle358=false;a.axisOverride358=false;
         if(a.p2){const side=side358(pen.p,a.p2.p,a.p1.p);if(side)a.curveSide=side;}
-      }else {if(edgeEnabled354&&a.p2&&farEdge361(pen.edge354||a.p2.edge354,ground355(world,a.p2.h).p))releaseEdge361();a.p2=snapEnd357(world);if(a.p2.s||a.p2.edge354)a.height=a.p2.h;}
+      }else {if(edgeEnabled354&&a.p2&&farEdge361(pen.edge354||a.p2.edge354,ground355(world,a.p2.h).p))releaseEdge361();a.p2=branchSym362(snapEnd357(world),'tap2');if(a.p2.s||a.p2.edge354)a.height=a.p2.h;}
       if(i!==1&&old0&&old2&&old1&&a.p2&&dist(pen.p,a.p2.p)>.05){
         a.p1={...a.p1,p:mapBend358(old0,old2,pen.p,a.p2.p,old1)};
       }
@@ -6894,7 +7047,8 @@
       ctx.save();
       if(handles&&a.three)paintLocalGrid360(ctx,a.p2||pen);
       if(g){if(handles&&a.three)paintCircular358(ctx,u);paintArc310(ctx,g,u,true);}
-      const ref=edgeEnabled354&&(pen?.edge354||a.p2?.edge354);if(ref&&state.lanes237.includes(ref.s)){ctx.strokeStyle='#22d3ee';ctx.lineWidth=1.5*u;ctx.stroke(tapGuide356(ref));}
+      if(a.symInfo&&a.symInfo!==g?.symInfo){paintSym362(ctx,a.symInfo,u);paintSym362(ctx,a.symInfo,u,true);}
+      const ref=edgeEnabled354&&(g?.repelRef361||pen?.edge354||a.p2?.edge354);if(ref&&state.lanes237.includes(ref.s)){ctx.strokeStyle=g?.repelRef361?'#2563eb':'#22d3ee';ctx.lineWidth=(g?.repelRef361?3:1.5)*u;ctx.stroke(tapGuide356(ref));}
       if(handles){
         for(const q of [pen,a.p1,a.p2])plumbTap357(ctx,q,u);
         if(a.three&&a.p2)paintAim359(ctx,a.p2,tapDirection359(),a.rayMemo357?.list===state.lanes237?a.rayHitTarget:null,g?.stroke,true);
@@ -7002,7 +7156,7 @@
     }
     // The build tool owns the tap. Only place() or an explicit join writes roads.
     function anchor352(hit){
-      clearHandles355();draft353=false;clearAim349();arcFlip316=axisFlip316=1;
+      clearHandles355();activeDraft.symInfo=null;draft353=false;clearAim349();arcFlip316=axisFlip316=1;
       preTurnDir305=lastTurnDir305=null;
       ghostMemo305=arcMemo281=feedbackMemo311=rejectedArc310=matchTrim314=pendingMergeTarget=null;
       let q=hit;
@@ -7016,7 +7170,7 @@
         }
         laneCount=count(s);
       }
-      pen={...q,h:q.h,p:q.p.slice(),tangent:q.tangent?.slice(),source251:q.s?laneKey250(q.s):undefined};
+      q=branchSym362(q,'padAnchor');pen={...q,h:q.h,p:q.p.slice(),tangent:q.tangent?.slice(),source251:q.s?laneKey250(q.s):undefined};
       pendingSlope='flat';dir=null;ghostTurn=0;stack=[];
       previewUntil305=Infinity;sync();
     }
@@ -7027,7 +7181,7 @@
       anchor352({s,p,h,end,curve,cell,tangent});
     }
     function start(world,chosen=null){
-      draft353=false;cleanGhost348=null;pendingMergeTarget=null;rejectedArc310=null;
+      draft353=false;cleanGhost348=null;activeDraft.symInfo=null;activeDraft.symLocks362={};pendingMergeTarget=null;rejectedArc310=null;
       if(chosen){anchor352(chosen);return;}
       clearAim349();arcFlip316=axisFlip316=1;
       const finger=[world.x,world.y];
@@ -7981,7 +8135,7 @@
           return 'Trùng đốt đường · '+label+' · d='+d.toFixed(3)+' ≤ 0.020 ô';
         }
         const overlap255=parallelSpan255(s,e);
-        if(overlap255&&!(spanLength246(s)<=2&&(joint341(s,e,link).origin||joint341(s,e,link).merge))&&!(s.approach293&&link?.receivers?.has(e))&&!(link?.tail&&link.receivers?.has(e)&&joint341(s,e,link).merge)&&(!s.isOffsetCurve||overlap356({stroke:s,rows:sample361(s)},[e]))&&overlap255.side<spacing(s,e)-(s.isOffsetCurve?OVERLAP_EPS361:.025)&&overlap255.gap<(s.isOffsetCurve?EDGE_HEIGHT361:MIN_OVERPASS_CLEARANCE)-1e-7)
+        if(overlap255&&!(spanLength246(s)<=2&&(joint341(s,e,link).origin||joint341(s,e,link).merge))&&!(s.approach293&&link?.receivers?.has(e))&&!(link?.tail&&link.receivers?.has(e)&&joint341(s,e,link).merge)&&(!s.isOffsetCurve||overlap356({stroke:s,rows:sample361(s)},[e]))&&overlap255.side<spacing(s,e)-(overlap255.gap>.15||s.isOffsetCurve?OVERLAP_EPS361:.025)&&overlap255.gap<(s.isOffsetCurve?EDGE_HEIGHT361:MIN_OVERPASS_CLEARANCE)-1e-7)
           return overlap255.gap>.15?clearanceMessage249():'Hai mặt đường chồng nhau · Đặt khít mép đường';
         if(!s.arc242&&!e.arc242&&e.h1===s.h0&&dist(e.to,s.from)<.001&&dot(heading(e),heading(s))<-.98)return 'Không thể quay đầu';
       }
@@ -8139,7 +8293,7 @@
               if(Math.abs(side)>=limit-.035||d>=limit-.035)continue;
               return report('Hai mặt đường chồng nhau · Đặt khít mép đường',a,b.h-a.h,true);
              }
-             if(d<limit-(s.isOffsetCurve?OVERLAP_EPS361:.035)&&clearanceGap252(a.h,b.h)<MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249){
+             if(clearanceTriggered362(d,limit,gap)){
               // Width-only contact without a centerline crossing is a shoulder
               // conflict, not a request to raise an unrelated bridge.
               if(!crossings.length&&gap<=.15)return report('Hai mặt đường chồng nhau · Đặt khít mép đường',a,b.h-a.h,true);
@@ -8767,7 +8921,7 @@
       }
       rejectedArc310=null;ghostMemo305=null;
       const start278=performance.now();try{
-      dir=i;const raw=draft();dir=null;const solved=raw&&freeRepel361(raw),s=solved?.stroke;
+      dir=i;const raw=draft();dir=null;const snapped=raw&&straightSym362(raw,true,false,null,'straight').stroke;const solved=snapped&&freeRepel361(snapped),s=solved?.stroke;
       if(solved?.blocked361){draft353=true;lastTurnDir305=i;previewUntil305=Infinity;sync();toast(solved.feedback.text);return;}
       const contact=s&&!solved.repelled361&&inspectTrim314(s);
       if(s&&!solved.repelled361&&(contact?.hit||reach354(s))){
@@ -10245,12 +10399,13 @@
       if(cleanGhost348?.edge354){
         const e=cleanGhost348.edge354;
         ctx.save();ctx.lineJoin='round';ctx.strokeStyle='#081421';ctx.lineWidth=3*u;ctx.stroke(e.path);
-        ctx.strokeStyle='#22d3ee';ctx.lineWidth=1.5*u;ctx.stroke(e.path);dot349(ctx,e.start,'#22d3ee',u);ctx.restore();
+        const color=cleanGhost348.repelRef361?'#2563eb':'#22d3ee';ctx.strokeStyle=color;ctx.lineWidth=(cleanGhost348.repelRef361?3:1.5)*u;ctx.stroke(e.path);if(e.start)dot349(ctx,e.start,color,u);ctx.restore();
       }
       if(cleanGhost348){
         if(!cleanGhost348.covered354)paintArc310(ctx,cleanGhost348,u,true);
       }
       else if(preview?.list===state.lanes237&&preview.l){ctx.save();ctx.globalAlpha=.54;for(const part of preview.pieces||[preview.l])draw(ctx,part,night,'surface');ctx.restore();}
+      if(activeDraft.symInfo&&activeDraft.symInfo!==cleanGhost348?.symInfo){paintSym362(ctx,activeDraft.symInfo,u);paintSym362(ctx,activeDraft.symInfo,u,true);}
       paintAim359(ctx,cleanGhost348?.end||pen,cleanGhost348?.end?.tangent||unit(aimDirection349().map(v=>v*axisFlip316)),selectedAim349(),cleanGhost348?.stroke);
       if(pen.tangent){
         const a=project(pen.p,pen.h),v=unit(delta(a,project(add(pen.p,pen.tangent,axisFlip316),pen.h)));
@@ -10342,8 +10497,10 @@
     }
     function setShape356(s){
       const r=reshape356;if(!r||!s)return false;
+      const fixedEnd=localSources278({from:s.to,to:s.to}).some(e=>e!==r.original&&(dist(e.from,s.to)<.035&&Math.abs(e.h0-s.h1)<.035||dist(e.to,s.to)<.035&&Math.abs(e.h1-s.h1)<.035));
+      const symmetry=straightSym362(s,!!r.drag?.moved,fixedEnd,r.original,'reshape');s=symmetry.stroke;
       const rows=shapeRows356(s);if(rows.some(q=>!isInBounds(...q.p.map(Math.round))))return false;
-      r.current=s;r.g={stroke:s,rows,end:rows.at(-1),feedback:{color:'#22d3ee',text:''}};
+      r.current=s;r.g={stroke:s,rows,end:rows.at(-1),symInfo:symmetry.info,feedback:{color:'#22d3ee',text:''}};
       dirty313=true;return true;
     }
     function reshapeRound356(){
@@ -10551,7 +10708,7 @@
     }
     function reset(){
       reshape356=null;if(menu)menu.classList.remove('reshape356');
-      clearHandles355();activeDraft.height=0;
+      clearHandles355();activeDraft.height=0;activeDraft.symInfo=null;activeDraft.symLocks362={};
       if(activeDraft.three){
         activeDraft.three=false;hud.classList.remove('three355');
         for(const b of hud.querySelectorAll('[data-mode355]'))b.setAttribute('aria-pressed',String(b.dataset.mode355==='pad'));
@@ -10594,6 +10751,8 @@
       }
       const output=hud.querySelector('output'),next=pen&&(dir!==null?draft():ghostTurn?arcDraft(ghostTurn):null),nominalLen=dpadLength300();
       const g=activeDraft.shape||(pen&&!connectMode247?ghostGeometry305(pen,lastTurnDir305!==null||preTurnDir305!==null?target303(pen):null):null);
+      if(g&&!g.symInfo&&g.edge354)g.symInfo=straightSym362(g.stroke).info;
+      activeDraft.symInfo=pen?.sym362||g?.symInfo||null;
       cleanGhost348=g;updateAim349(g);syncAimChip349();
       if(next&&!g){
         const key=laneKey250(next);
