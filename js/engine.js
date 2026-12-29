@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v357-3tap-raycast-pillar-gauge';
+    badge.id='build-version307';badge.textContent='v358-3tap-flip-lock-keep-side';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -6008,7 +6008,7 @@
     let cycle353=null;
     // The pen is P0 for both editors. Handles and the sampled path belong to
     // the draft only; no lane or undo entry is created while moving them.
-    const activeDraft={three:false,get p0(){return pen;},p1:null,p2:null,straight:false,height:0,shape:null,drag:null,rayHitTarget:null,rayMemo357:null};
+    const activeDraft={three:false,get p0(){return pen;},p1:null,p2:null,straight:false,height:0,shape:null,drag:null,rayHitTarget:null,rayMemo357:null,curveSide:0,p0DirSign:1,p2DirSign:1,preferCircle358:false};
     // During a drag the existing RAF composites just the changing handles
     // over the paused map. The normal renderer still owns camera changes.
     function dragFrame355(){
@@ -6037,7 +6037,7 @@
     }
     function clearHandles355(){
       dropLayer355();
-      Object.assign(activeDraft,{p1:null,p2:null,straight:false,shape:null,drag:null,move:null,imported:null,rayHitTarget:null,rayMemo357:null});
+      Object.assign(activeDraft,{p1:null,p2:null,straight:false,shape:null,drag:null,move:null,imported:null,rayHitTarget:null,rayMemo357:null,curveSide:0,p0DirSign:1,p2DirSign:1,preferCircle358:false,axisOverride358:false});
     }
     function ground355(world,h){
       const x=world.x/ISO_HW,y=(world.y+ROAD_Z+h*rise)/ISO_HH;
@@ -6126,7 +6126,7 @@
     }
     function edgeButtons356(){
       for(const [sel,label] of [['[data-tap="edge"]','Mép'],['[data-edge354]','Mép H']]){
-        const b=hud.querySelector(sel);if(!b)continue;b.textContent=label+': '+(edgeEnabled354?'Bật':'Tắt');b.setAttribute('aria-pressed',String(edgeEnabled354));
+        const b=hud.querySelector(sel);if(!b)continue;b.textContent=label==='Mép'?label:label+': '+(edgeEnabled354?'Bật':'Tắt');b.setAttribute('aria-pressed',String(edgeEnabled354));
       }
     }
     function snapPoint355(world,h,ref=null){
@@ -6146,38 +6146,129 @@
       }
       return best||ground355(world,h);
     }
+    // V358: P1 is a through-point, never a tangent intersection. Lock the
+    // chord side independently of target road storage direction.
+    function side358(from,to,p){
+      const y=dot(normal(unit(delta(from,to))),delta(from,p));
+      return Math.abs(y)<.002?0:-Math.sign(y);
+    }
+    function lockedPoint358(from,to,p,side){
+      const n=normal(unit(delta(from,to))),y=dot(n,delta(from,p));
+      return side&&y*side>0?add(p,n,-2*y):p;
+    }
+    function mapBend358(old0,old2,new0,new2,p){
+      const old=delta(old0,old2),next=delta(new0,new2),d=norm(old);
+      if(d<.05)return p.slice();
+      const u=unit(old),v=unit(next),r=norm(next)/d,w=delta(old0,p);
+      return add(add(new0,v,dot(w,u)*r),normal(v),dot(w,normal(u))*r);
+    }
+    function importTap358(g){
+      const a=activeDraft,s=g.stroke,m=sourcePoint247(s,.5);
+      a.shape=a.imported=g;a.p2={p:s.to,h:s.h1};a.height=s.h1;
+      a.p1={p:m.p.slice(),h:m.h};
+      a.curveSide=side358(s.from,s.to,m.p)||a.curveSide||1;
+      a.p0DirSign=pen?.tangent&&dot(pen.tangent,sourcePoint247(s,0).tangent)<0?-1:1;
+      a.p2DirSign=1;a.axisOverride358=false;a.preferCircle358=!!s.arc242?.center;
+    }
+    function circleWithCenter358(from,to,center,turn){
+      const x=delta(center,from),y=delta(center,to),r=norm(x);
+      if(!Number.isFinite(r)||r<.85||r>5.000001||Math.abs(norm(y)-r)>1e-5)return null;
+      let angle=Math.atan2(dot(normal(x),y),dot(x,y))*turn;
+      if(angle<0)angle+=2*Math.PI;
+      if(angle<.04||angle>2*Math.PI-.025)return null;
+      return {center,turn,span:angle/(Math.PI/2),auto281:true,grade297:[0,1]};
+    }
+    function circleThrough358(from,to,F){
+      const v=delta(from,to),L=norm(v),u=unit(v),n=normal(u),w=delta(from,F),x=dot(w,u),y=dot(w,n);
+      if(L<.05||Math.abs(y)<.015)return null;
+      const center=add(mix(from,to,.5),n,(x*x+y*y-L*x)/(2*y));
+      return circleWithCenter358(from,to,center,-Math.sign(y));
+    }
+    function circleDir358(from,to,run,end){
+      const p=end?to:from,q=end?from:to,d=unit(run).map(x=>x*(end?-1:1)),n=normal(d),v=delta(p,q),den=2*dot(v,n);
+      if(Math.abs(den)<.001)return null;
+      const k=dot(v,v)/den;
+      return circleWithCenter358(from,to,add(p,n,k),Math.sign(k)*(end?-1:1));
+    }
+    function direction358(q,end,axis,bend,side,prior,override=false){
+      if(!q?.tangent||norm(q.tangent)<.001)return null;
+      const t=unit(q.tangent),into=end?-1:1,n=normal(axis);
+      const y=dot(t,n)*into;
+      let sign=Math.abs(y)>.025&&side?Math.sign(-side*y):
+        Math.sign(dot(t,delta(q.p,bend))*into)||prior||1;
+      if(override)sign=prior||1;
+      return {dir:t.map(x=>x*sign),sign};
+    }
+    function bezierArc358(from,to,F,start,end,side){
+      const v=delta(from,to),L=norm(v),mid=delta(from,F),n=normal(unit(v));
+      // Exact degree elevation of quadratic through F: Q=2F-(P0+P2)/2.
+      const Q=add(mid,v,-.25).map(x=>2*x),zero=[0,0];
+      const cp=[zero,mix(zero,Q,.4),add(Q.map(x=>x*.6),v,.1),
+        add(Q.map(x=>x*.6),v,.3),add(Q.map(x=>x*.4),v,.6),v];
+      const make=points=>({axis:unit(points[1]),origin:from,lo:0,hi:1,turn:1,degrees:90,radius:1,loop278:points,grade297:[0,1],tap355:true});
+      const fallback=make(cp);
+      if(!start&&!end)return fallback;
+      let best=null,score=Infinity;
+      // Fit the requested end tangents without moving the through point.
+      // Reject inflections and cross-chord handles instead of silently flipping.
+      for(const k of [.22,.36,.55,.8,1.1,1.5]){
+        const A=start?start.dir.map(x=>x*L*k):cp[1],D=end?add(v,end.dir,-L*k):cp[4];
+        const target=add(add(mid.map(x=>x*3.2),v,-.1),add(A,D,1),-.5);
+        // C+B = (32*F - 5*A - 5*D - v)/10.
+        const correction=delta(add(cp[2],cp[3],1),target).map(x=>x*.5);
+        const B=add(cp[2],correction,1),C=add(cp[3],correction,1);
+        const points=[zero,A,B,C,D,v];
+        if(side&&points.some(p=>dot(n,p)*side>.002))continue;
+        const arc=make(points),p=loopProfile278(arc);
+        if(!p.valid)continue;
+        let turn=0,good=true;
+        for(let i=1;i<=32;i++){
+          const x=p.velocity((i-1)/32),y=p.velocity(i/32),k=dot(normal(unit(x)),unit(y));
+          if(Math.abs(k)<.0004)continue;
+          if(turn&&Math.sign(k)!==turn){good=false;break;}
+          turn=Math.sign(k);
+        }
+        if(!good)continue;
+        const err=1/Math.max(.01,p.minRadius)+.03*Math.abs(p.length-L);
+        if(err<score){score=err;best=arc;}
+      }
+      return best||fallback;
+    }
     function buildTap355(retry=0){
       const a=activeDraft,b=a.p2;
       if(a.imported){draft353=false;lastTurnDir305=preTurnDir305=null;clearAim349();}
       a.shape=a.imported=null;
       if(!pen||!b||dist(pen.p,b.p)<.05)return;
       if(edgeEnabled354&&pen.edge354&&b.edge354&&pen.edge354.s===b.edge354.s&&pen.edge354.side===b.edge354.side){const g=parallel356(pen,b);if(g&&!overlap356(g)){a.shape=g;a.p1=g.mid;}return;}
-      const from=pen.p,to=b.p,v=delta(from,to),length=norm(v),axis=unit(v);
-      const bend=a.straight||!a.p1?mix(from,to,.5):a.p1.p;
-      const handle=(q,sign)=>{
-        const raw=delta(q.p,bend),tangent=q.tangent;
-        if(!a.straight&&q.s&&tangent){
-          let dir=q.head276?tangent:tangent.map(k=>k*sign);
-          if(!q.head276&&dot(axis,dir)*sign<-.05)dir=dir.map(k=>-k);
-          if(dot(axis,dir)*sign>=-.05)return dir.map(k=>k*length*(.16+.26*Math.tanh(norm(raw)/length*1.6)));
-        }
-        return raw.map(x=>x*2/3);
-      };
-      let A=handle(pen,1),B=add(v,handle(b,-1),1);
-      // Keep longitudinal control stations ordered for collinear reversals.
-      const station=p=>dot(p,axis)/length;
-      const folded=station(A)<0||station(B)>1||station(A)>station(B);
-      const constrained=pen.s||b.s||Math.abs(dot(normal(axis),delta(from,bend)))<.01;
-      if((constrained&&folded)||norm(A)<.001||dist(B,v)<.001){
-        A=add(A,v,.25-station(A));B=add(B,v,.75-station(B));
+      const from=pen.p,to=b.p,v=delta(from,to),axis=unit(v);
+      let bend=a.straight||!a.p1?mix(from,to,.5):a.p1.p;
+      if(!a.straight){
+        a.curveSide ||= side358(from,to,bend)||1;
+        bend=lockedPoint358(from,to,bend,a.curveSide);
       }
-      // Exact degree elevation of the cubic for the existing lane sampler.
-      const cp=[[0,0],mix([0,0],A,.6),add(add([0,0],A,.6),B,.3),
-        add(add(add([0,0],A,.3),B,.6),v,.1),mix(B,v,.4),v];
-      const arc={axis:unit(A),origin:from,lo:0,hi:1,turn:1,degrees:90,radius:1,loop278:cp,grade297:[0,1],tap355:true};
-      const profile=loopProfile278(arc);
-      if(!profile.valid)return;
-      const s={from,to,h0:pen.h,h1:b.h,laneCount,oneWay:true,roadClass:'highway',axis244:true,exactHeight287:true,arc242:arc};
+      const start=a.straight?null:direction358(pen,false,axis,bend,a.curveSide,a.p0DirSign,a.axisOverride358);
+      const end=a.straight?null:direction358(b,true,axis,bend,a.curveSide,a.p2DirSign);
+      if(start)a.p0DirSign=start.sign;if(end)a.p2DirSign=end.sign;
+      const s={from,to,h0:pen.h,h1:b.h,laneCount,oneWay:true,roadClass:'highway',axis244:true,exactHeight287:true};
+      const score=arc=>{
+        if(!arc)return Infinity;
+        const test={...s,arc242:arc};
+        if(!validArc(test))return Infinity;
+        const mid=sourcePoint247(test,.5);
+        if(!a.straight&&side358(from,to,mid.p)!==a.curveSide)return Infinity;
+        const d=dist(mid.p,bend)/norm(v);
+        return d*2+(start?(1-dot(start.dir,sourcePoint247(test,0).tangent))*3:0)+(end?(1-dot(end.dir,sourcePoint247(test,1).tangent))*3:0);
+      };
+      let arc=null;
+      if(!a.straight&&a.preferCircle358){
+        const choices=[circleThrough358(from,to,bend),start&&circleDir358(from,to,start.dir,false),end&&circleDir358(from,to,end.dir,true)];
+        let best=Infinity;
+        for(const q of choices){const x=score(q);if(x<best){best=x;arc=q;}}
+      }
+      if(!arc)arc=bezierArc358(from,to,bend,start,end,a.straight?0:a.curveSide);
+      s.arc242=arc;
+      const profile=arc.loop278?loopProfile278(arc):null;
+      if(profile&&!profile.valid)return;
       const body=q=>q.s&&!q.head276&&q.t>1e-5&&q.t<.99999;
       if(body(pen)||body(b)){
         s.rawMerge344=true;
@@ -6185,13 +6276,61 @@
         if(body(pen))s.edgeFrom283=edge(pen,sourcePoint247(s,.25).p);
         if(body(b)){
           s.edgeTo283=edge(b,sourcePoint247(s,.75).p);
-          arc.taperLength352=Math.min(3.2,profile.length*.6);
+          arc.taperLength352=Math.min(3.2,spanLength246(s)*.6);
         }
       }
       const rows=Array.from({length:49},(_,i)=>sourcePoint247(s,i/48));
-      a.shape={stroke:s,rows,end:rows.at(-1),warn:profile.minRadius<.85||grade246(s)>GRADE_WARN246,
+      if(!a.straight){
+        if(profile){
+          const t=profile.lengths[128]/profile.length;
+          a.p1={p:bend.slice(),h:sourcePoint247(s,t).h};
+        }else{const mid=sourcePoint247(s,.5);a.p1={p:mid.p.slice(),h:mid.h};}
+      }
+      a.shape={stroke:s,rows,end:rows.at(-1),warn:(profile?profile.minRadius:dist(from,arc.center))<.85||grade246(s)>GRADE_WARN246,
         feedback:{text:'',color:'#8bffb0'}};
-      if(edgeEnabled354){const hit=overlap356(a.shape);if(hit){a.shape=null;if(a.p1&&!a.straight&&retry<3){const ref=pen.edge354||b.edge354,side=ref?.s===hit.e?ref.side:Math.sign(dot(delta(hit.p.p,a.p1.p),hit.n))||1;a.p1={p:add(hit.p.p,hit.n,side*hit.d*(1.2+.7*retry)),h:hit.p.h};buildTap355(retry+1);}}}
+      if(edgeEnabled354){
+        const hit=overlap356(a.shape);
+        if(hit){
+          a.shape=null;
+          if(a.p1&&!a.straight&&a.drag?.index!==1&&retry<3){
+            const ref=pen.edge354||b.edge354,side=ref?.s===hit.e?ref.side:Math.sign(dot(delta(hit.p.p,a.p1.p),hit.n))||1;
+            const p=lockedPoint358(from,to,add(hit.p.p,hit.n,side*hit.d*(1.2+.7*retry)),a.curveSide);
+            a.p1={p,h:a.p1.h};buildTap355(retry+1);
+          }
+        }
+      }
+    }
+    function flipTap358(action){
+      const a=activeDraft;if(!pen||!a.p2||!a.p1||a.straight)return;
+      const from=pen.p,to=a.p2.p,n=normal(unit(delta(from,to)));
+      if(action==='flip'){
+        a.curveSide=-(a.curveSide||side358(from,to,a.p1.p)||1);
+        a.p1={...a.p1,p:add(a.p1.p,n,-2*dot(n,delta(from,a.p1.p)))};
+        a.axisOverride358=false;
+      }else{
+        const tangent=pen.tangent||a.shape?.rows?.[0]?.tangent;
+        if(!tangent)return;
+        if(!pen.tangent){pen={...pen,tangent:tangent.slice()};a.p0DirSign=1;}
+        a.p0DirSign*=-1;a.axisOverride358=true;
+        const arc=circleDir358(from,to,unit(tangent).map(x=>x*a.p0DirSign),false);
+        if(arc){
+          const s={from,to,h0:pen.h,h1:a.p2.h,arc242:arc,laneCount};
+          const m=sourcePoint247(s,.5);
+          a.curveSide=side358(from,to,m.p)||a.curveSide;
+          a.p1={p:m.p,h:m.h};a.preferCircle358=true;
+        }
+      }
+      buildTap355();
+    }
+    function exposeP1358(){
+      const a=activeDraft;if(!a.three||!a.p1)return;
+      const p=worldToScreen(...project(a.p1.p,a.p1.h)),r=hud.getBoundingClientRect(),pad=16;
+      if(p.x<r.left-pad||p.x>r.right+pad||p.y<r.top-pad||p.y>r.bottom+pad)return;
+      const w=document.documentElement.clientWidth||innerWidth,h=document.documentElement.clientHeight||innerHeight;
+      const options=[{x:r.left,y:p.y-r.height-pad},{x:r.left,y:p.y+pad},{x:p.x-r.width-pad,y:r.top},{x:p.x+pad,y:r.top}];
+      const pos=options.filter(q=>q.x>=toolbarLeft313()&&q.y>=4&&q.x+r.width<=w-4&&q.y+r.height<=h-4)
+        .sort((x,y)=>Math.hypot(x.x-r.left,x.y-r.top)-Math.hypot(y.x-r.left,y.y-r.top))[0];
+      if(pos){panelPos350[hud.id]=positionPanel350(hud,pos);savePanel350();}
     }
     // V357: one cached world-space ray for a touch draft, shared with D-Pad's source index.
     function rayTier357(h){
@@ -6256,19 +6395,25 @@
       hud.querySelector('[data-tap="lanes"]').textContent=laneCount+' làn';
       const straight=hud.querySelector('[data-tap="straight"]');
       straight.disabled=!pen;straight.setAttribute('aria-pressed',String(a.straight));
+      for(const action of ['flip','axis'])hud.querySelector('[data-tap="'+action+'"]').disabled=!pen||!a.p2||!a.p1||a.straight;
       hud.querySelector('[data-tap="back"]').disabled=!pen;
       hud.querySelector('[data-tap="done"]').disabled=!a.shape;
       dirty313=true;
     }
     function moveTap355(i,world){
       const a=activeDraft;
+      const old0=pen?.p,old2=a.p2?.p,old1=a.p1?.p;
       if(i===0){
         clearAim349();stack=[];cycle353=null;
         pen=snapPoint355(world,pen?.h??a.height,pen?.edge354||a.p2?.edge354);
         if(!a.p2)a.height=pen.h;
       }else if(i===1){
-        a.p1=edgeEnabled354?(tapDock356(world,pen.edge354||a.p2?.edge354)||ground355(world,a.p1?.h??pen.h)):ground355(world,a.p1?.h??pen.h);a.straight=false;
-      }else {a.p2=snapEnd357(world);if(a.p2.s&&!edgeEnabled354)a.height=a.p2.h;}
+        a.p1=ground355(world,a.p1?.h??pen.h);a.straight=false;a.preferCircle358=false;a.axisOverride358=false;
+        if(a.p2){const side=side358(pen.p,a.p2.p,a.p1.p);if(side)a.curveSide=side;}
+      }else {a.p2=snapEnd357(world);if(a.p2.s||a.p2.edge354)a.height=a.p2.h;}
+      if(i!==1&&old0&&old2&&old1&&a.p2&&dist(pen.p,a.p2.p)>.05){
+        a.p1={...a.p1,p:mapBend358(old0,old2,pen.p,a.p2.p,old1)};
+      }
       buildTap355();tapUI355();
     }
     function tapPoint355(world){
@@ -6305,13 +6450,14 @@
     function tapAction355(action){
       const a=activeDraft;
       if(action==='done')return endTap355();
+      if(action==='flip'||action==='axis'){flipTap358(action);tapUI355();return;}
       if(action==='edge'){edgeEnabled354=!edgeEnabled354;try{localStorage.setItem(edgeKey354,edgeEnabled354?'1':'0');}catch{}edgeButtons356();if(!edgeEnabled354){for(const q of [pen,a.p1,a.p2])if(q)delete q.edge354;}else if(pen&&!pen.head276){const w=project(pen.p,pen.h);pen=tapDock356({x:w[0],y:w[1]})||pen;}buildTap355();tapUI355();return;}
       if(action==='lanes'){laneCount=3-laneCount;if(edgeEnabled354){if(pen?.edge354)pen=edgePoint356(pen.edge354);if(a.p2?.edge354)a.p2=edgePoint356(a.p2.edge354);}}
       else if(action==='back'){
-        if(a.p2)a.p2=null;
-        else if(a.p1||a.straight){a.p1=null;a.straight=false;}
+        if(a.p2){a.p2=null;a.curveSide=0;a.axisOverride358=false;}
+        else if(a.p1||a.straight){a.p1=null;a.straight=false;a.curveSide=0;a.preferCircle358=false;}
         else pen=null;
-      }else if(action==='straight'){a.straight=true;a.p1=null;}
+      }else if(action==='straight'){a.straight=true;a.p1=null;a.curveSide=0;a.preferCircle358=false;a.axisOverride358=false;}
       else{
         const h=a.p2?.h??a.height;
         a.height=quant248(snapH(h)+(action==='up'?.5:-.5));
@@ -6332,10 +6478,7 @@
         a.height=snapH(pen.h);
         const g=cleanGhost348;
         if(g&&(draft353||lastTurnDir305!==null||g.edge354||g.merge342?.plan)){
-          const s=g.stroke,mid=sourcePoint247(s,.5);
-          a.shape=a.imported=g;
-          a.p2={p:s.to,h:s.h1};a.height=snapH(s.h1);
-          a.p1={p:add(mid.p,delta(mix(s.from,s.to,.5),mid.p),1),h:mid.h};
+          importTap358(g);
         }
       }
       if(!three&&pen){
@@ -6356,7 +6499,7 @@
       const fold=hud.querySelector('[data-dock282]');
       fold.textContent='▾';fold.setAttribute('aria-expanded','true');
       for(const b of hud.querySelectorAll('[data-mode355]'))b.setAttribute('aria-pressed',String((b.dataset.mode355==='tap')===three));
-      sync();layout252();
+      sync();layout252();if(three)exposeP1358();
     }
     function paintTap355(ctx,handles){
       const a=activeDraft,u=1/state.cam.zoom,g=a.shape;
@@ -6367,7 +6510,7 @@
         for(const q of [pen,a.p1,a.p2])plumbTap357(ctx,q,u);
         if(a.three&&a.p2&&a.rayHitTarget&&a.rayMemo357?.list===state.lanes237)drawGaugeWorld303(ctx,a.p2,a.rayHitTarget,true);
         const pts=[pen,a.p1,a.p2].map(q=>q&&project(q.p,q.h));
-        if(a.p1){
+        if(a.p1&&a.drag?.index===1){
           ctx.beginPath();ctx.moveTo(...pts[0]);ctx.lineTo(...pts[1]);if(pts[2])ctx.lineTo(...pts[2]);
           ctx.lineWidth=1.3*u;ctx.strokeStyle='#f8fafc';ctx.setLineDash([5*u,5*u]);ctx.stroke();ctx.setLineDash([]);
         }
@@ -6406,7 +6549,7 @@
         if(index<0)return;
         e.preventDefault();e.stopImmediatePropagation();canvas.setPointerCapture(e.pointerId);
         const q=[pen,a.p1,a.p2][index],p=project(q.p,q.h);
-        a.drag={id:e.pointerId,index,x:e.clientX,y:e.clientY,dx:p[0]-world.x,dy:p[1]-world.y};
+        a.drag={id:e.pointerId,index,x:e.clientX,y:e.clientY,dx:index===1?0:p[0]-world.x,dy:index===1?0:p[1]-world.y};dirty313=true;
       },true);
       const move=e=>{
         if(a.drag?.id!==e.pointerId)return;
@@ -6414,7 +6557,7 @@
         if(e.type==='pointercancel'||e.type==='lostpointercapture'){dropLayer355();a.move=a.drag=null;dirty313=true;return;}
         if(!a.drag.moved&&Math.hypot(e.clientX-a.drag.x,e.clientY-a.drag.y)<4){
           if(e.type==='pointerup'){
-            a.drag=null;
+            a.drag=null;dirty313=true;
             if(!a.p2)tapPoint355(screenToWorld(e.clientX,e.clientY));
           }
           return;
@@ -10029,7 +10172,7 @@
     function init(){
       initLid340();hud=document.createElement('section');hud.id='lane237';hud.hidden=true;
       hud.innerHTML='<header class="dpadHeader315" style="display:flex;flex-wrap:nowrap"><button data-mode355="pad" aria-pressed="true">D-Pad</button><button data-mode355="tap" aria-pressed="false">3 chạm</button><output style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></output><button type="button" hidden data-apply349 style="flex:none;font:700 10px system-ui;padding:2px 4px;border:1px solid;background:#0f172a;border-radius:5px;white-space:nowrap">Đặt</button><button type="button" data-dock282 style="flex:0 0 30px" aria-label="Thu gọn bảng xây đường" aria-expanded="true">▾</button></header>'+
-        '<div class="tapRow355"><button data-tap="lanes">2 làn</button><button data-tap="down">T-</button><button data-tap="up">T+</button><button data-tap="straight">Thẳng</button><button data-tap="edge" aria-pressed="false">Mép: Tắt</button><button data-tap="back">Lùi</button><button data-tap="done">Xong</button></div>'+
+        '<div class="tapRow355"><button data-tap="lanes">2 làn</button><button data-tap="down">T-</button><button data-tap="up">T+</button><button data-tap="flip" aria-label="Lật phía cong">↺</button><button data-tap="axis" aria-label="Đảo tiếp tuyến">⇄</button><button data-tap="straight">Thẳng</button><button data-tap="edge" aria-pressed="false">Mép</button><button data-tap="back">Lùi</button><button data-tap="done">Xong</button></div>'+
         '<div class="compass"></div><div class="controls">'+
         '<div class="lane-width"><button data-count="2">2 làn</button><button data-count="1">1 làn</button><button data-flip316="curve" aria-label="Đảo chiều xoắn">↺</button><button data-flip316="axis" aria-label="Đảo hướng xuất phát">⇄</button></div>'+
         '<div class="mainRow315"><button data-grade="up">Đẩy lên</button><button data-grade="flat">Giữ ngang</button><button data-grade="down">Hạ thấp</button></div>'+
