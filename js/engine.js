@@ -70,7 +70,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v391-direct-metro';
+    badge.id='build-version307';badge.textContent='v392-metro-flex';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -537,7 +537,7 @@
   }
 
   const BUILDINGS = {
-    metro_rail:{id:'metro_rail',name:'Elevated Metro Rail',cost:25,cat:'roads',unlockPop:0,maint:0,desc:'Chạm hai điểm trên mặt đất rồi bấm ✓ để xây ray T7.5. Chọn Dải giữa để dùng ray thường. Kéo dọc dải phân cách. Chạm dấu + xanh để nối hai đầu ray qua giao lộ ngắn.'},
+    metro_rail:{id:'metro_rail',name:'Elevated Metro Rail',cost:25,cat:'roads',unlockPop:0,maint:0,desc:'Chạm hai điểm, chỉnh độ cao và độ cong rồi bấm ✓. Chọn Dải giữa để dùng ray thường. Kéo dọc dải phân cách. Chạm dấu + xanh để nối hai đầu ray qua giao lộ ngắn.'},
     metro_station:{id:'metro_station',name:'Elevated Metro Station',cost:180,cat:'roads',unlockPop:0,maint:0,desc:'Ga mái vòm có lối xuống hai vỉa hè. Giá gồm ray, nâng cấp từ ray chỉ tốn $155.'},
     [NOIR_BANK144.id]: { id:NOIR_BANK144.id, name:NOIR_BANK144.name, get cost(){return NOIR_BANK144.cost;}, maint:0, unlockPop:0, power:0, water:0, popCap:0, jobs:0, income:0, happy:0, poll:0, radius:0, cat:'com', desc:'Công trình riêng của Phố Hắc Hoá. Chưa có cơ chế tài chính.' },
     // --- ROADS & TRANSIT ---
@@ -16801,34 +16801,193 @@
     if(!isInBounds(tx,ty))return null;
     return {...gridToIso(tx,ty),tx,ty,axis,h,f,k,key:'sky:'+axis+':'+f+':'+k,sky:true,cells:[]};
   }
-  function skyPlan390(start,end){
-    const h=Math.abs(start.tx-end.tx)>=Math.abs(start.ty-end.ty);
-    const f=h?start.ty:start.tx,a=h?start.tx:start.ty,b=h?end.tx:end.ty;
-    if(a===b)return null;
-    const tiles=[],m=metro187();
-    for(let k=Math.min(a,b);k<=Math.max(a,b);k++){
-      const q=skySite390(h?'u':'v',f,k);
-      if(!q||isMountainTile379(q.tx,q.ty)||state.metro187['sky:'+(h?'v':'u')+':'+k+':'+f])return null;
-      const c=state.grid[q.ty][q.tx];
-      if(c&&!isRoadType(c.type)&&c.type!=='park')return null;
-      if(!m.built.has(q.key))tiles.push(q);
+  let end392=null,bend392=0,s392=false,level392=7.5,panel392;
+  const lift392=p=>{const q=gridToIso(p.tx,p.ty);return {x:q.x,y:q.y-p.z*lanes237.rise};};
+  const node392=p=>[p.tx,p.ty,p.z].map(x=>x.toFixed(4)).join(',');
+  function ends392(m){
+    if(m.ends392)return m.ends392;
+    const free=new Map();
+    function add(p){
+      const id=node392(p);
+      free.set(id,free.has(id)?null:{...p,locked:true});
     }
-    return {sky:true,start,end,tiles,total:tiles.length*BUILDINGS.metro_rail.cost,tool:'metro_rail'};
+    for(const a of m.sky){
+      if(a.curve392){
+        const ps=a.curve392,b=ps.at(-1),c=ps[0];
+        add({...c,dx:-c.dx,dy:-c.dy});add(b);
+      }else for(const sign of [-1,1]){
+        const dx=a.h?sign:0,dy=a.h?0:sign;
+        add({tx:a.tx+dx*.5,ty:a.ty+dy*.5,z:7.5,dx,dy});
+      }
+    }
+    return m.ends392=[...free.values()].filter(Boolean);
   }
-  function tapSky390(tx,ty){
-    if(!isInBounds(tx,ty))return toast('Chọn điểm trong bản đồ');
-    if(!anchor390){
-      anchor390={tx,ty};updateModeBanner('Chạm điểm cuối');return;
+  function railTile392(key,points){
+    const mid=points[4],q=gridToIso(mid.tx,mid.ty);
+    return {...q,tx:Math.round(mid.tx),ty:Math.round(mid.ty),key,sky:true,curve392:points,cells:[]};
+  }
+  function skyPlan390(start,end){
+    const m=metro187(),dx=end.tx-start.tx,dy=end.ty-start.ty,L=Math.hypot(dx,dy);
+    if(L<.55)return null;
+    const ux=dx/L,uy=dy/L;
+    const control=(p,sign)=>{
+      const v=p.locked?p:{dx:ux*sign,dy:uy*sign};
+      return [p.tx+v.dx*L/3,p.ty+v.dy*L/3];
+    };
+    const a=control(start,1),b=control(end,-1);
+    function pos(t){
+      const u=1-t,amp=bend392*L*(s392?.00165:.0035);
+      const profile=4*t*u*(start.locked?2*t:1)*(end.locked?2*u:1);
+      const off=profile*amp*(s392?(2*t-1)*2.6:1);
+      return {tx:u**3*start.tx+3*t*u*u*a[0]+3*t*t*u*b[0]+t**3*end.tx-uy*off,
+        ty:u**3*start.ty+3*t*u*u*a[1]+3*t*t*u*b[1]+t**3*end.ty+ux*off,z:start.z+(end.z-start.z)*t*t*(3-2*t)};
     }
-    plan187=skyPlan390(anchor390,{tx,ty});
-    if(!plan187?.tiles.length){
-      plan187=null;updateModeBanner('Chạm điểm cuối');toast('Đổi điểm cuối hoặc tránh nhà, núi và ray cùng tầng');return;
+    const samples=[0];let last=pos(0),length=0;
+    for(let i=1;i<=128;i++){
+      const p=pos(i/128);length+=Math.hypot(p.tx-last.tx,p.ty-last.ty);samples.push(length);last=p;
     }
+    const count=Math.max(1,Math.ceil(length-1e-6)),points=[],tiles=[];
+    let error='',j=1;
+    const route=[node392(start),node392(end),bend392,Number(s392)].join('/');
+    for(let i=0;i<=count*8;i++){
+      const d=i*length/(count*8);
+      while(j<128&&samples[j]<d)j++;
+      const t=i===0?0:i===count*8?1:(j-1+(d-samples[j-1])/(samples[j]-samples[j-1]||1))/128;
+      const p=pos(t),l=pos(t-.0001),r=pos(t+.0001),v=Math.hypot(r.tx-l.tx,r.ty-l.ty)||1;
+      p.dx=(r.tx-l.tx)/v;p.dy=(r.ty-l.ty)/v;
+      const prev=points.at(-1);
+      if(prev&&prev.dx*p.dx+prev.dy*p.dy<.949)error='Cua quá gắt';
+      const x=Math.round(p.tx),y=Math.round(p.ty),c=state.grid[y]?.[x];
+      if(!isInBounds(x,y)||isMountainTile379(x,y)||c&&!isRoadType(c.type)&&c.type!=='park')error='Vướng nhà hoặc địa hình';
+      points.push(p);
+    }
+    for(let i=0;i<count;i++){
+      const key='rail392:'+route+':'+i;
+      if(m.built.has(key))error='Đã có ray';
+      tiles.push(railTile392(key,points.slice(i*8,i*8+9)));
+    }
+    for(const old of m.sky){
+      const path=old.curve392||[-.5,-.25,0,.25,.5].map(d=>({tx:old.tx+(old.h?d:0),ty:old.ty+(old.h?0:d),z:7.5}));
+      for(const p of points){
+        if(Math.abs(old.tx-p.tx)>2||Math.abs(old.ty-p.ty)>2)continue;
+        for(const q of path){
+          if(Math.abs(q.z-p.z)>=1.25||Math.hypot(q.tx-p.tx,q.ty-p.ty)>.37)continue;
+          if([start,end].some(e=>e.locked&&Math.hypot(e.tx-p.tx,e.ty-p.ty)<.44&&Math.hypot(e.tx-q.tx,e.ty-q.ty)<.44))continue;
+          error='Trùng ray';
+        }
+      }
+    }
+    return {sky:true,start,end,tiles,total:tiles.length*BUILDINGS.metro_rail.cost,tool:'metro_rail',error};
+  }
+  function refresh392(){
+    if(!anchor390||!end392)return;
+    plan187=skyPlan390(anchor390,end392);
+    if(!plan187){end392=null;updateModeBanner('Chạm điểm cuối');return;}
+    updateModeBanner(plan187.error||'Metro · $'+plan187.total,true);
     const btn=document.getElementById('btn-confirm-pending');
-    btn.disabled=false;btn.style.opacity='';btn.style.pointerEvents='';
-    updateModeBanner('Metro T7.5 · $'+plan187.total,true);
+    btn.disabled=!!plan187.error;btn.style.opacity=plan187.error?'.4':'';btn.style.pointerEvents='';
+  }
+  function tapSky390(tx,ty,world){
+    let hit=null,miss=24;
+    if(world)for(const e of ends392(metro187())){
+      const q=lift392(e),d=Math.hypot(q.x-world.x,q.y-world.y)*state.cam.zoom;
+      if(d<miss){hit=e;miss=d;}
+    }
+    if(!hit&&!isInBounds(tx,ty))return toast('Chọn điểm trong bản đồ');
+    if(!anchor390){
+      if(panel392)panel392.querySelector('select').selectedIndex=0;
+      anchor390=hit||{tx,ty,z:level392};bend392=0;s392=false;end392=null;
+      updateModeBanner('Chạm điểm cuối');return;
+    }
+    end392=hit||{tx,ty,z:end392?.z??anchor390.z};
+    refresh392();
+  }
+  function controls392(){
+    if(!panel392){
+      panel392=document.createElement('div');
+      panel392.id='rail392';
+      panel392.style.cssText='position:fixed;bottom:calc(50px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:130;max-width:94vw;background:#20363af5;color:white;border:1px solid #92c3b9;border-radius:12px;padding:6px;box-shadow:0 3px 10px #0004;font:600 12px system-ui;touch-action:none';
+      panel392.innerHTML='<style>#rail392 button,#rail392 select{border:1px solid #73908f;border-radius:7px;background:#42565d;color:white;height:32px;font:bold 12px system-ui;padding:0 8px}#rail392 button:disabled{opacity:.4}#rail392 div{display:flex;align-items:center;gap:5px;white-space:nowrap}#rail392 input{width:105px;accent-color:#88e3c8;flex:1;min-width:50px}#rail392 output{flex:1;text-align:center}</style><div><select aria-label="Chỉnh cao độ"><option>Cả đoạn</option><option>Đầu A</option><option>Đầu B</option></select><button data-step="-1">Hạ</button><output></output><button data-step="1">Nâng</button></div><div style="margin-top:5px"><button id="shape392">Cung</button><label for="bend392">Bo</label><input id="bend392" type="range" min="-100" max="100" value="0"><button id="flat392">Thẳng</button></div>';
+      document.body.appendChild(panel392);
+      const sel=panel392.querySelector('select');
+      for(const b of panel392.querySelectorAll('[data-step]'))b.onclick=()=>{
+        const targets=sel.selectedIndex===1?[anchor390]:sel.selectedIndex===2?[end392]:[anchor390,end392];
+        const step=Number(b.dataset.step)*.25;
+        if(targets.some(q=>q.locked||q.z+step<1||q.z+step>10))return toast('Giữ đầu nối · Độ cao T1 đến T10');
+        for(const q of targets)q.z+=step;
+        refresh392();
+      };
+      panel392.querySelector('input').oninput=e=>{bend392=+e.target.value;refresh392();};
+      panel392.querySelector('#shape392').onclick=()=>{s392=!s392;if(!bend392)bend392=25;refresh392();};
+      panel392.querySelector('#flat392').onclick=()=>{s392=false;bend392=0;refresh392();};
+    }
+    panel392.hidden=!(skyMode390&&plan187?.sky&&anchor390&&end392);
+    if(panel392.hidden)return;
+    const sel=panel392.querySelector('select');
+    sel.options[0].disabled=!!(anchor390.locked||end392.locked);
+    sel.options[1].disabled=!!anchor390.locked;sel.options[2].disabled=!!end392.locked;
+    if(sel.options[sel.selectedIndex]?.disabled)sel.selectedIndex=anchor390.locked?2:1;
+    for(const b of panel392.querySelectorAll('[data-step]'))b.disabled=!!(anchor390.locked&&end392.locked);
+    panel392.querySelector('#flat392').textContent=anchor390.locked||end392.locked?'Đặt lại':'Thẳng';
+    panel392.querySelector('output').textContent='T'+anchor390.z+' → T'+end392.z;
+    panel392.querySelector('input').value=bend392;
+    panel392.querySelector('#shape392').textContent=s392?'Chữ S':'Cung';
+  }
+  function geometry392(a){
+    if(a.art392)return a.art392;
+    const ps=a.curve392;
+    function at(p,k,z=0){
+      const q=gridToIso(p.tx-k*p.dy,p.ty+k*p.dx);
+      return [q.x,q.y-p.z*lanes237.rise+z];
+    }
+    function line(path,points){
+      path.moveTo(...points[0]);for(const q of points.slice(1))path.lineTo(...q);
+    }
+    const art={};
+    for(const k of ['base','side','ties','rail','edge','center','shade'])art[k]=new Path2D();
+    for(const [key,drop] of [['base',0],['side',3],['shade',null]]){
+      const edge=k=>ps.map(p=>at(p,k,drop??p.z*lanes237.rise));
+      line(art[key],edge(-.195).concat(edge(.195).reverse()));art[key].closePath();
+    }
+    for(const k of [-.194,.194])line(art.edge,ps.map(p=>at(p,k,-.6)));
+    for(const k of [-.131,-.048,.048,.131])line(art.rail,ps.map(p=>at(p,k,-.4)));
+    for(const p of ps.slice(0,8))line(art.ties,[at(p,-.15),at(p,.15)]);
+    line(art.center,ps.map(p=>at(p,0)));
+    return a.art392=art;
+  }
+  function paintCurves392(g,tiles,night,preview){
+    if(!tiles.length)return;
+    const stroke=(p,c,w)=>{g.strokeStyle=c;g.lineWidth=w;g.stroke(p);};
+    for(const a of tiles){
+      const p=a.curve392[4],idx=Number(a.key.split(':').at(-1));
+      if(a.rev392!==trafficRoadRevision38||a.roads392!==state.lanes237||a.grid392!==state.grid){
+        a.rev392=trafficRoadRevision38;a.roads392=state.lanes237;a.grid392=state.grid;
+        a.support392=[0,.85,1.25,1.75].find(w=>(w?[-w,w]:[0]).every(d=>{
+          const u=p.tx-p.dy*d,v=p.ty+p.dx*d,x=Math.round(u),y=Math.round(v);
+          return isInBounds(x,y)&&!state.grid[y][x]&&!isMountainTile379(x,y)&&!curveReserve215(x,y)&&!diagReserve204(x,y)&&!metro187().cells.has(y*MAP_SIZE+x)&&lanes237.metroClear390(u,v);
+        }));
+      }
+      const span=a.support392;
+      if(span==null||idx%(span?3:2))continue;
+      const top=d=>{const q=gridToIso(p.tx-p.dy*d,p.ty+p.dx*d);return [q.x,q.y-p.z*lanes237.rise+3];};
+      for(const d of span?[-span,span]:[0]){
+        const [x,y]=top(d),h=p.z*lanes237.rise-3;
+        g.fillStyle='#818e91';g.fillRect(x-2.6,y,5.2,h);g.fillStyle='#e1dbcb';g.fillRect(x-2.6,y,3,h);
+        g.fillStyle='#d8ac54';g.fillRect(x-3,y+h-4,6,4);
+      }
+      const beam=new Path2D();beam.moveTo(...top(-span-.14));beam.lineTo(...top(span+.14));stroke(beam,'#868f93',4.5);stroke(beam,'#d5dad3',2.5);
+    }
+    g.lineJoin='round';g.lineCap='round';
+    for(const a of tiles){g.fillStyle='#809399';g.fill(geometry392(a).side);}
+    for(const a of tiles){g.fillStyle=night?'#789194':'#cbd7d5';g.fill(geometry392(a).base);}
+    for(const a of tiles){
+      const b=geometry392(a);
+      stroke(b.ties,'#819497',.74);stroke(b.rail,'#596e78',1.1);stroke(b.rail,'#e6f1ee',.46);
+      stroke(b.edge,preview?(plan187?.error?'#f76856':'#52ffcb'):'#fff0cb',1.1);
+    }
   }
   function skyButton390(){
+    controls392();
     let b=document.getElementById('sky390');
     if(!b){
       b=document.createElement('button');b.id='sky390';b.className='hud-btn';b.type='button';
@@ -16845,7 +17004,9 @@
   function paintSky390(g,tiles,night,preview=false){
     if(!tiles.length)return;
     g.save();
-    if(preview)g.globalAlpha=.78;
+    if(preview)g.globalAlpha=.86;
+    const curves=tiles.filter(a=>a.curve392);
+    if(curves.length)tiles=tiles.filter(a=>!a.curve392);
     for(const a of tiles){
       const {tx,ty,x,y}=a;
       if(a.ref390!==state.lanes237||a.grid390!==state.grid||a.rev390!==trafficRoadRevision38){
@@ -16873,12 +17034,18 @@
       g.save();g.translate(x,top);g.transform(1,a.h?-.5:.5,0,1,0,0);
       g.fillStyle='#858f92';g.fillRect(-w,-2,w*2,5);g.fillStyle='#dddccf';g.fillRect(-w,-2,w*2,2.5);g.restore();
     }
-    g.translate(0,25-skyZ390);
+    g.save();g.translate(0,25-skyZ390);
     for(const a of tiles)paintMetro187(g,a,'deck',night,false);
-    g.restore();
+    g.restore();paintCurves392(g,curves,night,preview);g.restore();
   }
   function skyHit390(p){
     const q=isoToGrid(p.x,p.y+skyZ390),m=metro187();
+    let best,miss=12/state.cam.zoom;
+    for(const a of m.sky)if(a.curve392)for(const point of a.curve392){
+      const u=lift392(point),d=Math.hypot(u.x-p.x,u.y-p.y);
+      if(d<miss){miss=d;best=a;}
+    }
+    if(best)return best;
     for(const k of ['sky:u:'+q.ty+':'+q.tx,'sky:v:'+q.tx+':'+q.ty]){
       const a=m.built.get(k);
       if(a?.sky&&Math.abs((p.y+skyZ390-a.y)-(p.x-a.x)*(a.h?.5:-.5))<10)return a;
@@ -16932,6 +17099,13 @@
     }
     const sky=[];
     for(const key of Object.keys(state.metro187||{})){
+      if(key.startsWith('rail392:')){
+        const ps=state.metro187[key];
+        if(Array.isArray(ps)&&ps.length===9&&ps.every(p=>p&&[p.tx,p.ty,p.z,p.dx,p.dy].every(Number.isFinite))){
+          const a=railTile392(key,ps);built.set(key,a);sky.push(a);
+        }
+        continue;
+      }
       if(/^sky:[uv]:[0-9]+:[0-9]+$/.test(key)){
         const [,axis,f,k]=key.split(':'),q=skySite390(axis,+f,+k);
         if(q){built.set(key,q);sky.push(q);}continue;
@@ -17049,10 +17223,12 @@
     if(!plan187)return;
     const {start,end,tool}=plan187,m=metro187();
     const check=plan187.sky?skyPlan390(start,end):route187(m.sites.get(start.key),m.sites.get(end.key),tool);
+    if(check?.error){refresh392();return;}
     if(!check?.tiles.length||check.total!==plan187.total){plan187=null;anchor390=null;updateModeBanner(bName(tool),false);return;}
     if(state.money<check.total){toast('Cần $'+check.total+' để xây Metro.');return;}
     pushUndoSnapshot();
-    const next={...state.metro187};for(const a of check.tiles)next[a.key]=check.station?2:1;
+    const next={...state.metro187};for(const a of check.tiles)next[a.key]=a.curve392||(check.station?2:1);
+    if(check.sky){level392=end.z;end392=null;}
     state.metro187=next;state.money-=check.total;state.stats.totalBuilt+=check.tiles.length;
     anchor390=null;roadYardDirty=true;
     plan187=null;roadDecorCache49.clear();playSfx('ting');saveGame();updateHUD();updateModeBanner(skyMode390?'Chạm điểm đầu':bName(tool),false);
@@ -17060,13 +17236,21 @@
   function snap187(g,vis,night){
     const m=metro187();g.save();g.lineCap='round';
     if(skyMode390){
+      const mark=(p,c,text)=>{
+        const q=lift392(p),z=state.cam.zoom;
+        g.beginPath();g.arc(q.x,q.y,7/z,0,Math.PI*2);g.fillStyle=c;g.fill();g.lineWidth=1.5/z;g.strokeStyle='#153842';g.stroke();
+        g.font='bold '+(11/z)+'px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#173943';g.fillText(text,q.x,q.y);
+      };
+      for(const p of ends392(m))mark(p,'#94f5ff','+');
       if(anchor390){
-        const p=gridToIso(anchor390.tx,anchor390.ty);
+        const p=gridToIso(anchor390.tx,anchor390.ty),skyZ390=anchor390.z*lanes237.rise;
         g.strokeStyle='#055c65';g.lineWidth=1.5/state.cam.zoom;g.setLineDash([4,3]);
         g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x,p.y-skyZ390);g.stroke();g.setLineDash([]);
         for(const y of [p.y,p.y-skyZ390]){g.beginPath();g.arc(p.x,y,6/state.cam.zoom,0,2*Math.PI);g.fillStyle='#67fada';g.fill();g.stroke();}
       }
       if(plan187?.sky)paintSky390(g,plan187.tiles,night,true);
+      if(anchor390)mark(anchor390,'#adf7d3','A');
+      if(plan187?.sky)mark(end392,'#ffdf83','B');
       g.restore();return;
     }
     if(plan187){
@@ -17103,6 +17287,7 @@
     if(!m.shade194){
       const path=new Path2D();
       for(const a of m.built.values()){
+        if(a.curve392){path.addPath(geometry392(a).shade);continue;}
         const sign=a.h?1:-1;
         const band=(l,r,b,f)=>{
           // Same winding on both axes, so adjacent sections cannot cancel or double darken.
@@ -36241,6 +36426,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       ctx.save();ctx.lineWidth=6;ctx.strokeStyle='#ff524e';
       for(const p of pendingEraseTiles)if(p.metroKey){
         const a=metro187().built.get(p.metroKey);if(!a)continue;
+        if(a.curve392){ctx.stroke(geometry392(a).center);continue;}
         const dx=(a.h?1:-1)*ISO_HW*.46,dy=ISO_HH*.46;
         const h=a.sky?skyZ390:25;ctx.beginPath();ctx.moveTo(a.x-dx,a.y-h-dy);ctx.lineTo(a.x+dx,a.y-h+dy);ctx.stroke();
       }
@@ -37857,7 +38043,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const hit=mlPick235(worldPt);if(hit)({tx,ty}=hit);
     }
     if(metroTool187(state.tool)){
-      if(skyMode390){tapSky390(tx,ty);return;}
+      if(skyMode390){tapSky390(tx,ty,worldPt);return;}
       const a=pick187(worldPt||gridToIso(tx,ty));
       preview187(a,a);return;
     }
@@ -38694,7 +38880,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
   function setTool(t) {
     stroke201=null;
-    plan187=null;drag187=null;anchor390=null;skyMode390=t==='metro_rail';
+    plan187=null;drag187=null;anchor390=end392=null;skyMode390=t==='metro_rail';
     if(retiredCommercial161.has(t)||(t===NOIR_BANK144.id&&!tyMode110))t='select';
     if(t!=='curve215')curveReset215();
     eraseAreaDrag377=null;eraseAreas377=[];
