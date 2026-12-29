@@ -3447,3 +3447,6 @@ button,[role=button]{touch-action:manipulation}
 #lane237 [data-mode355][aria-pressed=true],#lane237 [data-tap=done]{background:#167568;color:white}
 #lane237.three355 output{font-size:10px}
 #city-canvas{touch-action:none}
+
+#lane237.three355 .tapRow355{grid-template-columns:1.1fr .65fr .65fr 1.1fr 1.55fr .8fr .9fr;gap:2px}#lane237.three355 .tapRow355 button{min-width:0;padding:2px 1px;font-size:clamp(9px,2.5vw,11px);white-space:nowrap;touch-action:manipulation}#lane237 [data-tap=edge][aria-pressed=true]{background:#2563eb!important;color:white!important}#lane237 [data-tap=edge][aria-pressed=false]{background:#334155!important;color:white!important}
+#laneActions237{width:276px}#laneActions237 .normal356,#laneActions237 .edit356{gap:4px}#laneActions237 aside.normal356{grid-template-columns:1.5fr 1fr 1fr}#laneActions237 aside.edit356{grid-template-columns:1fr 1fr}#laneActions237 .selectedRow348{grid-template-columns:repeat(4,minmax(0,1fr))}#laneActions237:not(.reshape356) .edit356,#laneActions237.reshape356 .normal356,#laneActions237.reshape356 [data-copy355]{display:none!important}#laneActions237 [data-shape356],#laneActions237 [data-style356]{background:#2563eb;color:#fff}#laneActions237 [data-save356]{background:#27705c}
