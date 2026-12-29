@@ -70,7 +70,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v393-mini-metro';
+    badge.id='build-version307';badge.textContent='v394-metro-dpad';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -16906,13 +16906,16 @@
       const p=panel392=document.createElement('div');
       p.id='rail392';
       p.innerHTML=`<style>
-        #rail392:not([hidden]){display:flex;align-items:center;gap:5px;position:fixed;bottom:calc(52px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:130;width:min(326px,95vw);box-sizing:border-box;background:#22333cf7;color:#fff;border:1px solid #94adad;border-radius:11px;padding:5px 6px;box-shadow:0 3px 10px #0003;font:700 12px system-ui;touch-action:none;user-select:none}
-        #rail392 button{background:#90e1cb;color:#143f39;border:1px solid #b9f2df;border-radius:7px;height:35px;padding:0 9px;font:700 12px system-ui}
+        #rail392:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:7px;position:fixed;bottom:calc(57px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:130;width:min(420px,calc(100vw - 24px));box-sizing:border-box;background:#22333cf7;color:#fff;border:1px solid #94adad;border-radius:10px;padding:8px;box-shadow:0 3px 10px #0003;font:700 13px system-ui;touch-action:none;user-select:none}
+        @media (orientation:landscape){#rail392:not([hidden]){left:calc(66px + env(safe-area-inset-left,0px));bottom:calc(57px + env(safe-area-inset-bottom,0px));transform:none;width:min(460px,calc(100vw - 86px));}}
+        #rail392 button{background:#4c7f78;color:#fff;border:1px solid #769e98;border-radius:7px;min-height:46px;padding:5px 2px;font:800 13px system-ui;touch-action:manipulation;white-space:nowrap}
+        #rail392 button:active:not(:disabled){background:#90e1cb;color:#143f39}
         #rail392 button:disabled{opacity:.4}
-        #rail392 input{flex:1;min-width:40px;width:80px;height:32px;accent-color:#90e1cb;touch-action:none}
-        #rail392 output{color:#abf5d5;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums;cursor:grab;padding:9px 0}
-        #rail392 output:before{content:"⋮";color:white;padding-right:3px}
-      </style><label for="bend392">Uốn</label><input id="bend392" type="range" min="-100" max="100" value="0" aria-label="Uốn ray trái hoặc phải"><button data-step="-1">Hạ</button><output title="Kéo để di chuyển bảng"></output><button data-step="1">Nâng</button>`;
+        #rail392 .rail-bend394{grid-column:1/-1;display:flex;gap:9px;align-items:center;min-width:0}
+        #rail392 input{flex:1;min-width:0;width:100%;height:44px;margin:0;accent-color:#90e1cb;touch-action:none}
+        #rail392 output{grid-column:1/-1;display:block;color:#abf5d5;white-space:nowrap;text-align:left;font-variant-numeric:tabular-nums;cursor:grab;padding:5px 8px;background:#30454d;border-radius:5px;touch-action:none}
+        #rail392 output:before{content:"⋮  METRO · ";color:white;padding-right:3px}
+      </style><output title="Kéo để di chuyển bảng"></output><button type="button" data-step="1">Đẩy lên</button><button type="button" data-level394>Giữ ngang</button><button type="button" data-step="-1">Hạ thấp</button><div class="rail-bend394"><label for="bend392">Uốn</label><input id="bend392" type="range" min="-100" max="100" value="0" aria-label="Uốn ray trái hoặc phải"></div>`;
       document.body.appendChild(p);
       const grip=p.querySelector('output');
       let drag;
@@ -16932,6 +16935,12 @@
         for(const q of [anchor390,end392])if(!q.locked)q.z+=Number(b.dataset.step)*.25;
         refresh392();
       };
+      p.querySelector('[data-level394]').onclick=()=>{
+        if(!plan187?.sky||!anchor390||!end392)return;
+        if(!end392.locked)end392.z=anchor390.z;
+        else if(!anchor390.locked)anchor390.z=end392.z;
+        refresh392();
+      };
       p.querySelector('input').oninput=e=>{
         bend392=Math.abs(+e.target.value)<4?0:+e.target.value;refresh392();
       };
@@ -16943,6 +16952,7 @@
       const dz=Number(b.dataset.step)*.25;
       b.disabled=!targets.length||targets.some(q=>q.z+dz<1||q.z+dz>10);
     }
+    panel392.querySelector('[data-level394]').disabled=!targets.length||anchor390.z===end392.z;
     panel392.querySelector('output').textContent='T'+anchor390.z+(anchor390.z===end392.z?'':'→'+end392.z);
     panel392.querySelector('input').value=bend392;
   }
