@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v374-fixed-curve-ends';
+    badge.id='build-version307';badge.textContent='v375-lock-both-curve-ends';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -6768,6 +6768,9 @@
     }
     function moveTap355(i,world){
       const a=activeDraft;
+      // In Bo cung, once both ends exist, only the middle handle can move.
+      // Toggle Bo cung off to intentionally relocate either endpoint.
+      if(a.bo370&&pen&&a.p2&&i!==1)return;
       const old0=pen?.p,old2=a.p2?.p,old1=a.p1?.p;
       if(i!==1&&a.perfectArc358){a.preferCircle358=true;a.perfectArc358=null;}
       if(i===0){
@@ -6801,6 +6804,7 @@
     function endTap355(){
       const a=activeDraft,g=a.shape;
       if(a.forceCircle370&&g&&!circle354(g.stroke))return toast('Chưa có cung tròn hợp lệ · chỉnh P1 hoặc chọn Tự do');
+      if(a.bo370&&g&&pen&&a.p2&&(dist(g.stroke.from,pen.p)>1e-7||dist(g.stroke.to,a.p2.p)>1e-7||g.stroke.h0!==pen.h||g.stroke.h1!==a.p2.h))return toast('Hai đầu đã khóa · không thể nối');
       if(pairMode370&&g){const before=state.lanes237;accept(g.stroke,true);if(before!==state.lanes237)setTool('select');return;}
       if(!g){setTool('select');return;}
       if(a.imported){
@@ -11726,12 +11730,18 @@
         const ok=Number.isFinite(angle)&&Number.isFinite(D)&&angle>=3&&angle<=270&&D>0&&chord>=.05&&h>=.002;
         return {angle,D,R,rad,chord,h,ok};
       };
+      // V375: endpoints take precedence over incompatible numeric parameters.
+      // The angle is exact; diameter is derived from the locked chord.
+      const fit373=(p,b)=>{
+        if(!p.ok||!pen||!b)return null;
+        const chord=dist(pen.p,b.p),R=chord/(2*Math.sin(p.rad/2));
+        if(chord<.05||!Number.isFinite(R)||R<.85||R>5.000001)return null;
+        return {R,D:2*R,h:R*(1-Math.cos(p.rad/2))};
+      };
       const refresh373=()=>{
-        const p=read373(),b=activeDraft.p2;
-        const mismatch=!!(pen&&b&&Math.abs(dist(pen.p,b.p)-p.chord)>.015);
-        const blocked=mismatch;
-        bs373.textContent=!p.ok?'Nhập góc 3–270° và D hợp lệ':blocked?'Hai đầu không khớp: cần khoảng cách '+p.chord.toFixed(2)+' ô': 'R='+p.R.toFixed(2)+' ô · L='+(p.R*p.rad).toFixed(2)+' ô';
-        apply373.disabled=!p.ok||!pen||!b||blocked;
+        const p=read373(),b=activeDraft.p2,f=fit373(p,b);
+        bs373.textContent=!p.ok?'Nhập góc 3–270° và D hợp lệ':!f?'Hai đầu khóa · góc vượt giới hạn R': 'Khóa 2 đầu · D='+f.D.toFixed(2)+' ô · '+p.angle+'°'+(Math.abs(f.D-p.D)>.005?' (D tự khớp)':'');
+        apply373.disabled=!f;
       };
       const show373=open=>{
         boForm373.style.display=open?'flex':'none';boButton373.setAttribute('aria-expanded',String(open));
@@ -11755,9 +11765,9 @@
         if(!p.ok||!pen||!b)return toast('Chấm đủ hai đầu cung trước');
         if(edgeEnabled354||a.refChain||pen.edge354||b.edge354)return toast('Tắt Mép trước khi đặt thông số chính xác');
         const oldChord=dist(pen.p,b.p);if(oldChord<.05)return toast('Hai đầu quá gần');
-        if(Math.abs(oldChord-p.chord)>.015)return toast('Hai đầu đã khóa: góc và D không khớp');
+        const fit=fit373(p,b);if(!fit)return toast('Góc vượt giới hạn R khi khóa hai đầu');
         const axis=unit(delta(pen.p,b.p)),to=b.p;
-        const actualR=oldChord/(2*Math.sin(p.rad/2)),actualH=actualR*(1-Math.cos(p.rad/2));
+        const actualR=fit.R,actualH=fit.h;
         if(!isInBounds(...to.map(Math.round)))return toast('Cung nằm ngoài bản đồ');
         const side=a.curveSide||side358(pen.p,b.p,a.p1?.p||mix(pen.p,b.p,.5))||1;
         const mid=add(mix(pen.p,to,.5),normal(axis),-side*actualH);
@@ -11768,7 +11778,9 @@
         a.p1={p:mid,h:(pen.h+b.h)/2};buildTap355();
         const result=a.shape?.stroke;
         if(!circle354(result)||dist(result.from,p0)>1e-7||dist(result.to,p2)>1e-7||result.h0!==h0||result.h1!==h2||Math.abs(dist(result.from,result.arc242.center)-actualR)>1e-5||Math.abs((result.arc242.span||1)*90-p.angle)>1e-5){Object.assign(a,old);tapUI355();return toast('Không thể giữ chính xác cung này');}
+        bd373.value=String(Number(fit.D.toFixed(2)));
         show373(false);tapUI355();
+        if(Math.abs(fit.D-p.D)>.005)toast('Đã khóa 2 đầu · D thực tế '+fit.D.toFixed(2)+' ô');
       };
       for(const ev of ['pointerdown','pointermove','pointerup','touchstart','touchmove','touchend'])boForm373.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
       hud.querySelector('[data-botoggle370]').onclick=()=>{if(activeDraft.bo370)show373(false);boAction370('toggle');};
