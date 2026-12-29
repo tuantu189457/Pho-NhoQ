@@ -5,7 +5,63 @@
   const worldParams378=new URLSearchParams(location.search), worldRequest378=worldParams378.get('world');
   const customWorld378=worldParams378.get('map')!=='skyline'&&['32','48','60'].includes(worldRequest378);
   const worldSize378=customWorld378?Number(worldRequest378):32;
-  const worldTerrain378=worldParams378.get('terrain')==='river'?'river':'flat';
+  const worldTerrain378=customWorld378&&['river','hills','mountain'].includes(worldParams378.get('terrain'))?worldParams378.get('terrain'):'flat';
+  const isMountainWorld379=worldTerrain378==='hills'||worldTerrain378==='mountain';
+  const param379=(k,d,lo,hi)=>{const t=worldParams378.get(k),v=t===null?d:Number(t);return Number.isFinite(v)?Math.max(lo,Math.min(hi,Math.round(v))):d;};
+  const mountainSeed379=param379('seed',1484793828,0,4294967295),mountainDensity379=param379('density',60,0,100),mountainHeight379=param379('height',worldTerrain378==='hills'?6:16,1,18),mountainRough379=param379('rough',45,0,100),mountainTrees379=param379('trees',35,0,100);
+  function mountainField379(n,seed,density,maxHeight,rough){
+  const hash=(x,y,s=0)=>{let h=(Math.imul(x+127,374761393)^Math.imul(y+913,668265263)^Math.imul((seed+s)|0,1274126177))|0;h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967295;};
+  const smooth=t=>t*t*(3-2*t),mix=(a,b,t)=>a+(b-a)*t;
+  function noise(x,y,s){const a=Math.floor(x),b=Math.floor(y),u=smooth(x-a),v=smooth(y-b);return mix(mix(hash(a,b,s),hash(a+1,b,s),u),mix(hash(a,b+1,s),hash(a+1,b+1,s),u),v);}
+  const stride=n+1,heights=new Float32Array(stride*stride),blocked=new Uint8Array(n*n),patches=[];let peak=0;
+  if(density>0&&maxHeight>0){
+    for(let y=0;y<=n;y++)for(let x=0;x<=n;x++){
+      const u=x/n,v=y/n,d=Math.hypot((u-.5)*1.05,v-.5);
+      const center=smooth(Math.max(0,Math.min(1,(d-.20)/.22)));
+      const border=smooth(Math.max(0,Math.min(1,Math.min(u,v,1-u,1-v)*n/2)));
+      const r=rough/100;
+      const a=noise(u*3.8,v*3.8,19)*.66+noise(u*8.6,v*8.6,71)*(.30-.12*r)+noise(u*17,v*17,113)*(.04+.12*r);
+      const threshold=.69-.0041*density;
+      const h=Math.pow(Math.max(0,(a-threshold)/(1-threshold)),1.18)*center*border;
+      heights[y*stride+x]=h;peak=Math.max(peak,h);
+    }
+    if(peak>0)for(let i=0;i<heights.length;i++){const h=heights[i]/peak*maxHeight;heights[i]=h<.12?0:h;}
+  }
+  const at=(x,y)=>heights[y*stride+x]||0;
+  for(let sum=0;sum<=2*(n-1);sum++)for(let y=Math.max(0,sum-n+1);y<=Math.min(n-1,sum);y++){
+    const x=sum-y,a=at(x,y),b=at(x+1,y),c=at(x+1,y+1),d=at(x,y+1);
+    if(Math.max(a,b,c,d)>0){blocked[y*n+x]=1;patches.push({x,y,a,b,c,d,r:hash(x,y,233)});}
+  }
+  return {n,heights,blocked,patches,at};
+}
+  const mountainMap379=isMountainWorld379?mountainField379(worldSize378,mountainSeed379,mountainDensity379,mountainHeight379,mountainRough379):null;
+  function isMountainTile379(x,y){return !!(mountainMap379&&Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<worldSize378&&y<worldSize378&&mountainMap379.blocked[y*worldSize378+x]);}
+  const mountainKey379=isMountainWorld379?'_'+[mountainSeed379,mountainDensity379,mountainHeight379,mountainRough379,mountainTrees379].join('_'):'';
+  function drawMountains379(g,visible,color,night,detail){
+    if(!mountainMap379)return;
+    const elev=12;
+    const point=(x,y,h)=>({x:(x-y)*ISO_HW,y:(x+y)*ISO_HH-h*elev});
+    function tri(a,b,c,h,light){
+      const rock=Math.max(0,Math.min(1,(h-5)/9)),snow=Math.max(0,Math.min(1,(h-13)/4));
+      let r=117+rock*34+snow*73,gc=165-rock*29+snow*90,bl=92+rock*36+snow*96;
+      if(!color)r=gc=bl=200+rock*12+snow*22;
+      const shade=Math.max(.70,Math.min(1.18,1+light))*(night?.84:1);
+      g.fillStyle='rgb('+[r,gc,bl].map(v=>Math.max(0,Math.min(255,Math.round(v*shade)))).join(',')+')';
+      g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.lineTo(c.x,c.y);g.closePath();g.fill();
+    }
+    for(const p of mountainMap379.patches){
+      const {x,y,a,b,c,d,r}=p,base=gridToIso(x,y),h=(a+b+c+d)/4;
+      if(!visible(base.x,base.y)&&!visible(base.x,base.y-Math.max(a,b,c,d)*elev))continue;
+      const A=point(x-.5,y-.5,a),B=point(x+.5,y-.5,b),C=point(x+.5,y+.5,c),D=point(x-.5,y+.5,d);
+      tri(A,B,C,(a+b+c)/3,(b-a-(c-b))*.065);
+      tri(A,C,D,(a+c+d)/3,(c-d-(d-a))*.065);
+      if(detail&&color&&h>.7&&h<9&&r<mountainTrees379/100*.62&&Math.max(a,b,c,d)-Math.min(a,b,c,d)<2.8){
+        const px=base.x,py=base.y-h*elev,z=10+r*8;
+        g.fillStyle='#695c42';g.fillRect(px-1,py-z*.25,2,z*.3);
+        g.fillStyle=night?'#355442':'#4c794b';g.beginPath();g.moveTo(px,py-z);g.lineTo(px-z*.37,py-3);g.lineTo(px+z*.37,py-3);g.closePath();g.fill();
+      }
+    }
+  }
   const worldMinZoom378=worldSize378>32?.2:.45;
   const CLOVER_RADII=[1.5,2,2.5,3,4], BENDS243=[30,45,90,270], EULER_ZONE=.17, PILLAR_SPACING=2.5, ARC_SAMPLES=48;
   const HIGHWAY_ARROW_SPACING=3.2;
@@ -14,7 +70,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v378-world-menu';
+    badge.id='build-version307';badge.textContent='v379-mountain-world';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -128,7 +184,7 @@
   const TILE_SIZE = CONFIG.map.tileSize;
   // Independent showcase save: opening the skyline URL never reads/writes the ordinary city.
   const skylineShowcase175=new URLSearchParams(location.search).get('map')==='skyline';
-  const SAVE_KEY=CONFIG.saveKey+(skylineShowcase175?'_skyline175':customWorld378?'_world378_'+worldSize378+'_'+worldTerrain378:'');
+  const SAVE_KEY=CONFIG.saveKey+(skylineShowcase175?'_skyline175':customWorld378?'_world378_'+worldSize378+'_'+worldTerrain378+mountainKey379:'');
 
   /* =====================================================================
      LANGUAGE SUPPORT (English / Tiếng Việt)
@@ -1229,6 +1285,7 @@
       const ignore=cell.mlIgnore235??{x,y};
       const own=c===cell||c?.type===MELINH234&&((xx===ignore.x&&yy===ignore.y)||(c.partOf?.x===ignore.x&&c.partOf?.y===ignore.y));
       const tile=[[xx-.5,yy-.5],[xx+.5,yy-.5],[xx+.5,yy+.5],[xx-.5,yy+.5]];
+      if(isMountainTile379(xx,yy)){solid.push(tile);blocks.add(tile);}
       if(isWaterTile(xx,yy)){water.push(tile);blocks.add(tile);}
       if(own||!c||c.type==='empty'||c.type==='grass')continue;
       if(isRoadType(c.type)){
@@ -2852,6 +2909,7 @@
     for(const k of f.cells){
       const x=k%MAP_SIZE,y=Math.floor(k/MAP_SIZE);
       const cell=state.grid[y]?.[x];
+      if(isMountainTile379(x,y))return 'Vướng địa hình núi.';
       if(isWaterTile(x,y))return 'Vướng mặt nước.';
       if(cell&&!isRoadType(cell.type)&&asphaltCells.has(k)&&cell.type!==HILTON232){if(cell.type!=='landmark_vietcombank'||curveCells215(g,0,true,.12).cells.has(k))return 'Vướng công trình hoặc nhà.';}
       if(asphaltCells.has(k)){
@@ -8341,6 +8399,7 @@
         for(const offset of [-width(s)/2,0,width(s)/2]){
           const [x,y]=add([q.gx,q.gy],n,offset).map(Math.round);
           if(!isInBounds(x,y))return 'Ngoài bản đồ';
+          if(isMountainTile379(x,y))return 'Vướng địa hình núi';
           if(isWaterTile(x,y)&&!q.h)return 'Cần nâng cầu qua nước';
         }
       }
@@ -12224,14 +12283,14 @@
     }return false;
   }
   function vacant95(x,y) {
-    if (!isInBounds(x,y)||lanes237.reserved(x,y)||diagReserve204(x,y)||curveReserve215(x,y)||curbSpill231(x,y)) return false;
+    if (!isInBounds(x,y)||isMountainTile379(x,y)||lanes237.reserved(x,y)||diagReserve204(x,y)||curveReserve215(x,y)||curbSpill231(x,y)) return false;
     const c=state.grid[y]?.[x];
     return !c || canClearNatural95(c);
   }
 
   // V218: ordinary grid roads may cross a curve, but buildings and special roads may not.
   function roadVacant218(x,y,type){
-    if(!isInBounds(x,y)||curbSpill231(x,y))return false;
+    if(!isInBounds(x,y)||isMountainTile379(x,y)||curbSpill231(x,y))return false;
     if(vacant95(x,y))return true;
     return type==='road'&&!diagCell204(x,y)&&(diagReserve204(x,y)||curveReserve215(x,y))&&!isWaterTile(x,y);
   }
@@ -12456,6 +12515,7 @@
   }
   function placementCell223(tx,ty,type,ignoreOrigin=null,relaxCurve=false){
     if(!isInBounds(tx,ty))return {ok:false,reason:'bounds'};
+    if(isMountainTile379(tx,ty))return {ok:false,reason:'mountain'};
     if(isWaterTile(tx,ty)&&!isRoadType(type))return {ok:false,reason:'water'};
     if(!isRoadType(type)&&lanes237.reserved(tx,ty))return {ok:false,reason:'road'};
     const reserved=isRoadType(type)?(curveReserve215(tx,ty)&&(type!=='road'||isWaterTile(tx,ty))):buildingCurveReserve223(tx,ty,type);
@@ -12468,7 +12528,7 @@
     }
     return {ok:true};
   }
-  function placementReason223(reason){return (state.lang==='vi'?{bounds:'Ngoài bản đồ',water:'Vướng mặt nước',road:'Vướng lòng đường',occupied:'Vướng công trình',need_road:'Cần sát đường'}:{bounds:'Outside map',water:'Water',road:'Road overlap',occupied:'Building overlap',need_road:'Road required'})[reason]||(state.lang==='vi'?'Không hợp lệ':'Invalid location');}
+  function placementReason223(reason){return (state.lang==='vi'?{bounds:'Ngoài bản đồ',mountain:'Địa hình núi · cần đất phẳng',water:'Vướng mặt nước',road:'Vướng lòng đường',occupied:'Vướng công trình',need_road:'Cần sát đường'}:{bounds:'Outside map',mountain:'Mountain terrain',water:'Water',road:'Road overlap',occupied:'Building overlap',need_road:'Road required'})[reason]||(state.lang==='vi'?'Không hợp lệ':'Invalid location');}
   let placementHint223=null;
   function placementContext225(pt){
     if(!pt)return null;
@@ -14220,7 +14280,7 @@
 
   function generateRiverTerrain() {
     const t = Array.from({ length: MAP_SIZE }, () => Array(MAP_SIZE).fill('land'));
-    if(customWorld378&&worldTerrain378==='flat')return t;
+    if(customWorld378&&worldTerrain378!=='river')return t;
     // Winding river on the left/west side of the starter town so starter town stays completely on dry land!
     for (let y = 0; y < MAP_SIZE; y++) {
       const center = Math.round((customWorld378?MAP_SIZE*11/32:11) + Math.sin(y * 0.24) * 2.2 + Math.cos(y * 0.11) * 1.1);
@@ -14422,7 +14482,7 @@
   }
   let stroke201=null,mode201='cut',angle201=false,notice201=-Infinity;
   function blocked201(x,y){
-    return !!state.grid[y]?.[x]||diagReserve204(x,y)||curveReserve215(x,y)||metro187().cells.has(y*MAP_SIZE+x)||zoneState.queue.some(q=>q.tx===x&&q.ty===y);
+    return isMountainTile379(x,y)||!!state.grid[y]?.[x]||diagReserve204(x,y)||curveReserve215(x,y)||metro187().cells.has(y*MAP_SIZE+x)||zoneState.queue.some(q=>q.tx===x&&q.ty===y);
   }
   function plan201(x,y,world){
     if(!isInBounds(x,y))return;
@@ -14637,6 +14697,7 @@
     try {
       const payload = {
         mapSize:MAP_SIZE, terrainPreset:customWorld378?worldTerrain378:'legacy',
+        ...(isMountainWorld379?{mountain379:{seed:mountainSeed379,density:mountainDensity379,height:mountainHeight379,rough:mountainRough379,trees:mountainTrees379}}:{}),
         grid: state.grid,
         curveRoads: state.curveRoads || [], lanes237: state.lanes237,
         allocatedBudget: state.allocatedBudget || {},
@@ -18558,7 +18619,7 @@
     g.scale(m.w/100,m.h/100);drawTree162(g,id,mode);
     if(tyMode110)noirTinted118.add(cv);treeSprites162.set(key,cv);return cv;
   }
-  function forestCanPlace162(x,y){return isInBounds(x,y)&&!isWaterTile(x,y)&&!state.grid[y]?.[x]&&!diagReserve204(x,y)&&!curveReserve215(x,y);}
+  function forestCanPlace162(x,y){return isInBounds(x,y)&&!isMountainTile379(x,y)&&!isWaterTile(x,y)&&!state.grid[y]?.[x]&&!diagReserve204(x,y)&&!curveReserve215(x,y);}
   // V164: independent sidewalk hit testing and miniature tree previews; V163 saves remain compatible.
   let treeHover164=null,treeSelected166=urbanTrees170[0];
   const treeScale163=1;
@@ -34278,7 +34339,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         return state.pendingRoads && state.pendingRoads.some(r => r.tx === tx && r.ty === ty);
       };
       const isTileClearForDecor = (tx, ty, checkAdj = false) => {
-        if (isWaterTile(tx, ty) || state.grid[ty]?.[tx] || isPendingAt(tx, ty)) return false;
+        if (isMountainTile379(tx,ty) || isWaterTile(tx, ty) || state.grid[ty]?.[tx] || isPendingAt(tx, ty)) return false;
         if (checkAdj) {
           for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
             if (state.grid[ty + dy]?.[tx + dx] || isPendingAt(tx + dx, ty + dy)) return false;
@@ -34401,6 +34462,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
 
     if(state.tool!=='lane237')meadowGrid277(ctx,b,showGrid);
+    if(!state.undergroundView)drawMountains379(ctx,isVis,!!state.colorMode,isNight,(terrain53.capture?terrain53.detailZoom:state.cam.zoom)>.4&&effectiveLevel45()<2);
     // V201: the same atlas renders original rivers and player-edited shores.
     if(shore201.ref!==state.terrain||shore201.shoreRef!==state.shore201||shore201.cm!==Number(!!state.colorMode))updateWater201();
     if(shore201.wet.size){
@@ -37857,7 +37919,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const planting=state.tool==='forest';
       if(state.pendingRoads.some(q=>q.actualId===diagType204)){
         const p=state.pendingRoads;
-        if(p.some(q=>!isInBounds(q.tx,q.ty)||isWaterTile(q.tx,q.ty)||(diagCell204(q.tx,q.ty)&&!diagRoad207(diagCell204(q.tx,q.ty))))){toast('Đường xiên bị vướng.');cancelPendingTile(true);return;}
+        if(p.some(q=>!isInBounds(q.tx,q.ty)||isMountainTile379(q.tx,q.ty)||isWaterTile(q.tx,q.ty)||(diagCell204(q.tx,q.ty)&&!diagRoad207(diagCell204(q.tx,q.ty))))){toast('Đường xiên bị vướng.');cancelPendingTile(true);return;}
         const m=new Map(p.map(q=>[q.ty*MAP_SIZE+q.tx,{...(diagCell204(q.tx,q.ty)||{type:diagType204,axis204:q.axis204}),diagEdges207:q.diagEdges207}]));
         const get=(x,y)=>isInBounds(x,y)?m.get(y*MAP_SIZE+x)||diagCell204(x,y):null;
         if(p.some(q=>!diagDirs204.slice(4).some(([dx,dy])=>diagLink204(q.tx,q.ty,q.tx+dx,q.ty+dy,get)))){toast('Đường xiên bị vướng.');cancelPendingTile(true);return;}
