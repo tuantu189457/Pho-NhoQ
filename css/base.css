@@ -3441,7 +3441,7 @@ button,[role=button]{touch-action:manipulation}
 @media(max-width:340px){#lane237{grid-template-columns:62px minmax(0,1fr);font-size:10px}#lane237 .compass{grid-template:29px 29px/29px 29px}#lane237 .compass button{width:29px;height:29px;font-size:19px}}
 
 #lane237 [data-mode355]{font:700 10px system-ui;flex:none;white-space:nowrap;min-height:21px;padding:1px 4px;touch-action:manipulation}
-#lane237 .tapRow355,#lane237.three355 :is(.controls,.compass,[data-apply349],[data-dock282]){display:none!important}
+#lane237 .tapRow355,#lane237.three355 :is(.controls,.compass,[data-dock282]){display:none!important}
 #lane237.three355 .tapRow355{display:grid!important;grid-column:1/-1;grid-template-columns:1.2fr .8fr .8fr 1.3fr 1fr 1fr;gap:3px}
 #lane237 .tapRow355 button{touch-action:manipulation;white-space:nowrap;font-size:11px;padding:2px}
 #lane237 [data-mode355][aria-pressed=true],#lane237 [data-tap=done]{background:#167568;color:white}
@@ -3450,3 +3450,5 @@ button,[role=button]{touch-action:manipulation}
 
 #lane237.three355 .tapRow355{grid-template-columns:1.1fr .65fr .65fr 1.1fr 1.55fr .8fr .9fr;gap:2px}#lane237.three355 .tapRow355 button{min-width:0;padding:2px 1px;font-size:clamp(9px,2.5vw,11px);white-space:nowrap;touch-action:manipulation}#lane237 [data-tap=edge][aria-pressed=true]{background:#2563eb!important;color:white!important}#lane237 [data-tap=edge][aria-pressed=false]{background:#334155!important;color:white!important}
 #laneActions237{width:276px}#laneActions237 .normal356,#laneActions237 .edit356{gap:4px}#laneActions237 aside.normal356{grid-template-columns:1.5fr 1fr 1fr}#laneActions237 aside.edit356{grid-template-columns:1fr 1fr}#laneActions237 .selectedRow348{grid-template-columns:repeat(4,minmax(0,1fr))}#laneActions237:not(.reshape356) .edit356,#laneActions237.reshape356 .normal356,#laneActions237.reshape356 [data-copy355]{display:none!important}#laneActions237 [data-shape356],#laneActions237 [data-style356]{background:#2563eb;color:#fff}#laneActions237 [data-save356]{background:#27705c}
+
+#lane237.three355 [data-apply349]:not([hidden]){display:inline-block!important;flex:0 0 auto;max-width:40%;min-width:0;min-height:0;overflow:hidden;text-overflow:ellipsis;font-size:clamp(9px,2.5vw,10px)!important;touch-action:manipulation}#lane237.three355 [data-apply349][hidden]{display:none!important}#lane237.three355 .dpadHeader315 output{min-width:0;flex:1 1 0}

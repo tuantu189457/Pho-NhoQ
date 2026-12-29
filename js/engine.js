@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v356-touch-bo-nan-reshape';
+    badge.id='build-version307';badge.textContent='v357-3tap-raycast-pillar-gauge';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -5538,7 +5538,7 @@
       }
       uiBounds306={at:now,rects};return rects;
     }
-    function drawGaugeWorld303(ctx,f,hit){
+    function drawGaugeWorld303(ctx,f,hit,compact357=false){
       if(cityView173||!f)return;
       const u=1/state.cam.zoom;
       const sx=p=>(p[0]-state.cam.x)/u+vw/2,sy=p=>(p[1]-state.cam.y)/u+vh/2;
@@ -5583,6 +5583,16 @@
       const color='#ff861c',a=project(f.p,f.h),t=hit?.center;
       const side=t&&project(t.p,t.h)[0]<a[0]?-1:1;
       ctx.lineCap='round';
+      if(compact357){
+        if(t){
+          const b=project(t.p,f.h),top=project(t.p,t.h),x=top[0];
+          ctx.strokeStyle=color;ctx.lineWidth=1.4*u;line(...a,...b);
+          line(x,Math.min(b[1],top[1])-4*u,x,Math.max(b[1],top[1])+4*u);
+          dot349(ctx,top,color,u,2.6);
+          label({x,base:b,top,offset:side},rayTier357(t.h)+' · Δh '+rayDelta357(f.h,t.h),color);
+        }
+        ctx.restore();return;
+      }
       if(t){
         const b=project(t.p,f.h),ground=project(t.p,0),top=project(t.p,t.h);
         ctx.strokeStyle='#ffbd47';ctx.lineWidth=1.5*u;ctx.setLineDash([5*u,4*u]);
@@ -5998,7 +6008,7 @@
     let cycle353=null;
     // The pen is P0 for both editors. Handles and the sampled path belong to
     // the draft only; no lane or undo entry is created while moving them.
-    const activeDraft={three:false,get p0(){return pen;},p1:null,p2:null,straight:false,height:0,shape:null,drag:null};
+    const activeDraft={three:false,get p0(){return pen;},p1:null,p2:null,straight:false,height:0,shape:null,drag:null,rayHitTarget:null,rayMemo357:null};
     // During a drag the existing RAF composites just the changing handles
     // over the paused map. The normal renderer still owns camera changes.
     function dragFrame355(){
@@ -6027,7 +6037,7 @@
     }
     function clearHandles355(){
       dropLayer355();
-      Object.assign(activeDraft,{p1:null,p2:null,straight:false,shape:null,drag:null,move:null,imported:null});
+      Object.assign(activeDraft,{p1:null,p2:null,straight:false,shape:null,drag:null,move:null,imported:null,rayHitTarget:null,rayMemo357:null});
     }
     function ground355(world,h){
       const x=world.x/ISO_HW,y=(world.y+ROAD_Z+h*rise)/ISO_HH;
@@ -6183,10 +6193,63 @@
         feedback:{text:'',color:'#8bffb0'}};
       if(edgeEnabled354){const hit=overlap356(a.shape);if(hit){a.shape=null;if(a.p1&&!a.straight&&retry<3){const ref=pen.edge354||b.edge354,side=ref?.s===hit.e?ref.side:Math.sign(dot(delta(hit.p.p,a.p1.p),hit.n))||1;a.p1={p:add(hit.p.p,hit.n,side*hit.d*(1.2+.7*retry)),h:hit.p.h};buildTap355(retry+1);}}}
     }
+    // V357: one cached world-space ray for a touch draft, shared with D-Pad's source index.
+    function rayTier357(h){
+      const q=cleanNode355(h);
+      return 'T'+q.toFixed(Number.isInteger(q*2)?1:2);
+    }
+    function rayDelta357(from,to){
+      const d=cleanNode355(to)-cleanNode355(from);
+      return Math.abs(d)<=.025?'±0.00':(d>0?'+':'')+d.toFixed(2);
+    }
+    function snapEnd357(world){
+      const a=activeDraft;
+      if(!edgeEnabled354){
+        const finger=[world.x,world.y];
+        const direct=pick(world,false,true,false).filter(q=>q.s&&q.inside&&(lid340||q.h>ROOF340))
+          .sort((x,y)=>x.d-y.d||y.h-x.h)[0];
+        if(direct){
+          const q=station355(direct,finger);
+          if(lid340||q.h>ROOF340)return q;
+        }
+      }
+      return snapPoint355(world,a.height,pen?.edge354||a.p2?.edge354);
+    }
+    function updateTapRay357(){
+      const a=activeDraft,b=a.p2;
+      if(!a.three||!pen||!b||(!edgeEnabled354&&b.s)||b.edge354||dist(pen.p,b.p)<.05){
+        a.rayHitTarget=a.rayMemo357=null;return;
+      }
+      const run=unit(a.straight?delta(pen.p,b.p):a.shape?.end?.tangent||
+        delta(a.p1?.p||pen.p,b.p));
+      const direction=norm(run)>.000001?run:unit(delta(pen.p,b.p));
+      if(norm(direction)<.000001){a.rayHitTarget=a.rayMemo357=null;return;}
+      const key=[...b.p,...direction,lid340,edgeEnabled354].join(':');
+      if(a.rayMemo357?.list===state.lanes237&&a.rayMemo357.key===key)return;
+      a.rayHitTarget=rayHits349(b.p,direction,false,true)[0]||null;
+      a.rayMemo357={list:state.lanes237,key};
+    }
+    function applyTapHeight357(){
+      const a=activeDraft,hit=a.rayHitTarget;
+      if(!a.three||!a.p2||!hit||a.rayMemo357?.list!==state.lanes237)return;
+      a.height=hit.h;a.p2={p:a.p2.p,h:hit.h};
+      buildTap355();tapUI355();
+    }
+    function plumbTap357(ctx,q,u){
+      if(!q||Math.abs(q.h)<=.05)return;
+      const p=project(q.p,q.h),ground=project(q.p,0);
+      ctx.save();ctx.strokeStyle='#ffd08a';ctx.lineWidth=1*u;
+      ctx.setLineDash([4*u,4*u]);ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...ground);ctx.stroke();ctx.setLineDash([]);
+      ctx.beginPath();ctx.arc(...ground,3*u,0,Math.PI*2);ctx.stroke();ctx.restore();
+    }
     function tapUI355(){
       const a=activeDraft;
       const ref=edgeEnabled354&&(pen?.edge354?pen:a.p2?.edge354?a.p2:null);
-      const text=(!pen?'1/3 Chấm đầu':a.p2?'Kéo P0/P1/P2 · Xong':a.p1||a.straight?'3/3 Chấm cuối':'2/3 Chấm uốn')+(ref?' · Mép '+fmt(ref.h):'');edgeButtons356();
+      updateTapRay357();
+      const hit=a.rayHitTarget,chip=hud.querySelector('[data-apply349]');
+      chip.hidden=!hit;
+      if(hit){chip.textContent='Đặt = '+rayTier357(hit.h);chip.style.color=chip.style.borderColor=getTierColor(hit.h);}
+      const text=(!pen?'1/3 Chấm đầu':a.p2?(hit?'Kéo · Xong':'Kéo P0/P1/P2 · Xong'):a.p1||a.straight?'3/3 Chấm cuối':'2/3 Chấm uốn')+(ref?' · Mép '+fmt(ref.h):'')+(a.shape?.warn?' · ⚠ Dốc/bo':'');edgeButtons356();
       const out=hud.querySelector('output');
       if(out.textContent!==text)out.textContent=out.title=text;
       out.style.color='#fff';
@@ -6205,7 +6268,7 @@
         if(!a.p2)a.height=pen.h;
       }else if(i===1){
         a.p1=edgeEnabled354?(tapDock356(world,pen.edge354||a.p2?.edge354)||ground355(world,a.p1?.h??pen.h)):ground355(world,a.p1?.h??pen.h);a.straight=false;
-      }else a.p2=snapPoint355(world,a.height,pen?.edge354||a.p2?.edge354);
+      }else {a.p2=snapEnd357(world);if(a.p2.s&&!edgeEnabled354)a.height=a.p2.h;}
       buildTap355();tapUI355();
     }
     function tapPoint355(world){
@@ -6301,6 +6364,8 @@
       if(g)paintArc310(ctx,g,u);
       const ref=edgeEnabled354&&(pen?.edge354||a.p2?.edge354);if(ref&&state.lanes237.includes(ref.s)){ctx.strokeStyle='#22d3ee';ctx.lineWidth=1.5*u;ctx.stroke(tapGuide356(ref));}
       if(handles){
+        for(const q of [pen,a.p1,a.p2])plumbTap357(ctx,q,u);
+        if(a.three&&a.p2&&a.rayHitTarget&&a.rayMemo357?.list===state.lanes237)drawGaugeWorld303(ctx,a.p2,a.rayHitTarget,true);
         const pts=[pen,a.p1,a.p2].map(q=>q&&project(q.p,q.h));
         if(a.p1){
           ctx.beginPath();ctx.moveTo(...pts[0]);ctx.lineTo(...pts[1]);if(pts[2])ctx.lineTo(...pts[2]);
@@ -9462,10 +9527,21 @@
     }
     function aimDirection349(){return exitDirection()||unit(step(lastTurnDir305??1));}
     function clearAim349(){aim349=null;elevation349=null;}
-    function rayHits349(origin,run,edges=false){
+    function rayHits349(origin,run,edges=false,tap357=false){
       const limit=14,far=add(origin,run,limit),near=origin;
       const query={from:near,to:far,h0:0,h1:0,laneCount:2},bounds=sourceBounds278(query),net=network(),seen=new Set(),hits=[];
       const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
+      let road357=null,pier357=null;
+      function offer357(source,lane,center,pier=false){
+        if(!center||(!lid340&&center.h<=ROOF340)||!Number.isFinite(center.h))return;
+        const hit={source,lane,center,h:center.h,pier357:pier};
+        if(pier){if(!pier357||center.t<pier357.center.t)pier357=hit;}
+        else if(!road357||center.t<road357.center.t)road357=hit;
+      }
+      function near357(q,r){
+        const v=delta(origin,q.p),t=dot(v,run);
+        return t>.045&&t<=limit&&Math.abs(cross(v,run))<=r?{t,p:q.p,h:q.h}:null;
+      }
       function hitEdge(a,b,ha,hb){
         const v=delta(a,b),w=delta(origin,a),d=cross(run,v);
         if(Math.abs(d)<1e-9)return null;
@@ -9479,7 +9555,11 @@
         for(const l of net.bySource296.get(source)||[]){
           if(seen.has(l))continue;seen.add(l);
           if(!lid340&&Math.max(l.s.h0,l.s.h1)<=ROOF340)continue;
-          if(l.source===pen?.s||source===pen?.s||pen?.source251===laneKey250(source))continue;
+          if(!tap357&&(l.source===pen?.s||source===pen?.s||pen?.source251===laneKey250(source)))continue;
+          if(tap357){
+            for(const q of l.pillars||[])offer357(source,l,near357(q,.38),true);
+            for(const q of [l.pts[0],l.pts.at(-1)])if(q)offer357(source,l,near357(q,.24));
+          }
           for(let i=1;i<l.pts.length;i++){
             const a=l.pts[i-1],b=l.pts[i],center=hitEdge(a.p,b.p,a.h,b.h);
             if(edges){
@@ -9490,11 +9570,20 @@
               }
               continue;
             }
+            if(tap357){
+              if(center)offer357(source,l,center);
+              else {
+                const n=normal(unit(delta(a.p,b.p))),half=width(l.s)/2;
+                for(const k of [-half,half])offer357(source,l,hitEdge(add(a.p,n,k),add(b.p,n,k),a.h,b.h));
+              }
+              continue;
+            }
             if(!center||(!lid340&&center.h<=ROOF340))continue;
             if(!hits.length||center.t<hits[0].center.t)hits[0]={source,lane:l,center,h:center.h};
           }
         }
       }
+      if(tap357){const hit=pier357&&(!road357||pier357.center.t<=road357.center.t+.8)?pier357:road357;return hit?[hit]:[];}
       return edges?hits.sort((a,b)=>a.center.t-b.center.t):hits;
     }
     function updateAim349(g){
@@ -9948,7 +10037,7 @@
         '<div class="round245"><label for="round301">Bo gấp</label><input id="round301" data-round301 type="range" min="0" max="1000" step="1" value="350"><span data-radiuslabel301></span></div>'+
         '<div class="round245"><label for="length309">Chiều dài</label><input id="length309" data-length309 type="range" min="0.5" max="12" step="0.05" value="1.5"><span><span data-lengthlabel309></span> <button type="button" data-loop355 style="touch-action:manipulation;font-size:10px;min-height:0;height:17px;padding:0 3px">270°</button></span></div>'+
         '<div class="mergeRow353"><button type="button" data-overlap334>Tách chồng lấn</button><button type="button" data-auto353></button><button type="button" data-edge354></button></div></div>';
-      hud.querySelector('[data-apply349]').onclick=applyAimHeight349;
+      hud.querySelector('[data-apply349]').onclick=()=>activeDraft.three?applyTapHeight357():applyAimHeight349();
       const dock=hud.querySelector('[data-dock282]');
       dock.onclick=()=>{clearPicker252();const folded=hud.classList.toggle('dockFold282');dock.textContent=folded?'▴':'▾';dock.setAttribute('aria-expanded',String(!folded));layout252();};
       for(const b of hud.querySelectorAll('[data-flip316]'))b.onclick=()=>{draft353=true;flipArc316(b.dataset.flip316);queueSync348();};
