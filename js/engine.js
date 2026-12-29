@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v375-lock-both-curve-ends';
+    badge.id='build-version307';badge.textContent='v376-free-branch-mouth';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -5388,6 +5388,25 @@
         Math.abs(r.delta)<=.500001&&Math.abs(r.hit.q.h-g.stroke.h1)<=.500001&&
         (r.hit.near354||dist(g.stroke.to,r.hit.q.p)<=spacing(g.stroke,r.hit.target)+.05);
     }
+    // V376: a deliberate outward branch is not a speculative end merge.
+    // Keep the actual fixed arc; real contacts and the placement validator still apply.
+    function freeDeparture376(s,rows=null){
+      const parent=pen?.s;
+      if(!s?.arc242||!parent||pen.head276||stack.length||!state.lanes237.includes(parent))return false;
+      const start=closest247(parent,s.from);
+      if(dist(start.p,s.from)>.025||Math.abs(start.h-s.h0)>.025||
+         Math.abs(dot(start.tangent,startDir244(s)))<.85)return false;
+      const pts=rows||Array.from({length:33},(_,i)=>sourcePoint247(s,i/32));
+      let prev=dist(start.p,s.from),base=prev,side=0;
+      for(const p of pts){
+        const q=closest247(parent,p.p),d=dist(q.p,p.p);
+        const sign=Math.sign(dot(delta(q.p,p.p),normal(q.tangent)));
+        if(d+.012<prev||d>.035&&side&&sign&&sign!==side)return false;
+        if(d>.035&&sign)side=sign;
+        prev=d;
+      }
+      return !!side&&prev-base>.035;
+    }
     function finish353(){
       if(activeDraft.shape&&!activeDraft.imported)return endTap355();
       if(syncPending348||sliderDirty311)serviceSlider311();
@@ -5398,7 +5417,8 @@
       // Keep the displayed cut end free. Only a merge may split the receiver.
       const before=state.lanes237;
       previewUntil305=0;lastTurnDir305=null;
-      accept(g.stroke,true,g.trim?.target);
+      const shoulder=g.trim?.near354&&freeDeparture376(g.stroke,g.rows)?null:g.trim?.target;
+      accept(g.stroke,true,shoulder);
       if(before===state.lanes237){
         lastTurnDir305=g.direction353;previewUntil305=Infinity;sync();return;
       }
@@ -5538,7 +5558,8 @@
         const raw=best,N=Math.max(24,Math.min(96,Math.ceil(spanLength246(raw)/.16))),rawRows=Array.from({length:N+1},(_,i)=>sourcePoint247(raw,i/N));
         const {hit,under}=inspectTrim314(raw,rawRows);
         // Check the intended endpoint before an earlier shoulder can shorten the arc.
-        const reach=!sliderActive305&&preTurnDir305===null?reach354(raw):null;
+        const reach=!sliderActive305&&preTurnDir305===null&&
+          (auto353||hit||!freeDeparture376(raw,rawRows))?reach354(raw):null;
         const trim=!reach&&hit&&Math.abs(hit.q.h-raw.h1)<MIN_OVERPASS_CLEARANCE&&trimmed314(raw,hit);
         if(trim)trim.h1=quant248(raw.h1);
         if(trim)best=trim;
@@ -7981,10 +8002,11 @@
     const SPLIT_REACH308=2;
     function splitMouth308(l,s){
       if(!s.arc242||!l.pts?.length||!l.a||dist(l.pts[0].p,s.from)>.20)return null;
+      const reach=freeDeparture376(s)?Math.min(3.5,Math.max(SPLIT_REACH308,spanLength246(s))):SPLIT_REACH308;
       const axis=unit(startDir244(s)),parents=new Map(),queue=[];
       const edges=n=>[...new Set([...n.ins,...n.outs])].filter(o=>o!==l&&o.source!==s&&o.pts?.length>1);
       const put=(o,n,offset)=>{
-        if(parents.has(o)||offset>SPLIT_REACH308)return;
+        if(parents.has(o)||offset>reach)return;
         const start=o.a===n;
         parents.set(o,{start,offset});queue.push({o,n:start?o.b:o.a,offset:offset+o.length});
       };
@@ -7993,7 +8015,7 @@
         if(Math.abs(p.h-s.h0)<.025&&Math.abs(dot(axis,p.dir))>=.85)put(o,l.a,0);
       }
       for(let i=0;i<queue.length;i++){
-        const {o,n,offset}=queue[i];if(offset>=SPLIT_REACH308)continue;
+        const {o,n,offset}=queue[i];if(offset>=reach)continue;
         const next=edges(n).filter(e=>e!==o);if(next.length!==1)continue;
         const a=o.a===n?o.pts[0]:o.pts.at(-1),b=next[0].a===n?next[0].pts[0]:next[0].pts.at(-1);
         if(Math.abs(a.h-b.h)<.025&&Math.abs(dot(a.dir,b.dir))>.94)put(next[0],n,offset);
@@ -8002,7 +8024,7 @@
       const spans=[];
       for(const [o,m] of parents)for(let i=1;i<o.pts.length;i++){
         const a=o.pts[i-1],b=o.pts[i],near=m.offset+(m.start?a.d:o.length-b.d);
-        if(near<=SPLIT_REACH308+.15)spans.push([a,b]);
+        if(near<=reach+.15)spans.push([a,b]);
       }
       function separation(p){
         let best=Infinity,signed=0;
@@ -8017,16 +8039,16 @@
       if(!Number.isFinite(base)||base>.20)return null;
       const originSide=prev.side;
       for(let i=1;i<l.pts.length;i++){
-        const p=l.pts[i];if(p.d>SPLIT_REACH308+.12)break;
+        const p=l.pts[i];if(p.d>reach+.12)break;
         const q=separation(p.p),sign=Math.abs(q.side-originSide)>.012?Math.sign(q.side-originSide):0;
         if(q.d+.012<prev.d||side&&sign&&side!==sign)break;
         if(sign)side=sign;
         if(q.d-base>.035&&Math.abs(q.side-originSide)>.025)diverged=true;
-        prev=q;last=Math.min(SPLIT_REACH308,p.d);
+        prev=q;last=Math.min(reach,p.d);
       }
       if(!diverged||last<=0)return null;
       return (o,ad,bd,gap,crossing=false)=>{
-        const m=parents.get(o);if(!m||ad>last+1e-7||m.offset+(m.start?bd:o.length-bd)>SPLIT_REACH308+.025)return false;
+        const m=parents.get(o);if(!m||ad>last+1e-7||m.offset+(m.start?bd:o.length-bd)>reach+.025)return false;
         // A real transverse crossing is never a shoulder exemption.
         if(crossing)return ad<.045&&gap<.025&&m.offset+(m.start?bd:o.length-bd)<.045;
         return true;
@@ -8919,7 +8941,7 @@
       const start278=performance.now();try{
       dir=i;const s=draft();dir=null;
       const contact=s&&inspectTrim314(s);
-      if(s&&(contact.hit||reach354(s))){
+      if(s&&(contact.hit||(auto353||!freeDeparture376(s))&&reach354(s))){
         draft353=true;
         lastTurnDir305=i;previewUntil305=Infinity;ghostMemo305=null;sync();
         return;
