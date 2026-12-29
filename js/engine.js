@@ -6185,6 +6185,36 @@
         if(dist(s.from,center)<MIN_RADIUS361-1e-6||dot(delta(center,p),delta(center,s.from))<=0)return block();
       }
       if(!overlap356({...g,rows:original},near))return g;
+      // A near-tangent draft can be corrected analytically before resorting
+      // to the sampled solver. This also covers short tight slider arcs
+      // that enter the neighbor's asphalt partway through the bend.
+      const locked=ref||worldEdge361(s.from,s.h0)?.edge354;
+      if(locked&&overlap356({...g,rows:original},[locked.s])){
+        const e=locked.s,q=sourcePoint247(e,locked.t),d=spacing(e,s),R=dist(s.from,q.p),sign=dot(original[0].tangent,q.tangent)>=0?1:-1;
+        if(R>=d-OVERLAP_EPS361&&Math.abs(R-d)<=.10&&Math.abs(dot(original[0].tangent,q.tangent))>.88){
+          const len=spanLength246(s),candidate={...s,from:s.from,isOffsetCurve:true,follow266:true,exactHeight287:true,float355:true};
+          let fitted=false;
+          if(circle354(e)){
+            const a=e.arc242,radial=delta(a.center,s.from),radius=norm(radial),span=len/radius/(Math.PI/2);
+            const available=(sign>0?1-locked.t:locked.t)*(a.span||1);
+            if(radius>=MIN_RADIUS361&&span<=available+1e-6&&dot(delta(a.center,q.p),radial)>0){
+              const angle=a.turn*sign*span*Math.PI/2,cos=Math.cos(angle),sin=Math.sin(angle);
+              candidate.to=add(a.center,[radial[0]*cos-radial[1]*sin,radial[0]*sin+radial[1]*cos],1);
+              candidate.arc242={center:a.center.slice(),turn:a.turn*sign,span};
+              fitted=true;
+            }
+          }else if(!e.arc242&&len<=spanLength246(e)*(sign>0?1-locked.t:locked.t)+1e-6){
+            candidate.to=add(s.from,q.tangent,len*sign);delete candidate.arc242;fitted=true;
+          }
+          if(fitted){
+            const pts=sample361(candidate,96);
+            if((!candidate.arc242||validArc(candidate))&&!overlap356({stroke:candidate,rows:pts},near)){
+              const mid=sourcePoint247(candidate,.5);
+              return {...g,stroke:candidate,rows:pts,end:pts.at(-1),mid:{p:mid.p,h:mid.h},repelled361:true,feedback:{...g.feedback,text:'Mép · Tách khít',color:'#67e8f9'}};
+            }
+          }
+        }
+      }
       let rows=original.map(q=>({...q,p:q.p.slice()}));
       const sides=new Map();
       if(ref)sides.set(ref.s,ref.side);
