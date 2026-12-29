@@ -70,7 +70,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v394-metro-dpad';
+    badge.id='build-version307';badge.textContent='v395-metro-highway-dpad';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -16801,7 +16801,31 @@
     if(!isInBounds(tx,ty))return null;
     return {...gridToIso(tx,ty),tx,ty,axis,h,f,k,key:'sky:'+axis+':'+f+':'+k,sky:true,cells:[]};
   }
-  let end392=null,bend392=0,level392=7.5,panel392;
+  let end392=null,bend392=0,level392=7.5,panel392,railZ395=null;
+  const railDirs395=[[-1,-1,'↖'],[1,-1,'↗'],[-1,1,'↙'],[1,1,'↘']];
+  function railStep395(i){
+    const [x,y]=railDirs395[i],o=gridToIso(0,0);let best=null,score=-Infinity;
+    for(const [u,v] of [[1,0],[-1,0],[0,1],[0,-1]]){const p=gridToIso(u,v),a=p.x-o.x,b=p.y-o.y,s=(a*x+b*y)/Math.hypot(a,b);if(s>score){best=[u,v];score=s;}}
+    return best;
+  }
+  function railAim395(i){
+    if(!anchor390)return;
+    const [dx,dy]=railStep395(i),length=end392?Math.max(1,Math.hypot(end392.tx-anchor390.tx,end392.ty-anchor390.ty)):1.5;
+    const p={tx:Math.round((anchor390.tx+dx*length)*4)/4,ty:Math.round((anchor390.ty+dy*length)*4)/4,z:railZ395??anchor390.z};
+    let best=null,dist=.44;
+    for(const q of ends392(metro187())){if(node392(q)===node392(anchor390)||Math.abs(q.z-p.z)>.125)continue;const d=Math.hypot(q.tx-p.tx,q.ty-p.ty);if(d<dist){best=q;dist=d;}}
+    end392=best||p;refresh392();
+  }
+  function railPlace395(){
+    if(!plan187?.sky)return;
+    if(plan187.error){toast(plan187.error);return;}
+    confirm187();
+  }
+  function railGrade395(dz,flat=false){
+    if(!anchor390||end392?.locked)return;
+    railZ395=flat?anchor390.z:Math.max(1,Math.min(10,(railZ395??anchor390.z)+dz));
+    if(end392){end392={...end392,z:railZ395};refresh392();}else controls392();
+  }
   const lift392=p=>{const q=gridToIso(p.tx,p.ty);return {x:q.x,y:q.y-p.z*lanes237.rise};};
   const node392=p=>[p.tx,p.ty,p.z].map(x=>x.toFixed(4)).join(',');
   function ends392(m){
@@ -16882,7 +16906,7 @@
   function refresh392(){
     if(!anchor390||!end392)return;
     plan187=skyPlan390(anchor390,end392);
-    if(!plan187){end392=null;updateModeBanner('Chạm điểm cuối');return;}
+    if(!plan187){updateModeBanner('Chạm điểm cuối');return;}
     updateModeBanner(plan187.error||'Metro · $'+plan187.total,true);
     const btn=document.getElementById('btn-confirm-pending');
     btn.disabled=!!plan187.error;btn.style.opacity=plan187.error?'.4':'';btn.style.pointerEvents='';
@@ -16895,10 +16919,12 @@
     }
     if(!hit&&!isInBounds(tx,ty))return toast('Chọn điểm trong bản đồ');
     if(!anchor390){
-      anchor390=hit||{tx,ty,z:level392};bend392=0;end392=null;
+      anchor390=hit||{tx,ty,z:level392};bend392=0;end392=null;railZ395=anchor390.z;
       updateModeBanner('Chạm điểm cuối');return;
     }
-    end392=hit||{tx,ty,z:end392?.z??anchor390.z};
+    if(hit&&node392(hit)===node392(anchor390))return;
+    end392=hit||{tx,ty,z:railZ395??anchor390.z};
+    if(hit)railZ395=hit.z;
     refresh392();
   }
   function controls392(){
@@ -16911,11 +16937,14 @@
         #rail392 button{background:#4c7f78;color:#fff;border:1px solid #769e98;border-radius:7px;min-height:46px;padding:5px 2px;font:800 13px system-ui;touch-action:manipulation;white-space:nowrap}
         #rail392 button:active:not(:disabled){background:#90e1cb;color:#143f39}
         #rail392 button:disabled{opacity:.4}
+        #rail392 .rail-compass395{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;touch-action:none}
+        #rail392 .rail-compass395 button{font-size:25px;min-height:48px;touch-action:none}
+        #rail392 .rail-actions395{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
         #rail392 .rail-bend394{grid-column:1/-1;display:flex;gap:9px;align-items:center;min-width:0}
         #rail392 input{flex:1;min-width:0;width:100%;height:44px;margin:0;accent-color:#90e1cb;touch-action:none}
         #rail392 output{grid-column:1/-1;display:block;color:#abf5d5;white-space:nowrap;text-align:left;font-variant-numeric:tabular-nums;cursor:grab;padding:5px 8px;background:#30454d;border-radius:5px;touch-action:none}
         #rail392 output:before{content:"⋮  METRO · ";color:white;padding-right:3px}
-      </style><output title="Kéo để di chuyển bảng"></output><button type="button" data-step="1">Đẩy lên</button><button type="button" data-level394>Giữ ngang</button><button type="button" data-step="-1">Hạ thấp</button><div class="rail-bend394"><label for="bend392">Uốn</label><input id="bend392" type="range" min="-100" max="100" value="0" aria-label="Uốn ray trái hoặc phải"></div>`;
+      </style><output title="Kéo để di chuyển bảng"></output><div class="rail-compass395"><button type="button" data-dir395="0" aria-label="Tây Bắc">↖</button><button type="button" data-dir395="1" aria-label="Đông Bắc">↗</button><button type="button" data-dir395="2" aria-label="Tây Nam">↙</button><button type="button" data-dir395="3" aria-label="Đông Nam">↘</button></div><button type="button" data-step="1">Đẩy lên</button><button type="button" data-level394>Giữ ngang</button><button type="button" data-step="-1">Hạ thấp</button><div class="rail-bend394"><label for="bend392">Uốn</label><input id="bend392" type="range" min="-100" max="100" value="0" aria-label="Uốn ray trái hoặc phải"></div><div class="rail-actions395"><button type="button" data-place395>Đặt</button><button type="button" data-join395>Nối</button><button type="button" data-done395>Xong</button></div>`;
       document.body.appendChild(p);
       const grip=p.querySelector('output');
       let drag;
@@ -16930,30 +16959,34 @@
       };
       grip.onlostpointercapture=()=>{drag=null;};
       window.addEventListener('resize',()=>{drag=null;p.removeAttribute('style');});
-      for(const b of p.querySelectorAll('[data-step]'))b.onclick=()=>{
-        if(!plan187?.sky)return;
-        for(const q of [anchor390,end392])if(!q.locked)q.z+=Number(b.dataset.step)*.25;
-        refresh392();
-      };
-      p.querySelector('[data-level394]').onclick=()=>{
-        if(!plan187?.sky||!anchor390||!end392)return;
-        if(!end392.locked)end392.z=anchor390.z;
-        else if(!anchor390.locked)anchor390.z=end392.z;
-        refresh392();
-      };
+      for(const b of p.querySelectorAll('[data-dir395]')){
+        let down=0,held=false,pointer=null;
+        b.onpointerdown=e=>{if(b.disabled)return;down=performance.now();held=false;pointer=e.pointerId;railAim395(+b.dataset.dir395);try{b.setPointerCapture(pointer);}catch(_){}};
+        b.onpointerup=e=>{if(pointer!==e.pointerId)return;held=performance.now()-down>=150;pointer=null;};
+        b.onpointercancel=()=>{pointer=null;held=true;};
+        b.onclick=e=>{if(held&&e.detail!==0){held=false;return;}held=false;if(e.detail===0)railAim395(+b.dataset.dir395);if(end392?.locked)return;railPlace395();};
+      }
+      for(const b of p.querySelectorAll('[data-step]'))b.onclick=()=>railGrade395(Number(b.dataset.step)*.25);
+      p.querySelector('[data-level394]').onclick=()=>railGrade395(0,true);
+      p.querySelector('[data-place395]').onclick=railPlace395;
+      p.querySelector('[data-join395]').onclick=()=>{if(end392?.locked)railPlace395();};
+      p.querySelector('[data-done395]').onclick=()=>{anchor390=end392=plan187=null;railZ395=null;bend392=0;updateModeBanner('Chạm điểm đầu');};
+      for(const ev of ['pointerdown','pointermove','pointerup','touchstart','touchmove','touchend'])p.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
       p.querySelector('input').oninput=e=>{
         bend392=Math.abs(+e.target.value)<4?0:+e.target.value;refresh392();
       };
     }
-    panel392.hidden=!(skyMode390&&plan187?.sky&&anchor390&&end392);
+    panel392.hidden=!(state.tool==='metro_rail'&&skyMode390&&anchor390);
     if(panel392.hidden)return;
-    const targets=[anchor390,end392].filter(q=>!q.locked);
+    const z=end392?.z??railZ395??anchor390.z;
     for(const b of panel392.querySelectorAll('[data-step]')){
       const dz=Number(b.dataset.step)*.25;
-      b.disabled=!targets.length||targets.some(q=>q.z+dz<1||q.z+dz>10);
+      b.disabled=!!end392?.locked||z+dz<1||z+dz>10;
     }
-    panel392.querySelector('[data-level394]').disabled=!targets.length||anchor390.z===end392.z;
-    panel392.querySelector('output').textContent='T'+anchor390.z+(anchor390.z===end392.z?'':'→'+end392.z);
+    panel392.querySelector('[data-level394]').disabled=!!end392?.locked||anchor390.z===z;
+    panel392.querySelector('[data-place395]').disabled=!plan187?.sky||!!plan187.error||!!end392?.locked;
+    panel392.querySelector('[data-join395]').disabled=!plan187?.sky||!!plan187.error||!end392?.locked;
+    panel392.querySelector('output').textContent='T'+anchor390.z+(anchor390.z===z?'':'→'+z);
     panel392.querySelector('input').value=bend392;
   }
   function geometry392(a){
@@ -17017,7 +17050,7 @@
       b.style.cssText='padding:6px 9px;font-size:12px;white-space:nowrap';
       document.querySelector('#mode-banner .banner-actions').prepend(b);
       b.onclick=()=>{
-        anchor390=plan187=drag187=null;skyMode390=!skyMode390;
+        anchor390=plan187=drag187=end392=null;railZ395=null;skyMode390=!skyMode390;
         updateModeBanner(skyMode390?'Chạm điểm đầu':bName('metro_rail'));
       };
     }
@@ -17251,10 +17284,12 @@
     if(state.money<check.total){toast('Cần $'+check.total+' để xây Metro.');return;}
     pushUndoSnapshot();
     const next={...state.metro187};for(const a of check.tiles)next[a.key]=a.curve392||(check.station?2:1);
-    if(check.sky){level392=end.z;end392=null;}
+    const joined=check.sky&&end.locked;
+    const tail=check.sky?check.tiles.at(-1).curve392.at(-1):null;
+    if(check.sky){level392=end.z;railZ395=end.z;end392=null;bend392=0;}
     state.metro187=next;state.money-=check.total;state.stats.totalBuilt+=check.tiles.length;
-    anchor390=null;roadYardDirty=true;
-    plan187=null;roadDecorCache49.clear();playSfx('ting');saveGame();updateHUD();updateModeBanner(skyMode390?'Chạm điểm đầu':bName(tool),false);
+    anchor390=tail&&!joined?{...tail,locked:true}:null;roadYardDirty=true;
+    plan187=null;roadDecorCache49.clear();playSfx('ting');saveGame();updateHUD();updateModeBanner(skyMode390?(anchor390?'Chạm điểm cuối':'Chạm điểm đầu'):bName(tool),false);
   }
   function snap187(g,vis,night){
     const m=metro187();g.save();g.lineCap='round';
@@ -38903,7 +38938,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
   function setTool(t) {
     stroke201=null;
-    plan187=null;drag187=null;anchor390=end392=null;skyMode390=t==='metro_rail';
+    plan187=null;drag187=null;anchor390=end392=null;railZ395=null;skyMode390=t==='metro_rail';
     if(retiredCommercial161.has(t)||(t===NOIR_BANK144.id&&!tyMode110))t='select';
     if(t!=='curve215')curveReset215();
     eraseAreaDrag377=null;eraseAreas377=[];
