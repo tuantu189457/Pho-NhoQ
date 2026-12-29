@@ -70,7 +70,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v396-metro-compact-grid-ray';
+    badge.id='build-version307';badge.textContent='v397-metro-ghost-grade';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -16802,7 +16802,8 @@
     if(!isInBounds(tx,ty))return null;
     return {...gridToIso(tx,ty),tx,ty,axis,h,f,k,key:'sky:'+axis+':'+f+':'+k,sky:true,cells:[]};
   }
-  let end392=null,bend392=0,level392=7.5,panel392,railZ395=null;
+  let end392=null,bend392=0,level392=7.5,panel392,railZ395=null,railDelta397=0;
+  const railTarget397=(z,dz)=>Math.max(1,Math.min(10,z+dz));
   const railDirs395=[[-1,-1,'↖'],[1,-1,'↗'],[-1,1,'↙'],[1,1,'↘']];
   function railStep395(i){
     const [x,y]=railDirs395[i],o=gridToIso(0,0);let best=null,score=-Infinity;
@@ -16825,7 +16826,8 @@
   function railGrade395(dz,flat=false){
     if(!anchor390||end392?.locked)return;
     dirty313=true;
-    railZ395=flat?anchor390.z:Math.max(1,Math.min(10,(railZ395??anchor390.z)+dz));
+    railZ395=flat?anchor390.z:railTarget397(railZ395??anchor390.z,dz);
+    railDelta397=railZ395-anchor390.z;
     if(end392){end392={...end392,z:railZ395};refresh392();}else controls392();
   }
   const lift392=p=>{const q=gridToIso(p.tx,p.ty);return {x:q.x,y:q.y-p.z*lanes237.rise};};
@@ -16923,7 +16925,7 @@
     }
     if(!hit&&!isInBounds(tx,ty))return toast('Chọn điểm trong bản đồ');
     if(!anchor390){
-      anchor390=hit||{tx,ty,z:level392};bend392=0;end392=null;railZ395=anchor390.z;
+      anchor390=hit||{tx,ty,z:level392};bend392=0;end392=null;railDelta397=0;railZ395=anchor390.z;
       updateModeBanner('Chạm điểm cuối');return;
     }
     if(hit&&node392(hit)===node392(anchor390))return;
@@ -16978,7 +16980,7 @@
       p.querySelector('[data-level394]').onclick=()=>railGrade395(0,true);
       p.querySelector('[data-place395]').onclick=railPlace395;
       p.querySelector('[data-join395]').onclick=()=>{if(end392?.locked)railPlace395();};
-      p.querySelector('[data-done395]').onclick=()=>{anchor390=end392=plan187=null;railZ395=null;bend392=0;updateModeBanner('Chạm điểm đầu');};
+      p.querySelector('[data-done395]').onclick=()=>{anchor390=end392=plan187=null;railZ395=null;railDelta397=0;bend392=0;updateModeBanner('Chạm điểm đầu');};
       for(const ev of ['pointerdown','pointermove','pointerup','touchstart','touchmove','touchend'])p.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
       p.querySelector('input').oninput=e=>{
         bend392=Math.abs(+e.target.value)<4?0:+e.target.value;refresh392();
@@ -17058,7 +17060,7 @@
       b.style.cssText='padding:6px 9px;font-size:12px;white-space:nowrap';
       document.querySelector('#mode-banner .banner-actions').prepend(b);
       b.onclick=()=>{
-        anchor390=plan187=drag187=end392=null;railZ395=null;skyMode390=!skyMode390;
+        anchor390=plan187=drag187=end392=null;railZ395=null;railDelta397=0;skyMode390=!skyMode390;
         updateModeBanner(skyMode390?'Chạm điểm đầu':bName('metro_rail'));
       };
     }
@@ -17294,7 +17296,7 @@
     const next={...state.metro187};for(const a of check.tiles)next[a.key]=a.curve392||(check.station?2:1);
     const joined=check.sky&&end.locked;
     const tail=check.sky?check.tiles.at(-1).curve392.at(-1):null;
-    if(check.sky){level392=end.z;railZ395=end.z;end392=null;bend392=0;}
+    if(check.sky){level392=end.z;railZ395=joined?end.z:railTarget397(end.z,railDelta397);if(joined)railDelta397=0;end392=null;bend392=0;}
     state.metro187=next;state.money-=check.total;state.stats.totalBuilt+=check.tiles.length;
     anchor390=tail&&!joined?{...tail,locked:true}:null;roadYardDirty=true;
     plan187=null;roadDecorCache49.clear();playSfx('ting');saveGame();updateHUD();updateModeBanner(skyMode390?(anchor390?'Chạm điểm cuối':'Chạm điểm đầu'):bName(tool),false);
@@ -17340,6 +17342,44 @@
     }
     g.restore();
   }
+  // Short, translucent construction-only track options. No plan, collision or save mutations.
+  function railGhost397(g,p,dx,dy){
+    const length=1.5,ex=Math.round((p.tx+dx*length)*4)/4,ey=Math.round((p.ty+dy*length)*4)/4;
+    if(!isInBounds(Math.round(ex),Math.round(ey)))return;
+    if(p.locked&&p.dx*dx+p.dy*dy<-.95)return;
+    const z=railZ395??p.z,u=1/state.cam.zoom,L=Math.hypot(ex-p.tx,ey-p.ty);
+    const a=p.locked?{x:p.tx+p.dx*L/3,y:p.ty+p.dy*L/3}:{x:p.tx+dx*L/3,y:p.ty+dy*L/3};
+    const b={x:ex-dx*L/3,y:ey-dy*L/3};
+    function pos(t){
+      const v=1-t,off=4*t*v*(p.locked?2*t:1)*bend392*L*.0035;
+      return {tx:v**3*p.tx+3*t*v*v*a.x+3*t*t*v*b.x+t**3*ex-dy*off,
+        ty:v**3*p.ty+3*t*v*v*a.y+3*t*t*v*b.y+t**3*ey+dx*off,
+        z:p.z+(z-p.z)*t*t*(3-2*t)};
+    }
+    function sample(t,side=0){
+      const q=pos(t),l=pos(Math.max(0,t-.001)),r=pos(Math.min(1,t+.001)),n=Math.hypot(r.tx-l.tx,r.ty-l.ty)||1;
+      const ground=gridToIso(q.tx-side*(r.ty-l.ty)/n,q.ty+side*(r.tx-l.tx)/n);
+      return {x:ground.x,y:ground.y-q.z*lanes237.rise,ground:ground.y};
+    }
+    function path(side){g.beginPath();for(let i=0;i<=12;i++){const q=sample(i/12,side);if(!i)g.moveTo(q.x,q.y);else g.lineTo(q.x,q.y);}}
+    function line(a,b,color,width){g.strokeStyle=color;g.lineWidth=width;g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke();}
+    g.save();g.setLineDash([]);g.lineCap='round';g.lineJoin='round';
+    for(const t of [.45,.87]){
+      const q=sample(t),left=sample(t,-.195),right=sample(t,.195);
+      if(q.ground-q.y<3*u)continue;
+      line({x:q.x,y:q.y+1*u},{x:q.x,y:q.ground},'rgba(41,76,85,.48)',4*u);
+      line({x:q.x-.7*u,y:q.y+1*u},{x:q.x-.7*u,y:q.ground},'rgba(224,245,235,.6)',1.3*u);
+      g.fillStyle='rgba(190,156,93,.55)';g.fillRect(q.x-3*u,q.ground-1.5*u,6*u,3*u);
+      line(left,right,'rgba(219,238,231,.65)',2.8*u);
+    }
+    const deckWidth=Math.max(4*u,Math.min(12*u,Math.hypot(sample(.5,-.195).x-sample(.5,.195).x,sample(.5,-.195).y-sample(.5,.195).y)));
+    path(0);g.strokeStyle='rgba(35,75,84,.40)';g.lineWidth=deckWidth+2*u;g.stroke();
+    path(0);g.strokeStyle='rgba(205,235,230,.56)';g.lineWidth=deckWidth;g.stroke();
+    for(const side of [-.115,.115]){path(side);g.strokeStyle='rgba(58,105,117,.72)';g.lineWidth=1.2*u;g.stroke();}
+    for(let i=1;i<8;i++){const t=i/8;line(sample(t,-.15),sample(t,.15),'rgba(67,111,119,.42)',.8*u);}
+    const tip=sample(1);g.beginPath();g.arc(tip.x,tip.y,3.3*u,0,Math.PI*2);g.fillStyle='rgba(157,247,222,.8)';g.fill();g.strokeStyle='rgba(27,93,99,.75)';g.lineWidth=u;g.stroke();
+    g.restore();
+  }
   function snap187(g,vis,night){
     const m=metro187();g.save();g.lineCap='round';
     if(skyMode390){
@@ -17357,6 +17397,7 @@
           railRay396(g,end392,tip?.dx??end392.tx-anchor390.tx,tip?.dy??end392.ty-anchor390.ty,ends);
         }
       }
+      if(anchor390&&!plan187?.sky&&!end392)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]])railGhost397(g,anchor390,dx,dy);
       for(const p of ends)mark(p,'#94f5ff','+');
       if(anchor390){
         const p=gridToIso(anchor390.tx,anchor390.ty),skyZ390=anchor390.z*lanes237.rise;
@@ -38996,7 +39037,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
   function setTool(t) {
     stroke201=null;
-    plan187=null;drag187=null;anchor390=end392=null;railZ395=null;skyMode390=t==='metro_rail';
+    plan187=null;drag187=null;anchor390=end392=null;railZ395=null;railDelta397=0;skyMode390=t==='metro_rail';
     if(retiredCommercial161.has(t)||(t===NOIR_BANK144.id&&!tyMode110))t='select';
     if(t!=='curve215')curveReset215();
     eraseAreaDrag377=null;eraseAreas377=[];
