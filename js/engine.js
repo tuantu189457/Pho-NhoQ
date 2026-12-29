@@ -70,7 +70,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v390-sky-metro';
+    badge.id='build-version307';badge.textContent='v391-direct-metro';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -537,7 +537,7 @@
   }
 
   const BUILDINGS = {
-    metro_rail:{id:'metro_rail',name:'Elevated Metro Rail',cost:25,cat:'roads',unlockPop:0,maint:0,desc:'Chọn Vượt cầu, chạm hai điểm trên mặt đất rồi bấm ✓ để xây ray T7.5. Ray thường — Kéo dọc dải phân cách. Chạm dấu + xanh để nối hai đầu ray qua giao lộ ngắn.'},
+    metro_rail:{id:'metro_rail',name:'Elevated Metro Rail',cost:25,cat:'roads',unlockPop:0,maint:0,desc:'Chạm hai điểm trên mặt đất rồi bấm ✓ để xây ray T7.5. Chọn Dải giữa để dùng ray thường. Kéo dọc dải phân cách. Chạm dấu + xanh để nối hai đầu ray qua giao lộ ngắn.'},
     metro_station:{id:'metro_station',name:'Elevated Metro Station',cost:180,cat:'roads',unlockPop:0,maint:0,desc:'Ga mái vòm có lối xuống hai vỉa hè. Giá gồm ray, nâng cấp từ ray chỉ tốn $155.'},
     [NOIR_BANK144.id]: { id:NOIR_BANK144.id, name:NOIR_BANK144.name, get cost(){return NOIR_BANK144.cost;}, maint:0, unlockPop:0, power:0, water:0, popCap:0, jobs:0, income:0, happy:0, poll:0, radius:0, cat:'com', desc:'Công trình riêng của Phố Hắc Hoá. Chưa có cơ chế tài chính.' },
     // --- ROADS & TRANSIT ---
@@ -16792,7 +16792,6 @@
   function islandEligible(d){return !!(d&&d.medianAllowed&&!d.isGap);}
   // V187. Track is an overlay on road pairs, never a replacement road tile.
   const metroTool187=t=>t==='metro_rail'||t==='metro_station';
-  const hint187='Đặt ray trên dải giữa 2 làn Đường 2 chiều!';
   const key187=(axis,f,k)=>axis+':'+f+':'+k;
   let cache187=null,drag187=null,plan187=null;
   let skyMode390=false,anchor390=null;
@@ -16841,7 +16840,7 @@
       };
     }
     b.style.display=state.tool==='metro_rail'&&!plan187?'inline-flex':'none';
-    b.textContent=skyMode390?'Về ray cũ':'Vượt cầu';
+    b.textContent=skyMode390?'Dải giữa':'Vượt cầu';
   }
   function paintSky390(g,tiles,night,preview=false){
     if(!tiles.length)return;
@@ -17038,7 +17037,7 @@
     plan187=plan?.tiles.length?plan:null;
     if(!plan187){
       updateModeBanner(bName(state.tool),false);
-      if(!isDragging)toast(plan?'Đoạn này đã xây rồi.':hint187);
+      if(plan&&!isDragging)toast('Đoạn này đã xây rồi.');
       return;
     }
     const btn=document.getElementById('btn-confirm-pending');
@@ -17050,7 +17049,7 @@
     if(!plan187)return;
     const {start,end,tool}=plan187,m=metro187();
     const check=plan187.sky?skyPlan390(start,end):route187(m.sites.get(start.key),m.sites.get(end.key),tool);
-    if(!check?.tiles.length||check.total!==plan187.total){plan187=null;updateModeBanner(bName(tool),false);toast(hint187);return;}
+    if(!check?.tiles.length||check.total!==plan187.total){plan187=null;anchor390=null;updateModeBanner(bName(tool),false);return;}
     if(state.money<check.total){toast('Cần $'+check.total+' để xây Metro.');return;}
     pushUndoSnapshot();
     const next={...state.metro187};for(const a of check.tiles)next[a.key]=check.station?2:1;
@@ -38475,7 +38474,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
   function updateModeBanner(text, showConfirm = false) {
     skyButton390();
-    if(state.tool==='metro_rail'&&text&&!showConfirm&&!skyMode390)text='Ray Metro';
+    if(state.tool==='metro_rail'&&text&&!showConfirm)text=skyMode390?(anchor390?'Chạm điểm cuối':'Chạm điểm đầu'):'Ray dải giữa';
     const b = document.getElementById('mode-banner');
     const confirmBtn = document.getElementById('btn-confirm-pending');
     const rotateBtn = document.getElementById('btn-rotate-pending');
@@ -38695,7 +38694,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
   function setTool(t) {
     stroke201=null;
-    plan187=null;drag187=null;anchor390=null;skyMode390=false;
+    plan187=null;drag187=null;anchor390=null;skyMode390=t==='metro_rail';
     if(retiredCommercial161.has(t)||(t===NOIR_BANK144.id&&!tyMode110))t='select';
     if(t!=='curve215')curveReset215();
     eraseAreaDrag377=null;eraseAreas377=[];
