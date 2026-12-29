@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v369-curve-ruler-compass';
+    badge.id='build-version307';badge.textContent='v370-paired-lane-presets';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -3163,8 +3163,8 @@
     const GRADE_WARN246=.10, TIER_TO_TILE246=TIER_HEIGHT_PX/(2*ISO_HH), ARROW_END_CLEAR246=.8;
     const twoLaneAsphaltWidth = () => 2 * diagWidths209().asphalt;
     // Unmarked segments in v237 saves were all single-lane.
-    const count = s => s?.laneCount===2 ? 2 : 1;
-    const width = s => count(s)===2 ? twoLaneAsphaltWidth() : twoLaneAsphaltWidth()/2;
+    const count = s => s?.laneCount===4 ? 4 : s?.laneCount===2 ? 2 : 1;
+    const width = s => twoLaneAsphaltWidth()*count(s)/2;
     const spacing = (a,b) => (width(a)+width(b))/2;
     const delta = (a,b) => [b[0]-a[0],b[1]-a[1]];
     const add = (a,d,k) => [a[0]+d[0]*k,a[1]+d[1]*k];
@@ -3388,7 +3388,7 @@
           dist(spiral(a,0).p,s.from)<1e-5&&dist(spiral(a,1).p,s.to)<1e-5;
       }
       return Array.isArray(center)&&center.length===2&&center.every(Number.isFinite)&&
-        Math.abs(turn)===1&&dist(center,s.from)>=(s.follow266?width(s)/2+.10:a.auto281?Math.max(count(s)===2?1.15:.75,width(s)/2+.15)-1e-6:1)&&dist(center,s.from)<=(s.follow266?12:a.auto281?(count(s)===2?5.000001:4.500001):4)&&dist(circular(s,1).p,s.to)<1e-5;
+        Math.abs(turn)===1&&dist(center,s.from)>=(s.follow266?width(s)/2+.10:a.auto281?Math.max(count(s)>=2?1.15:.75,width(s)/2+.15)-1e-6:1)&&dist(center,s.from)<=(s.follow266?12:a.auto281?(count(s)>=2?5.000001:4.500001):4)&&dist(circular(s,1).p,s.to)<1e-5;
     }
     function normalize(list){
       const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&isInBounds(...p.map(Math.round));
@@ -3405,6 +3405,36 @@
     const dpadLength300=()=>segmentLength309;
     let arcFlip316=1,axisFlip316=1;
     let cache,pen=null,pendingSlope='flat',dir=null,laneCount=2,stack=[],hud,menu,selected;
+    let pairMode370=0;
+    const laneChoice370=()=>pairMode370?pairMode370*11:laneCount;
+    const laneLabel370=()=>pairMode370?pairMode370+'+'+pairMode370+' làn':laneCount+' làn';
+    function selectLane370(choice){pairMode370=choice===22?2:choice===44?4:0;laneCount=pairMode370||choice;arcMemo281=ghostMemo305=null;}
+    // The second carriageway is a real, independently selectable, reverse-flow road.
+    // Keep the first centerline unchanged and offset to the driver's left.
+    function pairMate370(s){
+      const w=width(s)+.04,n=s.arc242?Math.max(16,Math.min(800,Math.ceil(spanLength246(s)/.025))):1;
+      const rows=[];
+      for(let i=0;i<=n;i++){
+        const q=sourcePoint247(s,i/n),dir=unit(q.tangent),p=add(q.p,normal(dir),-w);
+        if(i&&dot(delta(rows.at(-1).p,p),unit(mix(rows.at(-1).dir,dir,.5)))<=1e-8)return null;
+        rows.push({p,h:q.h,dir});
+      }
+      const from=rows.at(-1).p,to=rows[0].p;
+      const mate={from,to,h0:s.h1,h1:s.h0,laneCount:count(s),oneWay:true,roadClass:'highway',axis244:true,exactHeight287:true,float355:true};
+      if(!s.arc242){if(s.grade355)mate.grade355=s.grade355.slice().reverse();return mate;}
+      const reversed=rows.slice().reverse().map(q=>({...q,dir:q.dir.map(v=>-v)}));
+      mate.arc242={axis:reversed[0].dir,lo:0,hi:1,edgeRows354:reversed};mate.isOffsetCurve=true;mate.follow266=true;
+      return mate;
+    }
+    const pairPreview370=new WeakMap();
+    function pairGhost370(g){
+      if(!g?.stroke||!pairMode370||count(g.stroke)!==pairMode370)return null;
+      if(pairPreview370.has(g.stroke))return pairPreview370.get(g.stroke);
+      const s=pairMate370(g.stroke);let p=null;
+      if(s){const n=s.arc242?Math.max(16,Math.min(800,Math.ceil(spanLength246(s)/.025))):1;
+        p={stroke:s,rows:Array.from({length:n+1},(_,i)=>sourcePoint247(s,i/n)),warn:g.warn};}
+      pairPreview370.set(g.stroke,p);return p;
+    }
     
     // Split the circular fillet at the shared node. Both halves use the same
     // tangent, even at a crest. Leave multi-arm branch nodes coincident.
@@ -3420,12 +3450,12 @@
         cuts.get(s).add(+t.toFixed(6));
       };
       for(const s of list){
-        if(s.arc242||s.approach293||count(s)!==2)continue;
+        if(s.arc242||s.approach293||count(s)<2)continue;
         const d=heading(s),n=normal(d),len=dist(s.from,s.to);
         const [x,y]=mix(s.from,s.to,.5).map(Math.floor),matches=[];
         for(let i=x-2;i<=x+2;i++)for(let j=y-2;j<=y+2;j++){
           for(const other of cells.get(i+','+j)||[]){
-            if(Math.abs(dot(d,heading(other)))<.9998)continue;
+            if(count(other)!==count(s)||Math.abs(dot(d,heading(other)))<.9998)continue;
             const a=delta(s.from,other.from),b=delta(s.from,other.to);
             const side=dot(a,n),gap=Math.abs(side)-width(s);
             if(gap<-.02||gap>SHOULDER_SNAP260+.00001)continue;
@@ -4862,7 +4892,8 @@
       }
       ctx.restore();
     }
-    function paintArc310(ctx,g,u,active359=false){
+    function paintArc310(ctx,g,u,active359=false,pairChild370=false){
+      if(!pairChild370){const mate=pairGhost370(g);if(mate)paintArc310(ctx,mate,u,false,true);}
       const plan=g.merge342?.plan;
       if(plan?.circle354&&!g.feedback.obstacle348){
         if(!g.solved354){
@@ -4889,7 +4920,7 @@
             }else{group=null;strokes.push({path:path([p,q]),p,q,c0,c1});}
           }
         }
-        g.paint349={outline,center:path(center),strokes};
+        g.paint349={outline,center:path(center),strokes,lanes:Array.from({length:count(g.stroke)-1},(_,i)=>path(edge(2*(i+1)/count(g.stroke)-1)))};
       }
       const p=g.paint349;
       ctx.save();ctx.globalAlpha=.58;ctx.lineJoin='round';ctx.lineCap='round';
@@ -4901,7 +4932,7 @@
         ctx.lineWidth=1.4*u;ctx.stroke(stroke.path);
       }
       if(active359)paintDraftEdges359(ctx,g,u);
-      if(count(g.stroke)>1){ctx.lineWidth=1.4*u;ctx.strokeStyle='#f8f4dc';ctx.setLineDash([4*u,4*u]);ctx.stroke(p.center);ctx.setLineDash([]);}
+      if(count(g.stroke)>1){ctx.lineWidth=1.4*u;ctx.strokeStyle='#f8f4dc';ctx.setLineDash([4*u,4*u]);for(const stripe of p.lanes)ctx.stroke(stripe);ctx.setLineDash([]);}
       ctx.restore();
     }
     function visibleTargets306(f){
@@ -5353,7 +5384,7 @@
     let pendingMergeTarget=null;
     function canAuto353(g){
       const r=pendingMergeTarget;
-      return auto353&&!g?.crossing&&r?.plan&&r===g?.merge342&&r.hit===g.trim&&r.list===state.lanes237&&r.pen===pen&&
+      return !pairMode370&&auto353&&!g?.crossing&&r?.plan&&r===g?.merge342&&r.hit===g.trim&&r.list===state.lanes237&&r.pen===pen&&
         Math.abs(r.delta)<=.500001&&Math.abs(r.hit.q.h-g.stroke.h1)<=.500001&&
         (r.hit.near354||dist(g.stroke.to,r.hit.q.p)<=spacing(g.stroke,r.hit.target)+.05);
     }
@@ -6694,7 +6725,7 @@
       const out=hud.querySelector('output');
       if(out.textContent!==text)out.textContent=out.title=text;
       out.style.color='#fff';
-      hud.querySelector('[data-tap="lanes"]').textContent=laneCount+' làn';
+      hud.querySelector('[data-tap="lanes"]').textContent=laneLabel370();
       const straight=hud.querySelector('[data-tap="straight"]');
       straight.disabled=!pen;straight.setAttribute('aria-pressed',String(a.straight));
       for(const action of ['flip','axis'])hud.querySelector('[data-tap="'+action+'"]').disabled=!pen||!a.p2||!a.p1||a.straight;
@@ -6738,6 +6769,7 @@
     function endTap355(){
       const a=activeDraft,g=a.shape;
       if(g?.overlap369)return toast('Hai mặt đường chồng nhau');
+      if(pairMode370&&g){const before=state.lanes237;accept(g.stroke,true);if(before!==state.lanes237)setTool('select');return;}
       if(freeMove369&&g&&!a.imported&&!a.p2?.s&&!pen?.s){const before=state.lanes237;accept(g.stroke,true);if(before!==state.lanes237)setTool('select');return;}
       if(!g){setTool('select');return;}
       if(a.imported){
@@ -6767,7 +6799,7 @@
       if(action==='done')return endTap355();
       if(action==='flip'||action==='axis'){flipTap358(action);tapUI355();return;}
       if(action==='edge'){edgeEnabled354=!edgeEnabled354;try{localStorage.setItem(edgeKey354,edgeEnabled354?'1':'0');}catch{}edgeButtons356();if(!edgeEnabled354){a.refChain=null;for(const q of [pen,a.p1,a.p2])if(q)delete q.edge354;}else if(pen){pen=worldEdge366(pen,null)||pen;}buildTap355();tapUI355();return;}
-      if(action==='lanes'){laneCount=3-laneCount;if(edgeEnabled354){if(pen?.edge354)pen=edgePoint356(pen.edge354);if(a.p2?.edge354)a.p2=edgePoint356(a.p2.edge354);}}
+      if(action==='lanes'){const choices=[2,22,44,1];selectLane370(choices[(choices.indexOf(laneChoice370())+1)%choices.length]);if(edgeEnabled354){if(pen?.edge354)pen=edgePoint356(pen.edge354);if(a.p2?.edge354)a.p2=edgePoint356(a.p2.edge354);}}
       else if(action==='back'){
         if(a.p2){a.p2=null;a.curveSide=0;a.axisOverride358=false;a.perfectArc358=null;}
         else if(a.p1||a.straight){a.p1=null;a.straight=false;a.curveSide=0;a.preferCircle358=false;}
@@ -7219,7 +7251,7 @@
       arcMemo281=ghostMemo305=null;
     }
     function radiusBounds301(n=laneCount){
-      return [n===2?Math.max(1.2,width({laneCount:n})/2+.35):Math.max(.85,width({laneCount:n})/2+.15),n===2?5:4.5];
+      return [n>=2?Math.max(1.2,width({laneCount:n})/2+.35):Math.max(.85,width({laneCount:n})/2+.15),n>=2?5:4.5];
     }
     function radius301(n=laneCount,t=roundSlider301){
       const [lo,hi]=radiusBounds301(n);
@@ -8263,7 +8295,7 @@
       return '';
     }
     function penHistory250(q=pen){
-      return q?{p:q.p.slice(),h:q.h,tangent:q.tangent?.slice(),anchor:q.anchor?.slice(),laneCount,
+      return q?{p:q.p.slice(),h:q.h,tangent:q.tangent?.slice(),anchor:q.anchor?.slice(),laneCount,pairMode370,
         edge354:q.edge354?{key:laneKey250({...q.edge354.s,isTunnel:undefined}),t:q.edge354.t,side:q.edge354.side,sign:q.edge354.sign}:undefined,
         head276:!!q.head276,step251:q.step251,source251:q.s?laneKey250(q.s):q.source251}:null;
     }
@@ -8279,7 +8311,7 @@
         const head=heads276().find(a=>a.h===q.h&&close245(a.p,q.p)&&laneKey250(a.s)===q.source251);
         if(head)Object.assign(pen,head);
       }
-      laneCount=q.laneCount||2;pendingSlope='flat';dir=null;ghostTurn=0;sync();
+      laneCount=q.laneCount||2;pairMode370=q.pairMode370||0;pendingSlope='flat';dir=null;ghostTurn=0;sync();
     }
     // For saved/older roads without draft history, only remove the selected
     // directed terminal span. Never walk across an ambiguous branch.
@@ -8873,7 +8905,20 @@
       if(s){const before=state.lanes237;accept(s,true);if(state.lanes237!==before){arcFlip316=axisFlip316=1;ghostMemo305=arcMemo281=null;dirty313=true;}}else{sync();toast('Không thể đặt đoạn đường theo hướng này');}
       }finally{perfPlace278=performance.now()-start278;}
     }
+    function acceptPair370(s){
+      if(!s||count(s)!==pairMode370)return;
+      const mate=pairMate370(s);if(!mate)return toast('R quá nhỏ cho đường đôi · Tăng R');
+      const parts=splitPoints247(state.lanes237,[{p:s.from,h:s.h0,exact287:true},{p:s.to,h:s.h1,exact287:true},{p:mate.from,h:mate.h0,exact287:true},{p:mate.to,h:mate.h1,exact287:true}]);
+      const err=invalid(s,parts)||invalid(mate,[...parts,s]);
+      if(err){toast(err);return;}
+      const list=[...parts,mate,s],price=buildPrice354(list);if(price==null)return;
+      draft353=false;cycle353=null;ghostTurn=0;stack.push({s,before:state.lanes237,pen,price});
+      pen={p:s.to,h:s.h1,tangent:canonical244(endDir244(s))};
+      if(nextHeight246(pen.h,1)===pen.h)pendingSlope='flat';
+      commit(list,stack.at(-1));remember355(s);
+    }
     function accept(s,manualStroke=false,shoulder353=null){
+      if(pairMode370)return acceptPair370(s);
       const plan=manualStroke?null:plans293.get(s);
       if(plan){
         if(plan.before!==state.lanes237){sync();return;}
@@ -10083,7 +10128,7 @@
         const strip=(q,x)=>project(section(l,q,x),q.h);
         if(count(l.s)>1&&!a.grade365&&!b.grade365&&!l.s.rampConnector334&&!l.taper313&&
           (!(a.clear364||b.clear364)||a.main365&&b.main365))
-          dash(paths.lane,strip(a,0),strip(b,0),d,len,.27,1.24);
+          for(let j=1;j<count(l.s);j++){const k=r*(2*j/count(l.s)-1);dash(paths.lane,strip(a,k),strip(b,k),d,len,.27,1.24);}
         for(const k of [-1,1]){
           if(l.hidden.has(k)||a.contact259?.[k]||b.contact259?.[k]||a.grade365||b.grade365)continue;
           const open=a.edge364?.[k]||b.edge364?.[k]||a.edgeOpen283?.[k]||b.edgeOpen283?.[k];
@@ -10287,7 +10332,7 @@
       if(rows.length<2||!lid340&&rows.every(q=>q.h<=ROOF340))return shape;
       path('road',edge(-r).concat(edge(r).reverse()),true);
       if(lid340)path('mask',rows.map(q=>pt(q,-r-.10)).concat(rows.map(q=>pt(q,r+.10)).reverse()),true);
-      if(count(l.s)===2)path('divider',edge(0));
+      for(let j=1;j<count(l.s);j++)path('divider',edge(r*(2*j/count(l.s)-1)));
       for(const sign of [-1,1]){
         const k=sign*r,outer=sign*(r+.07);
         const top=rows.map(q=>pt(q,outer,Math.min(.035,q.h+(lid340?.27:1))));
@@ -10299,7 +10344,7 @@
         if(q.d<next)continue;
         next+=2.3;
         const v=unit(q.dir),p=q.p;
-        for(const k of count(l.s)===2?[-r/2,r/2]:[0]){
+        for(const k of Array.from({length:count(l.s)},(_,j)=>r*((2*j+1)/count(l.s)-1))){
           const at=(x,y)=>project(add(add(p,v,x),normal(v),k+y),q.h);
           path('arrow',[at(-.1,-.068),at(.11,0),at(-.1,.068)]);
         }
@@ -11324,7 +11369,7 @@
     }
     function info(){
       edit.target351=edit.s?target303(edit):null;
-      const type=edit.s?('Cao tốc '+(network().lanes.some(l=>l.source===edit.s&&l.group)?4:count(edit.s))+' làn'):edit.curve||isRoadType(edit.cell?.type)?'Đường':'Bệ';
+      const type=edit.s?('Cao tốc '+(network().lanes.some(l=>l.source===edit.s&&l.group)?2*count(edit.s):count(edit.s))+' làn'):edit.curve||isRoadType(edit.cell?.type)?'Đường':'Bệ';
       const steep=!!edit.s&&state.lanes237.some(s=>grade246(s)>GRADE_WARN246+1e-9&&(s===edit.s||[s.from,s.to].some(p=>dist(p,edit.p)<1e-5)));
       const out=menu.querySelector('output');
       const arc=!edit.end&&circle354(edit.s);
@@ -11447,7 +11492,7 @@
       draft353=false;cycle353=null;pendingMergeTarget=null;arcFlip316=axisFlip316=1;cleanGhost348=null;clearAim349();
       clearPicker252();
       matchTrim314=null;preTurnDir305=lastTurnDir305=null;sliderActive305=false;sliderDirty311=sliderRadiusDirty311=false;feedbackMemo311=null;previewUntil305=0;ghostMemo305=targetMemo305=sourceMemo306=null;
-      edit=null;ghostTurn=0;pen=null;pendingSlope='flat';dir=null;laneCount=2;setLength309(DPAD_NORMAL300);stack=[];selected=null;
+      edit=null;ghostTurn=0;pen=null;pendingSlope='flat';dir=null;laneCount=2;pairMode370=0;setLength309(DPAD_NORMAL300);stack=[];selected=null;
       connectMode247=false;manualMerge301=null;connectA247=connectPreview247=null;
       if(menu)menu.hidden=true;
       sync();
@@ -11515,7 +11560,7 @@
       r.style.backgroundImage=R365>=lo365&&R365<=hi365?'linear-gradient(to right,transparent calc('+tick365+'% - 1px),#61f5cc calc('+tick365+'% - 1px),#61f5cc calc('+tick365+'% + 1px),transparent calc('+tick365+'% + 1px))':'';
       if(!sliderActive305){r.value=String(Math.round(roundSlider301*1000));l.max=String(Math.ceil(maxLength315()));l.value=String(dpadLength300());}
       setText('[data-radiuslabel301]','R='+radius301().toFixed(2)+' ô');setText('[data-lengthlabel309]','L='+dpadLength300().toFixed(2)+' ô');
-      for(const b of hud.querySelectorAll('[data-count]'))b.setAttribute('aria-pressed',String(Number(b.dataset.count)===laneCount));
+      for(const b of hud.querySelectorAll('[data-count]'))b.setAttribute('aria-pressed',String(Number(b.dataset.count)===laneChoice370()));
       for(const b of hud.querySelectorAll('[data-grade]')){const v=b.dataset.grade;b.setAttribute('aria-pressed',String(v===pendingSlope));b.disabled=!pen||(v==='up'&&pen.h>=MAX_ELEVATION)||(v==='down'&&pen.h<=MIN_ELEVATION);}
       flipButtons316();
       for(const b of hud.querySelectorAll('[data-dir]')){b.disabled=!pen||connectMode247;b.setAttribute('aria-pressed',String(Number(b.dataset.dir)===dir));}
@@ -11526,7 +11571,7 @@
       hud.innerHTML='<header class="dpadHeader315" style="display:flex;flex-wrap:nowrap"><button data-mode355="pad" aria-pressed="true">D-Pad</button><button data-mode355="tap" aria-pressed="false">3 chạm</button><output style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></output><button type="button" hidden data-apply349 style="flex:none;font:700 10px system-ui;padding:2px 4px;border:1px solid;background:#0f172a;border-radius:5px;white-space:nowrap">Đặt</button><button type="button" data-dock282 style="flex:0 0 30px" aria-label="Thu gọn bảng xây đường" aria-expanded="true">▾</button></header>'+
         '<div class="tapRow355"><button data-tap="lanes">2 làn</button><button data-tap="down">T-</button><button data-tap="up">T+</button><button data-tap="flip" aria-label="Lật phía cong">↺</button><button data-tap="axis" aria-label="Đảo tiếp tuyến">⇄</button><button data-tap="straight">Thẳng</button><button data-tap="edge" aria-pressed="false">Mép</button><button data-tap="back">Lùi</button><button data-tap="done">Xong</button></div>'+
         '<div class="compass"></div><div class="controls">'+
-        '<div class="lane-width"><button data-count="2">2 làn</button><button data-count="1">1 làn</button><button data-flip316="curve" aria-label="Đảo chiều xoắn">↺</button><button data-flip316="axis" aria-label="Đảo hướng xuất phát">⇄</button></div>'+
+        '<div class="lane-width" style="grid-template-columns:repeat(4,minmax(0,1fr)) repeat(2,minmax(20px,.6fr))"><button data-count="2">2 làn</button><button data-count="22" title="4 làn · hai chiều, mỗi chiều 2 làn">2+2</button><button data-count="44" title="8 làn · hai chiều, mỗi chiều 4 làn">4+4</button><button data-count="1">1 làn</button><button data-flip316="curve" aria-label="Đảo chiều xoắn">↺</button><button data-flip316="axis" aria-label="Đảo hướng xuất phát">⇄</button></div>'+
         '<div class="mainRow315"><button data-grade="up">Đẩy lên</button><button data-grade="flat">Giữ ngang</button><button data-grade="down">Hạ thấp</button></div>'+
         '<div class="mainRow315"><button data-undo>Lùi 1 đốt</button><button data-connect247>Nối</button><button data-done>Xong</button></div>'+
         '<div class="round245"><label for="round301">Bo gấp</label><input id="round301" data-round301 type="range" min="0" max="1000" step="1" value="350"><span data-radiuslabel301></span></div>'+
@@ -11579,9 +11624,9 @@
           held=false;preTurnDir305=null;previewUntil305=0;sliderActive305=false;sliderDirty311=sliderRadiusDirty311=false;feedbackMemo311=null;dirty313=true;place(i);};
         hud.querySelector('.compass').append(b);
       });
-      for(const b of hud.querySelectorAll('[data-count]'))b.onclick=()=>{laneCount=Number(b.dataset.count);autoRadius245=radius301();arcMemo281=ghostMemo305=null;if(pen?.anchor){const p=pen.anchor,q=snap(p,0,.25);pen.p=q===p?p.map(v=>Math.round(v*4)/4):q;}queueSync348();};
+      for(const b of hud.querySelectorAll('[data-count]'))b.onclick=()=>{selectLane370(Number(b.dataset.count));autoRadius245=radius301();arcMemo281=ghostMemo305=null;if(pen?.anchor){const p=pen.anchor,q=snap(p,0,.25);pen.p=q===p?p.map(v=>Math.round(v*4)/4):q;}queueSync348();};
       for(const b of hud.querySelectorAll('[data-grade]'))b.onclick=()=>{draft353=true;dir=null;ghostTurn=0;arcMemo281=ghostMemo305=null;elevation349=null;pendingSlope=b.dataset.grade;matchTrim314=null;previewUntil305=Infinity;queueSync348();};
-      hud.querySelector('[data-connect247]').onclick=connectAction342;
+      hud.querySelector('[data-connect247]').onclick=()=>pairMode370?toast('Đường đôi: đặt từng cặp; Nối riêng từng chiều bằng chế độ thường'):connectAction342();
       hud.querySelector('[data-done]').onclick=finish353;
       const edgeButton=hud.querySelector('[data-edge354]');
       const loupeButton=hud.querySelector('[data-loupe369]');loupeButton.style.cssText='touch-action:manipulation;font-size:10px;white-space:nowrap';loupeButton.onclick=()=>{loupe369=!loupe369;loupeButton.textContent='Kính lúp: '+(loupe369?'Bật':'Tắt');loupeButton.setAttribute('aria-pressed',String(loupe369));if(!loupe369)closeLens367(activeDraft.drag);};hud.style.touchAction='manipulation';showDebug369();
