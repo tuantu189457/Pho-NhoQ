@@ -70,7 +70,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v384-lid-guide';
+    badge.id='build-version307';badge.textContent='v385-street-mural';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -10729,6 +10729,28 @@
         path('wall',edge(k).concat(top.slice().reverse()),true);
         if(!lid340){
           path('base',edge(k));
+          // Map the streetscape onto each exposed retaining wall, following grade and curvature.
+          const floor=edge(k),first=rows[0].d,last=rows.at(-1).d;
+          const onWall=(d,t)=>{
+            let lo=0,hi=rows.length-1;
+            while(hi-lo>1){const m=(lo+hi)>>1;if(rows[m].d<d)lo=m;else hi=m;}
+            const f=clamp247((d-rows[lo].d)/(rows[hi].d-rows[lo].d||1));
+            return mix(mix(floor[lo],top[lo],t),mix(floor[hi],top[hi],t),f);
+          };
+          const block=(name,a,b,y,h)=>path(name,[onWall(a,y),onWall(b,y),onWall(b,h),onWall(a,h)],true);
+          if(rows.some(q=>q.h<-.36)){
+            const heights=[.47,.61,.42,.74,.57,.44,.64,.48,.79,.55];
+            for(let i=Math.floor(first/.19);i*.19<last;i++){
+              const a=Math.max(first,i*.19),b=Math.min(last,i*.19+.18),h=heights[i%10];
+              if(b-a<.02||dist(onWall(a,0),onWall(a,1))<5)continue;
+              block('city385',a,b,.16,h);
+              if(h>.7)block('city385',a+(b-a)*.3,a+(b-a)*.7,h-.03,h+.085);
+              for(let t=.38;t<h-.08;t+=.16)block('windows385',a+(b-a)*.22,a+(b-a)*.63,t,t+.058);
+            }
+            const wave=t=>rows.map((q,i)=>mix(floor[i],top[i],t+.065*Math.sin(q.d*4)));
+            path('river385',wave(.08).concat(wave(.29).reverse()),true);
+            path('sun385',wave(.32));
+          }
           path('rail',rows.map(q=>pt(q,outer,.15)));
           for(const q of rows)if(Math.floor(q.d*2)!==Math.floor((q.d-.055)*2))
             path('upright',[pt(q,outer,.035),pt(q,outer,.15)]);
@@ -10755,8 +10777,27 @@
         const at=(k,h,d=0)=>project(add(section(l,q,k),out,d),h);
         const w=r+.048;
         // Thin slab at the ground plane. Surface streets render over it.
-        if(at(0,0,.1)[1]>at(0,0)[1])
+        if(at(0,0,.1)[1]>at(0,0)[1]){
           path('mouth',[pt(q,-r),pt(q,r),at(r,0),at(-r,0)],true);
+          // Recessed lining, pavement and luminaires in portal-local coordinates.
+          const P=(x,y,t=0)=>at(x*r,q.h*(1-y),-t);
+          const depth=Math.max(.14,Math.min(.75,-q.h*.45));
+          path('asphalt385',[P(-1,0),P(1,0),P(1,0,depth),P(-1,0,depth)],true);
+          for(const sign of [-1,1]){
+            const base=P(sign,0),d=delta(base,P(sign,0,.1)),across=delta(base,P(0,0));
+            if(d[0]*across[0]>0){
+              path('lining385',[base,P(sign,0,depth),P(sign,.92,depth),P(sign,.92)],true);
+              path('trim385',[P(sign,.24),P(sign,.24,depth)]);
+              for(const f of [.08,.53])path('lamp385',[P(sign,.73,depth*f),P(sign,.73,depth*(f+.25))]);
+            }
+            path('edge385',[P(.86*sign,0),P(.86*sign,0,depth)]);
+            path('lamp385',[P(.62*sign,.89),P(.34*sign,.89)]);
+          }
+          for(let j=1;j<count(l.s);j++){
+            const x=2*j/count(l.s)-1;
+            for(const f of [.03,.55])path('dash385',[P(x,0,depth*f),P(x,0,depth*(f+.28))]);
+          }
+        }
         path('lip',[at(-w,.035),at(w,.035),at(w,.035,-.12),at(-w,.035,-.12)],true);
         path('rim',[at(-w,.035),at(w,.035)]);
         for(let i=0;i<4;i++){
@@ -10767,16 +10808,27 @@
       }
       return shape;
     }
-    function gates340(ctx,view){
+    function gates340(ctx,view,night){
       ctx.save();ctx.setLineDash([]);
       for(const l of view.bores){
         const s=tunnelShape340(l);if(!s.lip)continue;
         ctx.save();ctx.clip(s.road);
         for(let i=0;i<4;i++){
-          ctx.fillStyle='rgba(10,20,31,'+(.72-i*.18)+')';ctx.fill(s['shade'+i]);
+          ctx.fillStyle='rgba(10,20,31,'+(.42-i*.1)+')';ctx.fill(s['shade'+i]);
         }
         ctx.restore();
-        if(s.mouth){ctx.fillStyle='#101b26';ctx.fill(s.mouth);}
+        if(s.mouth){
+          ctx.save();ctx.clip(s.mouth);
+          const fill=(k,c)=>{if(s[k]){ctx.fillStyle=c;ctx.fill(s[k]);}};
+          const line=(k,c,w)=>{if(s[k]){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.stroke(s[k]);}};
+          fill('mouth',night?'#1c2c42':'#2c4051');
+          fill('lining385',night?'#425269':'#778997');
+          fill('asphalt385',night?'#2a3542':'#465361');
+          line('edge385','#d5ba73',.55);line('dash385','#dae1e4',.6);
+          line('trim385','#ffbc56',.95);
+          line('lamp385','#ffcf714d',2.4);line('lamp385','#fff2bb',1.1);
+          ctx.restore();
+        }
 
       }
       ctx.restore();
@@ -10861,6 +10913,14 @@
       stroke('divider','#f6f8fc',.72,[3,3]);stroke('arrow','#fff',.85);
       ctx.fillStyle=night?'#58636e':lid340?'#98a5ab':'#ccc5a9';
       for(const s of shapes)paintShape(s,'wall');
+      if(!lid340)for(const s of shapes)if(s.river385){
+        ctx.save();ctx.clip(s.wall);
+        ctx.fillStyle=night?'#344864':'#527c85';paintShape(s,'city385');
+        ctx.fillStyle=night?'#ffd07c':'#fbe2a7';paintShape(s,'windows385');
+        ctx.fillStyle=night?'#176477':'#218e91';paintShape(s,'river385');
+        ctx.setLineDash([]);ctx.lineWidth=.85;ctx.strokeStyle='#ff9e49';paintShape(s,'sun385',true);
+        ctx.restore();
+      }
       stroke('base','#665f50',1.15);stroke('median','#acb09e',1.8);
       if(lid340){
         stroke('rib','#baf5ff66',.45);
@@ -10879,7 +10939,7 @@
         trafficDrawVehicle(ctx,car,night);ctx.restore();
       }
       if(!lid340){
-        gates340(ctx,view);
+        gates340(ctx,view,night);
         ctx.restore();
         ctx.fillStyle=night?'#737977':'#c6c5b7';
         for(const s of shapes)if(s.lip)ctx.fill(s.lip);
