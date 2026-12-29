@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v369-aim-straight-detent';
+    badge.id='build-version307';badge.textContent='v370-arc-mirror-touch';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -6074,7 +6074,7 @@
     function clearHandles355(){
       clearChoice367();closeLens367(activeDraft.drag);
       dropLayer355();
-      Object.assign(activeDraft,{radiusMatch365:false,p1:null,p2:null,straight:false,shape:null,drag:null,move:null,imported:null,rayHitTarget:null,rayMemo357:null,curveSide:0,p0DirSign:1,p2DirSign:1,preferCircle358:false,axisOverride358:false,circularSubSpan:null,perfectArc358:null,refChain:null});
+      Object.assign(activeDraft,{bo370:false,forceCircle370:false,radiusMatch365:false,p1:null,p2:null,straight:false,shape:null,drag:null,move:null,imported:null,rayHitTarget:null,rayMemo357:null,curveSide:0,p0DirSign:1,p2DirSign:1,preferCircle358:false,axisOverride358:false,circularSubSpan:null,perfectArc358:null,refChain:null});
     }
     function ground355(world,h){
       const x=world.x/ISO_HW,y=(world.y+ROAD_Z+h*rise)/ISO_HH;
@@ -6530,7 +6530,7 @@
         return d*2+(start?(1-dot(start.dir,sourcePoint247(test,0).tangent))*3:0)+(end?(1-dot(end.dir,sourcePoint247(test,1).tangent))*3:0);
       };
       let arc=a.radiusMatch365?a.perfectArc358?.arc:null;
-      if(!a.straight&&a.preferCircle358){
+      if(!a.straight&&(a.preferCircle358||a.forceCircle370)){
         const choices=[circleThrough358(from,to,bend)];
         let best=Infinity;
         for(const q of choices){const x=score(q);if(x<best){best=x;arc=q;}}
@@ -6713,9 +6713,43 @@
       ctx.setLineDash([4*u,4*u]);ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...ground);ctx.stroke();ctx.setLineDash([]);
       ctx.beginPath();ctx.arc(...ground,3*u,0,Math.PI*2);ctx.stroke();ctx.restore();
     }
+    // Explicit circle-only tool; the legacy free solver remains unchanged.
+    function boSag370(L,R,major){
+      if(!Number.isFinite(R)||R<L/2-1e-8)return null;
+      const d=Math.sqrt(Math.max(0,R*R-L*L/4));return major?R+d:R-d;
+    }
+    function applyBo370(angle,R){
+      const a=activeDraft,b=a.p2;
+      if(!pen||!b||a.straight)return toast('Chấm đủ hai đầu cung trước');
+      const L=dist(pen.p,b.p),side=a.curveSide||side358(pen.p,b.p,a.p1?.p||mix(pen.p,b.p,.5))||1;
+      const current=a.shape?.stroke?.arc242;
+      const major=current?.center?(current.span||1)>2:!!(a.p1&&Math.abs(dot(normal(unit(delta(pen.p,b.p))),delta(pen.p,a.p1.p)))>L/2);
+      const h=angle?L/2*Math.tan(angle*Math.PI/720):boSag370(L,R,major);
+      if(h==null||!Number.isFinite(h)||h<.002)return toast('R quá nhỏ hoặc cung quá thẳng');
+      const p=add(mix(pen.p,b.p,.5),normal(unit(delta(pen.p,b.p))),-side*h);
+      const arc=circleThrough358(pen.p,b.p,p);
+      if(!arc||!validArc({from:pen.p,to:b.p,h0:pen.h,h1:b.h,laneCount,arc242:arc}))return toast('Cung vượt giới hạn bán kính hoặc số làn');
+      if(a.refChain||pen.edge354||b.edge354)return toast('Tắt Mép trước khi chọn cung chuẩn');
+      a.forceCircle370=true;a.preferCircle358=true;a.radiusMatch365=false;a.perfectArc358=null;
+      a.curveSide=side;a.p1={p,h:(pen.h+b.h)/2};buildTap355();tapUI355();
+    }
+    function boAction370(k){
+      const a=activeDraft;
+      if(k==='toggle'){a.bo370=!a.bo370;tapUI355();layout252();return;}
+      if(k==='free'){a.forceCircle370=false;a.preferCircle358=false;a.perfectArc358=null;a.radiusMatch365=false;buildTap355();tapUI355();return;}
+      const s=a.shape?.stroke,R=circle354(s)?dist(s.from,s.arc242.center):null;
+      if(k==='copy'){if(lastArcR>0)applyBo370(null,lastArcR);else toast('Chưa lấy R từ cung có sẵn');return;}
+      if(k==='minus'||k==='plus'){if(R!=null)applyBo370(null,R+(k==='minus'?-.1:.1));else toast('Chọn góc cung trước');return;}
+      applyBo370(Number(k),null);
+    }
     function tapUI355(){
       const a=activeDraft;
 
+      const box=hud.querySelector('[data-bopanel370]'),toggle=hud.querySelector('[data-botoggle370]');
+      if(box){box.style.display=a.bo370?'flex':'none';toggle.style.display='';toggle.setAttribute('aria-pressed',String(!!a.bo370));
+        const s=a.shape?.stroke,ok=circle354(s);
+        box.querySelector('span').textContent=ok?'R='+dist(s.from,s.arc242.center).toFixed(2)+' ô · '+Math.round((s.arc242.span||1)*90)+'°':a.forceCircle370?'Chưa khớp cung':'Chọn góc';
+      }
       updateTapRay357();
       const hit=a.rayHitTarget,chip=hud.querySelector('[data-apply349]');
       chip.hidden=!hit;
@@ -6766,6 +6800,7 @@
     }
     function endTap355(){
       const a=activeDraft,g=a.shape;
+      if(a.forceCircle370&&g&&!circle354(g.stroke))return toast('Chưa có cung tròn hợp lệ · chỉnh P1 hoặc chọn Tự do');
       if(pairMode370&&g){const before=state.lanes237;accept(g.stroke,true);if(before!==state.lanes237)setTool('select');return;}
       if(!g){setTool('select');return;}
       if(a.imported){
@@ -6800,7 +6835,7 @@
         if(a.p2){a.p2=null;a.curveSide=0;a.axisOverride358=false;a.perfectArc358=null;}
         else if(a.p1||a.straight){a.p1=null;a.straight=false;a.curveSide=0;a.preferCircle358=false;}
         else pen=null;
-      }else if(action==='straight'){a.straight=true;a.p1=null;a.curveSide=0;a.preferCircle358=false;a.axisOverride358=false;a.perfectArc358=null;}
+      }else if(action==='straight'){a.forceCircle370=false;a.straight=true;a.p1=null;a.curveSide=0;a.preferCircle358=false;a.axisOverride358=false;a.perfectArc358=null;}
       else{
         const h=a.p2?.h??a.height;
         a.height=quant248(snapH(h)+(action==='up'?.5:-.5));
@@ -10956,6 +10991,9 @@
       if(state.undergroundView)return;
       if(state.tool==='select'&&edit?.s&&!menu.hidden){
         paintLocalGrid360(ctx,reshape356?.g?.end||edit);
+        if(mirror370){const u=1/state.cam.zoom;
+          if(mirror370.gs){for(const g of mirror370.gs)paintArc310(ctx,g,u);dot349(ctx,project(mirror370.I,0),'#fff',u,5,true);}
+          return;}
         if(reshape356){const r=reshape356,u=1/state.cam.zoom;paintLoop365(ctx,r,u);if(r.swipe&&r.drag?.points.length){ctx.save();ctx.strokeStyle='#22d3ee88';ctx.lineWidth=6*u;ctx.lineCap='round';ctx.beginPath();r.drag.points.forEach((p,i)=>{const q=project(p,r.drag.h);if(i)ctx.lineTo(...q);else ctx.moveTo(...q);});ctx.stroke();ctx.restore();}return;}
         const q=edit.target351;
         drawGaugeWorld303(ctx,edit,q&&{center:q});
@@ -11039,7 +11077,65 @@
         ctx.translate(0,-rise*c.base243);curvePaint215(ctx,g,night);ctx.restore();
       }
     }
-    let reshape356=null;
+    let reshape356=null,mirror370=null;
+    // Point symmetry in map coordinates, not projected screen coordinates.
+    // Refuse unsupported geometry or any non-exact transformed source.
+    function mirrorSource370(s,I){
+      const p=q=>[2*I[0]-q[0],2*I[1]-q[1]],v=q=>[-q[0],-q[1]];
+      const z={from:p(s.from),to:p(s.to),h0:s.h0,h1:s.h1,laneCount:count(s),oneWay:true,roadClass:'highway',float355:true,exactHeight287:true};
+      for(const k of ['follow266','isOffsetCurve','axis244','grade355'])if(s[k]!==undefined)z[k]=s[k];
+      if(s.arc242){
+        const a=s.arc242;if(a.accel299||a.edgeRows354)return null;
+        const b=z.arc242={...a};
+        if(a.center)b.center=p(a.center);
+        if(a.origin)b.origin=p(a.origin);
+        if(a.axis)b.axis=v(a.axis);
+        if(a.loop278)b.loop278=a.loop278.map(v);
+        if(!validArc(z))return null;
+      }
+      for(let i=0;i<=24;i++){
+        const a=sourcePoint247(s,i/24),b=sourcePoint247(z,i/24);
+        if(dist(p(a.p),b.p)>1e-5||Math.abs(a.h-b.h)>1e-5||dot(v(a.tangent),b.tangent)<.9999)return null;
+      }
+      return z;
+    }
+    function mirrorUI370(){
+      if(!menu)return;
+      const box=menu.querySelector('[data-mirrorpanel370]');
+      if(!box)return;
+      box.style.display=mirror370?'flex':'none';
+      if(mirror370){
+        box.querySelector('span').textContent=mirror370.gs?'Bản sao · '+mirror370.gs.length+' đốt · kiểm tra khi xây':'Chạm tâm nút giao T0.0 · '+mirror370.chain.length+' đốt';
+        box.querySelector('[data-mirrorbuild370]').disabled=!mirror370.gs;
+      }
+      dirty313=true;
+    }
+    function startMirror370(){
+      if(!edit?.s?.arc242||reshape356)return toast('Chọn thân cung cong trước');
+      mirror370={list:state.lanes237,chain:chain365(edit.s,state.lanes237).chain,gs:null,I:null};
+      mirrorUI370();layout252();
+    }
+    function placeMirror370(world){
+      const m=mirror370;if(!m)return;
+      if(m.list!==state.lanes237){mirror370=null;mirrorUI370();return toast('Đường đã thay đổi');}
+      const I=ground355(world,0).p.map(v=>Math.round(v*4)/4);
+      const zs=m.chain.map(s=>mirrorSource370(s,I));
+      if(zs.some(z=>!z)){m.gs=null;mirrorUI370();return toast('Có đốt chưa hỗ trợ sao đối xứng chính xác');}
+      if(zs.some(z=>shapeRows356(z).some(q=>!isInBounds(...q.p.map(Math.round))))){m.gs=null;mirrorUI370();return toast('Bản sao ngoài bản đồ');}
+      m.I=I;m.gs=zs.map(stroke=>{const rows=shapeRows356(stroke);return {stroke,rows,end:rows.at(-1),feedback:{color:'#22d3ee',text:''}};});
+      mirrorUI370();
+    }
+    function buildMirror370(){
+      const m=mirror370;if(!m?.gs||m.list!==state.lanes237)return toast('Chưa có bản sao hợp lệ');
+      const zs=m.gs.map(g=>g.stroke),list=[...m.list,...zs],built=build(list).lanes;
+      for(const z of zs){
+        const err=invalid(z,list.filter(e=>e!==z),built);
+        if(err)return toast(err);
+        if(roadObstacle348(z))return toast('Bản sao vướng công trình');
+      }
+      const price=buildPrice354(list);if(price==null)return;
+      mirror370=null;mirrorUI370();commit(list,null,false,null,price);reset();
+    }
 
     // v365: transactional resize of a continuous directed loop.
     function chain365(seed,list){
@@ -11355,7 +11451,7 @@
       const steep=!!edit.s&&state.lanes237.some(s=>grade246(s)>GRADE_WARN246+1e-9&&(s===edit.s||[s.from,s.to].some(p=>dist(p,edit.p)<1e-5)));
       const out=menu.querySelector('output');
       const arc=!edit.end&&circle354(edit.s);
-      menu.querySelector('[data-copy355]').hidden=!arc;menu.querySelector('[data-shape356]').disabled=!edit.s;
+      menu.querySelector('[data-mirrorstart370]').hidden=!edit.s?.arc242;menu.querySelector('[data-copy355]').hidden=!arc;menu.querySelector('[data-shape356]').disabled=!edit.s;
       out.textContent=type+' · '+fmt(edit.h)+(steep?' · ⚠ Dốc':'');
       out.style.color=steep?'#ffb879':'';
       for(const button of menu.querySelectorAll('[data-dh]')){const d=Number(button.dataset.dh);button.disabled=edit.h+d<MIN_ELEVATION||edit.h+d>MAX_ELEVATION;}
@@ -11447,6 +11543,7 @@
         return true;
       }
       if(state.tool!=='select')return false;
+      if(mirror370){placeMirror370(world);return true;}
       if(reshape356)return true;
       const hit=pick(world);
       const list=preferExit296(world,pick(world,false,true));
@@ -11465,7 +11562,7 @@
     }
     function reset(){
       ruler365=lock365=null;activeDraft.radiusMatch365=false;
-      reshape356=null;if(menu)menu.classList.remove('reshape356');
+      reshape356=null;mirror370=null;mirrorUI370();if(menu)menu.classList.remove('reshape356');
       clearHandles355();activeDraft.height=0;
       if(activeDraft.three){
         activeDraft.three=false;hud.classList.remove('three355');
@@ -11505,6 +11602,8 @@
       const wasHidden=hud.hidden;hud.hidden=state.tool!=='lane237';
       if(hud.hidden)return;
       if(wasHidden){recall355();layout252();}
+      const bo=hud.querySelector('[data-bopanel370]'),bt=hud.querySelector('[data-botoggle370]');
+      if(bo&&!activeDraft.three){bo.style.display='none';bt.style.display='none';}
       if(activeDraft.three){tapUI355();return;}
       if(!activeDraft.drag&&!activeDraft.shape&&(preTurnDir305!==null||draft353)&&!sliderDirty311)acquireEdge354(preTurnDir305??lastTurnDir305);
       if(pen?.edge354&&!state.lanes237.includes(pen.edge354.s))delete pen.edge354;
@@ -11551,8 +11650,9 @@
     }
     function init(){
       initLid340();initBuildGrid360();hud=document.createElement('section');hud.id='lane237';hud.hidden=true;
-      hud.innerHTML='<header class="dpadHeader315" style="display:flex;flex-wrap:nowrap"><button data-mode355="pad" aria-pressed="true">D-Pad</button><button data-mode355="tap" aria-pressed="false">3 chạm</button><output style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></output><button type="button" hidden data-apply349 style="flex:none;font:700 10px system-ui;padding:2px 4px;border:1px solid;background:#0f172a;border-radius:5px;white-space:nowrap">Đặt</button><button type="button" data-dock282 style="flex:0 0 30px" aria-label="Thu gọn bảng xây đường" aria-expanded="true">▾</button></header>'+
+      hud.innerHTML='<header class="dpadHeader315" style="display:flex;flex-wrap:nowrap"><button data-mode355="pad" aria-pressed="true">D-Pad</button><button data-mode355="tap" aria-pressed="false">3 chạm</button><button data-botoggle370 style="display:none">Bo cung</button><output style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></output><button type="button" hidden data-apply349 style="flex:none;font:700 10px system-ui;padding:2px 4px;border:1px solid;background:#0f172a;border-radius:5px;white-space:nowrap">Đặt</button><button type="button" data-dock282 style="flex:0 0 30px" aria-label="Thu gọn bảng xây đường" aria-expanded="true">▾</button></header>'+
         '<div class="tapRow355"><button data-tap="lanes">2 làn</button><button data-tap="down">T-</button><button data-tap="up">T+</button><button data-tap="flip" aria-label="Lật phía cong">↺</button><button data-tap="axis" aria-label="Đảo tiếp tuyến">⇄</button><button data-tap="straight">Thẳng</button><button data-tap="edge" aria-pressed="false">Mép</button><button data-tap="back">Lùi</button><button data-tap="done">Xong</button></div>'+
+        '<div data-bopanel370 style="display:none;flex-wrap:wrap;gap:3px;padding:3px;align-items:center"><span style="font-size:11px;flex-basis:100%"></span><button data-bo370="90">90°</button><button data-bo370="180">180°</button><button data-bo370="270">270°</button><button data-bo370="free">Tự do</button><button data-bo370="minus">R−</button><button data-bo370="plus">R+</button><button data-bo370="copy">Lấy R</button></div>'+
         '<div class="compass"></div><div class="controls">'+
         '<div class="lane-width" style="grid-template-columns:repeat(4,minmax(0,1fr)) repeat(2,minmax(20px,.6fr))"><button data-count="2">2 làn</button><button data-count="22" title="4 làn · hai chiều, mỗi chiều 2 làn">2+2</button><button data-count="44" title="8 làn · hai chiều, mỗi chiều 4 làn">4+4</button><button data-count="1">1 làn</button><button data-flip316="curve" aria-label="Đảo chiều xoắn">↺</button><button data-flip316="axis" aria-label="Đảo hướng xuất phát">⇄</button></div>'+
         '<div class="mainRow315"><button data-grade="up">Đẩy lên</button><button data-grade="flat">Giữ ngang</button><button data-grade="down">Hạ thấp</button></div>'+
@@ -11560,6 +11660,8 @@
         '<div class="round245"><label for="round301">Bo gấp</label><input id="round301" data-round301 type="range" min="0" max="1000" step="1" value="350"><span data-radiuslabel301></span></div>'+
         '<div class="round245"><label for="length309">Chiều dài</label><input id="length309" data-length309 type="range" min="0.5" max="12" step="0.05" value="1.5"><span><span data-lengthlabel309></span> <button type="button" data-loop355 style="touch-action:manipulation;font-size:10px;min-height:0;height:17px;padding:0 3px">270°</button></span></div>'+
         '<div class="mergeRow353"><button type="button" data-overlap334>Tách chồng lấn</button><button type="button" data-auto353></button><button type="button" data-edge354></button></div></div>';
+      hud.querySelector('[data-botoggle370]').onclick=()=>boAction370('toggle');
+      for(const b of hud.querySelectorAll('[data-bo370]'))b.onclick=()=>boAction370(b.dataset.bo370);
       hud.querySelector('[data-apply349]').onclick=()=>activeDraft.three?applyTapHeight357():applyAimHeight349();
       const dock=hud.querySelector('[data-dock282]');
       dock.onclick=()=>{clearPicker252();const folded=hud.classList.toggle('dockFold282');dock.textContent=folded?'▴':'▾';dock.setAttribute('aria-expanded',String(!folded));layout252();};
@@ -11650,6 +11752,10 @@
       copy.type='button';copy.dataset.copy355='';copy.textContent='Lấy R';
       copy.style.cssText='touch-action:manipulation;flex:none;padding:2px 4px;font-size:11px';
       menu.querySelector('header').append(copy);
+      const mb=document.createElement('button');mb.type='button';mb.dataset.mirrorstart370='';mb.textContent='Sao đối xứng';mb.style.cssText='font-size:10px;touch-action:manipulation';menu.querySelector('header').append(mb);mb.onclick=startMirror370;
+      const mp=document.createElement('div');mp.dataset.mirrorpanel370='';mp.style.cssText='display:none;gap:4px;flex-wrap:wrap;align-items:center;padding:4px';
+      mp.innerHTML='<span style="flex-basis:100%;font-size:11px"></span><button data-mirrorcancel370>Hủy</button><button data-mirrorbuild370>Xây bản sao</button>';
+      menu.append(mp);mp.querySelector('[data-mirrorcancel370]').onclick=()=>{mirror370=null;mirrorUI370();layout252();};mp.querySelector('[data-mirrorbuild370]').onclick=buildMirror370;
       copy.onclick=()=>{
         if(!circle354(edit?.s))return;
         const s=edit.s;
