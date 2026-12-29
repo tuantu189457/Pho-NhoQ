@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v368-paired-lane-presets';
+    badge.id='build-version307';badge.textContent='v369-aim-straight-detent';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -7240,6 +7240,18 @@
       const angle=sweep309(L,R);
       return {turn,angle};
     }
+    // V369: exact world-heading detent; transient slider interaction only.
+    function aimDetent369(base,sign,R,L,kind,held,lo,hi,maxL){
+  const step=Math.PI/4, raw=L/R, cap=1.5*Math.PI;
+  if(!Number.isFinite(raw)||raw<=0||raw>cap+Math.PI/30)return null;
+  const enter=Math.PI/60,release=Math.PI/30;
+  const target=Number.isFinite(held)&&Math.abs(raw-held)<=release?held:
+    sign*(Math.round((base+sign*raw)/step)*step-base);
+  if(target<=1e-8||target>cap+1e-8||Math.abs(raw-target)>(target===held?release:enter))return null;
+  const value=kind==='radius'?L/target:R*target;
+  if(!Number.isFinite(value)||(kind==='radius'?(value<lo-1e-9||value>hi+1e-9):(value<.5-1e-9||value>maxL+1e-9)))return null;
+  return {target,value};
+}
     function arcDraft281(run){
       const baseAxis=exitDirection();
       if(!baseAxis||straight309(baseAxis,run))return null;
@@ -11554,8 +11566,19 @@
       for(const b of hud.querySelectorAll('[data-flip316]'))b.onclick=()=>{draft353=true;flipArc316(b.dataset.flip316);queueSync348();};
       const slider305=hud.querySelector('[data-round301]'),lengthSlider309=hud.querySelector('[data-length309]');
       const radiusLabel311=hud.querySelector('[data-radiuslabel301]'),lengthLabel311=hud.querySelector('[data-lengthlabel309]');
-      const begin311=e=>{e.stopPropagation();sliderActive305=true;feedbackMemo311=null;sliderDirty311=true;};
-      const finish311=e=>{e.stopPropagation();if(!sliderActive305)return;sliderActive305=false;sliderDirty311=true;queueSync348();};
+      let aimHeld369=null;
+      function snapSliderAim369(kind,R,L){
+        if(!pen||connectMode247||activeDraft.three||activeDraft.shape||edgeEnabled354&&pen.edge354){aimHeld369=null;return null;}
+        const axis=exitDirection(),i=preTurnDir305??lastTurnDir305;
+        if(!axis||i===null||straight309(axis,unit(step(i)))){aimHeld369=null;return null;}
+        const turn=turnGeometry315(axis,unit(step(i)),R,L).turn*arcFlip316;
+        const base=Math.atan2(axis[1]*axisFlip316,axis[0]*axisFlip316),[lo,hi]=radiusBounds301();
+        const snap=aimDetent369(base,turn,R,L,kind,aimHeld369,lo,hi,maxLength315());
+        aimHeld369=snap?.target??null;
+        return snap;
+      }
+      const begin311=e=>{e.stopPropagation();aimHeld369=null;sliderActive305=true;feedbackMemo311=null;sliderDirty311=true;};
+      const finish311=e=>{e.stopPropagation();aimHeld369=null;if(!sliderActive305)return;sliderActive305=false;sliderDirty311=true;queueSync348();};
       for(const slider of [slider305,lengthSlider309]){
         slider.style.touchAction='pan-x';slider.addEventListener('pointerdown',begin311);
         slider.addEventListener('pointermove',e=>e.stopPropagation(),{passive:true});
@@ -11567,11 +11590,14 @@
       };
       slider305.oninput=e=>{draft353=true;exactR355=0;roundSlider301=Number(e.currentTarget.value)/1000;
         const [lo,hi]=radiusBounds301(),R=lastBuiltArc?.R;
-        if(R>=lo&&R<=hi&&Math.abs(lo+(hi-lo)*roundSlider301**2-R)<=.06){
+        const hit369=snapSliderAim369('radius',lo+(hi-lo)*roundSlider301**2,dpadLength300());
+        if(hit369){
+          exactR355=hit369.value;roundSlider301=Math.sqrt(clamp247((exactR355-lo)/(hi-lo)));e.currentTarget.value=Math.round(roundSlider301*1000);
+        }else if(R>=lo&&R<=hi&&Math.abs(lo+(hi-lo)*roundSlider301**2-R)<=.06){
           exactR355=R;roundSlider301=Math.sqrt((R-lo)/(hi-lo));e.currentTarget.value=Math.round(roundSlider301*1000);
         }
         radiusLabel311.textContent='R='+radius301().toFixed(2)+' ô';sliderActive305=true;sliderRadiusDirty311=sliderDirty311=true;queueSync348();};
-      lengthSlider309.oninput=e=>{draft353=true;setLength309(Number(e.currentTarget.value));lengthLabel311.textContent='L='+dpadLength300().toFixed(2)+' ô';sliderActive305=true;sliderDirty311=true;queueSync348();};
+      lengthSlider309.oninput=e=>{draft353=true;const raw369=Number(e.currentTarget.value);setLength309(raw369);const hit369=snapSliderAim369('length',radius301(),dpadLength300());if(hit369){segmentLength309=hit369.value;e.currentTarget.value=String(segmentLength309);}lengthLabel311.textContent='L='+dpadLength300().toFixed(2)+' ô';sliderActive305=true;sliderDirty311=true;queueSync348();};
       directions.forEach(([x,y],i)=>{
         if(i%2===0)return;const b=document.createElement('button');b.textContent='↑↗→↘↓↙←↖'[i];b.dataset.dir=i;b.style.gridArea=(y<0?1:2)+' / '+(x<0?1:2);b.className='grid-axis';
         let down=0,held=false,pointer=null,confirm353=null;
