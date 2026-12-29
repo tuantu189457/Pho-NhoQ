@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v372-exact-curve-diameter';
+    badge.id='build-version307';badge.textContent='v373-tap-curve-params';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -11701,7 +11701,7 @@
       initLid340();initBuildGrid360();hud=document.createElement('section');hud.id='lane237';hud.hidden=true;
       hud.innerHTML='<header class="dpadHeader315" style="display:flex;flex-wrap:nowrap"><button data-mode355="pad" aria-pressed="true">D-Pad</button><button data-mode355="tap" aria-pressed="false">3 chạm</button><button data-botoggle370 style="display:none">Bo cung</button><output style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></output><button type="button" hidden data-apply349 style="flex:none;font:700 10px system-ui;padding:2px 4px;border:1px solid;background:#0f172a;border-radius:5px;white-space:nowrap">Đặt</button><button type="button" data-dock282 style="flex:0 0 30px" aria-label="Thu gọn bảng xây đường" aria-expanded="true">▾</button></header>'+
         '<div class="tapRow355"><button data-tap="lanes">2 làn</button><button data-tap="down">T-</button><button data-tap="up">T+</button><button data-tap="flip" aria-label="Lật phía cong">↺</button><button data-tap="axis" aria-label="Đảo tiếp tuyến">⇄</button><button data-tap="straight">Thẳng</button><button data-tap="edge" aria-pressed="false">Mép</button><button data-tap="back">Lùi</button><button data-tap="done">Xong</button></div>'+
-        '<div data-bopanel370 style="display:none;flex-wrap:wrap;gap:3px;padding:3px;align-items:center"><span style="font-size:11px;flex-basis:100%"></span><button data-bo370="90">90°</button><button data-bo370="180">180°</button><button data-bo370="270">270°</button><button data-bo370="free">Tự do</button><button data-bo370="minus">R−</button><button data-bo370="plus">R+</button><button data-bo370="copy">Lấy R</button></div>'+
+        '<div data-bopanel370 style="display:none;flex-wrap:wrap;gap:3px;padding:3px;align-items:center"><span style="font-size:11px;flex-basis:100%"></span><button data-bo370="90">90°</button><button data-bo370="180">180°</button><button data-bo370="270">270°</button><button data-bo370="free">Tự do</button><button data-bo370="minus">R−</button><button data-bo370="plus">R+</button><button data-bo370="copy">Lấy R</button><button type="button" data-boparams373 aria-expanded="false">Thông số bo</button></div>'+
         '<div class="compass"></div><div class="controls">'+
         '<div class="lane-width" style="grid-template-columns:repeat(4,minmax(0,1fr)) repeat(2,minmax(20px,.6fr))"><button data-count="2">2 làn</button><button data-count="22" title="4 làn · hai chiều, mỗi chiều 2 làn">2+2</button><button data-count="44" title="8 làn · hai chiều, mỗi chiều 4 làn">4+4</button><button data-count="1">1 làn</button><button data-flip316="curve" aria-label="Đảo chiều xoắn">↺</button><button data-flip316="axis" aria-label="Đảo hướng xuất phát">⇄</button></div>'+
         '<div class="mainRow315"><button data-grade="up">Đẩy lên</button><button data-grade="flat">Giữ ngang</button><button data-grade="down">Hạ thấp</button></div>'+
@@ -11709,7 +11709,65 @@
         '<div class="round245"><label for="round301">Bo gấp</label><input id="round301" data-round301 type="range" min="0" max="1000" step="1" value="350"><span><span data-radiuslabel301></span> <button type="button" data-curveparams372 aria-expanded="false" style="font-size:10px;min-height:0;padding:2px 4px;touch-action:manipulation">Thông số bo</button></span></div>'+
         '<div class="round245"><label for="length309">Chiều dài</label><input id="length309" data-length309 type="range" min="0.5" max="12" step="0.05" value="1.5"><span><span data-lengthlabel309></span> <button type="button" data-loop355 style="touch-action:manipulation;font-size:10px;min-height:0;height:17px;padding:0 3px">270°</button></span></div>'+
         '<div class="mergeRow353"><button type="button" data-overlap334>Tách chồng lấn</button><button type="button" data-auto353></button><button type="button" data-edge354></button></div></div>';
-      hud.querySelector('[data-botoggle370]').onclick=()=>boAction370('toggle');
+      const boBox373=hud.querySelector('[data-bopanel370]'),boButton373=boBox373.querySelector('[data-boparams373]');
+      const boForm373=document.createElement('div');
+      boForm373.style.cssText='display:none;flex-basis:100%;width:100%;box-sizing:border-box;flex-wrap:wrap;gap:4px;align-items:center;padding:5px;border:1px solid #64748b;border-radius:6px;color:#fff;font:11px system-ui';
+      boForm373.innerHTML='<label style="display:flex;align-items:center;gap:3px">Góc (°) <input type="number" inputmode="decimal" data-ba373 min="3" max="270" step="any" style="width:62px;color:#111;background:#fff"></label><label style="display:flex;align-items:center;gap:3px">D (ô) <input type="number" inputmode="decimal" data-bd373 min="0" step="any" style="width:62px;color:#111;background:#fff"></label><div data-bs373 style="width:100%;font-size:11px"></div><button type="button" data-bc373>Lấy thông số</button><button type="button" data-bapply373>Áp dụng</button><button type="button" data-bclose373>Đóng</button>';
+      boBox373.appendChild(boForm373);
+      const ba373=boForm373.querySelector('[data-ba373]'),bd373=boForm373.querySelector('[data-bd373]'),bs373=boForm373.querySelector('[data-bs373]'),apply373=boForm373.querySelector('[data-bapply373]');
+      const read373=()=>{
+        const angle=ba373.valueAsNumber,D=bd373.valueAsNumber,R=D/2,rad=angle*Math.PI/180;
+        const chord=D*Math.sin(rad/2),h=R*(1-Math.cos(rad/2));
+        const ok=Number.isFinite(angle)&&Number.isFinite(D)&&angle>=3&&angle<=270&&D>0&&chord>=.05&&h>=.002;
+        return {angle,D,R,rad,chord,h,ok};
+      };
+      const refresh373=()=>{
+        const p=read373(),b=activeDraft.p2;
+        const fixed=!!(b?.s||b?.edge354||b?.head276||b?.anchor||b?.tangent);
+        const mismatch=!!(pen&&b&&Math.abs(dist(pen.p,b.p)-p.chord)>1e-5);
+        const blocked=fixed&&mismatch;
+        bs373.textContent=!p.ok?'Nhập góc 3–270° và D hợp lệ':blocked?'Hai đầu không khớp: cần khoảng cách '+p.chord.toFixed(3)+' ô': 'R='+p.R.toFixed(3)+' ô · L='+(p.R*p.rad).toFixed(3)+' ô'+(mismatch?' · Dời đầu tự do':'');
+        apply373.disabled=!p.ok||!pen||!b||blocked;
+      };
+      const show373=open=>{
+        boForm373.style.display=open?'flex':'none';boButton373.setAttribute('aria-expanded',String(open));
+        if(open){
+          const a=activeDraft,s=a.shape?.stroke;
+          if(circle354(s)){ba373.value=String(Number(((s.arc242.span||1)*90).toFixed(8)));bd373.value=String(Number((2*dist(s.from,s.arc242.center)).toFixed(8)));}
+          else{ba373.value='180';bd373.value=pen&&a.p2?String(Number(dist(pen.p,a.p2.p).toFixed(8))):'';}
+          refresh373();
+        }
+        layout252();
+      };
+      boButton373.onclick=()=>show373(boForm373.style.display==='none');
+      boForm373.querySelector('[data-bclose373]').onclick=()=>show373(false);
+      ba373.oninput=bd373.oninput=refresh373;
+      boForm373.querySelector('[data-bc373]').onclick=()=>{
+        if(!(lastArcR>0&&lastArcL>0))return toast('Chọn cung có sẵn và lấy R trước');
+        ba373.value=String(Number((lastArcL/lastArcR*180/Math.PI).toFixed(8)));bd373.value=String(Number((2*lastArcR).toFixed(8)));refresh373();
+      };
+      apply373.onclick=()=>{
+        const a=activeDraft,b=a.p2,p=read373();
+        if(!p.ok||!pen||!b)return toast('Chấm đủ hai đầu cung trước');
+        if(edgeEnabled354||a.refChain||pen.edge354||b.edge354)return toast('Tắt Mép trước khi đặt thông số chính xác');
+        const oldChord=dist(pen.p,b.p);if(oldChord<.05)return toast('Hai đầu quá gần');
+        const mismatch=Math.abs(oldChord-p.chord)>1e-5;
+        if(mismatch&&(b.s||b.edge354||b.head276||b.anchor||b.tangent))return toast('Không dời đầu nối đã gắn');
+        const axis=unit(delta(pen.p,b.p)),to=mismatch?add(pen.p,axis,p.chord):b.p;
+        if(!isInBounds(...to.map(Math.round)))return toast('Cung nằm ngoài bản đồ');
+        const side=a.curveSide||side358(pen.p,b.p,a.p1?.p||mix(pen.p,b.p,.5))||1;
+        const mid=add(mix(pen.p,to,.5),normal(axis),-side*p.h);
+        const arc=circleThrough358(pen.p,to,mid);
+        if(!arc||Math.abs((arc.span||1)*90-p.angle)>1e-5||Math.abs(dist(pen.p,arc.center)-p.R)>1e-5||!validArc({from:pen.p,to,h0:pen.h,h1:b.h,laneCount,arc242:arc}))return toast('Thông số vượt giới hạn cung hoặc số làn');
+        const old={...a};
+        a.p2=mismatch?{p:to,h:b.h}:b;a.straight=false;a.forceCircle370=true;a.preferCircle358=true;a.radiusMatch365=false;a.perfectArc358=null;a.curveSide=side;
+        a.p1={p:mid,h:(pen.h+b.h)/2};buildTap355();
+        const result=a.shape?.stroke;
+        if(!circle354(result)||Math.abs(dist(result.from,result.arc242.center)-p.R)>1e-5||Math.abs((result.arc242.span||1)*90-p.angle)>1e-5){Object.assign(a,old);tapUI355();return toast('Không thể giữ chính xác cung này');}
+        show373(false);tapUI355();
+      };
+      for(const ev of ['pointerdown','pointermove','pointerup','touchstart','touchmove','touchend'])boForm373.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
+      hud.querySelector('[data-botoggle370]').onclick=()=>{if(activeDraft.bo370)show373(false);boAction370('toggle');};
       for(const b of hud.querySelectorAll('[data-bo370]'))b.onclick=()=>boAction370(b.dataset.bo370);
       hud.querySelector('[data-apply349]').onclick=()=>activeDraft.three?applyTapHeight357():applyAimHeight349();
       const dock=hud.querySelector('[data-dock282]');
