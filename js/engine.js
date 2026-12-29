@@ -70,7 +70,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v395-metro-highway-dpad';
+    badge.id='build-version307';badge.textContent='v396-metro-compact-grid-ray';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -11247,6 +11247,7 @@
     try{buildGridEnabled360=localStorage.getItem(buildGridKey360)!=='0';}catch(_){}
     function buildGridVisible360(){
       if(!buildGridEnabled360||state.undergroundView||cityView173)return false;
+      if(state.tool==='metro_rail')return true;
       if(state.tool==='lane237')return !!hud&&!hud.hidden&&!hud.classList.contains('dockFold282');
       return state.tool==='select'&&!!edit&&!!menu&&!menu.hidden;
     }
@@ -16823,6 +16824,7 @@
   }
   function railGrade395(dz,flat=false){
     if(!anchor390||end392?.locked)return;
+    dirty313=true;
     railZ395=flat?anchor390.z:Math.max(1,Math.min(10,(railZ395??anchor390.z)+dz));
     if(end392){end392={...end392,z:railZ395};refresh392();}else controls392();
   }
@@ -16904,6 +16906,7 @@
     return {sky:true,start,end,tiles,total:tiles.length*BUILDINGS.metro_rail.cost,tool:'metro_rail',error};
   }
   function refresh392(){
+    dirty313=true;
     if(!anchor390||!end392)return;
     plan187=skyPlan390(anchor390,end392);
     if(!plan187){updateModeBanner('Chạm điểm cuối');return;}
@@ -16912,6 +16915,7 @@
     btn.disabled=!!plan187.error;btn.style.opacity=plan187.error?'.4':'';btn.style.pointerEvents='';
   }
   function tapSky390(tx,ty,world){
+    dirty313=true;
     let hit=null,miss=24;
     if(world)for(const e of ends392(metro187())){
       const q=lift392(e),d=Math.hypot(q.x-world.x,q.y-world.y)*state.cam.zoom;
@@ -16932,17 +16936,21 @@
       const p=panel392=document.createElement('div');
       p.id='rail392';
       p.innerHTML=`<style>
-        #rail392:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:7px;position:fixed;bottom:calc(57px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:130;width:min(420px,calc(100vw - 24px));box-sizing:border-box;background:#22333cf7;color:#fff;border:1px solid #94adad;border-radius:10px;padding:8px;box-shadow:0 3px 10px #0003;font:700 13px system-ui;touch-action:none;user-select:none}
-        @media (orientation:landscape){#rail392:not([hidden]){left:calc(66px + env(safe-area-inset-left,0px));bottom:calc(57px + env(safe-area-inset-bottom,0px));transform:none;width:min(460px,calc(100vw - 86px));}}
-        #rail392 button{background:#4c7f78;color:#fff;border:1px solid #769e98;border-radius:7px;min-height:46px;padding:5px 2px;font:800 13px system-ui;touch-action:manipulation;white-space:nowrap}
+        #rail392:not([hidden]){display:grid;grid-template-columns:71px repeat(3,minmax(0,1fr));align-items:center;gap:4px;position:fixed;bottom:calc(57px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:130;width:min(328px,calc(100vw - 20px));box-sizing:border-box;background:#22333cf7;color:#fff;border:1px solid #94adad;border-radius:9px;padding:5px;box-shadow:0 3px 10px #0003;font:700 11px system-ui;touch-action:none;user-select:none}
+        @media (orientation:landscape){#rail392:not([hidden]){left:calc(82px + env(safe-area-inset-left,0px));bottom:calc(57px + env(safe-area-inset-bottom,0px));transform:none;width:min(328px,calc(100vw - 100px));}}
+        #rail392 button{background:#4c7f78;color:#fff;border:1px solid #769e98;border-radius:5px;min-height:30px;padding:2px;font:750 11px system-ui;touch-action:manipulation;white-space:nowrap;min-width:0}
         #rail392 button:active:not(:disabled){background:#90e1cb;color:#143f39}
         #rail392 button:disabled{opacity:.4}
-        #rail392 .rail-compass395{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;touch-action:none}
-        #rail392 .rail-compass395 button{font-size:25px;min-height:48px;touch-action:none}
-        #rail392 .rail-actions395{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
-        #rail392 .rail-bend394{grid-column:1/-1;display:flex;gap:9px;align-items:center;min-width:0}
-        #rail392 input{flex:1;min-width:0;width:100%;height:44px;margin:0;accent-color:#90e1cb;touch-action:none}
-        #rail392 output{grid-column:1/-1;display:block;color:#abf5d5;white-space:nowrap;text-align:left;font-variant-numeric:tabular-nums;cursor:grab;padding:5px 8px;background:#30454d;border-radius:5px;touch-action:none}
+        #rail392 .rail-compass395{grid-column:1;grid-row:2/4;display:grid;grid-template-columns:repeat(2,34px);grid-template-rows:repeat(2,34px);gap:3px;touch-action:none}
+        #rail392 .rail-compass395 button{font-size:20px;min-height:0;width:34px;height:34px;touch-action:none}
+        #rail392 > [data-step="1"]{grid-column:2;grid-row:2}
+        #rail392 > [data-level394]{grid-column:3;grid-row:2}
+        #rail392 > [data-step="-1"]{grid-column:4;grid-row:2}
+        #rail392 .rail-actions395{grid-column:2/-1;grid-row:4;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+        #rail392 [data-done395]{background:#23695c}
+        #rail392 .rail-bend394{grid-column:2/-1;grid-row:3;display:flex;gap:5px;align-items:center;min-width:0}
+        #rail392 input{flex:1;min-width:0;width:100%;height:30px;margin:0;accent-color:#90e1cb;touch-action:none}
+        #rail392 output{grid-column:1/-1;grid-row:1;display:block;color:#abf5d5;white-space:nowrap;text-align:left;font-variant-numeric:tabular-nums;cursor:grab;padding:3px 5px;background:#30454d;border-radius:4px;touch-action:none}
         #rail392 output:before{content:"⋮  METRO · ";color:white;padding-right:3px}
       </style><output title="Kéo để di chuyển bảng"></output><div class="rail-compass395"><button type="button" data-dir395="0" aria-label="Tây Bắc">↖</button><button type="button" data-dir395="1" aria-label="Đông Bắc">↗</button><button type="button" data-dir395="2" aria-label="Tây Nam">↙</button><button type="button" data-dir395="3" aria-label="Đông Nam">↘</button></div><button type="button" data-step="1">Đẩy lên</button><button type="button" data-level394>Giữ ngang</button><button type="button" data-step="-1">Hạ thấp</button><div class="rail-bend394"><label for="bend392">Uốn</label><input id="bend392" type="range" min="-100" max="100" value="0" aria-label="Uốn ray trái hoặc phải"></div><div class="rail-actions395"><button type="button" data-place395>Đặt</button><button type="button" data-join395>Nối</button><button type="button" data-done395>Xong</button></div>`;
       document.body.appendChild(p);
@@ -17291,6 +17299,47 @@
     anchor390=tail&&!joined?{...tail,locked:true}:null;roadYardDirty=true;
     plan187=null;roadDecorCache49.clear();playSfx('ting');saveGame();updateHUD();updateModeBanner(skyMode390?(anchor390?'Chạm điểm cuối':'Chạm điểm đầu'):bName(tool),false);
   }
+  // Metro construction guide: same world-space tangent and ground projection as highway.
+  // Visual only; existing metro geometry, endpoint matching and saves stay unchanged.
+  function railRay396(g,p,dx,dy,ends,alpha=1){
+    const n=Math.hypot(dx,dy);if(n<1e-6)return;
+    dx/=n;dy/=n;
+    const b=getActiveBounds(),u=1/state.cam.zoom;
+    let length=8;
+    for(const [v,d] of [[p.tx,dx],[p.ty,dy]]){
+      if(d>1e-6)length=Math.min(length,(b.max-v)/d);
+      else if(d< -1e-6)length=Math.min(length,(b.min-v)/d);
+    }
+    let hit=null;
+    for(const q of ends){
+      if(Math.abs(q.z-p.z)>.125)continue;
+      const x=q.tx-p.tx,y=q.ty-p.ty,t=x*dx+y*dy;
+      if(t>.05&&t<=length&&Math.abs(x*dy-y*dx)<.07){length=t;hit=q;}
+    }
+    if(length<.05)return;
+    const point=(t,side=0,h=p.z)=>{
+      const q=gridToIso(p.tx+dx*t-dy*side,p.ty+dy*t+dx*side);
+      return {x:q.x,y:q.y-h*lanes237.rise};
+    };
+    const line=(a,b,rgb,opacity,width,dash=[],fade=true)=>{
+      if(Math.hypot(a.x-b.x,a.y-b.y)<1e-6)return;
+      const grad=g.createLinearGradient(a.x,a.y,b.x,b.y);
+      grad.addColorStop(0,'rgba('+rgb+','+(opacity*alpha)+')');
+      grad.addColorStop(1,'rgba('+rgb+','+(fade?0:opacity*alpha)+')');
+      g.strokeStyle=grad;g.lineWidth=width*u;g.setLineDash(dash.map(v=>v*u));
+      g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke();
+    };
+    g.save();g.globalAlpha=1;g.lineCap='butt';
+    if(Math.abs(p.z)>.1)line(point(0,0,0),point(length,0,0),'15,23,42',.42,1,[4,5],!hit);
+    line(point(0),point(length),'249,115,22',.95,1.8,[],!hit);
+    line(point(0,-.195),point(length,-.195),'56,189,248',.65,1.2,[6,4],!hit);
+    line(point(0,.195),point(length,.195),'251,191,36',.65,1.2,[6,4],!hit);
+    if(hit){
+      const q=lift392(hit);g.setLineDash([]);g.strokeStyle='#67fada';g.lineWidth=1.5*u;
+      g.beginPath();g.arc(q.x,q.y,10*u,0,Math.PI*2);g.stroke();
+    }
+    g.restore();
+  }
   function snap187(g,vis,night){
     const m=metro187();g.save();g.lineCap='round';
     if(skyMode390){
@@ -17299,7 +17348,16 @@
         g.beginPath();g.arc(q.x,q.y,7/z,0,Math.PI*2);g.fillStyle=c;g.fill();g.lineWidth=1.5/z;g.strokeStyle='#153842';g.stroke();
         g.font='bold '+(11/z)+'px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#173943';g.fillText(text,q.x,q.y);
       };
-      for(const p of ends392(m))mark(p,'#94f5ff','+');
+      const ends=ends392(m);
+      if(anchor390){
+        if(anchor390.locked)railRay396(g,anchor390,anchor390.dx,anchor390.dy,ends);
+        else if(!end392)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]])railRay396(g,anchor390,dx,dy,ends,.55);
+        if(end392&&!end392.locked){
+          const tip=plan187?.sky?plan187.tiles.at(-1)?.curve392?.at(-1):null;
+          railRay396(g,end392,tip?.dx??end392.tx-anchor390.tx,tip?.dy??end392.ty-anchor390.ty,ends);
+        }
+      }
+      for(const p of ends)mark(p,'#94f5ff','+');
       if(anchor390){
         const p=gridToIso(anchor390.tx,anchor390.ty),skyZ390=anchor390.z*lanes237.rise;
         g.strokeStyle='#055c65';g.lineWidth=1.5/state.cam.zoom;g.setLineDash([4,3]);
