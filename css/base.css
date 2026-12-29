@@ -3439,3 +3439,11 @@ button,[role=button]{touch-action:manipulation}
 #laneActions237 .panelGrip350{pointer-events:auto;touch-action:none}
 @media(max-height:520px) and (orientation:landscape){#lane237{grid-template-columns:62px minmax(0,1fr);gap:3px;padding:3px;font-size:10px}#lane237 .compass{grid-template:29px 29px/29px 29px;gap:3px}#lane237 .compass button{width:29px;height:29px;font-size:19px}#lane237 button,#laneActions237 button{min-height:24px;padding:2px 4px}#lane237 input[type=range]{min-height:20px}#lane237 .controls{gap:2px}#lane237 [data-dock282]{min-height:22px}#lane237 output{line-height:1.15}#lane237 .round245{gap:2px}#lane237 .lane-width button{white-space:nowrap}}
 @media(max-width:340px){#lane237{grid-template-columns:62px minmax(0,1fr);font-size:10px}#lane237 .compass{grid-template:29px 29px/29px 29px}#lane237 .compass button{width:29px;height:29px;font-size:19px}}
+
+#lane237 [data-mode355]{font:700 10px system-ui;flex:none;white-space:nowrap;min-height:21px;padding:1px 4px;touch-action:manipulation}
+#lane237 .tapRow355,#lane237.three355 :is(.controls,.compass,[data-apply349],[data-dock282]){display:none!important}
+#lane237.three355 .tapRow355{display:grid!important;grid-column:1/-1;grid-template-columns:1.2fr .8fr .8fr 1.3fr 1fr 1fr;gap:3px}
+#lane237 .tapRow355 button{touch-action:manipulation;white-space:nowrap;font-size:11px;padding:2px}
+#lane237 [data-mode355][aria-pressed=true],#lane237 [data-tap=done]{background:#167568;color:white}
+#lane237.three355 output{font-size:10px}
+#city-canvas{touch-action:none}
