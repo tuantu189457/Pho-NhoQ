@@ -70,7 +70,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v386-tunnel-shoulders';
+    badge.id='build-version307';badge.textContent='v387-cheems-wall';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -10691,6 +10691,48 @@
       return night?{road:'#202938',wall:'#58636e',shoulder:'#303c4d'}:
         {road:'#364451',wall:'#ccc5a9',shoulder:'#52606a'};
     }
+    // One small stencil atlas shared by every underpass.
+    let stencil387;
+    function cheems387(){
+      if(stencil387)return stencil387;
+      const cv=document.createElement('canvas');cv.width=120;cv.height=100;
+      const g=cv.getContext('2d');g.lineJoin=g.lineCap='round';
+      const ink='#402821',cream='#fff0cb';
+      function art(d,c,stroke,w){
+        const p=new Path2D(d);
+        if(c){g.fillStyle=c;g.fill(p);}
+        if(stroke){g.strokeStyle=stroke;g.lineWidth=w;g.stroke(p);}
+      }
+      art('M5 61L26 43L15 43L45 21L37 35L93 12L86 30L115 23L98 49L111 51L89 65L92 78L13 80L24 64Z','#116466');
+      art('M8 36L19 32L19 21L24 31L35 30L25 36L26 46L20 38Z M94 60L101 57L103 48L106 56L116 58L107 62L105 70L101 62Z','#ffce51');
+      const dog='M40 75Q15 63 29 39Q33 32 44 26Q47 17 50 11Q52 7 58 12Q65 9 72 10Q81 4 81 17Q85 21 85 25L91 30Q94 37 82 38L79 62L92 66Q96 71 89 71L79 70L86 76Q96 78 91 83Q83 87 71 75L57 76L59 87Q64 94 52 93Q48 92 47 78Z';
+      art(dog,null,'#fff7db',8);art(dog,'#e89436',ink,3);
+      art('M28 46Q31 69 46 69L43 55L52 64L54 89L50 89L48 76Q22 68 28 46M33 39L44 29Q50 47 74 40Q47 56 33 39','#ac5128');
+      art('M49 29Q61 35 68 28Q72 24 78 26L88 31Q87 36 80 37L76 62L71 67L63 60L56 70L53 52Q71 56 74 41Q59 46 49 29','#ffdf99');
+      art('M58 75L64 62L71 74Z M79 65L90 69L78 68Z M53 18L54 12L62 16L57 23Z','#79402a');
+      art('M66 22Q71 19 76 22M71 32Q76 36 83 33M55 58L57 76M68 66L71 75M77 61L78 70',null,ink,2.8);
+      art('M83 28Q92 26 92 33L87 36L82 32Z','#261e1d');
+      return stencil387=cv;
+    }
+    function mural387(shape,first,last,at){
+      const span=last-first;
+      if(span<.23)return;
+      const n=Math.max(1,Math.floor(span/2.8));
+      for(let i=0;i<n;i++){
+        const mid=first+span*(i+.5)/n,step=span*.23/n;
+        let best=null;
+        for(const d of [mid,mid-step,mid+step]){
+          const base=at(d,0),top=at(d,1),a=at(d-.08,1),b=at(d+.08,1);
+          const dx=b[0]-a[0],slope=(b[1]-a[1])/dx;
+          if(Math.abs(dx)<1.2||Math.abs(slope)>1.3)continue;
+          const room=Math.abs(dx)*Math.min(d-first,last-d)/.08;
+          const h=Math.min((base[1]-top[1])*.97,room/1.22);
+          if(h<4.3||best&&h<best.h*1.2)continue;
+          best={x:(base[0]+top[0])/2,y:(base[1]+top[1])/2,h,slope};
+        }
+        if(best)(shape.dogs387??=[]).push(best);
+      }
+    }
     function tunnelShape340(l){
       let cache=geometry340.get(l);
       if(!cache)geometry340.set(l,cache=[]);
@@ -10757,6 +10799,7 @@
           };
           const block=(name,a,b,y,h)=>path(name,[onWall(a,y),onWall(b,y),onWall(b,h),onWall(a,h)],true);
           if(rows.some(q=>q.h<-.36)){
+            mural387(shape,first,last,onWall);
             const heights=[.47,.61,.42,.74,.57,.44,.64,.48,.79,.55];
             for(let i=Math.floor(first/.19);i*.19<last;i++){
               const a=Math.max(first,i*.19),b=Math.min(last,i*.19+.18),h=heights[i%10];
@@ -10945,6 +10988,11 @@
         ctx.fillStyle=night?'#ffd07c':'#fbe2a7';paintShape(s,'windows385');
         ctx.fillStyle=night?'#176477':'#218e91';paintShape(s,'river385');
         ctx.setLineDash([]);ctx.lineWidth=.85;ctx.strokeStyle='#ff9e49';paintShape(s,'sun385',true);
+        for(const {x,y,h,slope} of s.dogs387||[]){
+          ctx.save();ctx.translate(x,y);ctx.transform(1,slope,0,1,0,0);
+          if(night)ctx.globalAlpha*=.82;
+          ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='medium';ctx.drawImage(cheems387(),-.6*h,-.5*h,1.2*h,h);ctx.restore();
+        }
         ctx.restore();
       }
       stroke('base','#665f50',1.15);stroke('median','#acb09e',1.8);
