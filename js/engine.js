@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v369-bridge-move-loupe';
+    badge.id='build-version307';badge.textContent='v369-curve-ruler-compass';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -6702,7 +6702,7 @@
       hud.querySelector('[data-tap="done"]').disabled=false;
       dirty313=true;
     }
-    function moveTap355(i,world){
+    function moveTap355(i,world,rulerTap369=false){
       const a=activeDraft;
       const old0=pen?.p,old2=a.p2?.p,old1=a.p1?.p;
       if(i!==1&&a.perfectArc358){a.preferCircle358=true;a.perfectArc358=null;}
@@ -6718,6 +6718,7 @@
         a.p1=ground355(world,a.p1?.h??pen.h);a.straight=false;a.preferCircle358=false;a.axisOverride358=false;
         if(a.p2){const side=side358(pen.p,a.p2.p,a.p1.p);if(side)a.curveSide=side;}
       }else {a.p2=snapEnd357(world);if(a.p2.s||a.p2.edge354)a.height=a.p2.h;}
+      if(rulerTap369&&!freeMove369&&curveRuler369){if(i===0)pen=curveRuler369.softPoint(pen,world);else if(i===1)a.p1=curveRuler369.softPoint(a.p1,world);else a.p2=curveRuler369.softPoint(a.p2,world);}
       a.radiusMatch365=false;
       if(i===1)ruler365=lock365=null;
       else if(i===0)pen=guide365(world,pen);
@@ -6730,9 +6731,9 @@
     }
     function tapPoint355(world){
       const a=activeDraft;
-      if(!pen)moveTap355(0,world);
-      else if(!a.p1&&!a.straight)moveTap355(1,world);
-      else moveTap355(2,world);
+      if(!pen)moveTap355(0,world,true);
+      else if(!a.p1&&!a.straight)moveTap355(1,world,true);
+      else moveTap355(2,world,true);
     }
     function endTap355(){
       const a=activeDraft,g=a.shape;
@@ -7147,6 +7148,7 @@
       }
       const q=hit?p:snap(p,0,.25);
       pen=hit?{...hit,h:Number.isFinite(hit.h)?hit.h:0}:{p:q===p?p.map(v=>Math.round(v*4)/4):q,h:0,anchor:p};
+      if(!hit){const rp=curveRuler369?.soft(p,0,world);if(rp)pen={...pen,p:rp};}
       pen.finger256=finger;
       pendingSlope='flat';dir=null;ghostTurn=0;stack=[];preTurnDir305=lastTurnDir305=null;previewUntil305=0;ghostMemo305=null;sync();
     }
@@ -11853,8 +11855,25 @@
       }
       ctx.restore();
     }
+
+    // V369 independent overlay adapter. Existing pointer handlers and road validation unchanged.
+    const curveRuler369=window.createCurveRuler369?.({
+      project,zoom:()=>state.cam.zoom,quant:quant248,
+      tier:()=>quant248(activeDraft.three?(activeDraft.p2?.h??activeDraft.height):(pen?nextHeight246(pen.h,dpadLength300()):0)),
+      hidden:()=>cityView173||state.undergroundView||tyMode110||document.body.classList.contains('is-loading'),
+      frame:()=>({cam:state.cam,vw,vh,dpr,halfH:ISO_HH,rect:()=>canvas.getBoundingClientRect(),tip:state.tool==='lane237'?(activeDraft.three?(activeDraft.p2||pen):pen):null}),
+      place:(x,y,h)=>{
+        const w=screenToWorld(x,y),finger=[w.x,w.y];let p=ground355(w,h).p,limit=12;
+        for(const q of heads276()){if(Math.abs(q.h-h)>.08)continue;const d=dist(project(q.p,q.h),finger)*state.cam.zoom;if(d<limit){p=q.p.slice();limit=d;}}
+        if(limit===12)for(const hit of pick(w,false,true,true)){
+          if(!hit.s||Math.abs(hit.h-h)>.08)continue;
+          const q=station355(hit,finger),d=dist(project(q.p,q.h),finger)*state.cam.zoom;if(d<limit){p=q.p.slice();limit=d;}
+        }
+        return p;
+      }
+    });
     const matches=(edge,end,s)=>Math.abs(dot(delta(edge.p,end.p),normal(edge.dir)))<width(s)*.72;
-    return {paintLens367,dragLayer355:()=>!!activeDraft.layer,priority340,halfGrid,buildGridVisible360,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost,rise,normalize,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
+    return {curveRuler369,paintLens367,dragLayer355:()=>!!activeDraft.layer,priority340,halfGrid,buildGridVisible360,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost,rise,normalize,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
   })();
 
   function curveDrawer215(grid){
@@ -35846,6 +35865,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     } catch (err) {
       hideLayer65();reportRender46(err);canvasFloor46=0;unwind46(0);
     } finally {
+      try{lanes237.curveRuler369?.draw();}catch(e){console.warn('[curve ruler]',e);}
       lanes237.paintLens367();
       add56('cpu',cpu56);try{reportProfile56(ts,_shouldRender);}catch(e){console.warn('[Profiler V148]',e);diagClear148();profile56.active=false;profile56.cur=null;}queueLoop148();
       if(_shouldRender){stutter58.lastFrameCost=performance.now()-loopStart58;if(!pacing60.menu&&state.speed!==0)scheduleWarm58();}
