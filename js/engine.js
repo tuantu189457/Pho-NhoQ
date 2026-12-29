@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v371-loop-diameter-ruler';
+    badge.id='build-version307';badge.textContent='v372-exact-curve-diameter';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -11706,7 +11706,7 @@
         '<div class="lane-width" style="grid-template-columns:repeat(4,minmax(0,1fr)) repeat(2,minmax(20px,.6fr))"><button data-count="2">2 làn</button><button data-count="22" title="4 làn · hai chiều, mỗi chiều 2 làn">2+2</button><button data-count="44" title="8 làn · hai chiều, mỗi chiều 4 làn">4+4</button><button data-count="1">1 làn</button><button data-flip316="curve" aria-label="Đảo chiều xoắn">↺</button><button data-flip316="axis" aria-label="Đảo hướng xuất phát">⇄</button></div>'+
         '<div class="mainRow315"><button data-grade="up">Đẩy lên</button><button data-grade="flat">Giữ ngang</button><button data-grade="down">Hạ thấp</button></div>'+
         '<div class="mainRow315"><button data-undo>Lùi 1 đốt</button><button data-connect247>Nối</button><button data-done>Xong</button></div>'+
-        '<div class="round245"><label for="round301">Bo gấp</label><input id="round301" data-round301 type="range" min="0" max="1000" step="1" value="350"><span data-radiuslabel301></span></div>'+
+        '<div class="round245"><label for="round301">Bo gấp</label><input id="round301" data-round301 type="range" min="0" max="1000" step="1" value="350"><span><span data-radiuslabel301></span> <button type="button" data-curveparams372 aria-expanded="false" style="font-size:10px;min-height:0;padding:2px 4px;touch-action:manipulation">Thông số bo</button></span></div>'+
         '<div class="round245"><label for="length309">Chiều dài</label><input id="length309" data-length309 type="range" min="0.5" max="12" step="0.05" value="1.5"><span><span data-lengthlabel309></span> <button type="button" data-loop355 style="touch-action:manipulation;font-size:10px;min-height:0;height:17px;padding:0 3px">270°</button></span></div>'+
         '<div class="mergeRow353"><button type="button" data-overlap334>Tách chồng lấn</button><button type="button" data-auto353></button><button type="button" data-edge354></button></div></div>';
       hud.querySelector('[data-botoggle370]').onclick=()=>boAction370('toggle');
@@ -11718,6 +11718,51 @@
       const slider305=hud.querySelector('[data-round301]'),lengthSlider309=hud.querySelector('[data-length309]');
       const radiusLabel311=hud.querySelector('[data-radiuslabel301]'),lengthLabel311=hud.querySelector('[data-lengthlabel309]');
       let aimHeld369=null;
+      // V372: exact numeric parameters reuse the existing circular D-Pad solver.
+      const paramButton372=hud.querySelector('[data-curveparams372]'),paramBox372=document.createElement('div');
+      paramBox372.dataset.curveparamsbox372='';
+      paramBox372.style.cssText='display:none;gap:4px;flex-wrap:wrap;align-items:center;padding:5px;border:1px solid #64748b;border-radius:6px;color:#fff;font:11px system-ui';
+      paramBox372.innerHTML='<label style="flex:1;min-width:95px">Góc bo (°) <input data-angle372 type="number" inputmode="decimal" min="0.01" max="270" step="any" style="width:62px;touch-action:manipulation"></label><label style="flex:1;min-width:95px">D (ô) <input data-diameter372 type="number" inputmode="decimal" min="0" step="any" style="width:62px;touch-action:manipulation"></label><span data-summary372 style="flex-basis:100%"></span><button type="button" data-copy372>Lấy thông số</button><button type="button" data-apply372>Áp dụng</button><button type="button" data-close372>Đóng</button>';
+      paramButton372.closest('.round245').after(paramBox372);
+      const angle372=paramBox372.querySelector('[data-angle372]'),diameter372=paramBox372.querySelector('[data-diameter372]'),summary372=paramBox372.querySelector('[data-summary372]');
+      const params372=()=>{
+        const a=angle372.valueAsNumber,D=diameter372.valueAsNumber,R=D/2,L=R*a*Math.PI/180,[lo,hi]=radiusBounds301();
+        const ok=Number.isFinite(a)&&Number.isFinite(D)&&a>0&&a<=270&&R>=lo-1e-9&&R<=hi+1e-9&&L>=.5;
+        return {a,D,R,L,ok,lo,hi};
+      };
+      const refreshParams372=()=>{
+        const p=params372();
+        summary372.textContent=p.ok?'R='+p.R.toFixed(3)+' ô · L='+p.L.toFixed(3)+' ô':'Góc 0–270° · D '+(p.lo*2).toFixed(2)+'–'+(p.hi*2).toFixed(2)+' ô · L ≥ 0.5';
+        paramBox372.querySelector('[data-apply372]').disabled=!p.ok;
+      };
+      const showParams372=open=>{
+        paramBox372.style.display=open?'flex':'none';paramButton372.setAttribute('aria-expanded',String(open));
+        if(open){angle372.value=String(Number((sweep309(dpadLength300(),radius301())*180/Math.PI).toFixed(8)));diameter372.value=String(Number((2*radius301()).toFixed(8)));refreshParams372();}
+        layout252();
+      };
+      paramButton372.onclick=()=>showParams372(paramBox372.style.display==='none');
+      paramBox372.querySelector('[data-close372]').onclick=()=>showParams372(false);
+      angle372.oninput=diameter372.oninput=refreshParams372;
+      paramBox372.querySelector('[data-copy372]').onclick=()=>{
+        if(!(lastArcR>0&&lastArcL>0)){toast('Chọn cung có sẵn và bấm Lấy R trước');return;}
+        diameter372.value=String(Number((2*lastArcR).toFixed(8)));angle372.value=String(Number((lastArcL/lastArcR*180/Math.PI).toFixed(8)));refreshParams372();
+      };
+      paramBox372.querySelector('[data-apply372]').onclick=()=>{
+        const p=params372();if(!p.ok)return;
+        if(connectMode247){toast('Thoát chế độ Nối để chỉnh cung');return;}
+        if(edgeEnabled354&&pen&&(pen.edge354||pen.anchor&&!pen.step251&&worldEdge366(pen,preTurnDir305??lastTurnDir305))){toast('Tắt Mép H để đặt cung tròn chính xác');return;}
+        exactR355=p.R;roundSlider301=Math.sqrt(clamp247((p.R-p.lo)/(p.hi-p.lo)));segmentLength309=p.L;
+        const axis=exitDirection();
+        if(axis&&(lastTurnDir305===null||straight309(axis,unit(step(lastTurnDir305))))){
+          let best=-Infinity;
+          for(const i of [1,3,5,7]){const score=dot(normal(axis),unit(step(i)));if(score>best){best=score;lastTurnDir305=i;}}
+        }
+        preTurnDir305=null;aimHeld369=null;draft353=true;sliderActive305=false;sliderRadiusDirty311=sliderDirty311=true;
+        arcMemo281=ghostMemo305=feedbackMemo311=null;rejectedArc310=null;previewUntil305=Infinity;
+        showParams372(false);queueSync348();
+        if(!axis)toast('Đã đặt R và góc · chọn đầu nối có hướng để dựng cung');
+      };
+      for(const ev of ['pointerdown','pointermove','pointerup','touchstart','touchmove','touchend'])paramBox372.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
       function snapSliderAim369(kind,R,L){
         if(!pen||connectMode247||activeDraft.three||activeDraft.shape||edgeEnabled354&&pen.edge354){aimHeld369=null;return null;}
         const axis=exitDirection(),i=preTurnDir305??lastTurnDir305;
