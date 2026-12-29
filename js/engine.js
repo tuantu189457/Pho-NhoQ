@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v370-arc-mirror-touch';
+    badge.id='build-version307';badge.textContent='v371-loop-diameter-ruler';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -6885,7 +6885,7 @@
       const a=activeDraft,u=1/state.cam.zoom,g=a.shape;
       ctx.save();
       if(handles&&a.three)paintLocalGrid360(ctx,a.p2||pen);
-      if(g){if(handles&&a.three)paintCircular358(ctx,u);paintArc310(ctx,g,u,true);}
+      if(g){if(handles&&a.three)paintCircular358(ctx,u);paintArc310(ctx,g,u,true);paintDiameter371(ctx,g.stroke,true);}
       if(edgeEnabled354&&g?.edge354){ctx.strokeStyle='#22d3ee';ctx.lineWidth=1.5*u;ctx.stroke(g.edge354.path);}
       if(handles){
         for(const q of [pen,a.p1,a.p2])plumbTap357(ctx,q,u);
@@ -10994,9 +10994,10 @@
         if(mirror370){const u=1/state.cam.zoom;
           if(mirror370.gs){for(const g of mirror370.gs)paintArc310(ctx,g,u);dot349(ctx,project(mirror370.I,0),'#fff',u,5,true);}
           return;}
-        if(reshape356){const r=reshape356,u=1/state.cam.zoom;paintLoop365(ctx,r,u);if(r.swipe&&r.drag?.points.length){ctx.save();ctx.strokeStyle='#22d3ee88';ctx.lineWidth=6*u;ctx.lineCap='round';ctx.beginPath();r.drag.points.forEach((p,i)=>{const q=project(p,r.drag.h);if(i)ctx.lineTo(...q);else ctx.moveTo(...q);});ctx.stroke();ctx.restore();}return;}
+        if(reshape356){const r=reshape356,u=1/state.cam.zoom;paintLoop365(ctx,r,u);paintDiameter371(ctx,r.g?.stroke,false,r.plan?.chain||null);if(r.swipe&&r.drag?.points.length){ctx.save();ctx.strokeStyle='#22d3ee88';ctx.lineWidth=6*u;ctx.lineCap='round';ctx.beginPath();r.drag.points.forEach((p,i)=>{const q=project(p,r.drag.h);if(i)ctx.lineTo(...q);else ctx.moveTo(...q);});ctx.stroke();ctx.restore();}return;}
         const q=edit.target351;
         drawGaugeWorld303(ctx,edit,q&&{center:q});
+        paintDiameter371(ctx,edit.s);
         return;
       }
       if(state.tool!=='lane237'||!pen)return;
@@ -11017,6 +11018,7 @@
       }
       if(cleanGhost348){
         if(!cleanGhost348.covered354)paintArc310(ctx,cleanGhost348,u,true);
+        paintDiameter371(ctx,cleanGhost348.stroke,true);
       }
       else if(preview?.list===state.lanes237&&preview.l){ctx.save();ctx.globalAlpha=.54;for(const part of preview.pieces||[preview.l])draw(ctx,part,night,'surface');ctx.restore();}
       paintAim359(ctx,cleanGhost348?.end||pen,cleanGhost348?.end?.tangent||unit(aimDirection349().map(v=>v*axisFlip316)),selectedAim349(),cleanGhost348?.stroke);
@@ -11168,6 +11170,53 @@
       const center=add(O,[(bx*yy-by*xy)/det,(by*xx-bx*xy)/det],1);
       const R=points.reduce((a,p)=>a+dist(center,p)/points.length,0);
       return Number.isFinite(R)&&R>=.1&&R<=30?{center,R}:null;
+    }
+
+    // v371: read-only diameter ruler for the whole connected curved chain.
+    let diameterMemo371=null;
+    function diameterFit371(seed,list,draft=false,explicit=null){
+      if(!seed?.arc242)return null;
+      if(diameterMemo371?.seed===seed&&diameterMemo371.list===list&&diameterMemo371.draft===draft&&diameterMemo371.explicit===explicit)return diameterMemo371.value;
+      const chain=explicit||chain365(seed,draft&&!list.includes(seed)?[...list,seed]:list).chain;
+      const rows=chain.flatMap((part,i)=>shapeRows356(part).slice(i?1:0));
+      const points=rows.map(q=>q.p);
+      let value=null;
+      if(points.length>=3){
+        const first=chain[0],a=first.arc242;
+        const exact=circle354(first)&&chain.every(part=>circle354(part)&&dist(part.arc242.center,a.center)<1e-5&&Math.abs(dist(part.from,part.arc242.center)-dist(first.from,a.center))<1e-5);
+        const fit=exact?{center:a.center,R:dist(first.from,a.center)}:fit365(points);
+        if(fit&&Number.isFinite(fit.R)&&fit.R>.05){
+          const error=Math.max(...points.map(p=>Math.abs(dist(fit.center,p)-fit.R)));
+          let sweep=0,last=null;
+          for(const p of points){
+            const v=delta(fit.center,p),angle=Math.atan2(v[1],v[0]);
+            if(last!==null)sweep+=Math.atan2(Math.sin(angle-last),Math.cos(angle-last));
+            last=angle;
+          }
+          if(Math.abs(sweep)>.15){
+            const h=rows.reduce((sum,q)=>sum+q.h,0)/rows.length;
+            value={center:fit.center,R:fit.R,h,approx:!exact&&error>Math.max(.005,fit.R*.005)};
+          }
+        }
+      }
+      diameterMemo371={seed,list,draft,explicit,value};return value;
+    }
+    function paintDiameter371(ctx,seed,draft=false,explicit=null){
+      const m=diameterFit371(seed,state.lanes237,draft,explicit);
+      if(!m)return;
+      const u=1/state.cam.zoom,v=[Math.SQRT1_2,-Math.SQRT1_2];
+      const A=project(add(m.center,v,-m.R),m.h),B=project(add(m.center,v,m.R),m.h),C=project(m.center,m.h);
+      const n=normal(unit(delta(A,B))),tick=5*u,label=(m.approx?'D ≈ ':'D = ')+(2*m.R).toFixed(2)+' ô';
+      ctx.save();ctx.globalAlpha=1;ctx.lineCap='round';ctx.lineJoin='round';
+      ctx.beginPath();ctx.moveTo(...A);ctx.lineTo(...B);
+      for(const p of [A,B]){ctx.moveTo(...add(p,n,-tick));ctx.lineTo(...add(p,n,tick));}
+      ctx.strokeStyle='rgba(30,20,35,.85)';ctx.lineWidth=3.5*u;ctx.stroke();
+      ctx.strokeStyle='#f472b6';ctx.lineWidth=1.6*u;ctx.stroke();
+      ctx.beginPath();ctx.arc(C[0],C[1],2.5*u,0,Math.PI*2);ctx.fillStyle='#f9a8d4';ctx.fill();
+      ctx.font='bold '+11*u+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+      const w=ctx.measureText(label).width+12*u;
+      ctx.fillStyle='rgba(30,20,35,.92)';ctx.beginPath();ctx.roundRect(C[0]-w/2,C[1]-25*u,w,18*u,5*u);ctx.fill();
+      ctx.fillStyle='#fbcfe8';ctx.fillText(label,C[0],C[1]-16*u);ctx.restore();
     }
     function mouth365(r,end){
       const s=end?r.chain.at(-1):r.chain[0],p=end?s.to:s.from,h=end?s.h1:s.h0;
