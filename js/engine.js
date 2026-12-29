@@ -70,7 +70,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v397-metro-ghost-grade';
+    badge.id='build-version307';badge.textContent='v398-metro-three-handles';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -16803,6 +16803,66 @@
     return {...gridToIso(tx,ty),tx,ty,axis,h,f,k,key:'sky:'+axis+':'+f+':'+k,sky:true,cells:[]};
   }
   let end392=null,bend392=0,level392=7.5,panel392,railZ395=null,railDelta397=0;
+  let railAdvanced398=false,railHandle398='B',railOffset398={x:0,y:0},railDrag398=null;
+  function railReset398(close=false){railOffset398={x:0,y:0};railHandle398='B';railDrag398=null;if(close)railAdvanced398=false;}
+  function railNodes398(){
+    return [['A',anchor390],['C',plan187?.sky?plan187.handle398:null],['B',end392]].filter(a=>a[1]);
+  }
+  function railOpen398(){
+    railAdvanced398=!railAdvanced398;
+    if(railAdvanced398&&anchor390&&!end392){
+      const d=anchor390.locked?[anchor390.dx,anchor390.dy]:railStep395(1);
+      end392={tx:anchor390.tx+d[0]*1.5,ty:anchor390.ty+d[1]*1.5,z:railZ395??anchor390.z};
+      refresh392();
+    }
+    dirty313=true;controls392();
+  }
+  function railMove398(k,tx,ty,snap=false){
+    if(!anchor390||!end392||!Number.isFinite(tx)||!Number.isFinite(ty))return false;
+    tx=Math.max(0,Math.min(MAP_SIZE-1,tx));ty=Math.max(0,Math.min(MAP_SIZE-1,ty));
+    if(k==='A'){
+      if(anchor390.locked)return false;
+      anchor390={...anchor390,tx,ty};
+    }else if(k==='C'){
+      const c=plan187?.sky&&plan187.handle398;if(!c)return false;
+      railOffset398={x:railOffset398.x+tx-c.tx,y:railOffset398.y+ty-c.ty};
+    }else{
+      const z=end392.z;let hit=null,dist=16/state.cam.zoom;
+      if(snap)for(const p of ends392(metro187())){
+        if(node392(p)===node392(anchor390)||Math.abs(p.z-z)>.125)continue;
+        const q=gridToIso(p.tx,p.ty),a=gridToIso(tx,ty),d=Math.hypot(q.x-a.x,q.y-a.y);
+        if(d<dist){hit=p;dist=d;}
+      }
+      end392=hit||{tx,ty,z};railZ395=end392.z;railDelta397=end392.z-anchor390.z;
+    }
+    refresh392();return true;
+  }
+  function railNudge398(i){
+    const p=railNodes398().find(a=>a[0]===railHandle398)?.[1];
+    if(!p)return;
+    const [dx,dy]=railStep395(i);
+    railMove398(railHandle398,p.tx+dx*.25,p.ty+dy*.25,false);
+  }
+  function railDown398(e){
+    if(!railAdvanced398||state.tool!=='metro_rail'||!skyMode390||!anchor390||!end392||activePointers.size||railDrag398)return false;
+    const w=screenToWorld(e.clientX,e.clientY);let best=null,dist=24/state.cam.zoom;
+    for(const [k,p] of railNodes398()){const q=lift392(p),d=Math.hypot(q.x-w.x,q.y-w.y);if(d<dist){best={k,p};dist=d;}}
+    if(!best)return false;
+    railHandle398=best.k;dirty313=true;controls392();
+    const p=best.p;
+    railDrag398={id:e.pointerId,k:best.k,sx:e.clientX,sy:e.clientY,tx:p.tx,ty:p.ty,z:p.z,changed:false};
+    try{canvas.setPointerCapture(e.pointerId);}catch(_){}
+    return true;
+  }
+  function railPointer398(e,finish=false,cancel=false){
+    const d=railDrag398;if(!d||d.id!==e.pointerId)return false;
+    const x=(e.clientX-d.sx)/state.cam.zoom,y=(e.clientY-d.sy)/state.cam.zoom;
+    if(!cancel&&(d.changed||Math.hypot(e.clientX-d.sx,e.clientY-d.sy)>3)){
+      d.changed=true;railMove398(d.k,d.tx+(x/ISO_HW+y/ISO_HH)/2,d.ty+(y/ISO_HH-x/ISO_HW)/2,finish);
+    }
+    if(finish||cancel)railDrag398=null;
+    return true;
+  }
   const railTarget397=(z,dz)=>Math.max(1,Math.min(10,z+dz));
   const railDirs395=[[-1,-1,'↖'],[1,-1,'↗'],[-1,1,'↙'],[1,1,'↘']];
   function railStep395(i){
@@ -16866,9 +16926,9 @@
     function pos(t){
       const u=1-t,amp=bend392*L*.0035;
       const profile=4*t*u*(start.locked?2*t:1)*(end.locked?2*u:1);
-      const off=profile*amp;
-      return {tx:u**3*start.tx+3*t*u*u*a[0]+3*t*t*u*b[0]+t**3*end.tx-uy*off,
-        ty:u**3*start.ty+3*t*u*u*a[1]+3*t*t*u*b[1]+t**3*end.ty+ux*off,z:start.z+(end.z-start.z)*t*t*(3-2*t)};
+      const off=profile*amp,handle=16*t*t*u*u;
+      return {tx:u**3*start.tx+3*t*u*u*a[0]+3*t*t*u*b[0]+t**3*end.tx-uy*off+handle*railOffset398.x,
+        ty:u**3*start.ty+3*t*u*u*a[1]+3*t*t*u*b[1]+t**3*end.ty+ux*off+handle*railOffset398.y,z:start.z+(end.z-start.z)*t*t*(3-2*t)};
     }
     const samples=[0];let last=pos(0),length=0;
     for(let i=1;i<=128;i++){
@@ -16876,7 +16936,7 @@
     }
     const count=Math.max(1,Math.ceil(length-1e-6)),points=[],tiles=[];
     let error='',j=1;
-    const route=[node392(start),node392(end),bend392,0].join('/');
+    const route=[node392(start),node392(end),bend392,(railOffset398.x||railOffset398.y)?[railOffset398.x,railOffset398.y].map(n=>n.toFixed(4)).join(','):0].join('/');
     for(let i=0;i<=count*8;i++){
       const d=i*length/(count*8);
       while(j<128&&samples[j]<d)j++;
@@ -16905,7 +16965,7 @@
         }
       }
     }
-    return {sky:true,start,end,tiles,total:tiles.length*BUILDINGS.metro_rail.cost,tool:'metro_rail',error};
+    return {sky:true,start,end,tiles,total:tiles.length*BUILDINGS.metro_rail.cost,tool:'metro_rail',error,handle398:pos(.5)};
   }
   function refresh392(){
     dirty313=true;
@@ -16925,7 +16985,7 @@
     }
     if(!hit&&!isInBounds(tx,ty))return toast('Chọn điểm trong bản đồ');
     if(!anchor390){
-      anchor390=hit||{tx,ty,z:level392};bend392=0;end392=null;railDelta397=0;railZ395=anchor390.z;
+      railReset398();anchor390=hit||{tx,ty,z:level392};bend392=0;end392=null;railDelta397=0;railZ395=anchor390.z;
       updateModeBanner('Chạm điểm cuối');return;
     }
     if(hit&&node392(hit)===node392(anchor390))return;
@@ -16953,9 +17013,16 @@
         #rail392 .rail-bend394{grid-column:2/-1;grid-row:3;display:flex;gap:5px;align-items:center;min-width:0}
         #rail392 input{flex:1;min-width:0;width:100%;height:30px;margin:0;accent-color:#90e1cb;touch-action:none}
         #rail392 output{grid-column:1/-1;grid-row:1;display:block;color:#abf5d5;white-space:nowrap;text-align:left;font-variant-numeric:tabular-nums;cursor:grab;padding:3px 5px;background:#30454d;border-radius:4px;touch-action:none}
+        #rail392 output{grid-column:1/4}
+        #rail392 [data-advanced398]{grid-column:4;grid-row:1;min-height:24px;font-size:17px;line-height:1}
+        #rail392 [data-advanced398][aria-expanded=true]{background:#23695c}
+        #rail392 .rail-edit398:not([hidden]){grid-column:1/-1;grid-row:5;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+        #rail392 .rail-edit398 button[aria-pressed=true]{background:#9de9cf;color:#163e39}
         #rail392 output:before{content:"⋮  METRO · ";color:white;padding-right:3px}
-      </style><output title="Kéo để di chuyển bảng"></output><div class="rail-compass395"><button type="button" data-dir395="0" aria-label="Tây Bắc">↖</button><button type="button" data-dir395="1" aria-label="Đông Bắc">↗</button><button type="button" data-dir395="2" aria-label="Tây Nam">↙</button><button type="button" data-dir395="3" aria-label="Đông Nam">↘</button></div><button type="button" data-step="1">Đẩy lên</button><button type="button" data-level394>Giữ ngang</button><button type="button" data-step="-1">Hạ thấp</button><div class="rail-bend394"><label for="bend392">Uốn</label><input id="bend392" type="range" min="-100" max="100" value="0" aria-label="Uốn ray trái hoặc phải"></div><div class="rail-actions395"><button type="button" data-place395>Đặt</button><button type="button" data-join395>Nối</button><button type="button" data-done395>Xong</button></div>`;
+      </style><output title="Kéo để di chuyển bảng"></output><button type="button" data-advanced398 aria-label="Nâng cao: ba điểm điều khiển" aria-expanded="false" title="Nâng cao">⋯</button><div class="rail-compass395"><button type="button" data-dir395="0" aria-label="Tây Bắc">↖</button><button type="button" data-dir395="1" aria-label="Đông Bắc">↗</button><button type="button" data-dir395="2" aria-label="Tây Nam">↙</button><button type="button" data-dir395="3" aria-label="Đông Nam">↘</button></div><button type="button" data-step="1">Đẩy lên</button><button type="button" data-level394>Giữ ngang</button><button type="button" data-step="-1">Hạ thấp</button><div class="rail-bend394"><label for="bend392">Uốn</label><input id="bend392" type="range" min="-100" max="100" value="0" aria-label="Uốn ray trái hoặc phải"></div><div class="rail-actions395"><button type="button" data-place395>Đặt</button><button type="button" data-join395>Nối</button><button type="button" data-done395>Xong</button></div><div class="rail-edit398" hidden><button type="button" data-handle398="A">A · Giữ đuôi</button><button type="button" data-handle398="C">C · Bo</button><button type="button" data-handle398="B">B · Đầu nối</button></div>`;
       document.body.appendChild(p);
+      p.querySelector('[data-advanced398]').onclick=railOpen398;
+      for(const b of p.querySelectorAll('[data-handle398]'))b.onclick=()=>{railHandle398=b.dataset.handle398;dirty313=true;controls392();};
       const grip=p.querySelector('output');
       let drag;
       grip.onpointerdown=e=>{
@@ -16971,16 +17038,16 @@
       window.addEventListener('resize',()=>{drag=null;p.removeAttribute('style');});
       for(const b of p.querySelectorAll('[data-dir395]')){
         let down=0,held=false,pointer=null;
-        b.onpointerdown=e=>{if(b.disabled)return;down=performance.now();held=false;pointer=e.pointerId;railAim395(+b.dataset.dir395);try{b.setPointerCapture(pointer);}catch(_){}};
+        b.onpointerdown=e=>{if(b.disabled)return;down=performance.now();held=false;pointer=e.pointerId;if(railAdvanced398)railNudge398(+b.dataset.dir395);else railAim395(+b.dataset.dir395);try{b.setPointerCapture(pointer);}catch(_){}};
         b.onpointerup=e=>{if(pointer!==e.pointerId)return;held=performance.now()-down>=150;pointer=null;};
         b.onpointercancel=()=>{pointer=null;held=true;};
-        b.onclick=e=>{if(held&&e.detail!==0){held=false;return;}held=false;if(e.detail===0)railAim395(+b.dataset.dir395);if(end392?.locked)return;railPlace395();};
+        b.onclick=e=>{if(railAdvanced398){if(e.detail===0&&pointer===null)railNudge398(+b.dataset.dir395);held=false;return;}if(held&&e.detail!==0){held=false;return;}held=false;if(e.detail===0)railAim395(+b.dataset.dir395);if(end392?.locked)return;railPlace395();};
       }
       for(const b of p.querySelectorAll('[data-step]'))b.onclick=()=>railGrade395(Number(b.dataset.step)*.25);
       p.querySelector('[data-level394]').onclick=()=>railGrade395(0,true);
       p.querySelector('[data-place395]').onclick=railPlace395;
       p.querySelector('[data-join395]').onclick=()=>{if(end392?.locked)railPlace395();};
-      p.querySelector('[data-done395]').onclick=()=>{anchor390=end392=plan187=null;railZ395=null;railDelta397=0;bend392=0;updateModeBanner('Chạm điểm đầu');};
+      p.querySelector('[data-done395]').onclick=()=>{railReset398(true);anchor390=end392=plan187=null;railZ395=null;railDelta397=0;bend392=0;updateModeBanner('Chạm điểm đầu');};
       for(const ev of ['pointerdown','pointermove','pointerup','touchstart','touchmove','touchend'])p.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
       p.querySelector('input').oninput=e=>{
         bend392=Math.abs(+e.target.value)<4?0:+e.target.value;refresh392();
@@ -16998,6 +17065,10 @@
     panel392.querySelector('[data-join395]').disabled=!plan187?.sky||!!plan187.error||!end392?.locked;
     panel392.querySelector('output').textContent='T'+anchor390.z+(anchor390.z===z?'':'→'+z);
     panel392.querySelector('input').value=bend392;
+    panel392.querySelector('[data-advanced398]').setAttribute('aria-expanded',String(railAdvanced398));
+    panel392.querySelector('.rail-edit398').hidden=!railAdvanced398;
+    for(const b of panel392.querySelectorAll('[data-handle398]')){b.setAttribute('aria-pressed',String(b.dataset.handle398===railHandle398));b.disabled=b.dataset.handle398==='C'&&!plan187?.sky;}
+    for(const b of panel392.querySelectorAll('[data-dir395]'))b.disabled=railAdvanced398&&railHandle398==='A'&&!!anchor390.locked;
   }
   function geometry392(a){
     if(a.art392)return a.art392;
@@ -17060,7 +17131,7 @@
       b.style.cssText='padding:6px 9px;font-size:12px;white-space:nowrap';
       document.querySelector('#mode-banner .banner-actions').prepend(b);
       b.onclick=()=>{
-        anchor390=plan187=drag187=end392=null;railZ395=null;railDelta397=0;skyMode390=!skyMode390;
+        railReset398(true);anchor390=plan187=drag187=end392=null;railZ395=null;railDelta397=0;skyMode390=!skyMode390;
         updateModeBanner(skyMode390?'Chạm điểm đầu':bName('metro_rail'));
       };
     }
@@ -17296,7 +17367,7 @@
     const next={...state.metro187};for(const a of check.tiles)next[a.key]=a.curve392||(check.station?2:1);
     const joined=check.sky&&end.locked;
     const tail=check.sky?check.tiles.at(-1).curve392.at(-1):null;
-    if(check.sky){level392=end.z;railZ395=joined?end.z:railTarget397(end.z,railDelta397);if(joined)railDelta397=0;end392=null;bend392=0;}
+    if(check.sky){railReset398(true);level392=end.z;railZ395=joined?end.z:railTarget397(end.z,railDelta397);if(joined)railDelta397=0;end392=null;bend392=0;}
     state.metro187=next;state.money-=check.total;state.stats.totalBuilt+=check.tiles.length;
     anchor390=tail&&!joined?{...tail,locked:true}:null;roadYardDirty=true;
     plan187=null;roadDecorCache49.clear();playSfx('ting');saveGame();updateHUD();updateModeBanner(skyMode390?(anchor390?'Chạm điểm cuối':'Chạm điểm đầu'):bName(tool),false);
@@ -17406,8 +17477,12 @@
         for(const y of [p.y,p.y-skyZ390]){g.beginPath();g.arc(p.x,y,6/state.cam.zoom,0,2*Math.PI);g.fillStyle='#67fada';g.fill();g.stroke();}
       }
       if(plan187?.sky)paintSky390(g,plan187.tiles,night,true);
-      if(anchor390)mark(anchor390,'#adf7d3','A');
-      if(plan187?.sky)mark(end392,'#ffdf83','B');
+      if(railAdvanced398){
+        for(const [k,p] of railNodes398()){
+          if(k===railHandle398){const q=lift392(p);g.beginPath();g.arc(q.x,q.y,12/state.cam.zoom,0,Math.PI*2);g.strokeStyle='#fff';g.lineWidth=2/state.cam.zoom;g.stroke();}
+          mark(p,k==='A'?'#adf7d3':k==='C'?'#9ad8ff':'#ffdf83',k==='A'&&p.locked?'A':k);
+        }
+      }else{if(anchor390)mark(anchor390,'#adf7d3','A');if(plan187?.sky)mark(end392,'#ffdf83','B');}
       g.restore();return;
     }
     if(plan187){
@@ -38334,6 +38409,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
   canvas.addEventListener('pointerdown', (e) => {
     ensureAudio();
+    if(railDown398(e))return;
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -38395,6 +38471,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   });
 
   canvas.addEventListener('pointermove', (e) => {
+    if(railPointer398(e))return;
     if(activePointers.size<2){
       if(state.tool==='erase'&&!cityView173&&!eraseAreaDrag377&&!lanes237.pickerActive252())eraseHover250=infrastructurePick250(screenToWorld(e.clientX,e.clientY));
       state.hoverTile = mlActive235()?mlInput235(screenToWorld(e.clientX,e.clientY)):screenToTile(e.clientX, e.clientY);
@@ -38555,6 +38632,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   });
 
   canvas.addEventListener('pointerup', (e) => {
+    if(railPointer398(e,true))return;
     const wasSingle = activePointers.size === 1, wasPinch61=activePointers.size===2&&activePointers.has(e.pointerId);
     activePointers.delete(e.pointerId);
     canvas.classList.remove('dragging');
@@ -38611,6 +38689,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
   });
   canvas.addEventListener('pointercancel', (e) => {
+    if(railPointer398(e,false,true))return;
     curveEraseDrag219=null;eraseAreaDrag377=null;
     stroke201=null;
     if(drag187&&roadDragging){plan187=null;updateModeBanner(bName(state.tool),false);}
@@ -39037,7 +39116,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
   function setTool(t) {
     stroke201=null;
-    plan187=null;drag187=null;anchor390=end392=null;railZ395=null;railDelta397=0;skyMode390=t==='metro_rail';
+    railReset398(true);plan187=null;drag187=null;anchor390=end392=null;railZ395=null;railDelta397=0;skyMode390=t==='metro_rail';
     if(retiredCommercial161.has(t)||(t===NOIR_BANK144.id&&!tyMode110))t='select';
     if(t!=='curve215')curveReset215();
     eraseAreaDrag377=null;eraseAreas377=[];
