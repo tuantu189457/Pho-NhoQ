@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v359-free-ray-colored-edges';
+    badge.id='build-version307';badge.textContent='v360-build-grid-overlay';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -6551,7 +6551,7 @@
       }
       for(const side of [-1,1]){
         const p=add(origin,n,side*half);
-        fade(project(p,h),project(add(p,run,length),h),side===-1?'56, 189, 248':'251, 191, 36',.35,1,[5,5]);
+        fade(project(p,h),project(add(p,run,Math.min(8,length)),h),side===-1?'56, 189, 248':'251, 191, 36',.58,1.3,[6,4]);
       }
       ctx.setLineDash([]);ctx.restore();
       if(hit)drawGaugeWorld303(ctx,f,hit,compact);
@@ -6597,7 +6597,7 @@
       straight.disabled=!pen;straight.setAttribute('aria-pressed',String(a.straight));
       for(const action of ['flip','axis'])hud.querySelector('[data-tap="'+action+'"]').disabled=!pen||!a.p2||!a.p1||a.straight;
       hud.querySelector('[data-tap="back"]').disabled=!pen;
-      hud.querySelector('[data-tap="done"]').disabled=!a.shape;
+      hud.querySelector('[data-tap="done"]').disabled=false;
       dirty313=true;
     }
     function moveTap355(i,world){
@@ -6625,7 +6625,7 @@
     }
     function endTap355(){
       const a=activeDraft,g=a.shape;
-      if(!g)return;
+      if(!g){setTool('select');return;}
       if(a.imported){
         if(g.merge342?.plan)return executeTrim314(g.merge342);
         const before=state.lanes237;
@@ -6705,6 +6705,7 @@
     function paintTap355(ctx,handles){
       const a=activeDraft,u=1/state.cam.zoom,g=a.shape;
       ctx.save();
+      if(handles&&a.three)paintLocalGrid360(ctx,a.p2||pen);
       if(g){if(handles&&a.three)paintCircular358(ctx,u);paintArc310(ctx,g,u,true);}
       const ref=edgeEnabled354&&(pen?.edge354||a.p2?.edge354);if(ref&&state.lanes237.includes(ref.s)){ctx.strokeStyle='#22d3ee';ctx.lineWidth=1.5*u;ctx.stroke(tapGuide356(ref));}
       if(handles){
@@ -9646,24 +9647,89 @@
       net.view277={x:cam.x,y:cam.y,zoom:cam.zoom,w:vw,h:vh,lanes,ground,levels,bores};
       return lanes;
     }
+    // V360: transient construction guides; never bake into terrain or saves.
+    const buildGridKey360='phonho_build_grid360';
+    let buildGridEnabled360=true;
+    try{buildGridEnabled360=localStorage.getItem(buildGridKey360)!=='0';}catch(_){}
+    function buildGridVisible360(){
+      if(!buildGridEnabled360||state.undergroundView||cityView173)return false;
+      if(state.tool==='lane237')return !!hud&&!hud.hidden&&!hud.classList.contains('dockFold282');
+      return state.tool==='select'&&!!edit&&!!menu&&!menu.hidden;
+    }
+    function initBuildGrid360(){
+      const b=document.getElementById('btn-build-grid360');if(!b)return;
+      const sync=()=>{
+        b.setAttribute('aria-pressed',String(buildGridEnabled360));
+        b.title='Lưới xây dựng: '+(buildGridEnabled360?'Bật':'Tắt');
+        b.style.background=buildGridEnabled360?'#147d82':'';
+        b.style.color=buildGridEnabled360?'#fff':'';
+      };
+      b.onclick=e=>{
+        e.stopPropagation();buildGridEnabled360=!buildGridEnabled360;
+        try{localStorage.setItem(buildGridKey360,buildGridEnabled360?'1':'0');}catch(_){}
+        sync();dirty313=true;
+      };
+      sync();
+    }
     function halfGrid(ctx,night){
-      if((focus277()&&(focus277().h>0))||state.tool!=='lane237'||state.undergroundView)return;
-      const z=state.cam.zoom;
-      ctx.save();ctx.beginPath();
-      if(!halfGrid.path277||halfGrid.size277!==MAP_SIZE){
-      const path=new Path2D(),gridPoint=p=>gridToIso(...p);
-      for(let i=0;i<=MAP_SIZE*2;i++){
-        const k=i*.5-.5;
-        for(const vertical of [true,false]){
-          const a=gridPoint(vertical?[k,-.5]:[-.5,k]);
-          const b=gridPoint(vertical?[k,MAP_SIZE-.5]:[MAP_SIZE-.5,k]);
-          path.moveTo(a.x,a.y);path.lineTo(b.x,b.y);
+      if(!buildGridVisible360()||terrain53.capture)return;
+      const cam=state.cam,z=cam.zoom,b=getActiveBounds();
+      const l=cam.x-vw/(2*z),r=cam.x+vw/(2*z),t=cam.y-vh/(2*z),d=cam.y+vh/(2*z);
+      // Invert the continuous isometric transform at the viewport corners.
+      const x0=Math.max(b.min-.5,(l/ISO_HW+t/ISO_HH)/2);
+      const x1=Math.min(b.max+.5,(r/ISO_HW+d/ISO_HH)/2);
+      const y0=Math.max(b.min-.5,(t/ISO_HH-r/ISO_HW)/2);
+      const y1=Math.min(b.max+.5,(d/ISO_HH-l/ISO_HW)/2);
+      if(x0>x1||y0>y1)return;
+      const line=(x,y,X,Y)=>{
+        const a=gridToIso(x,y),q=gridToIso(X,Y);
+        ctx.moveTo(a.x,a.y);ctx.lineTo(q.x,q.y);
+      };
+      ctx.save();ctx.globalAlpha=1;ctx.setLineDash([]);ctx.lineCap='butt';
+      for(const major of [false,true]){
+        ctx.beginPath();
+        for(let i=Math.ceil(x0+.5);i<=Math.floor(x1+.5);i++){
+          if((i%5===0)!==major)continue;
+          const x=i-.5,lo=Math.max(y0,x-r/ISO_HW,t/ISO_HH-x),hi=Math.min(y1,x-l/ISO_HW,d/ISO_HH-x);
+          if(lo<=hi)line(x,lo,x,hi);
+        }
+        for(let i=Math.ceil(y0+.5);i<=Math.floor(y1+.5);i++){
+          if((i%5===0)!==major)continue;
+          const y=i-.5,lo=Math.max(x0,y+l/ISO_HW,t/ISO_HH-y),hi=Math.min(x1,y+r/ISO_HW,d/ISO_HH-y);
+          if(lo<=hi)line(lo,y,hi,y);
+        }
+        ctx.strokeStyle=major?'rgba(255,255,255,.38)':'rgba(255,255,255,.20)';
+        ctx.lineWidth=(major?1.3:1)/z;ctx.stroke();
+      }
+      ctx.restore();
+    }
+    function paintLocalGrid360(ctx,f){
+      if(!buildGridVisible360()||!f?.p||!Number.isFinite(f.h)||Math.abs(f.h)<=.15)return;
+      const [x,y]=f.p,h=f.h,z=state.cam.zoom,b=getActiveBounds(),R=6,center=project(f.p,h);
+      const color=parseInt(getTierColor(h).slice(1),16);
+      const rgb=[color>>16&255,color>>8&255,color&255].map(v=>Math.round(v*.45+255*.55)).join(',');
+      const lo=b.min-.5,hi=b.max+.5;
+      ctx.save();ctx.globalAlpha=1;ctx.lineCap='butt';ctx.setLineDash([]);ctx.lineWidth=1/z;
+      for(const axis of [0,1]){
+        const a=axis?y:x,c=axis?x:y;
+        for(let i=Math.ceil(Math.max(lo,a-R)+.5);i<=Math.floor(Math.min(hi,a+R)+.5);i++){
+          const k=i-.5,offset=Math.abs(k-a),reach=Math.sqrt(Math.max(0,R*R-offset*offset));
+          if(reach<.001)continue;
+          const p0=Math.max(lo,c-reach),p1=Math.min(hi,c+reach);
+          if(p1-p0<.001)continue;
+          const point=v=>project(axis?[v,k]:[k,v],h);
+          const start=point(p0),end=point(p1);
+          const fade=ctx.createLinearGradient(...start,...end);
+          const alpha=v=>.32*Math.max(0,1-Math.hypot(offset,v-c)/R);
+          fade.addColorStop(0,'rgba('+rgb+','+alpha(p0)+')');
+          if(c>p0&&c<p1)fade.addColorStop((c-p0)/(p1-p0),'rgba('+rgb+','+alpha(c)+')');
+          fade.addColorStop(1,'rgba('+rgb+','+alpha(p1)+')');
+          ctx.strokeStyle=fade;ctx.beginPath();ctx.moveTo(...start);ctx.lineTo(...end);ctx.stroke();
         }
       }
-      halfGrid.path277=path;halfGrid.size277=MAP_SIZE;
-      }
-      ctx.strokeStyle=night?'rgba(225,236,245,.21)':'rgba(52,79,65,.22)';
-      ctx.setLineDash([3/z,4/z]);ctx.lineWidth=.78/z;ctx.stroke(halfGrid.path277);ctx.restore();
+      const u=4/z;ctx.strokeStyle='rgba('+rgb+',.76)';ctx.lineWidth=1.2/z;
+      ctx.beginPath();ctx.moveTo(center[0]-u,center[1]);ctx.lineTo(center[0]+u,center[1]);
+      ctx.moveTo(center[0],center[1]-u);ctx.lineTo(center[0],center[1]+u);ctx.stroke();ctx.restore();
     }
     let preview;
     function fail249(s,error,parts,diagnostic=null){
@@ -9971,6 +10037,7 @@
       if(!state.undergroundView)activeOutline252(ctx);
       if(state.undergroundView)return;
       if(state.tool==='select'&&edit?.s&&!menu.hidden){
+        paintLocalGrid360(ctx,reshape356?.g?.end||edit);
         if(reshape356){const r=reshape356,u=1/state.cam.zoom;paintArc310(ctx,r.g,u);if(r.swipe&&r.drag?.points.length){ctx.save();ctx.strokeStyle='#22d3ee88';ctx.lineWidth=6*u;ctx.lineCap='round';ctx.beginPath();r.drag.points.forEach((p,i)=>{const q=project(p,r.drag.h);if(i)ctx.lineTo(...q);else ctx.moveTo(...q);});ctx.stroke();ctx.restore();}return;}
         const q=edit.target351;
         drawGaugeWorld303(ctx,edit,q&&{center:q});
@@ -9978,6 +10045,7 @@
       }
       if(state.tool!=='lane237'||!pen)return;
       if(activeDraft.three){if(!activeDraft.layer)paintTap355(ctx,true);return;}
+      paintLocalGrid360(ctx,activeDraft.shape&&!activeDraft.imported?activeDraft.shape.end:cleanGhost348?.end||pen);
       if(activeDraft.shape&&!activeDraft.imported){
         paintTap355(ctx,false);paintAim359(ctx,activeDraft.shape.end,activeDraft.shape.end.tangent,selectedAim349(),activeDraft.shape.stroke);return;
       }
@@ -10139,7 +10207,7 @@
         if(roadObstacle348(r.current))return toast('Vướng công trình');
         selected=edit.s=r.current;commit(list);
       }
-      reshape356=null;const q=closest247(edit.s,edit.p);Object.assign(edit,q);reshapeUI356();
+      reset();dirty313=true;
     }
     function shapeHeight356(d){
       const r=reshape356;if(!r)return;
@@ -10372,7 +10440,7 @@
       dirty313=true;
     }
     function init(){
-      initLid340();hud=document.createElement('section');hud.id='lane237';hud.hidden=true;
+      initLid340();initBuildGrid360();hud=document.createElement('section');hud.id='lane237';hud.hidden=true;
       hud.innerHTML='<header class="dpadHeader315" style="display:flex;flex-wrap:nowrap"><button data-mode355="pad" aria-pressed="true">D-Pad</button><button data-mode355="tap" aria-pressed="false">3 chạm</button><output style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></output><button type="button" hidden data-apply349 style="flex:none;font:700 10px system-ui;padding:2px 4px;border:1px solid;background:#0f172a;border-radius:5px;white-space:nowrap">Đặt</button><button type="button" data-dock282 style="flex:0 0 30px" aria-label="Thu gọn bảng xây đường" aria-expanded="true">▾</button></header>'+
         '<div class="tapRow355"><button data-tap="lanes">2 làn</button><button data-tap="down">T-</button><button data-tap="up">T+</button><button data-tap="flip" aria-label="Lật phía cong">↺</button><button data-tap="axis" aria-label="Đảo tiếp tuyến">⇄</button><button data-tap="straight">Thẳng</button><button data-tap="edge" aria-pressed="false">Mép</button><button data-tap="back">Lùi</button><button data-tap="done">Xong</button></div>'+
         '<div class="compass"></div><div class="controls">'+
@@ -10676,7 +10744,7 @@
       ctx.restore();
     }
     const matches=(edge,end,s)=>Math.abs(dot(delta(edge.p,end.p),normal(edge.dir)))<width(s)*.72;
-    return {dragLayer355:()=>!!activeDraft.layer,priority340,halfGrid,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost,rise,normalize,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
+    return {dragLayer355:()=>!!activeDraft.layer,priority340,halfGrid,buildGridVisible360,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost,rise,normalize,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
   })();
 
   function curveDrawer215(grid){
@@ -32864,7 +32932,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       ctx.restore();
     }
 
-    meadowGrid277(ctx,b,showGrid);
+    if(state.tool!=='lane237')meadowGrid277(ctx,b,showGrid);
     // V201: the same atlas renders original rivers and player-edited shores.
     if(shore201.ref!==state.terrain||shore201.shoreRef!==state.shore201||shore201.cm!==Number(!!state.colorMode))updateWater201();
     if(shore201.wet.size){
@@ -34640,7 +34708,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
     add56('ui149',ui149);if(!lanes237.sliderDragging311())serviceAutosave56();
     const sliderFrame311=lanes237.serviceSlider311();
-    const renderKey313=[state.cam.x,state.cam.y,state.cam.zoom,state.timeOfDay,state.weather,state.tool,state.overlay,state.colorMode,state.undergroundView,shadowCityRevision39,trafficRoadRevision38,tyMode110,shore201.revision].join(':');
+    const renderKey313=[state.cam.x,state.cam.y,state.cam.zoom,state.timeOfDay,state.weather,state.tool,state.overlay,state.colorMode,state.undergroundView,shadowCityRevision39,trafficRoadRevision38,tyMode110,shore201.revision,lanes237.buildGridVisible360()].join(':');
     const active313=state.speed!==0||dirty313||renderKey313!==lastRender313||performance.now()<inputUntil313||cameraMoving48()||sliderFrame311||tyTransitionPhase134==='loading';
     const dragOnly355=lanes237.dragLayer355()&&state.speed===0&&renderKey313===lastRender313&&!cameraMoving48();
     const _shouldRender = sliderFrame311||(!dragOnly355&&active313&&frameDue51(ts));
