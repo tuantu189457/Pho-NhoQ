@@ -70,7 +70,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v380-tunnel-open-cut';
+    badge.id='build-version307';badge.textContent='v381-tunnel-heads';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -7182,6 +7182,47 @@
       for(const type of ['pointermove','pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,move,true);
     }
 
+    // CSS-sized handles share layout with tap picking, including paired bores.
+    let underground381;
+    function pins381(){
+      if(state.tool!=='lane237'||activeDraft.three||manualMerge301||connectMode247||state.undergroundView)return [];
+      const heads=heads276(),z=state.cam.zoom;
+      if(underground381?.heads!==heads)underground381={heads,free:heads.filter(q=>q.h<0)};
+      const pins=[];
+      for(const q of underground381.free){
+        const p=project(q.p,q.h),x=(p[0]-state.cam.x)*z+vw/2,y=(p[1]-state.cam.y)*z+vh/2;
+        if(x< -60||x>innerWidth+60||y< -60||y>innerHeight+60)continue;
+        let dy=y<52?34:-34;
+        if(pins.some(b=>Math.abs(b.x-x)<62&&Math.abs(b.y+b.dy-y-dy)<27))dy=-dy;
+        pins.push({q,p,x,y,dy});
+      }
+      return pins;
+    }
+    function paintPins381(ctx){
+      const u=1/state.cam.zoom;
+      for(const {q,p,dy} of pins381()){
+        ctx.save();ctx.translate(...p);ctx.scale(u,u);ctx.setLineDash([]);
+        ctx.strokeStyle='#08374b';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,dy);ctx.stroke();
+        ctx.strokeStyle='#6cf6ff';ctx.lineWidth=1;ctx.stroke();
+        dot349(ctx,[0,0],'#073144',1,8,true);dot349(ctx,[0,0],'#50efff',1,5);
+        ctx.fillStyle='#073144';ctx.beginPath();ctx.roundRect(-28,dy-11,56,22,8);ctx.fill();ctx.stroke();
+        ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 12px system-ui';ctx.fillStyle='#c5fcff';
+        ctx.fillText('T'+Number(q.h.toFixed(2)),0,dy);ctx.restore();
+      }
+    }
+    function pickPin381(world){
+      let best,score=Infinity;
+      for(const {q,p,dy} of pins381()){
+        const dx=(world.x-p[0])*state.cam.zoom,y=(world.y-p[1])*state.cam.zoom;
+        const d=Math.hypot(dx,y),label=Math.abs(dx)<=29&&Math.abs(y-dy)<=15;
+        const cost=label?Math.hypot(dx,y-dy)-35:d;
+        if((label||d<=24)&&cost<score){best=q;score=cost;}
+      }
+      if(!best)return false;
+      lid340=true;syncGlobal380?.();dirty313=true;cycle353=null;clearPicker252();
+      anchor352(best);return true;
+    }
+
     function chooseAnchor353(world){
       clearHandles355();
       const {x,y,zoom:z}=state.cam;
@@ -10622,23 +10663,50 @@
         const side=Math.sign(dot(n,delta(A,pt(inside,0))))||1;
         const a=add(A,v,-256),b=add(B,v,256);
         path('clip',[a,b,add(b,n,side*512),add(a,n,side*512)],true);
-        for(const k of [-r-.04,r+.04])path('post',[pt(q,k),pt(q,k,.38)]);
-        const c=pt(q,-r-.09,.38),d=pt(q,r+.09,.38);
-        path('lintel',[c,d]);
+        // Build each bore in the local cross-section of the ramp.
+        const out=unit(delta(q.p,inside.p));
+        const at=(k,h,d=0)=>project(add(section(l,q,k),out,d),q.h+h);
+        const arch=(w,h,d)=>Array.from({length:13},(_,i)=>{
+          const t=Math.PI*i/12;
+          return at(-w*Math.cos(t),h-.32+.32*Math.sin(t),d);
+        });
+        const outer=arch(r+.055,1.04,0),inner=arch(r*.94,.84,0),back=arch(r+.055,1.04,-.48);
+        const facing=at(0,0,.1)[1]>at(0,0)[1];
+        const face=(name,points)=>path(name,points,true);
+        const slab=(arc,w,d)=>[at(-w,0,d),...arc,at(w,0,d)];
+        face('shell',slab(back,r+.055,-.48));
+        for(const i of [0,12]){
+          const k=(i?1:-1)*(r+.055);
+          face('flank',[at(k,0),outer[i],back[i],at(k,0,-.48)]);
+        }
+        face('vault',[...outer,...back.slice().reverse()]);
+        path('rim',back);
+        if(facing){
+          face('mouth',slab(outer,r+.055,0));
+          face('bore',slab(inner,r*.94,0));
+          path('shade',inner);
+          for(const sign of [-1,1]){
+            const k=sign*r*.81;
+            path('lamp',[at(k,.33),at(k,.49)]);
+            path('stud',[at(k,.09),at(k,.17)]);
+          }
+        }
+        path('rim',outer);
       }
       }
       return shape;
     }
     function gates340(ctx,view){
-      ctx.save();
+      ctx.save();ctx.setLineDash([]);ctx.lineJoin='round';
       for(const l of view.bores){
         const s=tunnelShape340(l);
-        if(!s.lintel)continue;
-        ctx.setLineDash([]);
-        ctx.strokeStyle='#687887';ctx.lineWidth=3.6;ctx.stroke(s.post);
-        ctx.strokeStyle='#ced7df';ctx.lineWidth=2;ctx.stroke(s.post);
-        ctx.strokeStyle='#222b36';ctx.lineWidth=4.5;ctx.stroke(s.lintel);
-        ctx.setLineDash([3,3]);ctx.strokeStyle='#fbc24a';ctx.lineWidth=2.4;ctx.stroke(s.lintel);
+        if(!s.vault)continue;
+        const fill=(key,col)=>{if(s[key]){ctx.fillStyle=col;ctx.fill(s[key]);}};
+        const line=(key,col,w)=>{if(s[key]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.stroke(s[key]);}};
+        fill('shell','#687783');fill('flank','#4c5b67');fill('vault','#96a5ac');
+        fill('mouth','#d4dad9');fill('bore','#101b26');
+        line('shade','#394853',1.25);line('rim','#485864',1.8);line('rim','#e6ece9',.85);
+        line('lamp','#ffb23d',1.5);line('stud','#fff3b9',1.2);
       }
       ctx.restore();
     }
@@ -11837,7 +11905,7 @@
           if(!choose252(world,'connect',list))connectTap247(world,list[0]);
           return true;
         }
-        chooseAnchor353(world);
+        if(!pickPin381(world))chooseAnchor353(world);
         return true;
       }
       if(state.tool!=='select')return false;
@@ -12422,7 +12490,7 @@
       ctx.restore();
     }
     const matches=(edge,end,s)=>Math.abs(dot(delta(edge.p,end.p),normal(edge.dir)))<width(s)*.72;
-    return {paintLens367,dragLayer355:()=>!!activeDraft.layer,priority340,halfGrid,buildGridVisible360,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost,rise,normalize,cleanTunnelSave380,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,eraseArea377,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
+    return {paintPins381,paintLens367,dragLayer355:()=>!!activeDraft.layer,priority340,halfGrid,buildGridVisible360,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost,rise,normalize,cleanTunnelSave380,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,eraseArea377,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
   })();
 
   function curveDrawer215(grid){
@@ -35733,7 +35801,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(stroke201)previewWater201(ctx);
     drawUtilitySlots(ctx,isVis);
     drawPreviewOverlay(ctx, isNight);
-    curvePreview215(ctx,isNight);lanes237.ghost(ctx,isNight);paintErase250(ctx);paintEraseArea377(ctx);
+    curvePreview215(ctx,isNight);lanes237.ghost(ctx,isNight);lanes237.paintPins381(ctx);paintErase250(ctx);paintEraseArea377(ctx);
 
     ctx.restore(); // end world transform
 
