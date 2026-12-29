@@ -72,7 +72,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v399-metro-three-tap';
+    badge.id='build-version307';badge.textContent='v400-metro-lock-tangent';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -16805,12 +16805,28 @@
   let end392=null,bend392=0,level392=7.5,panel392,railZ395=null,railDelta397=0;
   let railAdvanced398=false,railHandle398='B',railOffset398={x:0,y:0},railDrag398=null;
   let railMid399=null,railFixed399=false;
-  function railReset398(close=false){railOffset398={x:0,y:0};railHandle398='B';railDrag398=null;railMid399=null;railFixed399=false;if(close)railAdvanced398=false;}
+  let railLock400=null,railPin400=null,railHeading400=null,railAngle400=0,railTurn400=0,railMidZ400=0;
+  function railReset398(close=false){railOffset398={x:0,y:0};railHandle398='B';railDrag398=null;railMid399=null;railFixed399=false;railLock400=railPin400=railHeading400=null;railAngle400=railTurn400=railMidZ400=0;if(close)railAdvanced398=false;}
   function railNodes398(){
     return [['A',anchor390],['C',plan187?.sky?plan187.handle398:railMid399],['B',end392]].filter(a=>a[1]);
   }
+  function railSnap400(a,force=false){const step=Math.PI/4,q=Math.round(a/step)*step;return force||Math.abs(a-q)<=Math.PI/22.5?q:a;}
+  function railKeepMid400(){
+    if(!railPin400||!anchor390||!end392)return;
+    const curve=railCurve399(anchor390,end392);if(!curve)return;
+    const p=curve(.5);railOffset398={x:railOffset398.x+railPin400.tx-p.tx,y:railOffset398.y+railPin400.ty-p.ty};railMidZ400+=railPin400.z-p.z;
+  }
+  function railToggle400(k){
+    if(!anchor390||!end392||!plan187?.sky)return;
+    if(railLock400===k){railLock400=railPin400=null;dirty313=true;controls392();return;}
+    if(railLock400||k==='A'&&anchor390.locked)return;
+    railHandle398=railLock400=k;railPin400=k==='C'?null:{...plan187.handle398};
+    if(k==='B'&&!end392.locked){const tip=plan187.tiles.at(-1).curve392.at(-1);railAngle400=railSnap400(Math.atan2(tip.dy,tip.dx),true);railHeading400=railAngle400;railTurn400=0;railKeepMid400();refresh392();}
+    dirty313=true;controls392();
+  }
   function railOpen398(){
     railAdvanced398=!railAdvanced398;
+    if(!railAdvanced398)railLock400=railPin400=null;
     if(railAdvanced398&&anchor390&&!end392&&!railMid399){
       const d=anchor390.locked?[anchor390.dx,anchor390.dy]:railStep395(1);
       end392={tx:anchor390.tx+d[0]*1.5,ty:anchor390.ty+d[1]*1.5,z:railZ395??anchor390.z};
@@ -16821,22 +16837,25 @@
   function railMove398(k,tx,ty,snap=false){
     if(!anchor390||!end392||!Number.isFinite(tx)||!Number.isFinite(ty))return false;
     tx=Math.max(0,Math.min(MAP_SIZE-1,tx));ty=Math.max(0,Math.min(MAP_SIZE-1,ty));
+    if(railLock400&&k!==railLock400)return false;
     if(k==='A'){
-      if(anchor390.locked||railFixed399)return false;
+      if(anchor390.locked||(railFixed399&&railLock400!=='A')||railLock400&&Math.hypot(tx-end392.tx,ty-end392.ty)<.55)return false;
       anchor390={...anchor390,tx,ty};
     }else if(k==='C'){
       const c=plan187?.sky&&plan187.handle398;if(!c)return false;
       railOffset398={x:railOffset398.x+tx-c.tx,y:railOffset398.y+ty-c.ty};
     }else{
+      if(railLock400&&Math.hypot(tx-anchor390.tx,ty-anchor390.ty)<.55)return false;
       const z=end392.z;let hit=null,dist=16/state.cam.zoom;
       if(snap)for(const p of ends392(metro187())){
         if(node392(p)===node392(anchor390)||Math.abs(p.z-z)>.125)continue;
         const q=gridToIso(p.tx,p.ty),a=gridToIso(tx,ty),d=Math.hypot(q.x-a.x,q.y-a.y);
         if(d<dist){hit=p;dist=d;}
       }
+      if(hit&&railLock400&&Math.hypot(hit.tx-anchor390.tx,hit.ty-anchor390.ty)<.55)return false;
       end392=hit||{tx,ty,z};railZ395=end392.z;railDelta397=end392.z-anchor390.z;
     }
-    refresh392();return true;
+    railKeepMid400();refresh392();return true;
   }
   function railNudge398(i){
     const p=railNodes398().find(a=>a[0]===railHandle398)?.[1];
@@ -16849,6 +16868,7 @@
     const w=screenToWorld(e.clientX,e.clientY);let best=null,dist=24/state.cam.zoom;
     for(const [k,p] of railNodes398()){const q=lift392(p),d=Math.hypot(q.x-w.x,q.y-w.y);if(d<dist){best={k,p};dist=d;}}
     if(!best)return false;
+    if(railLock400&&best.k!==railLock400)return true;
     railHandle398=best.k;dirty313=true;controls392();
     const p=best.p;
     railDrag398={id:e.pointerId,k:best.k,sx:e.clientX,sy:e.clientY,tx:p.tx,ty:p.ty,z:p.z,changed:false};
@@ -16885,11 +16905,11 @@
     confirm187();
   }
   function railGrade395(dz,flat=false){
-    if(!anchor390||end392?.locked)return;
+    if(!anchor390||end392?.locked||railLock400&&railLock400!=='B')return;
     dirty313=true;
     railZ395=flat?anchor390.z:railTarget397(railZ395??anchor390.z,dz);
     railDelta397=railZ395-anchor390.z;
-    if(end392){end392={...end392,z:railZ395};refresh392();}else controls392();
+    if(end392){end392={...end392,z:railZ395};railKeepMid400();refresh392();}else controls392();
   }
   const lift392=p=>{const q=gridToIso(p.tx,p.ty);return {x:q.x,y:q.y-p.z*lanes237.rise};};
   const node392=p=>[p.tx,p.ty,p.z].map(x=>x.toFixed(4)).join(',');
@@ -16923,13 +16943,14 @@
       const v=p.locked?p:{dx:ux*sign,dy:uy*sign};
       return [p.tx+v.dx*L/3,p.ty+v.dy*L/3];
     };
-    const a=control(start,1),b=control(end,-1);
+    const heading=!end.locked&&railHeading400!==null?railHeading400:null;
+    const a=control(start,1),b=heading===null?control(end,-1):[end.tx-Math.cos(heading)*L/3,end.ty-Math.sin(heading)*L/3];
     function pos(t){
       const u=1-t,amp=bend392*L*.0035;
-      const profile=4*t*u*(start.locked?2*t:1)*(end.locked?2*u:1);
+      const profile=4*t*u*(start.locked?2*t:1)*(end.locked||heading!==null?2*u:1);
       const off=profile*amp,handle=16*t*t*u*u;
       return {tx:u**3*start.tx+3*t*u*u*a[0]+3*t*t*u*b[0]+t**3*end.tx-uy*off+handle*railOffset398.x,
-        ty:u**3*start.ty+3*t*u*u*a[1]+3*t*t*u*b[1]+t**3*end.ty+ux*off+handle*railOffset398.y,z:start.z+(end.z-start.z)*t*t*(3-2*t)};
+        ty:u**3*start.ty+3*t*u*u*a[1]+3*t*t*u*b[1]+t**3*end.ty+ux*off+handle*railOffset398.y,z:start.z+(end.z-start.z)*t*t*(3-2*t)+handle*railMidZ400};
     }
     return pos;
   }
@@ -16952,13 +16973,14 @@
     }
     const count=Math.max(1,Math.ceil(length-1e-6)),points=[],tiles=[];
     let error='',j=1;
-    const route=[node392(start),node392(end),bend392,(railOffset398.x||railOffset398.y)?[railOffset398.x,railOffset398.y].map(n=>n.toFixed(4)).join(','):0].join('/');
+    const route=[node392(start),node392(end),bend392,(railOffset398.x||railOffset398.y)?[railOffset398.x,railOffset398.y].map(n=>n.toFixed(4)).join(','):0,...(railHeading400!==null||railMidZ400?[`t${railHeading400===null?'n':railHeading400.toFixed(6)},${railMidZ400.toFixed(4)}`]:[])].join('/');
     for(let i=0;i<=count*8;i++){
       const d=i*length/(count*8);
       while(j<128&&samples[j]<d)j++;
       const t=i===0?0:i===count*8?1:(j-1+(d-samples[j-1])/(samples[j]-samples[j-1]||1))/128;
       const p=pos(t),l=pos(t-.0001),r=pos(t+.0001),v=Math.hypot(r.tx-l.tx,r.ty-l.ty)||1;
       p.dx=(r.tx-l.tx)/v;p.dy=(r.ty-l.ty)/v;
+      if(i===count*8&&railHeading400!==null&&!end.locked){p.dx=Math.cos(railHeading400);p.dy=Math.sin(railHeading400);}
       const prev=points.at(-1);
       if(prev&&prev.dx*p.dx+prev.dy*p.dy<.949)error='Cua quá gắt';
       const x=Math.round(p.tx),y=Math.round(p.ty),c=state.grid[y]?.[x];
@@ -16994,6 +17016,7 @@
   }
   function tapSky390(tx,ty,world){
     dirty313=true;
+    if(railLock400)return;
     const stage=threeTapStage399(anchor390,railMid399||end392);
     let hit=null,miss=24;
     if(stage!==1&&world)for(const e of ends392(metro187())){
@@ -17051,11 +17074,21 @@
         #rail392 [data-advanced398][aria-expanded=true]{background:#23695c}
         #rail392 .rail-edit398:not([hidden]){grid-column:1/-1;grid-row:5;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
         #rail392 .rail-edit398 button[aria-pressed=true]{background:#9de9cf;color:#163e39}
+        #rail392 .rail-edit398 button[data-isolated400=true]{background:#ffdf83;color:#493719;border-color:#fff1b7}
+        #rail392 .rail-edit398 button{touch-action:none;-webkit-touch-callout:none}
         #rail392 output:before{content:"⋮  METRO · ";color:white;padding-right:3px}
       </style><output title="Kéo để di chuyển bảng"></output><button type="button" data-advanced398 aria-label="Nâng cao: ba điểm điều khiển" aria-expanded="false" title="Nâng cao">⋯</button><div class="rail-compass395"><button type="button" data-dir395="0" aria-label="Tây Bắc">↖</button><button type="button" data-dir395="1" aria-label="Đông Bắc">↗</button><button type="button" data-dir395="2" aria-label="Tây Nam">↙</button><button type="button" data-dir395="3" aria-label="Đông Nam">↘</button></div><button type="button" data-step="1">Đẩy lên</button><button type="button" data-level394>Giữ ngang</button><button type="button" data-step="-1">Hạ thấp</button><div class="rail-bend394"><label for="bend392">Uốn</label><input id="bend392" type="range" min="-100" max="100" value="0" aria-label="Uốn ray trái hoặc phải"></div><div class="rail-actions395"><button type="button" data-place395>Đặt</button><button type="button" data-join395>Nối</button><button type="button" data-done395>Xong</button></div><div class="rail-edit398" hidden><button type="button" data-handle398="A">A · Giữ đuôi</button><button type="button" data-handle398="C">C · Bo</button><button type="button" data-handle398="B">B · Đầu nối</button></div>`;
       document.body.appendChild(p);
       p.querySelector('[data-advanced398]').onclick=railOpen398;
-      for(const b of p.querySelectorAll('[data-handle398]'))b.onclick=()=>{railHandle398=b.dataset.handle398;dirty313=true;controls392();};
+      for(const b of p.querySelectorAll('[data-handle398]')){
+        const k=b.dataset.handle398;let timer=null,held=false,sx=0,sy=0;
+        const clear=()=>{if(timer!==null)clearTimeout(timer);timer=null;};
+        b.onpointerdown=e=>{clear();held=false;sx=e.clientX;sy=e.clientY;timer=setTimeout(()=>{timer=null;held=true;railToggle400(k);},450);try{b.setPointerCapture(e.pointerId);}catch(_){}};
+        b.onpointermove=e=>{if(Math.hypot(e.clientX-sx,e.clientY-sy)>9)clear();};
+        b.onpointerup=clear;b.onpointercancel=()=>{clear();held=false;};b.onlostpointercapture=clear;
+        b.oncontextmenu=e=>e.preventDefault();
+        b.onclick=()=>{if(held){held=false;return;}if(railLock400)return;railHandle398=k;dirty313=true;controls392();};
+      }
       const grip=p.querySelector('output');
       let drag;
       grip.onpointerdown=e=>{
@@ -17083,6 +17116,8 @@
       p.querySelector('[data-done395]').onclick=()=>{railReset398(true);anchor390=end392=plan187=null;railZ395=null;railDelta397=0;bend392=0;updateModeBanner('Chạm điểm đầu');};
       for(const ev of ['pointerdown','pointermove','pointerup','touchstart','touchmove','touchend'])p.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
       p.querySelector('input').oninput=e=>{
+        if(railLock400==='A')return;
+        if(railLock400==='B'){if(end392?.locked)return;railTurn400=+e.target.value;railHeading400=railSnap400(railAngle400+railTurn400*Math.PI/100);railKeepMid400();refresh392();return;}
         bend392=Math.abs(+e.target.value)<4?0:+e.target.value;refresh392();
       };
     }
@@ -17091,17 +17126,19 @@
     const z=end392?.z??railZ395??anchor390.z;
     for(const b of panel392.querySelectorAll('[data-step]')){
       const dz=Number(b.dataset.step)*.25;
-      b.disabled=!!end392?.locked||z+dz<1||z+dz>10;
+      b.disabled=!!end392?.locked||!!railLock400&&railLock400!=='B'||z+dz<1||z+dz>10;
     }
-    panel392.querySelector('[data-level394]').disabled=!!end392?.locked||anchor390.z===z;
+    panel392.querySelector('[data-level394]').disabled=!!end392?.locked||!!railLock400&&railLock400!=='B'||anchor390.z===z;
     panel392.querySelector('[data-place395]').disabled=!plan187?.sky||!!plan187.error||!!end392?.locked;
     panel392.querySelector('[data-join395]').disabled=!plan187?.sky||!!plan187.error||!end392?.locked;
     panel392.querySelector('output').textContent='T'+anchor390.z+(anchor390.z===z?'':'→'+z);
-    panel392.querySelector('input').value=bend392;
+    const input400=panel392.querySelector('input');input400.value=railLock400==='B'?railTurn400:bend392;input400.disabled=railLock400==='A'||railLock400==='B'&&!!end392?.locked;
+    panel392.querySelector('.rail-bend394 label').textContent=railLock400==='B'?'Hướng':'Uốn';
+    input400.setAttribute('aria-label',railLock400==='B'?'Chỉnh hướng đầu nối B':'Uốn ray trái hoặc phải');
     panel392.querySelector('[data-advanced398]').setAttribute('aria-expanded',String(railAdvanced398));
     panel392.querySelector('.rail-edit398').hidden=!railAdvanced398;
-    for(const b of panel392.querySelectorAll('[data-handle398]')){b.setAttribute('aria-pressed',String(b.dataset.handle398===railHandle398));b.disabled=b.dataset.handle398==='C'&&!plan187?.sky;}
-    for(const b of panel392.querySelectorAll('[data-dir395]'))b.disabled=railAdvanced398&&railHandle398==='A'&&(!!anchor390.locked||railFixed399);
+    for(const b of panel392.querySelectorAll('[data-handle398]')){const k=b.dataset.handle398;b.setAttribute('aria-pressed',String(k===railHandle398));b.dataset.isolated400=String(k===railLock400);b.disabled=k==='C'&&!plan187?.sky||!!railLock400&&k!==railLock400;b.title='Giữ 0,45 giây để khóa hai điểm còn lại / mở khóa';}
+    for(const b of panel392.querySelectorAll('[data-dir395]'))b.disabled=railAdvanced398&&railHandle398==='A'&&(!!anchor390.locked||railFixed399&&railLock400!=='A');
   }
   function geometry392(a){
     if(a.art392)return a.art392;
@@ -17514,7 +17551,7 @@
       if(railAdvanced398){
         for(const [k,p] of railNodes398()){
           if(k===railHandle398){const q=lift392(p);g.beginPath();g.arc(q.x,q.y,12/state.cam.zoom,0,Math.PI*2);g.strokeStyle='#fff';g.lineWidth=2/state.cam.zoom;g.stroke();}
-          mark(p,k==='A'?'#adf7d3':k==='C'?'#9ad8ff':'#ffdf83',k==='A'&&p.locked?'A':k);
+          mark(p,railLock400&&k!==railLock400?'#a5afb4':k==='A'?'#adf7d3':k==='C'?'#9ad8ff':'#ffdf83',k);
         }
       }else{if(anchor390)mark(anchor390,'#adf7d3','A');const mid=plan187?.sky?plan187.handle398:railMid399;if(mid)mark(mid,'#9ad8ff','C');if(plan187?.sky)mark(end392,'#ffdf83','B');}
       g.restore();return;
