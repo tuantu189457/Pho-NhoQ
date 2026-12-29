@@ -1,6 +1,12 @@
 
 (() => {
   'use strict';
+  if(window.__phoMenuRedirect378)return;
+  const worldParams378=new URLSearchParams(location.search), worldRequest378=worldParams378.get('world');
+  const customWorld378=worldParams378.get('map')!=='skyline'&&['32','48','60'].includes(worldRequest378);
+  const worldSize378=customWorld378?Number(worldRequest378):32;
+  const worldTerrain378=worldParams378.get('terrain')==='river'?'river':'flat';
+  const worldMinZoom378=worldSize378>32?.2:.45;
   const CLOVER_RADII=[1.5,2,2.5,3,4], BENDS243=[30,45,90,270], EULER_ZONE=.17, PILLAR_SPACING=2.5, ARC_SAMPLES=48;
   const HIGHWAY_ARROW_SPACING=3.2;
   const HIGHWAY_MEDIAN_WIDTH=.048, MERGE_STRAIGHT_LEN=1.4, MERGE_TAPER_LEN=1.1;
@@ -8,7 +14,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v376-free-branch-mouth';
+    badge.id='build-version307';badge.textContent='v378-world-menu';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -51,7 +57,7 @@
   const CONFIG = {
     // Bản đồ & phép chiếu isometric
     map: {
-      size: 32,              // Số ô mỗi cạnh bản đồ
+      size: worldSize378,    // Số ô mỗi cạnh bản đồ
       isoHalfW: 34,          // Nửa chiều ngang 1 ô iso (px)
       isoHalfH: 17,          // Nửa chiều dọc 1 ô iso (px)
       roadZ: 0.80,           // V74: raised asphalt
@@ -122,7 +128,7 @@
   const TILE_SIZE = CONFIG.map.tileSize;
   // Independent showcase save: opening the skyline URL never reads/writes the ordinary city.
   const skylineShowcase175=new URLSearchParams(location.search).get('map')==='skyline';
-  const SAVE_KEY=CONFIG.saveKey+(skylineShowcase175?'_skyline175':'');
+  const SAVE_KEY=CONFIG.saveKey+(skylineShowcase175?'_skyline175':customWorld378?'_world378_'+worldSize378+'_'+worldTerrain378:'');
 
   /* =====================================================================
      LANGUAGE SUPPORT (English / Tiếng Việt)
@@ -14214,9 +14220,10 @@
 
   function generateRiverTerrain() {
     const t = Array.from({ length: MAP_SIZE }, () => Array(MAP_SIZE).fill('land'));
+    if(customWorld378&&worldTerrain378==='flat')return t;
     // Winding river on the left/west side of the starter town so starter town stays completely on dry land!
     for (let y = 0; y < MAP_SIZE; y++) {
-      const center = Math.round(11 + Math.sin(y * 0.24) * 2.2 + Math.cos(y * 0.11) * 1.1);
+      const center = Math.round((customWorld378?MAP_SIZE*11/32:11) + Math.sin(y * 0.24) * 2.2 + Math.cos(y * 0.11) * 1.1);
       for (let dx = 0; dx < 2; dx++) {
         const x = center + dx;
         if (x >= 0 && x < MAP_SIZE) t[y][x] = 'water';
@@ -14570,6 +14577,7 @@
       cam: { x: 0, y: (MAP_SIZE - 1) * ISO_HH, zoom: 1.05 }
     };
 
+    if(customWorld378){s.pop=0;s.metrics.popCap=0;s.stats.peakPop=0;s.cam.zoom=Math.max(worldMinZoom378,Math.min(1.05,innerWidth/(MAP_SIZE*68),innerHeight/(MAP_SIZE*34)));return s;}
     // Place a cozy starter town inside the center 12x12 area
     const c = Math.floor(MAP_SIZE / 2);
     s.grid[c][c - 2] = { type: 'road', builtAt: 0 };
@@ -14628,6 +14636,7 @@
     const p56=mark56();
     try {
       const payload = {
+        mapSize:MAP_SIZE, terrainPreset:customWorld378?worldTerrain378:'legacy',
         grid: state.grid,
         curveRoads: state.curveRoads || [], lanes237: state.lanes237,
         allocatedBudget: state.allocatedBudget || {},
@@ -14748,7 +14757,7 @@
       state.achievements = Array.isArray(d.achievements) ? d.achievements : [];
       state.stats = Object.assign(state.stats, d.stats || {});
       if (d.cam && typeof d.cam.zoom === 'number') {
-        state.cam = { x: d.cam.x, y: d.cam.y, zoom: Math.max(0.45, Math.min(2.2, d.cam.zoom)) };
+        state.cam = { x: d.cam.x, y: d.cam.y, zoom: Math.max(worldMinZoom378, Math.min(2.2, d.cam.zoom)) };
       }
       return true;
     } catch (e) { return false; }
@@ -37352,7 +37361,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const d = dist2(pts[0], pts[1]);
       const m = mid2(pts[0], pts[1]);
       if (pinchDistStart > 10) {
-        state.cam.zoom = Math.max(0.45, Math.min(2.2, pinchZoomStart * (d / pinchDistStart)));
+        state.cam.zoom = Math.max(worldMinZoom378, Math.min(2.2, pinchZoomStart * (d / pinchDistStart)));
       }
       if (pinchWorld61) {
         state.cam.x = pinchWorld61.x - (m.x-vw/2)/state.cam.zoom;
@@ -37535,7 +37544,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.12 : 0.89, a=screenToWorld(e.clientX,e.clientY);
-    state.cam.zoom = Math.max(0.45, Math.min(2.2, state.cam.zoom * factor));
+    state.cam.zoom = Math.max(worldMinZoom378, Math.min(2.2, state.cam.zoom * factor));
     state.cam.x=a.x-(e.clientX-vw/2)/state.cam.zoom;state.cam.y=a.y-(e.clientY-vh/2)/state.cam.zoom;clampCamera();
   }, { passive: false });
 
@@ -37550,7 +37559,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   updateUndoRedoUI();
 
   window.addEventListener('keydown', (e) => {
-    if(cityView173){if(e.key==='Escape'){e.preventDefault();setCityView173(false);}else if(e.key==='+'||e.key==='='){state.cam.zoom=Math.min(2.2,state.cam.zoom*1.15);}else if(e.key==='-'){state.cam.zoom=Math.max(.45,state.cam.zoom/1.15);}return;}
+    if(cityView173){if(e.key==='Escape'){e.preventDefault();setCityView173(false);}else if(e.key==='+'||e.key==='='){state.cam.zoom=Math.min(2.2,state.cam.zoom*1.15);}else if(e.key==='-'){state.cam.zoom=Math.max(worldMinZoom378,state.cam.zoom/1.15);}return;}
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       const k = e.key.toLowerCase();
       if (k === 'z' && !e.shiftKey) { e.preventDefault(); doUndo(); return; }
@@ -40322,7 +40331,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
     // Explicit test URL may restore SFX without overwriting any city data.
     if(new URLSearchParams(location.search).get('sfx')==='on'){state.muted=false;syncAudioMute();if(loaded)saveGame();}
-    if (!loaded && !skylineShowcase175 && vw < 560) {
+    if (!loaded && !skylineShowcase175 && !customWorld378 && vw < 560) {
       state.cam.zoom = 0.72;
     }
     buildToolbar();
@@ -40569,6 +40578,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     document.getElementById('set-save-btn').addEventListener('click', () => {
       saveGame(); toast(tr('saved'));
     });
+    document.getElementById('set-world-menu378')?.addEventListener('click',()=>{saveGame();location.assign(new URL('menu.html',location.href).href);});
     document.getElementById('set-reset-btn').addEventListener('click', () => {
       try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
       state = createInitialState();roadSteps250=[];undoStack.length=redoStack.length=0;lanes237.reset();updateUndoRedoUI();
