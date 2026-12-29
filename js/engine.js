@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v358-3tap-flip-lock-perfect-arc';
+    badge.id='build-version307';badge.textContent='v359-free-ray-colored-edges';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -4830,7 +4830,37 @@
       if(light)feedbackMemo311={net,focus:f,stroke:s,n:rows.length,at:now,result};
       return result;
     }
-    function paintArc310(ctx,g,u){
+    // V359: cached physical shoulders on top of the draft asphalt, not the arc under-glow.
+    function paintDraftEdges359(ctx,g,u){
+      const rows=g.rows;if(!rows||rows.length<2)return;
+      const ref=edgeEnabled354&&(pen?.edge354||activeDraft.p2?.edge354);
+      const dock=ref&&g.edge354;
+      const key=dock?ref.side+':'+ref.t:'free';
+      if(!g.paintEdges359||g.paintEdges359.key!==key){
+        const r=width(g.stroke)/2,path=ps=>{const p=new Path2D();ps.forEach((q,i)=>i?p.lineTo(...q):p.moveTo(...q));return p;};
+        const edge=(k)=>rows.map(q=>project(add(q.p,normal(unit(q.tangent)),k*r),q.h));
+        let locked=0;
+        if(dock){
+          const q=sourcePoint247(ref.s,ref.t);
+          const near=rows[dist(rows[0].p,q.p)<=dist(rows.at(-1).p,q.p)?0:rows.length-1];
+          locked=Math.sign(dot(delta(near.p,q.p),normal(unit(near.tangent))));
+        }
+        g.paintEdges359={key,locked,edges:[-1,1].map(side=>{
+          const outside=edge(side),inside=edge(side*.83),band=path(outside.concat(inside.reverse()));band.closePath();
+          return {side,line:path(outside),band};
+        })};
+      }
+      const p=g.paintEdges359;
+      ctx.save();ctx.globalAlpha=1;ctx.lineCap='butt';ctx.lineJoin='round';
+      for(const e of p.edges){
+        const rgb=g.warn?'248, 113, 113':p.locked===e.side?'37, 99, 235':e.side===-1?'56, 189, 248':'251, 191, 36';
+        ctx.fillStyle='rgba('+rgb+', 0.20)';ctx.fill(e.band);
+        ctx.strokeStyle='rgba(15, 23, 42, 0.86)';ctx.lineWidth=4.2*u;ctx.stroke(e.line);
+        ctx.strokeStyle='rgba('+rgb+', '+(g.warn?.85:p.locked===e.side?.95:.72)+')';ctx.lineWidth=2.7*u;ctx.stroke(e.line);
+      }
+      ctx.restore();
+    }
+    function paintArc310(ctx,g,u,active359=false){
       const plan=g.merge342?.plan;
       if(plan?.circle354&&!g.feedback.obstacle348){
         if(!g.solved354){
@@ -4838,7 +4868,7 @@
           for(const l of plan.preview)l.pts.forEach((q,i)=>i?path.lineTo(...project(q.p,q.h)):path.moveTo(...project(q.p,q.h)));
           g.solved354=path;
         }
-        ctx.save();ctx.lineCap='butt';ctx.strokeStyle='#ffbf55';ctx.lineWidth=1.65*u;ctx.stroke(g.solved354);ctx.restore();return;
+        ctx.save();ctx.lineCap='butt';ctx.strokeStyle='#ffbf55';ctx.lineWidth=1.65*u;ctx.stroke(g.solved354);ctx.restore();if(active359)paintDraftEdges359(ctx,g,u);return;
       }
       const rows=g.rows;if(!rows||rows.length<2)return;
       if(!g.paint349){
@@ -4863,12 +4893,13 @@
       ctx.save();ctx.globalAlpha=.58;ctx.lineJoin='round';ctx.lineCap='round';
       ctx.fillStyle='#485561';ctx.fill(p.outline);
       ctx.globalAlpha=.92;ctx.strokeStyle='#0f172a';ctx.lineWidth=2.4*u;ctx.stroke(p.outline);
-      for(const stroke of p.strokes){
+      if(!active359)for(const stroke of p.strokes){
         if(g.warn)ctx.strokeStyle='#ff833c';else if(stroke.color)ctx.strokeStyle=stroke.color;
         else{const gradient=ctx.createLinearGradient(...stroke.p,...stroke.q);gradient.addColorStop(0,stroke.c0);gradient.addColorStop(1,stroke.c1);ctx.strokeStyle=gradient;}
         ctx.lineWidth=1.4*u;ctx.stroke(stroke.path);
       }
-      if(count(g.stroke)>1){ctx.strokeStyle='#f8f4dc';ctx.setLineDash([4*u,4*u]);ctx.stroke(p.center);ctx.setLineDash([]);}
+      if(active359)paintDraftEdges359(ctx,g,u);
+      if(count(g.stroke)>1){ctx.lineWidth=1.4*u;ctx.strokeStyle='#f8f4dc';ctx.setLineDash([4*u,4*u]);ctx.stroke(p.center);ctx.setLineDash([]);}
       ctx.restore();
     }
     function visibleTargets306(f){
@@ -6470,18 +6501,71 @@
       }
       return snapPoint355(world,a.height,pen?.edge354||a.p2?.edge354);
     }
+    // V359: shared aim corridor. All three lines are built in world XY,
+    // then projected at the tip height. No network query in this renderer.
+    function tapDirection359(){
+      const a=activeDraft,b=a.p2;if(!pen||!b)return null;
+      const run=unit(a.shape?.end?.tangent||delta(a.straight?pen.p:a.p1?.p||pen.p,b.p));
+      return norm(run)>1e-6?run:unit(delta(pen.p,b.p));
+    }
+    function rayLength359(p,run,hit){
+      if(hit?.center)return Math.max(0,dot(delta(p,hit.center.p),run));
+      const b=getActiveBounds();let length=8;
+      for(let i=0;i<2;i++){
+        if(run[i]>1e-9)length=Math.min(length,(b.max-p[i])/run[i]);
+        else if(run[i]<-1e-9)length=Math.min(length,(b.min-p[i])/run[i]);
+      }
+      return Math.max(0,length);
+    }
+    function paintAim359(ctx,f,run,hit,stroke,compact=false){
+      if(cityView173||reshape356||!f||!run)return;
+      run=unit(run);if(norm(run)<1e-6)return;
+      const length=rayLength359(f.p,run,hit),u=1/state.cam.zoom,n=normal(run);
+      const origin=f.p,h=f.h,half=width(stroke||{laneCount})/2;
+      const tip=project(origin,h),end=project(add(origin,run,length),h);
+      const line=(a,b)=>{ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();};
+      const fade=(a,b,rgb,alpha,w,dash=[])=>{
+        if(dist(a,b)<1e-6)return;
+        const g=ctx.createLinearGradient(...a,...b);
+        g.addColorStop(0,'rgba('+rgb+', '+alpha+')');g.addColorStop(1,'rgba('+rgb+', 0)');
+        ctx.strokeStyle=g;ctx.lineWidth=w*u;ctx.setLineDash(dash.map(v=>v*u));line(a,b);ctx.setLineDash([]);
+      };
+      ctx.save();ctx.globalAlpha=1;ctx.lineCap='butt';
+      if(!hit){
+        if(Math.abs(h)>.1){
+          const foot=project(origin,0),far=project(add(origin,run,length),0);
+          fade(foot,far,'15, 23, 42',.25,1,[4,5]);
+          ctx.strokeStyle='rgba(15, 23, 42, 0.35)';ctx.lineWidth=.9*u;line(tip,foot);
+          if(length>=4){
+            const m=add(origin,run,4),top=project(m,h),base=project(m,0);
+            ctx.strokeStyle='rgba(15, 23, 42, 0.20)';ctx.setLineDash([3*u,4*u]);line(top,base);ctx.setLineDash([]);
+          }
+        }
+        fade(tip,end,'249, 115, 22',.85,1.8);
+        const screenNormal=normal(unit(delta(tip,end)));
+        for(let t=2;t<length-.01;t+=2){
+          const p=project(add(origin,run,t),h);
+          ctx.strokeStyle='rgba(249, 115, 22, '+(.35*(1-t/8))+')';ctx.lineWidth=.8*u;
+          line(add(p,screenNormal,-2.5*u),add(p,screenNormal,2.5*u));
+        }
+      }
+      for(const side of [-1,1]){
+        const p=add(origin,n,side*half);
+        fade(project(p,h),project(add(p,run,length),h),side===-1?'56, 189, 248':'251, 191, 36',.35,1,[5,5]);
+      }
+      ctx.setLineDash([]);ctx.restore();
+      if(hit)drawGaugeWorld303(ctx,f,hit,compact);
+    }
     function updateTapRay357(){
       const a=activeDraft,b=a.p2;
-      if(!a.three||!pen||!b||(!edgeEnabled354&&b.s)||b.edge354||dist(pen.p,b.p)<.05){
+      if(!a.three||!pen||!b||dist(pen.p,b.p)<.05){
         a.rayHitTarget=a.rayMemo357=null;return;
       }
-      const run=unit(a.straight?delta(pen.p,b.p):a.shape?.end?.tangent||
-        delta(a.p1?.p||pen.p,b.p));
-      const direction=norm(run)>.000001?run:unit(delta(pen.p,b.p));
+      const direction=tapDirection359();
       if(norm(direction)<.000001){a.rayHitTarget=a.rayMemo357=null;return;}
-      const key=[...b.p,...direction,lid340,edgeEnabled354].join(':');
+      const key=[...b.p,...direction,lid340,edgeEnabled354,b.s?laneKey250(b.s):'',b.edge354?laneKey250(b.edge354.s):''].join(':');
       if(a.rayMemo357?.list===state.lanes237&&a.rayMemo357.key===key)return;
-      a.rayHitTarget=rayHits349(b.p,direction,false,true)[0]||null;
+      a.rayHitTarget=rayHits349(b.p,direction,false,true,b.s||b.edge354?.s)[0]||null;
       a.rayMemo357={list:state.lanes237,key};
     }
     function applyTapHeight357(){
@@ -6621,11 +6705,11 @@
     function paintTap355(ctx,handles){
       const a=activeDraft,u=1/state.cam.zoom,g=a.shape;
       ctx.save();
-      if(g){if(handles&&a.three)paintCircular358(ctx,u);paintArc310(ctx,g,u);}
+      if(g){if(handles&&a.three)paintCircular358(ctx,u);paintArc310(ctx,g,u,true);}
       const ref=edgeEnabled354&&(pen?.edge354||a.p2?.edge354);if(ref&&state.lanes237.includes(ref.s)){ctx.strokeStyle='#22d3ee';ctx.lineWidth=1.5*u;ctx.stroke(tapGuide356(ref));}
       if(handles){
         for(const q of [pen,a.p1,a.p2])plumbTap357(ctx,q,u);
-        if(a.three&&a.p2&&a.rayHitTarget&&a.rayMemo357?.list===state.lanes237)drawGaugeWorld303(ctx,a.p2,a.rayHitTarget,true);
+        if(a.three&&a.p2)paintAim359(ctx,a.p2,tapDirection359(),a.rayMemo357?.list===state.lanes237?a.rayHitTarget:null,g?.stroke,true);
         const pts=[pen,a.p1,a.p2].map(q=>q&&project(q.p,q.h));
         if(a.p1&&a.drag?.index===1&&a.drag.moved){
           ctx.beginPath();ctx.moveTo(...pts[0]);ctx.lineTo(...pts[1]);if(pts[2])ctx.lineTo(...pts[2]);
@@ -9787,7 +9871,7 @@
     }
     function aimDirection349(){return exitDirection()||unit(step(lastTurnDir305??1));}
     function clearAim349(){aim349=null;elevation349=null;}
-    function rayHits349(origin,run,edges=false,tap357=false){
+    function rayHits349(origin,run,edges=false,tap357=false,ignore359=null){
       const limit=14,far=add(origin,run,limit),near=origin;
       const query={from:near,to:far,h0:0,h1:0,laneCount:2},bounds=sourceBounds278(query),net=network(),seen=new Set(),hits=[];
       const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
@@ -9815,6 +9899,7 @@
         for(const l of net.bySource296.get(source)||[]){
           if(seen.has(l))continue;seen.add(l);
           if(!lid340&&Math.max(l.s.h0,l.s.h1)<=ROOF340)continue;
+          if(ignore359&&(source===ignore359||l.source===ignore359))continue;
           if(!tap357&&(l.source===pen?.s||source===pen?.s||pen?.source251===laneKey250(source)))continue;
           if(tap357){
             for(const q of l.pillars||[])offer357(source,l,near357(q,.38),true);
@@ -9856,9 +9941,9 @@
       const origin=g?.end?.p||pen.p,run=unit(g?.end?.tangent||aimDirection349().map(v=>v*axisFlip316));
       const key=[...origin,...run,...pen.p,pen.h,lid340,laneCount].join(':');
       if(aim349?.list===state.lanes237&&aim349.key===key)return;
-      aim349={list:state.lanes237,key,hits:rayHits349(origin,run)};
+      aim349={list:state.lanes237,key,hits:rayHits349(origin,run,false,true,pen.s||pen.edge354?.s)};
     }
-    function selectedAim349(){return aim349?.hits[0]||null;}
+    function selectedAim349(){return aim349?.list===state.lanes237?aim349.hits[0]||null:null;}
     function syncAimChip349(){
       const chip=hud.querySelector('[data-apply349]'),hit=selectedAim349();
       chip.hidden=!hit;
@@ -9894,7 +9979,7 @@
       if(state.tool!=='lane237'||!pen)return;
       if(activeDraft.three){if(!activeDraft.layer)paintTap355(ctx,true);return;}
       if(activeDraft.shape&&!activeDraft.imported){
-        paintTap355(ctx,false);drawGaugeWorld303(ctx,activeDraft.shape.end,selectedAim349());return;
+        paintTap355(ctx,false);paintAim359(ctx,activeDraft.shape.end,activeDraft.shape.end.tangent,selectedAim349(),activeDraft.shape.stroke);return;
       }
       if(connectMode247){
         if(connectPreview247?.path277){ctx.save();ctx.globalAlpha=.65;ctx.strokeStyle='#79e69b';ctx.lineWidth=1/state.cam.zoom;ctx.stroke(connectPreview247.path277);ctx.restore();}
@@ -9904,13 +9989,13 @@
       if(cleanGhost348?.edge354){
         const e=cleanGhost348.edge354;
         ctx.save();ctx.lineJoin='round';ctx.strokeStyle='#081421';ctx.lineWidth=3*u;ctx.stroke(e.path);
-        ctx.strokeStyle='#22d3ee';ctx.lineWidth=1.5*u;ctx.stroke(e.path);dot349(ctx,e.start,'#22d3ee',u);ctx.restore();return;
+        ctx.strokeStyle='#22d3ee';ctx.lineWidth=1.5*u;ctx.stroke(e.path);dot349(ctx,e.start,'#22d3ee',u);ctx.restore();
       }
       if(cleanGhost348){
-        if(!cleanGhost348.covered354)paintArc310(ctx,cleanGhost348,u);
+        if(!cleanGhost348.covered354)paintArc310(ctx,cleanGhost348,u,true);
       }
       else if(preview?.list===state.lanes237&&preview.l){ctx.save();ctx.globalAlpha=.54;for(const part of preview.pieces||[preview.l])draw(ctx,part,night,'surface');ctx.restore();}
-      drawGaugeWorld303(ctx,cleanGhost348?.end||pen,selectedAim349());
+      paintAim359(ctx,cleanGhost348?.end||pen,cleanGhost348?.end?.tangent||unit(aimDirection349().map(v=>v*axisFlip316)),selectedAim349(),cleanGhost348?.stroke);
       if(pen.tangent){
         const a=project(pen.p,pen.h),v=unit(delta(a,project(add(pen.p,pen.tangent,axisFlip316),pen.h)));
         const tip=add(a,v,17*u),neck=add(a,v,12*u),n=normal(v);
@@ -10253,7 +10338,7 @@
       }
       const output=hud.querySelector('output'),next=pen&&(dir!==null?draft():ghostTurn?arcDraft(ghostTurn):null),nominalLen=dpadLength300();
       const g=activeDraft.shape||(pen&&!connectMode247?ghostGeometry305(pen,lastTurnDir305!==null||preTurnDir305!==null?target303(pen):null):null);
-      cleanGhost348=g;if(g?.edge354)aim349=null;else updateAim349(g);syncAimChip349();
+      cleanGhost348=g;updateAim349(g);syncAimChip349();
       if(next&&!g){
         const key=laneKey250(next);
         if(ordinaryPreview278?.list===state.lanes237&&ordinaryPreview278.key===key)preview=ordinaryPreview278.preview;
