@@ -8,7 +8,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v353-merge-toggle-snap-pass-taper';
+    badge.id='build-version307';badge.textContent='v354-preserve-arc-on-merge';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -3989,7 +3989,7 @@
         const {s,a,b,dir}=l;
         if(s.arc242){
           l.length=s.arc242.axis?spiral(s.arc242,0).length:dist(s.from,s.arc242.center)*(s.arc242.span||1)*Math.PI/2;
-          const steps=s.arc242.auto281?Math.min(24,Math.max(12,Math.ceil(l.length/.10))):Math.max(ARC_SAMPLES,Math.ceil(l.length/(s.arc242.transition264?.035:.065)),Math.ceil((s.arc242.degrees||90)*ARC_SAMPLES/90));
+          const steps=s.arc242.auto281?Math.min(s.approach293&&s.arc242.grade297?128:24,Math.max(12,Math.ceil(l.length/.10))):Math.max(ARC_SAMPLES,Math.ceil(l.length/(s.arc242.transition264?.035:.065)),Math.ceil((s.arc242.degrees||90)*ARC_SAMPLES/90));
           l.sample=t=>circular(s,t);
           l.pts=ribbon274(s,steps);
           for(const q of l.pts)q.d=q.t*l.length;
@@ -4792,6 +4792,15 @@
       return result;
     }
     function paintArc310(ctx,g,u){
+      const plan=g.merge342?.plan;
+      if(plan?.circle354&&!g.feedback.obstacle348){
+        if(!g.solved354){
+          const path=new Path2D();
+          for(const l of plan.preview)l.pts.forEach((q,i)=>i?path.lineTo(...project(q.p,q.h)):path.moveTo(...project(q.p,q.h)));
+          g.solved354=path;
+        }
+        ctx.save();ctx.lineCap='butt';ctx.strokeStyle='#ffbf55';ctx.lineWidth=1.65*u;ctx.stroke(g.solved354);ctx.restore();return;
+      }
       const rows=g.rows;if(!rows||rows.length<2)return;
       if(!g.paint349){
         const r=width(g.stroke)/2,edge=k=>rows.map(q=>project(add(q.p,normal(unit(q.tangent)),k*r),q.h));
@@ -4968,8 +4977,128 @@
       const t=clamp247(Math.max(pad,Math.min(lane.length-pad,d))/lane.length);
       return {lane,end:sourcePoint247(lane.s,t)};
     }
-    // The hit comes from the displayed ribbon. Split the saved source, even
-    // when the displayed span is a clipped, reversed or offset carriageway.
+    // Acquire only in map space. The orange ray and the button share its hit.
+    const circle354=s=>!!(s?.arc242?.center&&!s.arc242.axis&&!s.arc242.accel299);
+    function reach354(s){
+      if(!circle354(s))return null;
+      const net=network(),excluded=sourceSet306(pen,net),parent=parentDeck310(net);
+      const ray=rayHits349(s.to,endDir244(s))[0];
+      const eligible=(l,h)=>l&&l.source!==s&&!excluded.has(l.source)&&!parent.has(l.source)&&
+        (lid340||h>ROOF340)&&Math.abs(h-s.h1)<=.650001;
+      if(ray&&ray.center.t<=2.200001&&eligible(ray.lane,ray.h))
+        return {target:ray.source,lane:ray.lane,q:ray.center,ray354:ray,near354:true,cut:0};
+      let hit=null,score=Infinity;
+      for(const source of localSources278({from:s.to,to:s.to})){
+        for(const lane of net.bySource296.get(source)||[]){
+          const half=width(lane.s)/2,q=nearestRibbon312(lane,s.to,1.500001+half);
+          if(!q||!eligible(lane,q.h)||q.gap-half>=score)continue;
+          score=q.gap-half;hit={target:source,lane,q,near354:true,cut:0};
+        }
+      }
+      return hit;
+    }
+    // Follow only forward, continuous arms, including a split or reversed guide.
+    function corridor354(target){
+      const chain=[],seen=new Set(),reverse=l=>!!(l.s.rampConnector334||l.s.flare337)?.reverseTraffic338;
+      let l=target.lane,d=0;
+      while(l&&!seen.has(l)&&d<=10){
+        const rev=reverse(l),dir=rev?-1:1;
+        const t=chain.length?(rev?1:0):closest247(l.s,target.q.p).t;
+        const len=l.length*(rev?t:1-t);
+        chain.push({l,d,t,dir,len});d+=len;seen.add(l);
+        const joint=rev?l.a:l.b,axis=rev?startDir244(l.s).map(x=>-x):endDir244(l.s);
+        let next=null,best=.75;
+        for(const other of [...joint.outs,...joint.ins]){
+          const back=reverse(other);
+          if(seen.has(other)||(back?other.b:other.a)!==joint)continue;
+          const alignment=dot(axis,back?endDir244(other.s).map(x=>-x):startDir244(other.s));
+          if(alignment>best){best=alignment;next=other;}
+        }
+        l=next;
+      }
+      return along=>{
+        for(const {l,d,t,dir,len} of chain){
+          if(along>d+len-.026)continue;
+          const q=sourcePoint247(l.s,t+dir*(along-d)/l.length);
+          const end=closest247(l.source,q.p);
+          if(dist(end.p,l.source.from)<.026||dist(end.p,l.source.to)<.026)continue;
+          return {lane:l,end:{...end,tangent:q.tangent.map(v=>v*dir)}};
+        }
+        return null;
+      };
+    }
+    function transition354(from,run,to,axis,floor){
+      const v=delta(from,to),chord=norm(v);
+      if(chord<2.04||chord>4.00001||dot(run,v)<.1*chord||dot(axis,v)<.4*chord)return null;
+      // Degree elevate the cubic exactly for the existing arc-length sampler.
+      for(const [a,b] of [[.34,.34],[.40,.40],[.42,.32],[.32,.42],[.42,.42],[.40,.42],[.42,.38],[.38,.42]]){
+        const A=add([0,0],run,chord*a),B=add(v,axis,-chord*b);
+        // Cheap exact endpoint curvature rejection before sampling the interior.
+        if(2*floor*Math.abs(dot(normal(run),B))>3*(chord*a)**2||
+           2*floor*Math.abs(dot(normal(axis),delta(A,v)))>3*(chord*b)**2)continue;
+        const cp=[[0,0],mix([0,0],A,.6),add(add([0,0],A,.6),B,.3),
+          add(add(add([0,0],A,.3),B,.6),v,.1),mix(B,v,.4),v];
+        const arc={axis:run,origin:from,lo:0,hi:1,turn:1,degrees:90,radius:1,loop278:cp,fair344:true};
+        const f=loopProfile278(arc);
+        if(f.valid&&f.length>=2.2&&f.length<=4&&f.minRadius>=floor*1.002){
+          arc.taperLength352=f.length;
+          return arc;
+        }
+      }
+      return null;
+    }
+    function fitCircle354(s,target,base){
+      const a=s.arc242,R=dist(a.center,s.from),sweep=(a.span||1)*Math.PI/2;
+      const floor=Math.max(1.1,.85*R),axis=target.axis,n=normal(axis),p=target.q.p;
+      const run=endDir244(s),offset=a.turn*Math.atan2(dot(normal(run),axis),dot(run,axis));
+      const station=corridor354(target),angles=new Set();
+      const addAngle=x=>{if(x>.08&&x<=Math.PI*2-.015&&x<=sweep+Math.PI*.72&&x>=sweep-Math.min(.55,sweep*.3))angles.add(x);};
+      if(Math.abs(offset)<=15*radians244)addAngle(sweep);
+      for(const deg of [0,-6,6,-12,12,-15,15])addAngle(sweep+offset+deg*radians244);
+      // If a full tangent extension crosses the receiver, depart earlier on
+      // the same circle and spend the remaining turn on a radius-limited taper.
+      for(let i=4;i<=22;i++)addAngle(sweep+offset-Math.sign(offset)*i*5*radians244);
+      addAngle(sweep);
+      for(let i=1;i<=22;i++){addAngle(sweep+i*5*radians244);addAngle(sweep-i*5*radians244);}
+      const side=Math.sign(dot(delta(p,s.to),n))||target.side;
+      const height=s.h1;
+      for(const angle of angles){
+        const arc={...a,span:angle/(Math.PI/2)},head={...s,arc242:arc};
+        const tip=circular(head,1),lateral=side*dot(delta(p,tip.p),n);
+        if(lateral<-.001||lateral>2.5)continue;
+        // The whole adjusted sweep, not just its end, must remain on this side.
+        let crosses=false;
+        const steps=Math.ceil(Math.abs(angle-sweep)/.04);
+        for(let i=1;i<steps;i++){
+          const point=circular(head,(sweep+(angle-sweep)*i/steps)/angle);
+          if(side*dot(delta(p,point.p),n)<-.001){crosses=true;break;}
+        }
+        if(crosses)continue;
+        const shift=dot(delta(p,tip.p),axis);
+        for(const advance of [2.8,3.2,3.6,3.85,2.45,2.21,2,1.8,1.65,1.55,1.5,1.45,1.35,1.25,1.1]){
+          const along=shift+advance;
+          if(along<0)continue;
+          const goal=station(along);if(!goal)continue;
+          const {lane,end}=goal;
+          if(Math.abs(end.h-height)>.650001)continue;
+          const k=normal(end.tangent),to=add(end.p,k,side*Math.max(0,width(lane.s)-width(s))/2);
+          const taper=transition354(tip.p,tip.dir,to,end.tangent,floor);
+          if(!taper||taper.loop278.some(v=>side*dot(delta(end.p,add(tip.p,v,1)),k)<-.0001))continue;
+          const length=R*angle,ratio=length/(length+taper.taperLength352);
+          const mid=s.h0+(end.h-s.h0)*easeGrade297(ratio);
+          arc.grade297=[0,ratio];taper.grade297=[ratio,1];
+          const circle={...head,to:tip.p,h1:mid,exactHeight287:true,approach293:true};
+          delete circle.edgeTo283;
+          const tail={from:tip.p,to,h0:mid,h1:end.h,laneCount:count(s),oneWay:true,roadClass:'highway',
+            axis244:true,exactHeight287:true,rawMerge344:true,taper293:true,arc242:taper,edgeTo283:{p:end.p,h:end.h,side}};
+          const plan=mergeParts344(base,goal,{...target,target:lane.source},[circle,tail]);
+          if(plan)return {...plan,before:state.lanes237,raw344:true,fair343:true,circle354:true,delta341:end.h-height};
+          if(lastObstacle348)return null;
+        }
+      }
+      return null;
+    }
+    // Project the displayed hit onto the original saved source.
     function directTargets344(g){
       const {target:s,q,side:hitSide,lane:display}=g.trim;
       const lane=display||network().bySource296.get(s)?.[0];
@@ -5089,6 +5218,10 @@
       lastObstacle348=null;
       const original=g.stroke,list=state.lanes237,placed=list.includes(original);
       const base0=placed?list.filter(e=>e!==original):splitPoints247(list,[{p:original.from,h:original.h0,exact287:true}]);
+      if(circle354(original)){
+        const target=directTargets344(g)[0];
+        return target?fitCircle354(original,target,base0):null;
+      }
       const targets=g.snap345?[g.snap345]:directTargets344(g);
       for(const target of targets){
         const goals=g.snap345?[station344(target,0),station344(target,0,true)].filter(Boolean):receiver352(target,base0);
@@ -5117,7 +5250,7 @@
       const r=pendingMergeTarget;
       return auto353&&!g?.crossing&&r?.plan&&r===g?.merge342&&r.hit===g.trim&&r.list===state.lanes237&&r.pen===pen&&
         Math.abs(r.delta)<=.500001&&Math.abs(r.hit.q.h-g.stroke.h1)<=.500001&&
-        dist(g.stroke.to,r.hit.q.p)<=spacing(g.stroke,r.hit.target)+.05;
+        (r.hit.near354||dist(g.stroke.to,r.hit.q.p)<=spacing(g.stroke,r.hit.target)+.05);
     }
     function finish353(){
       if(syncPending348||sliderDirty311)serviceSlider311();
@@ -5141,7 +5274,7 @@
       const s=g.stroke,h=g.trim,list=state.lanes237;
       const result={list,pen,moving,hit:h,plan:null,error:'',delta:h.q.h-s.h1};
       if(!list.includes(h.target))result.error='Tuyến đích đã thay đổi';
-      else if(!Number.isFinite(result.delta)||Math.abs(result.delta)>=MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)
+      else if(!Number.isFinite(result.delta)||Math.abs(result.delta)>.650001)
         result.error='Đầu cung chưa chạm cùng vùng cao độ';
       else if(moving)result.error='Thả để kiểm tra điểm nối';
       else{
@@ -5182,15 +5315,15 @@
         const gap=Math.max(0,norm(offset)-spacing(s,lane.s)),dh=q.h-s.h1;
         if(dist(q.p,s.from)<.15&&Math.abs(q.h-s.h0)<.05)continue;
         const side=Math.sign(dot(offset,normal(q.tangent)))||1,alignment=dot(endDir244(s),q.tangent);
-        const eligible=lane.inner!==side&&alignment>=-.3;
+        const eligible=lane.inner!==side&&(circle354(s)||alignment>=-.3);
         candidates.push({lane,q,side,gap,dh,target:lane.source,lock:null,flip298:false,eligible,rank:gap+.15*(1-alignment)});
       }
       candidates.sort((a,b)=>a.gap-b.gap);
       const nearest=candidates[0];
       const ordered=candidates.slice().sort((a,b)=>Number(b.target===preferred)-Number(a.target===preferred)||a.rank-b.rank);
       for(const target of ordered){
-        if(!target.eligible||target.gap>(limits?.radius??1.5)+.000001||Math.abs(target.dh)>(limits?.dh??2)+.000001||(limits&&preferred&&target.target!==preferred))continue;
-        const plan=commitRawMerge344({stroke:s,trim:{target:target.target,q:target.q,side:target.side},snap345:target});
+        if(!target.eligible||target.gap>(limits?.radius??1.5)+.000001||Math.abs(target.dh)>Math.min(.65,limits?.dh??.65)+.000001||(limits&&preferred&&target.target!==preferred))continue;
+        const plan=commitRawMerge344({stroke:s,trim:{target:target.target,q:target.q,side:target.side,lane:target.lane},snap345:target});
         if(plan)return {plan,gap:target.gap,dh:target.dh};
       }
       return {nearest};
@@ -5202,7 +5335,7 @@
       if(!result.plan){
         if(lastObstacle348){previewUntil305=Infinity;dirty313=true;mergeToast342(obstacleText348(lastObstacle348));return true;}
         const n=result.nearest;
-        mergeToast342(n?'Chưa nối được: còn cách '+n.gap.toFixed(1)+' ô (tối đa 1.5 ô) · Δh '+(n.dh>=0?'+':'')+n.dh.toFixed(2)+(n.gap<=1.5&&Math.abs(n.dh)<=2?' · Không tìm được node thông làn':''):'Chưa nối được: chưa thấy tuyến đích gần mũi cung');
+        mergeToast342(n?'Chưa nối được: còn cách '+n.gap.toFixed(1)+' ô (tối đa 1.5 ô) · Δh '+(n.dh>=0?'+':'')+n.dh.toFixed(2)+(n.gap<=1.5&&Math.abs(n.dh)<=.65?' · Chưa đủ chỗ nối tiếp tuyến':''):'Chưa nối được: chưa thấy tuyến đích gần mũi cung');
         return true;
       }
       matchTrim314=null;previewUntil305=0;lastTurnDir305=preTurnDir305=null;ghostMemo305=null;pendingMergeTarget=null;
@@ -5271,7 +5404,9 @@
         if(trim){tail=new Path2D();tail.moveTo(...project(end.p,end.h));for(let i=1;i<=12;i++){const a=sourcePoint247(raw,hit.t+(1-hit.t)*i/12);tail.lineTo(...project(a.p,a.h));}}
         else if(under&&feedback.kind!=='overlap'&&(!feedback.hit||feedback.hit.i<rows.length-1)){feedback={kind:'clear',color:'#79e69b',text:'Cung tự do · Qua khác tầng',mark:end,bad:new Set()};}
         const hit341=feedback.hit;
-        let join341=trim?hit:null;
+        // A low crossing at the start of a climb is independent of the
+        // height at its tip. Test the latter at the actual receive station.
+        let join341=trim?hit:!sliderActive305&&preTurnDir305===null?reach354(best):null;
         if(trim&&Math.abs(hit.q.h-end.h)<=.500001){
           feedback={...feedback,kind:'merge341',text:mergeText341(hit.q.h-end.h),color:'#4ade80',
             hit:{edge:hit.q.p,h:hit.q.h,s:hit.target}};
@@ -6380,6 +6515,9 @@
         plan=result.plan;
       }
       if(!plan&&lastObstacle348){toast(obstacleText348(lastObstacle348));dirty313=true;return true;}
+      if(!plan&&circle354(detection.terminal)){
+        toast('Chưa đủ chỗ nối tiếp tuyến an toàn');return true;
+      }
       if(!plan)plan=solveMerge288(detection);
       if(!plan.candidate){toast(plan.error);return true;}
       selectionMemo288=null;manualMerge301=null;connectMode247=false;
@@ -7384,7 +7522,8 @@
       rejectedArc310=null;ghostMemo305=null;
       const start278=performance.now();try{
       dir=i;const s=draft();dir=null;
-      if(s&&inspectTrim314(s).hit){
+      const contact=s&&inspectTrim314(s);
+      if(s&&(contact.hit||reach354(s))){
         draft353=true;
         lastTurnDir305=i;previewUntil305=Infinity;ghostMemo305=null;sync();
         return;
@@ -8683,7 +8822,7 @@
           for(let i=1;i<l.pts.length;i++){
             const a=l.pts[i-1],b=l.pts[i],center=hitEdge(a.p,b.p,a.h,b.h);
             if(!center||(!lid340&&center.h<=ROOF340))continue;
-            if(!hits.length||center.t<hits[0].center.t)hits[0]={source,center,h:center.h};
+            if(!hits.length||center.t<hits[0].center.t)hits[0]={source,lane:l,center,h:center.h};
           }
         }
       }
@@ -8691,6 +8830,7 @@
     }
     function updateAim349(g){
       if(!pen||connectMode247){aim349=null;return;}
+      if(g?.trim?.ray354){aim349={list:state.lanes237,hits:[g.trim.ray354]};return;}
       if(g?.crossing&&!g.trim){
         const {target:source,q}=g.crossing;
         aim349={list:state.lanes237,hits:[{source,h:q.h,center:q}]};return;
