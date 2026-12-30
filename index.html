@@ -5504,7 +5504,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V479 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V480 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -18790,8 +18790,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         const a=activeDraft,g=a.shape||cleanGhost348,mode=b.dataset.grade;
         if(g?.stroke?.arc242?.accel299)return toast('Đoạn nhập làn khóa cao độ · chỉnh điểm nối trước');
         elevation349=null;
-        if(g?.stroke&&!a.three)gradeDraft477(g,nextHeight246(g.stroke.h0,spanLength246(g.stroke),mode));
-        else if(!a.three&&pen){const [,mid,end]=padHandles476();if(mid&&end){const stroke={from:pen.p.slice(),to:end.p.slice(),h0:pen.h,h1:end.h,laneCount,oneWay:!streetMode411,roadClass:streetMode411?streetClass418:'highway',axis244:true};gradeDraft477({stroke},nextHeight246(pen.h,spanLength246(stroke),mode));}}
+        // V480: the live endpoint owns its elevation; flat must never rewind to P0.
+        const targetHeight480=stroke=>mode==='flat'?stroke.h1:nextHeight246(stroke.h1,spanLength246(stroke),mode);
+        if(g?.stroke&&!a.three)gradeDraft477(g,targetHeight480(g.stroke));
+        else if(!a.three&&pen){const [,mid,end]=padHandles476();if(mid&&end){const stroke={from:pen.p.slice(),to:end.p.slice(),h0:pen.h,h1:end.h,laneCount,oneWay:!streetMode411,roadClass:streetMode411?streetClass418:'highway',axis244:true};gradeDraft477({stroke},targetHeight480(stroke));}}
         draft353=true;dir=null;ghostTurn=0;
         arcMemo281=ghostMemo305=feedbackMemo311=null;rejectedArc310=null;
         pendingSlope=mode;matchTrim314=null;pendingMergeTarget=null;previewUntil305=Infinity;
@@ -43230,7 +43232,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V479 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V480 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
