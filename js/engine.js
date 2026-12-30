@@ -3461,7 +3461,7 @@
       return Array.isArray(list)?list.filter(s=>s&&point(s.from)&&point(s.to)&&
         [s.h0,s.h1].every(h=>Number.isFinite(h)&&h>=MIN_ELEVATION&&h<=MAX_ELEVATION)&&
         dist(s.from,s.to)>.025&&(s.arc242?validArc(s):dist(s.from,s.to)<=12.000001))
-        .map(s=>({...s,isTunnel:isBore340(s),h0:(s.isOffsetCurve||s.float355)?s.h0:cleanNode355(s.h0),h1:(s.isOffsetCurve||s.float355)?s.h1:cleanNode355(s.h1),roadClass:'highway',laneCount:count(s),oneWay:true})):[];
+        .map(s=>({...s,isTunnel:isBore340(s),h0:(s.isOffsetCurve||s.float355)?s.h0:cleanNode355(s.h0),h1:(s.isOffsetCurve||s.float355)?s.h1:cleanNode355(s.h1),roadClass:s.roadClass==='street'?'street':'highway',laneCount:s.roadClass==='street'?2:count(s),oneWay:s.roadClass!=='street'})):[];
     }
 
     const DPAD_NORMAL300=1.5;
@@ -3471,10 +3471,23 @@
     const dpadLength300=()=>segmentLength309;
     let arcFlip316=1,axisFlip316=1;
     let cache,pen=null,pendingSlope='flat',dir=null,laneCount=2,stack=[],hud,menu,selected;
-    let pairMode370=0;
+    let pairMode370=0,streetMode411=false,streetPrevEdge411=false;
+    const isStreet411=s=>s?.roadClass==='street';
+    function streetTag411(s){return {...s,laneCount:2,oneWay:false,roadClass:'street'};}
+    function streetOpen411(three=true){setTool('lane237');streetPrevEdge411=edgeEnabled354;edgeEnabled354=false;streetMode411=true;laneCount=2;pairMode370=0;if(three)mode355(true);sync();}
+    function streetCommit411(s,exit=false){
+      if(!s)return;
+      s=streetTag411(s);delete s.rawMerge344;delete s.edgeFrom283;delete s.edgeTo283;
+      const parts=splitAtEnds(s),err=invalid(s,parts);
+      if(err){toast(err);return;}
+      const list=[...parts,s],price=buildPrice354(list);if(price==null)return;
+      stack.push({s,before:state.lanes237,pen,price});pen={p:s.to,h:s.h1,tangent:canonical244(endDir244(s))};
+      draft353=false;cycle353=null;ghostTurn=0;commit(list,stack.at(-1));remember355(s);
+      if(exit)setTool('select');
+    }
     const laneChoice370=()=>pairMode370?pairMode370*11:laneCount;
-    const laneLabel370=()=>pairMode370?pairMode370+'+'+pairMode370+' làn':laneCount+' làn';
-    function selectLane370(choice){pairMode370=choice===22?2:choice===44?4:0;laneCount=pairMode370||choice;arcMemo281=ghostMemo305=null;}
+    const laneLabel370=()=>streetMode411?'2 chiều':pairMode370?pairMode370+'+'+pairMode370+' làn':laneCount+' làn';
+    function selectLane370(choice){if(streetMode411)return;pairMode370=choice===22?2:choice===44?4:0;laneCount=pairMode370||choice;arcMemo281=ghostMemo305=null;}
     // The second carriageway is a real, independently selectable, reverse-flow road.
     // Keep the first centerline unchanged and offset to the driver's left.
     function pairMate370(s){
@@ -6901,6 +6914,7 @@
       const a=activeDraft,g=a.shape;
       if(a.forceCircle370&&g&&!circle354(g.stroke))return toast('Chưa có cung tròn hợp lệ · chỉnh P1 hoặc chọn Tự do');
       if(a.bo370&&g&&pen&&a.p2&&(dist(g.stroke.from,pen.p)>1e-7||dist(g.stroke.to,a.p2.p)>1e-7||g.stroke.h0!==pen.h||g.stroke.h1!==a.p2.h))return toast('Hai đầu đã khóa · không thể nối');
+      if(streetMode411&&g)return streetCommit411(g.stroke,true);
       if(pairMode370&&g){const before=state.lanes237;accept(g.stroke,true);if(before!==state.lanes237)setTool('select');return;}
       if(!g){setTool('select');return;}
       if(a.imported){
@@ -6930,6 +6944,7 @@
       const a=activeDraft;
       if(action==='done')return endTap355();
       if(action==='flip'||action==='axis'){flipTap358(action);tapUI355();return;}
+      if(action==='edge'&&streetMode411)return;
       if(action==='edge'){edgeEnabled354=!edgeEnabled354;try{localStorage.setItem(edgeKey354,edgeEnabled354?'1':'0');}catch{}edgeButtons356();if(!edgeEnabled354){a.refChain=null;for(const q of [pen,a.p1,a.p2])if(q)delete q.edge354;}else if(pen){pen=worldEdge366(pen,null)||pen;}buildTap355();tapUI355();return;}
       if(action==='lanes'){const choices=[2,22,44,1];selectLane370(choices[(choices.indexOf(laneChoice370())+1)%choices.length]);if(edgeEnabled354){if(pen?.edge354)pen=edgePoint356(pen.edge354);if(a.p2?.edge354)a.p2=edgePoint356(a.p2.edge354);}}
       else if(action==='back'){
@@ -7335,7 +7350,7 @@
           const head=heads276().find(h=>h.s===s&&h.t===q.t);
           if(head)q=head;
         }
-        laneCount=count(s);
+        laneCount=streetMode411?2:count(s);
       }
       if(q.head276&&!q.pairTail404)q=pairTail404(project(q.p,q.h),.1,q.s)||q;
       if(q.s&&!q.edge354&&!q.pairTail404)q=guide365(null,q);
@@ -7346,7 +7361,7 @@
     function continue352(){
       if(!edit||!live252(edit)||(!lid340&&edit.h<=ROOF340))return;
       const {s,p,h,end,curve,cell,tangent}=edit;
-      setTool('lane237');
+      if(isStreet411(s))streetOpen411(false);else setTool('lane237');
       anchor352({s,p,h,end,curve,cell,tangent});
     }
     function start(world,chosen=null){
@@ -9059,9 +9074,9 @@
     // Splitting an existing receiver doesn't add road length. Round once per build.
     function buildPrice354(list){
       const changes=laneDelta250(state.lanes237,list);
-      const length=changes.added.reduce((n,s)=>n+spanLength246(s),0)-
-        changes.removed.reduce((n,q)=>n+spanLength246(q.e),0);
-      const price=Math.max(0,Math.ceil(length*BUILDINGS.highway.cost-1e-6));
+      const value=s=>spanLength246(s)*(isStreet411(s)?BUILDINGS.road.cost:BUILDINGS.highway.cost);
+      const length=changes.added.reduce((n,s)=>n+value(s),0)-changes.removed.reduce((n,q)=>n+value(q.e),0);
+      const price=Math.max(0,Math.ceil(length-1e-6));
       if(price>0&&price>state.money){toast('Không đủ tiền xây cao tốc · Cần $'+price);return null;}
       return price;
     }
@@ -9128,6 +9143,7 @@
       commit(list,stack.at(-1));remember355(s);
     }
     function accept(s,manualStroke=false,shoulder353=null){
+      if(streetMode411)return streetCommit411(s);
       if(pairMode370)return acceptPair370(s);
       const plan=manualStroke?null:plans293.get(s);
       if(plan){
@@ -9967,7 +9983,7 @@
     function dividers276(lanes){
       const runs=[],groups=new Map(),index=new Map(lanes.map((l,i)=>[l,i]));
       for(const l of lanes){
-        if(l.merge)continue;
+        if(l.merge||isStreet411(l.s))continue;
         for(const side of [-1,1]){
           if(!medianSide263(l,side))continue;
           let run=null;
@@ -10311,6 +10327,7 @@
       }
       if(pass==='surface')return;
       if(pass==='rails'||pass==='railCap'){
+        if(isStreet411(l.s)&&l.s.h0===0&&l.s.h1===0)return;
         drawExposedRails259(ctx,l,night,r,edge,line,ink,pass==='railCap');
         return;
       }
@@ -10324,7 +10341,7 @@
         return;
       }
       const lanes=count(l.s),profile=roadSection406(l),halfLane=profile.pitch/2;
-      if(!l.arrows||l.smooth339||l.approach339||l.s.rampConnector334||l.s.flare337||l.s.taper293||l.taper313)return;
+      if(isStreet411(l.s)||!l.arrows||l.smooth339||l.approach339||l.s.rampConnector334||l.s.flare337||l.s.taper293||l.taper313)return;
       // Follow the same centerline and height interpolation on ramps and curves.
       for(const [a,q,b] of l.junction364?.arrows??l.arrows)for(let i=0;i<lanes;i++){
         const offset=profile.offset(i+.5);
@@ -10473,7 +10490,7 @@
         ctx.stroke(p.edge);
         ctx.save();ctx.lineWidth*=.78;
         for(const [path,len] of [[p.lane,.27],[p.merge,.17]]){
-          ctx.strokeStyle=dashColor366(len);
+          ctx.strokeStyle=isStreet411(l.s)&&path===p.lane?'#E7B851':dashColor366(len);
           ctx.stroke(path);
         }
         ctx.restore();
@@ -10767,6 +10784,7 @@
     function roadSection406(l){
       if(l.section386)return l.section386;
       const r=width(l.s)/2,n=count(l.s),inner=l.inner||l.inside406||0;
+      if(isStreet411(l.s)&&l.s.h0===0&&l.s.h1===0)return l.section386={lo:-r,hi:r,pitch:2*r/n,inner:0,offset:j=>-r+j*2*r/n};
       const reserve=inner?Math.min(.19,r*.50):Math.min(.16,r*.32);
       const lo=-r+(inner===-1?.018:reserve),hi=r-(inner===1?.018:reserve);
       const pitch=(hi-lo)/n;
@@ -11846,7 +11864,7 @@
     // Refuse unsupported geometry or any non-exact transformed source.
     function mirrorSource370(s,I){
       const p=q=>[2*I[0]-q[0],2*I[1]-q[1]],v=q=>[-q[0],-q[1]];
-      const z={from:p(s.from),to:p(s.to),h0:s.h0,h1:s.h1,laneCount:count(s),oneWay:true,roadClass:'highway',float355:true,exactHeight287:true};
+      const z={from:p(s.from),to:p(s.to),h0:s.h0,h1:s.h1,laneCount:count(s),oneWay:!isStreet411(s),roadClass:isStreet411(s)?'street':'highway',float355:true,exactHeight287:true};
       for(const k of ['follow266','isOffsetCurve','axis244','grade355'])if(s[k]!==undefined)z[k]=s[k];
       if(s.arc242){
         const a=s.arc242;if(a.accel299||a.edgeRows354)return null;
@@ -12373,6 +12391,7 @@
       closeInspector();editor(hit);return true;
     }
     function reset(){
+      if(streetMode411){edgeEnabled354=streetPrevEdge411;streetMode411=false;}
       if(rangePick380)endRange380();
       ruler365=lock365=null;activeDraft.radiusMatch365=false;
       reshape356=null;mirror370=null;mirrorUI370();if(menu)menu.classList.remove('reshape356');
@@ -12414,6 +12433,8 @@
       preview=null;cleanGhost348=null;if(!hud)return;
       const wasHidden=hud.hidden;hud.hidden=state.tool!=='lane237';
       if(hud.hidden)return;
+      for(const b of hud.querySelectorAll('[data-count]'))b.disabled=streetMode411;
+      hud.querySelector('[data-tap="lanes"]').disabled=streetMode411;
       if(wasHidden){recall355();layout252();}
       const bo=hud.querySelector('[data-bopanel370]'),bt=hud.querySelector('[data-botoggle370]');
       if(bo&&!activeDraft.three){bo.style.display='none';bt.style.display='none';}
@@ -12721,6 +12742,7 @@
       b.title='Đường cao tốc một chiều · 2 làn hoặc 1 làn';
       b.innerHTML='<span class="d-icon-pill" style="--pill-bg:#e0ebd8;font-size:26px">↗</span><span class="d-name">Đường cao tốc</span><span class="d-cost">2 làn / 1 làn</span>';
       b.onclick=()=>{setTool('lane237');closeDrawer();};grid.appendChild(b);
+      const old=document.createElement('button');old.className='drawer-card';old.innerHTML='<span class="d-icon-pill" style="--pill-bg:#e0ebd8;font-size:24px">▦</span><span class="d-name">Đường 2 chiều (ô lưới)</span><span class="d-cost">$15</span>';old.onclick=()=>{setTool('road');closeDrawer();};grid.appendChild(old);
     }
 
     function cuts(){
@@ -12736,7 +12758,7 @@
       return out;
     }
     function extend(lanes,net345=null){
-      const old=lanes.slice(),map=new Map(),tracks=new Map();
+      const old=lanes.slice(),map=new Map(),tracks=new Map(),streetTracks411=[];
       for(const l of (net345||network()).lanes){
         const {s,floor}=l,{pts,length,sample}=l.edgeTravel283||l.merge?.travel||l;
         const parts=[],pieces=l.relane312?.size&&!l.edgeTravel283&&!l.merge?Math.max(1,Math.ceil(length/1.5)):1;
@@ -12757,7 +12779,9 @@
           const {side,reach}=l.taper313,f=taperFactor313(t*length,length,reach),d=unit([q.hx,q.hy]),p=add([q.gx,q.gy],normal(d),side*width(l.s)/2*(1-f));
           return {...q,gx:p[0],gy:p[1]};};
         const reverse=(s.rampConnector334||s.flare337)?.reverseTraffic338;
-        const sample338=reverse?t=>{
+        const street=isStreet411(s);
+        const streetSample411=(back,t)=>{const q=travel(back?1-t:t),d=unit([q.hx,q.hy]).map(v=>back?-v:v),p=add([q.gx,q.gy],normal(d),width(s)/4);return {...q,gx:p[0],gy:p[1],hx:d[0],hy:d[1]};};
+        const sample338=street?t=>streetSample411(false,t):reverse?t=>{
           const q=travel(1-t);return {...q,hx:-q.hx,hy:-q.hy};
         }:travel;
         const point=t=>{const q=sample338(t);return {p:[q.gx,q.gy],dir:unit([q.hx,q.hy]),h:q.h};};
@@ -12767,6 +12791,11 @@
           parts.push(lane);lanes.push(lane);
         }
         map.set(l,parts[0]);tracks.set(l,parts);
+        if(street){
+          const sample=t=>streetSample411(true,t),point=t=>{const q=sample(t);return {p:[q.gx,q.gy],dir:unit([q.hx,q.hy]),h:q.h};};
+          const start=point(0),end=point(1),back={source:true,kind:'lane',g:s,s,floor,length,sample,deck259:l,links:[],centerStart:s.to,centerEnd:s.from,start,end};
+          lanes.push(back);streetTracks411.push({first:parts[0],last:parts.at(-1),from:s.from,to:s.to,h0:s.h0,h1:s.h1,s},{first:back,last:back,from:s.to,to:s.from,h0:s.h1,h1:s.h0,s});
+        }
       }
       function connect(a,b,options=null){
         if(!a||!b||Math.abs((a.end.h??0)-(b.start.h??0))>=.8||a===b||a.links.some(x=>x.lane===b)||(!options?.raw344&&dot(a.end.dir,b.start.dir)<-.3))return;
@@ -12783,7 +12812,7 @@
         const leg=curveTrafficJoin220(a.end,b.start,options?.onRoad||(()=>true),limit,raw);
         if(!leg)return;
         const h0=a.end.h??a.s?.h1??0,h1=b.start.h??b.s?.h0??0,base=leg.sample;
-        if(a.s&&b.s)leg.highway=true;
+        if(a.s&&b.s&&!isStreet411(a.s)&&!isStreet411(b.s))leg.highway=true;
         leg.floor=Math.ceil(Math.max(h0,h1));leg.join259=true;leg.deck259=a.deck259||b.deck259;
         leg.sample=t=>({...base(t),h:h0+(h1-h0)*t});
         a.links.push({leg,lane:b});
@@ -12849,6 +12878,16 @@
               }
             }
           }
+        }
+      }
+      // Bidirectional streets use two directed traffic paths on one saved ribbon.
+      const starts411=new Map();
+      for(const a of streetTracks411){const k=node(a.from,a.h0);if(!starts411.has(k))starts411.set(k,[]);starts411.get(k).push(a);}
+      for(const a of streetTracks411){
+        for(const b of starts411.get(node(a.to,a.h1))||[])if(a.s!==b.s)connect(a.last,b.first,{limit:width(a.s)+.25});
+        for(const b of old){
+          if(a.h1===0&&b.centerStart&&dist(a.to,b.centerStart)<.12)connect(a.last,b,{limit:width(a.s)+.25});
+          if(a.h0===0&&b.centerEnd&&dist(a.from,b.centerEnd)<.12)connect(b,a.first,{limit:width(a.s)+.25});
         }
       }
     }
@@ -12967,7 +13006,7 @@
       }
       return true;
     }
-    return {metroClear390,paintPins381,paintLens367,dragLayer355:()=>!!activeDraft.layer,priority340,halfGrid,buildGridVisible360,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,onHighway,pedestrianBlocked,parallel,drawer,reset,tap,paint,ghost,rise,normalize,cleanTunnelSave380,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,eraseArea377,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
+    return {metroClear390,paintPins381,paintLens367,dragLayer355:()=>!!activeDraft.layer,priority340,halfGrid,buildGridVisible360,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,onHighway,pedestrianBlocked,parallel,drawer,streetOpen411,reset,tap,paint,ghost,rise,normalize,cleanTunnelSave380,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,eraseArea377,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
   })();
 
   function curveDrawer215(grid){
@@ -41407,6 +41446,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
           toast(`${bName(id)} — ${def.unlockPop} ${tr('pop')}`);
           return;
         }
+        if(id==='road'){lanes237.streetOpen411();closeDrawer();return;}
         setTool(id);
         closeDrawer();
         if(id==='forest')forestBanner163();else if(!isStreetFixture(id)||!POLE_UX.keepToolAfterPlace)updateModeBanner(`${bName(id)} ($${def.cost})`);
