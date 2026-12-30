@@ -21763,8 +21763,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
      3. WEB AUDIO SYNTHESIZED SFX & COZY AMBIENT ENGINE (No external files)
      ===================================================================== */
 
-  // V79: independent music bus; decoded once, sample-continuous looping.
-  let musicVolume79=30,musicCtx79=null,musicGain79=null;
+  // V79: independent streamed music volume.
+  let musicVolume79=30;
   try {const v=localStorage.getItem('pho_bgm79');if(v!==null&&Number.isFinite(+v))musicVolume79=Math.max(0,Math.min(100,+v));}catch(_){}
   // V155: streamed Noir BGM. Use the uploaded original MP3, loop from 15s.
   const noirMusicUrl155='concrete_blackout.mp3';
@@ -21773,36 +21773,19 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   function noirMusicVolume156(){const g=document.getElementById('chicken-guide100');return musicVolume79/100*(g&&!g.hidden&&g.classList.contains('ckeem-guide114')?noirMusicDialogue156:noirMusicLevel156);}
   let noirMusic155=null,noirMusicPending155=false,noirMusicPlaying155=false,noirMusicFailed155=false,noirMusicPromise155=null;
   function noirMusicMode155(){return document.body.classList.contains('ty-mode110');}
-  // Original city score: warm electric piano, soft bass, 76 BPM.
-  let musicUnlocked157=false,cityTimer=null,cityBeat=0,cityNext=0;
-  const cityChords=[[48,55,59,64],[45,52,55,60],[41,48,52,57],[43,50,57,59],[40,47,55,62],[45,52,59,64],[41,48,55,60],[43,50,55,62]];
-  const cityMelody=[[76,79,74,72],[72,76,79,76],[69,72,76,74],[71,74,69,67],[67,71,74,76],[76,72,71,69],[72,76,81,79],[74,71,67,72]];
-  const cityStep=60/76/2;
-  function cityTone(m,t,d,v,type){
-    const ac=musicCtx79,o=ac.createOscillator(),g=ac.createGain();
-    o.type=type;o.frequency.value=440*Math.pow(2,(m-69)/12);
-    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.025);
-    g.gain.exponentialRampToValueAtTime(.0001,t+d);
-    o.connect(g);g.connect(musicGain79);o.start(t);o.stop(t+d+.02);
-  }
-  function citySchedule(){
-    if(!musicCtx79||musicCtx79.state!=='running')return;
-    const now=musicCtx79.currentTime;
-    if(cityNext<now)cityNext=now+.035;
-    while(cityNext<now+.18){
-      const b=cityBeat%8,bar=Math.floor(cityBeat/8)%8,c=cityChords[bar];
-      if(b===0||b===4)cityTone(c[0]-12,cityNext,1.1,.13,'sine');
-      if(b===0||b===3||b===6){for(let n=1;n<c.length;n++)cityTone(c[n],cityNext+n*.018,.9,.035,'triangle');}
-      if(b===1||b===3||b===5||b===7)cityTone(cityMelody[bar][(b-1)/2],cityNext,.67,.065,'sine');
-      cityBeat=(cityBeat+1)%64;cityNext+=cityStep;
-    }
-  }
+  // City BGM: stream the original uploaded MP3; no synthesized score.
+  let musicUnlocked157=false,cityMusic157=null,cityPlayPromise157=null;
   function musicGainSync155(){
     const wanted=musicUnlocked157&&!noirMusicMode155()&&!document.hidden&&musicVolume79>0;
-    if(wanted&&!musicCtx79){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;musicCtx79=new AC();musicGain79=musicCtx79.createGain();musicGain79.gain.value=0;musicGain79.connect(musicCtx79.destination);}catch(_){return;}}
-    if(musicGain79)musicGain79.gain.setTargetAtTime(wanted?musicVolume79/100*.75:0,musicCtx79.currentTime,.12);
-    if(wanted&&musicCtx79){if(musicCtx79.state!=='running')musicCtx79.resume().catch(()=>{});if(cityTimer===null){cityNext=musicCtx79.currentTime+.05;cityTimer=setInterval(citySchedule,90);citySchedule();}}
-    else if(cityTimer!==null){clearInterval(cityTimer);cityTimer=null;}
+    if(!wanted){if(cityMusic157&&!cityMusic157.paused)cityMusic157.pause();return;}
+    if(!cityMusic157){
+      const a=new Audio();a.preload='metadata';a.loop=true;a.src='twilight_architecture.mp3';
+      cityMusic157=a;
+    }
+    const a=cityMusic157;a.volume=Math.max(0,Math.min(1,musicVolume79/100*.38));
+    if(a.paused&&!cityPlayPromise157){
+      try{const p=a.play();if(p&&typeof p.then==='function')cityPlayPromise157=p.catch(()=>{}).finally(()=>{cityPlayPromise157=null;if(noirMusicMode155()||document.hidden||musicVolume79<=0)a.pause();});}catch(_){}
+    }
   }
   function seekNoirMusic155(a){try{a.currentTime=Number.isFinite(a.duration)&&a.duration<=noirMusicStart155?0:noirMusicStart155;}catch(_){}}
   function makeNoirMusic155(){
