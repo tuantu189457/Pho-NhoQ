@@ -39044,31 +39044,35 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const len=height*reach/ISO_HW;
     return {u:Math.cos(angle)*len,v:Math.sin(angle)*len};
   }
-  let _shadowCanvas=null,_shadowCtx=null,rainShadowKey39='';
+  let _shadowCanvas=null,_shadowCtx=null,_contactCanvas415=null,_contactCtx415=null,rainShadowKey39='';
   let shadowBuilds68=0;
   function drawCozyShadowLayer(ctx,isVis){
     if(state.undergroundView)return;
     const light=cozyLight(state.timeOfDay),rain=state.weather==='rain',cloud=state.weather==='cloudy';
-    const alpha=light.day*(rain?.065:cloud?.125:.20+.035*(1-light.sun));
-    if(alpha<=.001)return;
+    // V415: readable diffuse shadows even under rain, with a separate contact mask.
+    const alpha=light.day*(rain?.19:cloud?.25:.34+.04*(1-light.sun));
+    const contactAlpha=light.day*(rain?.12:.17)+light.night*.075;
+    if(alpha<=.001&&contactAlpha<=.001)return;
     // Equal sun elevations share geometry, including the long plateau around noon.
     const bucket=rain?0:cloud?1:2+Math.round(10*(1-light.sun));
-    const pad=96,ox=-MAP_SIZE*ISO_HW-pad,oy=-pad;
+    const pad=240,ox=-MAP_SIZE*ISO_HW-pad,oy=-pad;
     const ww=MAP_SIZE*ISO_HW*2+2*pad,wh=MAP_SIZE*ISO_HH*2+2*pad;
-    const sc=Math.min(1,(effectiveLevel45()===1?1024:1536)/Math.max(ww,wh)),cw=Math.ceil(ww*sc),ch=Math.ceil(wh*sc);
+    const sc=Math.min(1,(effectiveLevel45()>=2?768:effectiveLevel45()===1?1024:1536)/Math.max(ww,wh)),cw=Math.ceil(ww*sc),ch=Math.ceil(wh*sc);
     if(!_shadowCanvas){_shadowCanvas=document.createElement('canvas');_shadowCtx=_shadowCanvas.getContext('2d');}
-    if(!_shadowCtx)return;
-    if(_shadowCanvas.width!==cw||_shadowCanvas.height!==ch){_shadowCanvas.width=cw;_shadowCanvas.height=ch;rainShadowKey39='';}
+    if(!_contactCanvas415){_contactCanvas415=document.createElement('canvas');_contactCtx415=_contactCanvas415.getContext('2d');}
+    if(!_shadowCtx||!_contactCtx415)return;
+    if(_shadowCanvas.width!==cw||_shadowCanvas.height!==ch){_shadowCanvas.width=cw;_shadowCanvas.height=ch;_contactCanvas415.width=cw;_contactCanvas415.height=ch;rainShadowKey39='';}
     const key=[MAP_SIZE,cw,ch,bucket,shadowCityRevision39,trafficRoadRevision38,state.movingFrom?.tx,state.movingFrom?.ty,state.movingFrom?.treeFixture?.side,state.movingFrom?.treeFixture?.offset,Number(utilityXray()),Number(treePlacementMode171())].join('|');
     if(key!==rainShadowKey39){
       const g=_shadowCtx;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cw,ch);g.setTransform(sc,0,0,sc,-ox*sc,-oy*sc);
-      g.fillStyle='#514047';g.beginPath();
+      g.fillStyle='#354039';g.beginPath();
+      const c=_contactCtx415;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cw,ch);c.setTransform(sc,0,0,sc,-ox*sc,-oy*sc);c.fillStyle='#30382f';c.strokeStyle='#30382f';c.lineWidth=2.4;c.lineJoin='round';c.beginPath();
       // Fixed-sign extrusion of a rectangle in grid space gives a convex six-point hull.
       // Every contour has identical winding: one opaque fill prevents overlapping shadows becoming darker.
       const append=(u,v,move=false)=>{const p=gridToIso(u,v);if(move)g.moveTo(p.x,p.y);else g.lineTo(p.x,p.y);};
       // All contours are appended to the same opaque mask, so overlaps cannot darken twice.
-      const reach=bucket===0?.085:bucket===1?.11:.14+.021*(bucket-2);
-      const du=reach/ISO_HW,dv=-.38*du;
+      const reach=bucket===0?.39:bucket===1?.47:.61+.043*(bucket-2);
+      const du=reach/ISO_HW,dv=-.24*du;
       const projected=h=>({x:(du-dv)*h*ISO_HW,y:(du+dv)*h*ISO_HH});
       const oval=(x,y,rx,ry)=>{g.moveTo(x+rx,y);g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.closePath();};
       const bar=(x,y,dx,dy,w)=>{
@@ -39094,11 +39098,13 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const sz=cell.w&&cell.h?{w:cell.w,h:cell.h}:getBuildingFootprint(cell.type,cell.variant,cell.rot||0);
         const height=buildingHeight68(cell,x,y)*(cell.construction?Math.max(.25,Math.min(1,cell.construction.progress)):1);
         if(!Number.isFinite(height)||height<=0||!sz||!Number.isFinite(sz.w)||!Number.isFinite(sz.h)||sz.w<1||sz.h<1)continue;
-        const len=Math.min(height,52)+.43*Math.max(0,height-52),u=du*len,v=dv*len,t=cell.type;
+        const len=Math.min(height,180),u=du*len,v=dv*len,t=cell.type;
         const inset=t==='forest'||t==='tree'?.26:t==='water_tower'?.29:t==='landmark_bitexco'||t==='landmark_vietcombank'?.19:t==='tile_house'?.20:.14;
         const shift227=curbOffset227(cell,x,y),u0=x-.5+inset+shift227.dx,u1=x+sz.w-.5-inset+shift227.dx,v0=y-.5+inset+shift227.dy,v1=y+sz.h-.5-inset+shift227.dy;
+        const contact=(ring)=>{ring.forEach(([p,q],i)=>{const a=gridToIso(p,q);if(i)c.lineTo(a.x,a.y);else c.moveTo(a.x,a.y);});c.closePath();};
         if(cell.pose){
-          const a=buildingPlan(x,y,sz.w,sz.h,cell.pose,cell.rot,cell.type).ring;
+          const a=buildingPlan(x,y,sz.w,sz.h,{...cell.pose,...shift227},cell.rot,cell.type).ring;
+          contact(a);
           const far=a.map(([p,q],i)=>{const [r,s]=a[(i+1)%4];return (s-q)*u-(r-p)*v>0;});
           a.forEach(([p,q],i)=>{
             const prev=far[(i+3)%4];
@@ -39107,6 +39113,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
           });
           g.closePath();continue;
         }
+        contact([[u0,v0],[u1,v0],[u1,v1],[u0,v1]]);
         append(u0,v0,true);append(u0+u,v0+v);append(u1+u,v0+v);append(u1+u,v1+v);append(u1,v1);append(u0,v1);g.closePath();
       }
       for(const f of state.streetFixtures||[]){
@@ -39127,9 +39134,13 @@ function trafficDrawNPC(ctx,item,ownedState=false){
           }
         }
       }
-      g.fill('nonzero');rainShadowKey39=key;shadowBuilds68++;
+      // Feather once when baking, never per building or frame. Single masks avoid stacking cast shadows.
+      g.shadowColor='#354039';g.shadowBlur=effectiveLevel45()>=2?0:1.5;g.fill('nonzero');g.shadowBlur=0;
+      c.shadowColor='#30382f';c.shadowBlur=effectiveLevel45()>=2?0:1.2;c.fill('nonzero');c.stroke();c.shadowBlur=0;
+      rainShadowKey39=key;shadowBuilds68++;
     }
     ctx.save();ctx.globalAlpha*=alpha;blitWorld48(ctx,_shadowCanvas,ox,oy,cw/sc,ch/sc);ctx.restore();
+    ctx.save();ctx.globalAlpha*=contactAlpha;blitWorld48(ctx,_contactCanvas415,ox,oy,cw/sc,ch/sc);ctx.restore();
   }
 
   function drawPark181(ctx,cx,cy,variant,rot,fpW,fpH,isNight){
@@ -42544,8 +42555,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const shadow56=mark56();
 
     // 2a. Dedicated cozy flat-polygon shadow layer (above ground/roads/medians, strictly below buildings/trees/vehicles/NPCs)
-    if(effectiveLevel45()<2&&!tyMode110)drawCozyShadowLayer(ctx, isVis);
-    const lights42=streetLights42();drawStreetPools42(ctx,isVis,lights42);add56('shadow',shadow56);const queue56=mark56();
+    const lights42=streetLights42();const queue56=mark56();
 
     // V132: dynamic selection footprint, over ground but behind every foreground sprite.
     if(tyMode110 && state.selectedTile && state.tool==='select') {
@@ -42762,6 +42772,9 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       if(isVis(vx,vy)&&!curbActorHidden226(q.gx,q.gy,.035)){const r=trafficRecord59(dynamic59.vehicles,v);r.sy=vy+ROAD_Z;r.kind='veh';r.v=v;r.vi=vi;r.vx=vx;r.vy=vy;r.dxs=dxs;r.dys=dys;r.gx=q.gx;r.gy=q.gy;drawList.push(r);}
     }
     lanes237.paint(ctx,isNight,isVis,null,below340);
+    // V415: the free-form street surface must be painted BEFORE ground shadows.
+    if(!tyMode110)drawCozyShadowLayer(ctx,isVis);
+    drawStreetPools42(ctx,isVis,lights42);add56('shadow',shadow56);
     let _npcIdx=0;
     for(const c of citizens){
       if(_lowGfxEnt&&(_npcIdx++)%5>=Math.round(_keep45*5))continue;
