@@ -18651,14 +18651,120 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
     return {tx,ty};
   }
+  // Demo: preserve the original two narrow Vietnamese houses on a freely rotated lot.
+  function tubePairModel(b){
+    const vnTubePals = [
+        { front: '#F0CF78', side: '#CEAC59', top: '#F6E3AF', trim: '#B89444' }, // vàng nắng ấm
+        { front: '#F4E3A8', side: '#D3C187', top: '#F9F0CE', trim: '#BDA96E' }, // vàng kem bơ
+        { front: '#E8A682', side: '#C68663', top: '#F2C9B2', trim: '#B0704E' }, // cam đào / cam gạch tươi
+        { front: '#E6B0B2', side: '#C48F91', top: '#F2CFD0', trim: '#AE7A7C' }, // hồng phấn đất
+        { front: '#DC8E80', side: '#BA6E61', top: '#EBBAB0', trim: '#A35A4E' }, // đỏ gạch dịu
+        { front: '#95CBB9', side: '#75AA98', top: '#BCE0D4', trim: '#5F9382' }, // xanh ngọc mint rõ sắc
+        { front: '#95BCD9', side: '#749BB8', top: '#BCD6E8', trim: '#5E85A3' }, // xanh dương biển dịu
+        { front: '#8CA8D4', side: '#6C87B2', top: '#B6C9E5', trim: '#56709C' }, // xanh coban nhạt
+        { front: '#ABC295', side: '#8AA175', top: '#CBD9BD', trim: '#748B5F' }, // xanh rêu ấm
+        { front: '#C7B2D2', side: '#A690B2', top: '#DFD2E6', trim: '#8F7A9B' }, // tím oải hương / khói nhạt
+        { front: '#F5EFE2', side: '#D5CFC2', top: '#FAF7F0', trim: '#BEB7A8' }, // trắng sữa
+        { front: '#B4C2C9', side: '#93A1A8', top: '#D2DCE0', trim: '#7E8C93' }, // xám xanh
+        { front: '#DFC8AA', side: '#BEA789', top: '#EDE0CD', trim: '#A68F72' }, // be cà phê sữa
+        { front: '#C5D4A0', side: '#A4B37F', top: '#DCE5C5', trim: '#8D9C69' }, // xanh bơ nhạt
+      ];
+    const mix=i=>Math.abs(Math.imul(((b.seed>>>0)+1)^((i+1)*83492791),2654435761))>>>0;
+    const a=mix(0),d=mix(1);
+    const pick=sd=>{const n=bHash(sd,7)%100;return n<15?1:n<35?2:n<55?3:n<80?4:5;};
+    const fa=pick(a);let fb=pick(d);if(fa===fb)fb=fa>=4?fa-1:fa+1;
+    const ia=bHash(a,3)%vnTubePals.length;
+    const ib=(ia+2+bHash(d,5)%(vnTubePals.length-3))%vnTubePals.length;
+    return [{sd:a,floors:fa,pal:vnTubePals[ia]},{sd:d,floors:fb,pal:vnTubePals[ib]}];
+  }
+  function drawFreeTubePair(g,x,y,b,sz,night){
+    const plan=buildingPlan(x,y,sz.w,sz.h,{...b.pose,dx:0,dy:0},b.rot);
+    const pt=(u,v,z)=>{const p=gridToIso(...plan.point(u,v));return [p.x,p.y-z];};
+    const pen=state.colorMode?'#5A4A3F':'#161614';
+    const poly=(p,col,line=pen,width=.65)=>{
+      g.beginPath();p.forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));g.closePath();
+      g.fillStyle=col;g.fill();if(line){g.strokeStyle=line;g.lineWidth=width;g.stroke();}
+    };
+    const units=tubePairModel(b).map((m,i)=>({...m,u0:i? .012:-.98,u1:i?.98:-.012}));
+    units.sort((a,b)=>pt((a.u0+a.u1)/2,0,0)[1]-pt((b.u0+b.u1)/2,0,0)[1]);
+    for(const {sd,floors,pal,u0,u1} of units){
+      const H=floors===1?13.5:floors*10.6+2.6;
+      const v0=-.98,v1=.98,um=(u0+u1)/2;
+      const shade=(col,n)=>hexShade(col,night?n-38:n);
+      const front=state.colorMode?pal.front:'#f0efe7',side=state.colorMode?pal.side:'#d6d6ce',
+        top=state.colorMode?pal.top:'#e8e7df',trim=state.colorMode?pal.trim:'#cecdc5';
+      const corners=[[u0,v0],[u1,v0],[u1,v1],[u0,v1]];
+      for(let k=0;k<4;k++){
+        const A=corners[k],B=corners[(k+1)%4];
+        if(pt(...A,0)[0]-pt(...B,0)[0]<=.001)continue;
+        const at=(t,z)=>pt(A[0]+(B[0]-A[0])*t,A[1]+(B[1]-A[1])*t,z);
+        const strip=(l,r,z,Z,c,edge=pen)=>poly([at(l,z),at(r,z),at(r,Z),at(l,Z)],c,edge);
+        const isFront=k===2,back=k===0;
+        strip(0,1,0,H,shade(isFront?front:side,0));
+        const glass=f=>night?(bHash(sd,90+f)%4?'#ffec9c':'#4a5968'):'#dce6e8';
+        if(isFront){
+          strip(.04,.96,0,2,shade(trim,0));
+          strip(.20,.80,1,8.8,shade('#8d6952',0));
+          strip(.47,.53,1,8.8,shade('#c4ab90',0),null);
+          for(let f=1;f<floors;f++){
+            const z=f*10.6;
+            strip(.16,.84,z+1,z+8.3,glass(f));
+            strip(.48,.52,z+1,z+8.3,shade(trim,0),null);
+            if(bHash(sd,37+f)%3!==0){
+              strip(.06,.94,z,z+1.5,shade(trim,8));
+              strip(.10,.90,z+1.5,z+3.6,shade('#c6b6a1',0));
+              for(const u of [.28,.5,.72])strip(u,u+.025,z+1.5,z+3.6,pen,null);
+            }
+          }
+          if(bHash(sd,29)%3===0)strip(.06,.94,9,10.5,shade('#b96b58',0));
+          else strip(.06,.94,9,10,shade(trim,6));
+        }else{
+          for(let f=1;f<floors;f++){
+            const z=f*10.6;
+            strip(0,1,z,z+.45,shade(trim,0),null);
+            if(back||bHash(sd,55+f)%3===0){
+              strip(.30,.48,z+3,z+7,glass(f));
+              strip(.38,.40,z+3,z+7,shade(trim,0),null);
+            }
+          }
+          if(back)strip(.37,.63,1,7,shade('#927c69',0));
+        }
+      }
+      const kind=bHash(sd,83)%100;
+      const pitched=floors===1||floors===2&&kind<62||kind<24;
+      if(pitched){
+        const peak=floors===1?5:6.5;
+        const clay=state.colorMode?['#C06E5B','#688766','#637380','#9A725A'][bHash(sd,42)%4]:'#b8b8b0';
+        const faces=[
+          {p:[pt(u0,v0,H),pt(u1,v0,H),pt(u1,0,H+peak),pt(u0,0,H+peak)],c:shade(clay,-12)},
+          {p:[pt(u0,v1,H),pt(u1,v1,H),pt(u1,0,H+peak),pt(u0,0,H+peak)],c:shade(clay,6)},
+          {p:[pt(u0,v0,H),pt(u0,v1,H),pt(u0,0,H+peak)],c:shade(side,0)},
+          {p:[pt(u1,v0,H),pt(u1,v1,H),pt(u1,0,H+peak)],c:shade(side,-8)}
+        ];
+        // Only the camera-facing gable is visible; both roof slopes form the roof.
+        const leftVisible=pt(u0,v1,0)[0]-pt(u0,v0,0)[0]>.001;
+        const roof=[faces[0],faces[1],faces[leftVisible?2:3]];
+        roof.sort((a,b)=>a.p.reduce((t,p)=>t+p[1],0)/a.p.length-b.p.reduce((t,p)=>t+p[1],0)/b.p.length);
+        roof.forEach(o=>poly(o.p,o.c));
+      }else{
+        poly(corners.map(([u,v])=>pt(u,v,H)),shade(top,0));
+        const l=um-(u1-u0)*.24,r=um+(u1-u0)*.24;
+        poly([pt(l,-.65,H),pt(r,-.65,H),pt(r,.05,H),pt(l,.05,H)],shade('#92a3a6',0));
+        poly([pt(l,.05,H),pt(r,.05,H),pt(r,.05,H+4),pt(l,.05,H+4)],shade(side,0));
+        poly([pt(l,-.65,H+4),pt(r,-.65,H+4),pt(r,.05,H+4),pt(l,.05,H+4)],shade(top,0));
+      }
+    }
+  }
   function facadeProfile(b){
     const seed=((b.seed>>>0)%16+3*(b.variant||0))%16;
+    if(b.type==='house'){const floors=Math.max(...tubePairModel(b).map(m=>m.floors));return {seed,tower:false,floors,height:(floors===1?13.5:floors*10.6+2.6)+7};}
     const tower=['apartment','res_tower','chung_cu','luxury_condo'].includes(b.type)||b.type==='shop_lv2'&&b.variant===16;
     const floors=tower?9+seed%7+(b.type==='luxury_condo'?4:0):
       b.type==='low_apt'?5:b.type==='bungalow'?1:b.type==='shop_lv1'?1:2+seed%3;
     return {seed,tower,floors,height:12+floors*8};
   }
   function drawFreeBuilding(g,x,y,b,sz,night){
+    if(b.type==='house'){drawFreeTubePair(g,x,y,b,sz,night);return;}
     const {seed,tower,floors,height}=facadeProfile(b);
     const plan=buildingPlan(x,y,sz.w,sz.h,{...b.pose,dx:0,dy:0},b.rot);
     const pt=(i,j,z)=>{const p=gridToIso(...plan.point(i,j));return [p.x,p.y-z];};
@@ -22079,7 +22185,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const _sTypeTag = (cell.type === 'water_tower') ? 'water_tower_v6' : (cell.type === 'chung_cu' ? 'chung_cu_v9' : cell.type);
     const _mergeMask = computeCampusMergeMask(tx, ty, sz, cell.type);
     const _mergeKey = _mergeMask ? _mergeMask.key : '0';
-    const _sKey = cell.pose ? ["free",cell.type,sz.w,sz.h,cell.pose.angle,_rot,facadeProfile(cell).seed,_var,isNight,state.colorMode,scale138].join("|") : `v${SPRITE_CACHE_VERSION}|${_sTypeTag}_${_var}_${_col}_${_rot}|wh${sz.w}x${sz.h}|s${_ySeed >>> 0}|c${state.colorMode ? 1 : 0}|n${isNight ? 1 : 0}|a${_hasAdjE | _hasAdjW}|nb${_resNbMask}|mg${_mergeKey}|struct${cell.structureOnly?1:0}|motion${motion70?1:0}${tyMode110?`|noir138:${scale138}`:(crimsonBuilding129(cell.type,_var)?'|crimson129:0':'')}`;
+    const _sKey = cell.pose ? ["free",cell.type,sz.w,sz.h,cell.pose.angle,_rot,cell.type==="house"?_ySeed:facadeProfile(cell).seed,_var,isNight,state.colorMode,scale138].join("|") : `v${SPRITE_CACHE_VERSION}|${_sTypeTag}_${_var}_${_col}_${_rot}|wh${sz.w}x${sz.h}|s${_ySeed >>> 0}|c${state.colorMode ? 1 : 0}|n${isNight ? 1 : 0}|a${_hasAdjE | _hasAdjW}|nb${_resNbMask}|mg${_mergeKey}|struct${cell.structureOnly?1:0}|motion${motion70?1:0}${tyMode110?`|noir138:${scale138}`:(crimsonBuilding129(cell.type,_var)?'|crimson129:0':'')}`;
     spriteKeys57.set(cell,{angle:cell.pose?.angle,rev:shadowCityRevision39,road:trafficRoadRevision38,x:tx,y:ty,w:sz.w,h:sz.h,type:cell.type,rot:cell.rot,seed:cell.seed,variant:cell.variant,color:cell.color,structure:cell.structureOnly,night:isNight,cm:state.colorMode,motion70,hqMode:tyMode110,key:_sKey});
     let _sp = cache138.get(_sKey);
     if (_sp) {
