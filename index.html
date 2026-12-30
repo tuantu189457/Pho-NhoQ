@@ -5504,7 +5504,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V475 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V476 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -12843,8 +12843,34 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
     // Screen-space controls only. No handle state is stored on road sources.
     let lock367=null,chips367=null,lens367=null;
-    const handles367=()=>[pen,activeDraft.three?activeDraft.p1:null,
-      activeDraft.three||activeDraft.drag?.moved?activeDraft.p2||activeDraft.shape?.end||cleanGhost348?.end:activeDraft.shape?.end||cleanGhost348?.end||activeDraft.p2];
+    // V476: D-Pad shows all three editable control points on the first ground tap.
+    // A virtual straight seed is not a committed road or a second draft.
+    function padHandles476(){
+      const a=activeDraft;
+      if(!pen||connectMode247||manualMerge301)return [pen,null,null];
+      const g=a.shape||cleanGhost348;
+      if(g?.stroke){
+        const m=sourcePoint247(g.stroke,.5);
+        return [pen,a.p1||m,a.p2||g.end];
+      }
+      if(a.p2)return [pen,a.p1||{p:mix(pen.p,a.p2.p,.5),h:(pen.h+a.p2.h)/2},a.p2];
+      if(!pen.anchor&&!pen.finger256)return [pen,null,null];
+      const run=unit(aimDirection349().map(v=>v*axisFlip316)),bounds=getActiveBounds();
+      const scale=dist(project(pen.p,pen.h),project(add(pen.p,run,1),pen.h))*state.cam.zoom;
+      const desired=Math.max(3,Math.min(6,76/Math.max(scale,1)));
+      const room=Math.min(...run.map((v,i)=>v>1e-8?(bounds.max-pen.p[i])/v:v< -1e-8?(bounds.min-pen.p[i])/v:Infinity));
+      const L=Math.max(0,Math.min(desired,room));
+      if(L<.05)return [pen,null,null];
+      const end={p:add(pen.p,run,L),h:pen.h},mid={p:mix(pen.p,end.p,.5),h:pen.h};
+      return [pen,mid,end];
+    }
+    const handles367=()=>activeDraft.three?[pen,activeDraft.p1,activeDraft.p2]:padHandles476();
+    function paintPadHandles476(ctx,u){
+      const pts=padHandles476();if(!pts[1]||!pts[2])return;
+      ctx.save();ctx.globalAlpha=1;ctx.setLineDash([]);
+      pts.forEach((q,i)=>{if(q)dot349(ctx,project(q.p,q.h),i===1?'#ffd36a':'#52ebd6',u,6,true);});
+      ctx.restore();
+    }
     function clearChoice367(){
       chips367?.remove();chips367=lock367=null;
     }
@@ -12923,8 +12949,17 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
     function dragPoint367(d,w){
       const a=activeDraft;
-      if(!a.three&&!a.p2&&cleanGhost348?.stroke){
-        const g=cleanGhost348;importTap358(g);a.straight=!g.stroke.arc242;
+      if(!a.three&&!a.p2){
+        if(cleanGhost348?.stroke){
+          const g=cleanGhost348;importTap358(g);a.straight=!g.stroke.arc242;
+        }else{
+          const pts=padHandles476();
+          if(pts[1]&&pts[2]){
+            a.p1={p:pts[1].p.slice(),h:pts[1].h};
+            a.p2={p:pts[2].p.slice(),h:pts[2].h};
+            a.height=a.p2.h;a.straight=true;
+          }
+        }
       }
       // Never detach a connected paired highway when a touch lands on P0.
       if(d.index===0&&pairMode370&&pen?.pairTail404)return;
@@ -17793,7 +17828,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(activeDraft.three){if(!activeDraft.layer||live368)paintTap355(ctx,true);return;}
       paintLocalGrid360(ctx,activeDraft.shape&&!activeDraft.imported?activeDraft.shape.end:cleanGhost348?.end||pen);
       if(activeDraft.shape&&!activeDraft.imported){
-        paintTap355(ctx,false);paintAim359(ctx,activeDraft.shape.end,activeDraft.shape.end.tangent,selectedAim349(),activeDraft.shape.stroke);return;
+        paintTap355(ctx,false);paintAim359(ctx,activeDraft.shape.end,activeDraft.shape.end.tangent,selectedAim349(),activeDraft.shape.stroke);paintPadHandles476(ctx,1/state.cam.zoom);return;
       }
       if(connectMode247){
         if(connectPreview247?.path277){ctx.save();ctx.globalAlpha=.65;ctx.strokeStyle='#79e69b';ctx.lineWidth=1/state.cam.zoom;ctx.stroke(connectPreview247.path277);ctx.restore();}
@@ -17819,6 +17854,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         ctx.lineJoin='round';ctx.strokeStyle='#142331';ctx.lineWidth=3*u;ctx.stroke();
         ctx.strokeStyle='#ffbf4a';ctx.lineWidth=1.5*u;ctx.stroke();ctx.restore();
       }
+      paintPadHandles476(ctx,u);
     }
 
     function podium(ctx,x,y,cell,sz){
@@ -43133,7 +43169,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V475 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V476 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
