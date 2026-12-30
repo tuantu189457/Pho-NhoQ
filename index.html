@@ -5319,7 +5319,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V429 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V431 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -7792,7 +7792,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   }
   function drawUtilityPole(ctx,item){const c=poleSprite(item.dir||'x',POLE_UX.enablePoleTransformerVariant&&((item.seed>>>0)%11===0),!state.colorMode);ctx.drawImage(tyMode110?tyTintSprite111(c,'gray'):c,item.x-13,item.y-29,26,34);}
   function wireHash(key){let h=2166136261;for(let i=0;i<key.length;i++)h=Math.imul(h^key.charCodeAt(i),16777619);return (h>>>0)/4294967296;}
-  function wireId(a){return a.tx+','+a.ty+','+a.side;}
+  function wireId(a){if(a.curb429)return "curb:"+a.curb429.gx+","+a.curb429.gy;return a.tx+','+a.ty+','+a.side;}
   function buildWireGraph(nodes){
     const edges=[],slots=new Map(),degree=new Map(),seen=new Set();
     nodes.sort((a,b)=>wireId(a).localeCompare(wireId(b)));
@@ -7803,11 +7803,36 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if((degree.get(x)||0)>=POLE_UX.maxConnectionsPerPole||(degree.get(y)||0)>=POLE_UX.maxConnectionsPerPole)return false;
       seen.add(k);degree.set(x,(degree.get(x)||0)+1);degree.set(y,(degree.get(y)||0)+1);
       edges.push({kind:'wire',p1:a,p2:b,sy:Math.max(a.sy,b.sy)+.20,wireType:type,count:type==='long'?3:1+(wireHash(k+'count')<.35?1:0)});return true;}
-    for(const a of nodes)for(let d=1;d<=POLE_UX.maxWireSpanTiles;d++){
+    // Match persisted curb anchors to the same samples used for placement.
+    const curbPoles=nodes.filter(a=>a.curb429);
+    if(curbPoles.length){
+      const at=new Map(curbPoles.map(a=>[wireId(a),a]));
+      for(const {g} of townPaths()){
+        if(!g.sampled||g.total<.35)continue;
+        const rows=[[],[]];
+        forEachPoleSlot431(g,(curb,s,side)=>{
+          const pole=at.get(wireId({curb429:curb}));
+          if(!pole)return;
+          const row=rows[side],prev=row.at(-1);
+          if(prev&&s-prev.s<=8)add(prev.pole,pole,'long');
+          row.push({pole,s});
+        });
+        // One transverse drop per paired run, including a standalone pair.
+        let j=0;
+        for(const a of rows[0]){
+          while(j<rows[1].length&&rows[1][j].s<a.s-.55)j++;
+          if(j<rows[1].length&&Math.abs(rows[1][j].s-a.s)<=.55){
+            add(a.pole,rows[1][j].pole,'cross');break;
+          }
+        }
+      }
+    }
+    const gridPoles=nodes.filter(a=>!a.curb429);
+    for(const a of gridPoles)for(let d=1;d<=POLE_UX.maxWireSpanTiles;d++){
       const x=a.tx+(a.dir==='x'?d:0),y=a.ty+(a.dir==='y'?d:0);if(!road(x,y))break;
       const b=slots.get(x+','+y+','+a.side);if(b&&b.dir===a.dir){add(a,b,'long');break;}}
     // Opposite outer curbs of a one- or two-tile-wide road, with at most one tile of stagger.
-    if(POLE_UX.enableCrossRoadWires)for(const a of nodes){
+    if(POLE_UX.enableCrossRoadWires)for(const a of gridPoles){
       if(a.side!=='NE'&&a.side!=='NW')continue;
       const horizontal=a.dir==='x', opposite=horizontal?'SW':'SE';
       let best=null,bestD=Infinity;
@@ -7844,7 +7869,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const nodes=[];
     for(const f of state.streetFixtures||[]){if(f.kind!=='utility_pole')continue;const a=fixtureAnchor163(f);if(!a)continue;
       const ground=utilityGroundPoint(a);
-      nodes.push({tx:f.tx,ty:f.ty,x:a.x,y:a.y,dir:a.dir,side:a.side,kind:'sw_prop',kind2:'utility_pole',gx:ground.gx,gy:ground.gy,sy:a.y+SIDEWALK_ELEV,seed:(f.tx*73856093)^(f.ty*19349663)});}
+      nodes.push({curb429:a.curb429,tx:f.tx,ty:f.ty,x:a.x,y:a.y,dir:a.dir,side:a.side,kind:'sw_prop',kind2:'utility_pole',gx:ground.gx,gy:ground.gy,sy:a.y+SIDEWALK_ELEV,seed:(f.tx*73856093)^(f.ty*19349663)});}
     return poleGraph=buildWireGraph(nodes);
   }
   const fixtureIds185=['utility_pole','street_lamp','sidewalk_parking',...ids185];
@@ -7959,6 +7984,20 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     return {tx:Math.round(gx),ty:Math.round(gy),gx,gy,x:p.x,y:p.y-SIDEWALK_ELEV,
       ax:dx/len,ay:dy/len,dir,side,k186:scale186(kind),slotType:group186(kind),curb429:{gx,gy,nx,ny}};
   }
+  const poleSamples431=new WeakMap();
+  function forEachPoleSlot431(g,visit){
+    let samples=poleSamples431.get(g);
+    if(!samples){
+      samples=[];
+      const count=Math.max(1,Math.round(g.total*2)),step=g.total/count;
+      for(let i=0;i<count;i++)for(const sign of [-1,1]){
+        const s=(i+.23)*step,{p,n}=roadSample(g,s),offset=(g.outer+g.curb)/2;
+        samples.push([{gx:p[0]+n[0]*sign*offset,gy:p[1]+n[1]*sign*offset},s,sign>0?1:0]);
+      }
+      poleSamples431.set(g,samples);
+    }
+    for(const sample of samples)visit(...sample);
+  }
   function addTownSlots429(kind,slots,byTile){
     const busy=curbData185().byTile;
     for(const {g} of townPaths()){
@@ -8023,7 +8062,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   }
   function previewWireEdges(a){
     if(a.wirePreview)return a.wirePreview;
-    const ghost={tx:a.tx,ty:a.ty,x:a.x,y:a.y,dir:a.dir,side:a.side,sy:a.y+SIDEWALK_ELEV};
+    const ghost={curb429:a.curb429,tx:a.tx,ty:a.ty,x:a.x,y:a.y,dir:a.dir,side:a.side,sy:a.y+SIDEWALK_ELEV};
     const trial=buildWireGraph(getPoleGraph().nodes.concat(ghost));
     return a.wirePreview=trial.edges.filter(e=>e.p1===ghost||e.p2===ghost);
   }
