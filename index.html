@@ -5354,7 +5354,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V458 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V459 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -42760,7 +42760,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V458 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Cache '+q.hits+'/'+q.bakes);badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V459 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset));badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
@@ -42959,6 +42959,51 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(tyMode110&&item.kind!=='tile'&&image)image=tyTintSprite111(image,'gray');
     if(!image||!image.width||!image.height||!Number.isFinite(x)||!Number.isFinite(y)||!(w>0)||!(h>0))return null;
     return {image,x,y,w,h,item};
+  }
+  // V459: pack immutable overview sprites into sealed 512px pages.
+  // Write one new page per frame, never modify a page already being sampled.
+  const atlas459={key:'',pages:[],slots:new WeakMap(),pending:new Map(),active:false,failed:false,hits:0};
+  function begin459(night){
+    const a=atlas459;
+    a.pending.clear();a.hits=0;
+    a.active=!a.failed&&!tyMode110&&state.colorMode&&state.tool==='select'&&!state.undergroundView&&state.cam.zoom<=.70&&dpr*state.cam.zoom<=.85;
+    if(!a.active)return;
+    const key=[night,themeId420,SPRITE_SCALE,trafficRoadRevision38,shadowCityRevision39].join('|');
+    if(a.key!==key){
+      a.pages.length=0;a.slots=new WeakMap();a.key=key;
+    }
+    a.collect=a.pages.length<4&&!cameraMoving48();
+  }
+  function image459(img,x,y,w,h){
+    const a=atlas459;
+    if(a.active){
+      const r=a.slots.get(img);
+      if(r){a.hits++;nativeImage52(r.page,r.x,r.y,r.w,r.h,x,y,w,h);return;}
+      if(a.collect&&a.pending.size<96&&!a.pending.has(img)){
+        const sw=Math.min(img.width,Math.ceil(w)),sh=Math.min(img.height,Math.ceil(h));
+        if(sw>0&&sh>0&&sw<=252&&sh<=252)a.pending.set(img,{img,w:sw,h:sh});
+      }
+    }
+    nativeImage52(img,x,y,w,h);
+  }
+  const plants459={drawImage:image459};
+  function finish459(){
+    const a=atlas459;
+    if(!a.active||!a.pending.size)return;
+    try{
+      const page=makeSurface277(512,512),g=page.getContext('2d');
+      if(!g)throw Error('No sprite page');
+      let x=2,y=2,row=0;
+      for(const r of [...a.pending.values()].sort((u,v)=>v.h-u.h)){
+        if(x+r.w>510){x=2;y+=row+4;row=0;}
+        if(y+r.h>510||!r.img.width||!r.img.height)continue;
+        g.drawImage(r.img,x,y,r.w,r.h);
+        a.slots.set(r.img,{page,x,y,w:r.w,h:r.h});
+        row=Math.max(row,r.h);x+=r.w+4;
+      }
+      a.pages.push(page);
+    }catch(e){a.failed=true;a.pages.length=0;a.slots=new WeakMap();}
+    finally{a.pending.clear();}
   }
   function spriteId57(image){let id=scene57.ids.get(image);if(!id){id=scene57.nextId++;scene57.ids.set(image,id);}return id;}
   function drawSpan57(run,allowBake){
@@ -44106,7 +44151,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
     if(utilityXray()&&POLE_UX.showBuildingFootprintGhost){ctx.save();ctx.strokeStyle='rgba(123,106,88,.48)';ctx.lineWidth=.8;for(const item of drawList){if(item.kind==='tile'&&hideUtilityBuilding(item.cell)){const sz=item.sz||getBuildingSize(item.cell.type);isoFootprintPath(ctx,item.x,item.y,sz.w,sz.h,.04);ctx.stroke();}}ctx.restore();}
     add56('utility149',utility149);const setup149=mark56();ctx.save();
-    sceneBegin57(isNight);
+    sceneBegin57(isNight);begin459(isNight);
     const fast57=!state.undergroundView&&!utilityXray()&&state.tool==='select'&&ctx.globalAlpha===1&&ctx.globalCompositeOperation==='source-over'&&!ctx.shadowOffsetX&&!ctx.shadowOffsetY&&(!ctx.filter||ctx.filter==='none');
     const run57=[];let group57=null;const groupEligible59=scene57.enabled&&dpr*state.cam.zoom<=1.0;
     const flush57=()=>{if(!run57.length)return;let k148=0;if(diag148.cur)for(const r of run57)if(r.item.cell?.type===NOIR_BANK144.id)k148++;const p=mark56();drawSpan57(run57,!cameraMoving48()&&(!terrain53.use||layer65.shown)&&stutter58.lastFrameCost<1000/fpsCap51*.70);add56(group57,p,k148/run57.length);run57.length=0;group57=null;};
@@ -44131,13 +44176,13 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         flush57();
         if(state.tool==='lane237'||state.pendingTile||state.pendingRoads?.length){
           ctx.save();ctx.globalAlpha*=.44;natural433.draw(ctx,item,close433);ctx.restore();
-        }else natural433.draw(ctx,item,close433);
+        }else natural433.draw(atlas459.active?plants459:ctx,item,close433);
         continue;
       }
       if(item.kind==='island432'){
         flush57();
         const d=islands432.sprite(item.obj,isNight);
-        ctx.drawImage(d.image,d.x,d.y,d.w,d.h);continue;
+        image459(d.image,d.x,d.y,d.w,d.h);continue;
       }
       // Preserve alert avoidance even when the signal image is outside the viewport.
       if(item.kind==='rc_prop'&&lanes237.onHighway(item.tx,item.ty))continue;
@@ -44151,7 +44196,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         if(r){if(item.kind==='rc_prop'&&item.signal)_visibleSignalProps.push(item);scene57.items++;if(r.x+r.w<=left57||r.x>=right57||r.y+r.h<=top57||r.y>=bottom57){scene57.culled++;continue;}
           diagAdd148('objects');if(item.kind==='tile')diagAdd148('buildings');if(isBank148)diagAdd148('banks');
           if(groupEligible59){group57=g;run57.push(r);if(run57.length>=6)flush57();}
-          else {const t=mark56();try{nativeImage52(r.image,r.x,r.y,r.w,r.h);scene57.blits++;}catch(e){reportRender46(e,item);}add56(g,t,isBank148?1:0);}continue;}
+          else {const t=mark56();try{if(item.kind==='tile'||item.kind==='curb_tree163'||item.kind==='sw_tree')image459(r.image,r.x,r.y,r.w,r.h);else nativeImage52(r.image,r.x,r.y,r.w,r.h);scene57.blits++;}catch(e){reportRender46(e,item);}add56(g,t,isBank148?1:0);}continue;}
       }
       flush57();const item57=mark56();
       const depth46=canvasDepth46, floor46=canvasFloor46;ctx.save();canvasFloor46=canvasDepth46;
@@ -44235,7 +44280,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       diagAdd148('objects');if(item.kind==='tile')diagAdd148('buildings');if(isBank148)diagAdd148('banks');
       } catch(err){reportRender46(err,item);} finally {canvasFloor46=floor46;unwind46(depth46);add56(drawGroup57(item),item57,isBank148?1:0,item.kind);}
     }
-    flush57();flushWireBatch41();
+    flush57();flushWireBatch41();finish459();
     lanes237.paint(ctx,isNight,isVis,elevated237);
     if(rails194?.sky.length)paintSky390(ctx,rails194.sky,isNight);
     ctx.restore();add56('draw',draw56);const alert57=mark56();
@@ -44983,7 +45028,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   // Deadline pacing: at most one present per RAF, skip missed deadlines,
   // keep fractional phase (45 on 60 Hz alternates intervals).
   let nextRenderTs51 = null;
-  let lastFpsTs = 0;
+  let lastFpsTs = 0,rafCount459=0;
   const pacing60={menu:false,lastMenuFrame:-Infinity,lastRaf:0,rafGap:0,lastClock:-Infinity};
   function settingsOpen60(){return document.getElementById('settings-backdrop')?.style.display==='flex';}
   function resetProfileWindow60(){const p=profile56;p.rows.length=0;p.lastFrame=0;p.lastReport=0;p.active=false;p.cur=null;}
@@ -44997,7 +45042,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function frameDue51(ts){
     if(pacing60.menu){if(ts-pacing60.lastMenuFrame<1000/10-.5)return false;pacing60.lastMenuFrame=ts;return true;}
-    const interval=1000/Math.min(60,fpsCap51), tolerance=.45;
+    // A near-60 Hz callback may arrive slightly early. Keep the deadline
+    // anchored so high-refresh screens still follow the selected cap.
+    const interval=1000/Math.min(60,fpsCap51);
+    const tolerance=fpsCap51===60&&pacing60.rafGap>=14.5?2:.45;
     if(nextRenderTs51===null || ts<nextRenderTs51-1000 || ts-nextRenderTs51>1000)nextRenderTs51=ts;
     if(ts+tolerance<nextRenderTs51)return false;
     const steps=Math.max(1,Math.floor((ts+tolerance-nextRenderTs51)/interval)+1);
@@ -45080,7 +45128,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function perfMark449(cost,ts){const q=perf449;q.cost.push(cost);if(q.prev&&ts-q.prev<1000)q.gap.push(ts-q.prev);q.prev=ts;if(q.cost.length>180)q.cost.shift();if(q.gap.length>180)q.gap.shift();if(ts-q.last<1000)return;q.last=ts;const p=(a,k)=>{const s=a.slice().sort((a,b)=>a-b);return +(s[Math.max(0,Math.ceil(s.length*k)-1)]||0).toFixed(1)};window.Pho449Perf={samples:q.cost.length,cpuP95:p(q.cost,.95),frameP95:p(q.gap,.95),frameP99:p(q.gap,.99),groundBakes:layer65.draws,cacheHits:cache444.hits};const el=document.getElementById('build-version307');if(el&&perf277)el.title+=' · P95 '+window.Pho449Perf.frameP95+' ms';}
   function loop(ts) {
     const loopStart58=performance.now();
-    updatePacing60(ts);
+    updatePacing60(ts);rafCount459++;
     diagStart148(ts);const cpu56=mark56(),sim56=mark56();
     const cam56=state.cam;if(!lastCam56)lastCam56={x:cam56.x,y:cam56.y,zoom:cam56.zoom};else if(lastCam56.x!==cam56.x||lastCam56.y!==cam56.y||lastCam56.zoom!==cam56.zoom){lastInput56=performance.now();lastCam56.x=cam56.x;lastCam56.y=cam56.y;lastCam56.zoom=cam56.zoom;}
     const rawDt = Math.min(CONFIG.render.maxDt, (ts - lastTs) / 1000);
@@ -45187,15 +45235,15 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         dirty313=false;lastRender313=renderKey313;
         const _start45=performance.now(),r56=mark56();renderTerrain53(animTime);perfMark449(performance.now()-_start45,ts);const noirFx148=mark56();if(tyMode110)tyDraw110(ts);add56('noirFx',noirFx148);if(tyTransitionPhase134==='loading'&&tyMode110&&!tyTransitionFrame134){tyTransitionFrame134=true;tyReveal134();}add56('render',r56);if(!pacing60.menu)samplePerf45(ts,performance.now()-_start45);
         if((state.showFps||perf277)&&!pacing60.menu){
-          if(!lastFpsTs){lastFpsTs=ts;fpsFrames=0;perfSum277=simSum458=0;}
+          if(!lastFpsTs){lastFpsTs=ts;rafCount459=fpsFrames=0;perfSum277=simSum458=0;}
           else {
             fpsFrames++;simSum458+=_start45-loopStart58;perfSum277+=performance.now()-_start45;
             const elapsed=(ts-lastFpsTs)/1000;
             if(elapsed>=.5){
               const fpsVal=Math.round(fpsFrames/elapsed);
               const fb=document.getElementById('fps-badge');
-              if(fb){fb.style.display='block';fb.textContent=perf277?`${fpsVal} FPS · ${(perfSum277/fpsFrames).toFixed(1)} ms | place: ${perfPlace278.toFixed(1)} ms | prev: ${perfPrev278.toFixed(1)} ms`:`FPS ${fpsVal}/${fpsCap51} · Sim ${(simSum458/fpsFrames).toFixed(1)} · Vẽ ${(perfSum277/fpsFrames).toFixed(1)} ms`;perfSum277=simSum458=0;}
-              fpsFrames=0;lastFpsTs=ts;
+              if(fb){fb.style.display='block';fb.textContent=perf277?`${fpsVal} FPS · ${(perfSum277/fpsFrames).toFixed(1)} ms | place: ${perfPlace278.toFixed(1)} ms | prev: ${perfPrev278.toFixed(1)} ms`:`FPS ${fpsVal}/${fpsCap51} · RAF ${Math.round(rafCount459/elapsed)} · Sim ${(simSum458/fpsFrames).toFixed(1)} · Vẽ ${(perfSum277/fpsFrames).toFixed(1)} ms`;perfSum277=simSum458=0;}
+              rafCount459=fpsFrames=0;lastFpsTs=ts;
             }
           }
         }
