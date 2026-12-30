@@ -72,7 +72,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v409-median-seam';
+    badge.id='build-version307';badge.textContent='v410-slim-curve';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -4412,8 +4412,8 @@
           let i=index;
           while(i>0&&d<chain[i].start)i--;
           while(i+1<chain.length&&d>=chain[i+1].start)i++;
-          const row=chain[i],q=row.l.sample((d-row.start)/row.l.length);
-          return {...q,l:row.l};
+          const row=chain[i],t=(d-row.start)/row.l.length,q=row.l.sample(t);
+          return {...q,l:row.l,t410:t};
         }
         // Carry chainage across ordinary, short, sloping and quarter-circle spans.
         let station=0,nextSupport=PILLAR_SPACING/2;
@@ -9392,6 +9392,15 @@
         }
       }
     }
+    // Narrow only the belly of a confirmed 4+4 surface curve. The median
+    // edge and both connection cross-sections remain exactly where they were.
+    function curveOffset410(l,k,t){
+      if(!l.pairCurve407||count(l.s)!==4||isBore340(l.s)||!Number.isFinite(t)||l.merge||l.flare||l.taper313||l.s.rampConnector334||l.s.taper293||l.s.approach293||l.s.arc242?.accel299)return k;
+      const inner=l.inside406,r=width(l.s)/2,anchor=inner*r;
+      if(t<=0||t>=1)return k;
+      const blend=Math.sin(Math.PI*t)**2;
+      return anchor+(k-anchor)*(1-.07*blend);
+    }
     function section(l,q,k){
       const r=width(l.s)/2,t=q.d/l.length;
       if(l.smooth339||l.s.arc242?.taperLength352)return add(q.p,normal(unit(q.dir)),k);
@@ -9414,7 +9423,8 @@
       // let automatic shoulder contacts inflate its outside on a bend.
       // Keep explicit ramp, merge and transition geometry on their own paths.
       if((l.s.arc242||l.s.isOffsetCurve||l.pairCurve407)&&!l.merge&&!l.flare&&!q.flush292&&!l.taper313&&!l.s.rampConnector334&&!l.s.taper293&&!l.s.approach293&&!l.s.arc242?.accel299){
-        const inner=l.pairCurve407?l.inside406:0,edge=Math.max(0,Math.min(1,inner*k/r)),offset=k+inner*.02*edge;
+        const inner=l.pairCurve407?l.inside406:0;
+        const cross=curveOffset410(l,k,t),edge=Math.max(0,Math.min(1,inner*cross/r)),offset=cross+inner*.02*edge;
         const cap=q.offsetCap244??Infinity;
         return add(q.p,normal(unit(q.dir)),Math.max(-cap,Math.min(cap,offset)));
       }
@@ -10331,7 +10341,7 @@
         const arrow=([x,y])=>{
           const n=normal(unit([q.hx,q.hy]));
           const p=add([q.gx,q.gy],[q.hx,q.hy],x);
-          return project(add(p,n,offset+y*halfLane),q.h+x*(b.h-a.h)/.38);
+          return project(add(p,n,curveOffset410(l,offset+y*halfLane,q.t410+x/l.length)),q.h+x*(b.h-a.h)/.38);
         };
         ctx.arrow=true;
         line([[.18,0],[.028,.62],[.028,.205],[-.15,.16],[-.15,-.16],[.028,-.205],[.028,-.62]].map(arrow),HIGHWAY_LANE_LINE_COLOR);
