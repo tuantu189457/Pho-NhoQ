@@ -5319,7 +5319,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V427 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V428 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -16742,6 +16742,29 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           view.opening383=new Path2D();
           for(const s of shapes)if(s.opening383)view.opening383.addPath(s.opening383);
         }
+        // V428: a shallow landscaped cutaway shoulder around exposed tunnel
+        // openings. Render in projected world units, behind the existing hole.
+        // Broad translucent bands preserve the terrain texture; the slight
+        // downward offset on the inner lip suggests a recessed soil profile.
+        // Surface roads and buildings are painted later and retain precedence.
+        ctx.save();
+        ctx.setLineDash([]);ctx.lineJoin='round';ctx.lineCap='round';
+        const relief428=[
+          [22,night?'rgba(27,39,35,.08)':'rgba(71,87,47,.075)',0],
+          [16,night?'rgba(24,34,31,.13)':'rgba(72,89,46,.12)',0],
+          [10,night?'rgba(18,29,28,.17)':'rgba(76,85,44,.17)',.6],
+          [5.5,night?'rgba(68,58,45,.27)':'rgba(143,119,77,.33)',1.1],
+          [2.3,night?'rgba(26,33,29,.32)':'rgba(65,67,43,.31)',1.5]
+        ];
+        for(const [w,color,drop] of relief428){
+          ctx.save();ctx.translate(0,drop);ctx.lineWidth=w;
+          ctx.strokeStyle=color;ctx.stroke(view.opening383);ctx.restore();
+        }
+        // A restrained sunlit upper shoulder, not a raised concrete border.
+        ctx.save();ctx.translate(0,-1.4);ctx.lineWidth=3.2;
+        ctx.strokeStyle=night?'rgba(148,158,139,.12)':'rgba(242,226,166,.23)';
+        ctx.stroke(view.opening383);ctx.restore();
+        ctx.restore();
         ctx.save();ctx.clip(view.opening383);
         ctx.fillStyle=night?'#161e28':'#27323b';ctx.fill(view.opening383);
       }
