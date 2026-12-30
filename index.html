@@ -5308,14 +5308,23 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const h=Math.pow(Math.max(0,(a-threshold)/(1-threshold)),1.18)*center*border;
       heights[y*stride+x]=h;peak=Math.max(peak,h);
     }
-    if(peak>0)for(let i=0;i<heights.length;i++){const h=heights[i]/peak*maxHeight;heights[i]=h<.12?0:h;}
+    // V469: sharpen existing mountains without changing the blocked footprint or save key.
+    if(peak>0)for(let i=0;i<heights.length;i++){
+      const h=heights[i]/peak*maxHeight;
+      heights[i]=h<.12?0:Math.max(.12,maxHeight*Math.pow(h/maxHeight,1.35));
+    }
   }
   const at=(x,y)=>heights[y*stride+x]||0;
   for(let sum=0;sum<=2*(n-1);sum++)for(let y=Math.max(0,sum-n+1);y<=Math.min(n-1,sum);y++){
     const x=sum-y,a=at(x,y),b=at(x+1,y),c=at(x+1,y+1),d=at(x,y+1);
     if(Math.max(a,b,c,d)>0){blocked[y*n+x]=1;patches.push({x,y,a,b,c,d,r:hash(x,y,233)});}
   }
-  return {n,heights,blocked,patches,at};
+  const columns=new Map();
+  for(const p of patches)for(const i of [p.x-p.y-1,p.x-p.y,p.x-p.y+1]){
+    if(!columns.has(i))columns.set(i,[]);
+    columns.get(i).push(p);
+  }
+  return {n,heights,blocked,patches,at,columns};
 }
   // V466. Heights live at shared tile corners. Store only nonzero samples.
   let relief466=null,rock466=null;
@@ -5417,7 +5426,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const n=MAP_SIZE,ox=-n*ISO_HW-4,oy=-260,ww=-2*ox,hh=2*n*ISO_HH-oy+8;
     if(!rock466){
       const cv=document.createElement('canvas'),sun=document.createElement('canvas');
-      const sc=Math.min(1,1600/ww);
+      // V469: bounded bitmap resolution for 60/120-tile worlds, no per-frame facet drawing.
+      const sc=Math.min(1,(n>60?2200:n>32?1920:1600)/ww);
       cv.width=Math.ceil(ww*sc);cv.height=Math.ceil(hh*sc);
       sun.width=Math.ceil(cv.width/2);sun.height=Math.ceil(cv.height/2);
       const g=cv.getContext('2d'),a=sun.getContext('2d');
@@ -5442,7 +5452,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         const A=at(x,y,h),B=at(x+1,y,b),C=at(x+1,y+1,c),D=at(x,y+1,d);
         facet(A,B,C,2*b-h-c,r);facet(A,C,D,h+c-2*d,r);
         const z=(h+c)/2;
-        if(z>.38&&z<7.8&&r<.77){
+        const trees=isMountainWorld379?Math.min(1,mountainTrees379/35):1;
+        if(z>.38&&z<7.8&&r<.77*trees){
           for(let j=0;j<2+Math.floor(r*3);j++){
             const t=.18+j*.19+r*.14,X=A[0],Y=A[1]*(1-t)+C[1]*t,H=8+13*((r*17+j*.37)%1);
             const dx=Math.sin(r*86+j*2.6)*.56,E=dx<0?D:B;
@@ -5467,7 +5478,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   const mountainKey379=isMountainWorld379?'_'+[mountainSeed379,mountainDensity379,mountainHeight379,mountainRough379,mountainTrees379].join('_'):'';
   function drawMountains379(g,visible,color,night,detail){
     if(!mountainMap379)return;
-    if(mountainMap379.editable&&color&&!tyMode110)return drawRelief466(g);
+    // V469: generated hills and editable legacy mountains share the same faceted atlas.
+    if(color&&!tyMode110)return drawRelief466(g);
     const elev=12;
     const point=(x,y,h)=>({x:(x-y)*ISO_HW,y:(x+y)*ISO_HH-h*elev});
     function tri(a,b,c,h,light){
@@ -5500,7 +5512,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V468 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V469 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -20762,7 +20774,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         cache.vegetation=natural433.layout(MAP_SIZE,cache.roads,cache.faces,occupied,
           (x,y)=>!isInBounds(x,y)||!!state.grid[y]?.[x]||isWaterTile(x,y)||isMountainTile379(x,y)||rails.has(y*MAP_SIZE+x),gridToIso);
         // Cull hidden roots once when the planting layout changes, never in the frame loop.
-        if(mountainMap379?.editable){
+        if(mountainMap379?.columns){
           cache.vegetation.plants=cache.vegetation.plants.filter(p=>pick466(p).a===undefined);
         }
         cache.vegKey=key;cache.terrain=state.terrain;cache.metro=state.metro187;
@@ -43065,7 +43077,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V468 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V469 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
