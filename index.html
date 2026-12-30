@@ -5317,11 +5317,152 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   }
   return {n,heights,blocked,patches,at};
 }
-  const mountainMap379=isMountainWorld379?mountainField379(worldSize378,mountainSeed379,mountainDensity379,mountainHeight379,mountainRough379):null;
+  // V466. Heights live at shared tile corners. Store only nonzero samples.
+  let relief466=null,rock466=null;
+  function install466(data){
+    const n=worldSize378,w=n+1,heights=new Float32Array(w*w),blocked=new Uint8Array(n*n),patches=[];
+    const at=(x,y)=>heights[y*w+x]||0;
+    relief466=Array.isArray(data)?[]:null;
+    if(relief466)for(const p of data){
+      if(!Array.isArray(p))continue;
+      const [i,v]=p;
+      if(Number.isInteger(i)&&i>=0&&i<heights.length&&Number.isFinite(v)&&v>0)heights[i]=Math.min(180,v)/10;
+    }
+    for(let i=0;i<heights.length;i++)if(heights[i])relief466.push([i,Math.round(heights[i]*10)]);
+    for(let s=0;s<2*n-1;s++)for(let y=Math.max(0,s-n+1);y<=Math.min(n-1,s);y++){
+      const x=s-y,a=at(x,y),b=at(x+1,y),c=at(x+1,y+1),d=at(x,y+1);
+      if(Math.max(a,b,c,d)>0){
+        blocked[y*n+x]=1;
+        patches.push({x,y,a,b,c,d,r:((x*73856093^y*19349663)>>>0)%997/997});
+      }
+    }
+    mountainMap379=patches.length?{n,heights,blocked,patches,at,editable:true}:null;
+    if(rock466){rock466.cv.width=rock466.sun.width=0;rock466=null}
+  }
+  function edit466(mode,cx,cy){
+    if(isMountainWorld379||tyMode110)return;
+    const n=MAP_SIZE,w=n+1,old=new Map(relief466||[]),next=new Map(old);
+    const fixed=new Uint8Array(w*w),rail=metro187().cells;
+    const protect=(x,y)=>{
+      if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=n||y>=n)return;
+      const i=y*w+x;fixed[i]=fixed[i+1]=fixed[i+w]=fixed[i+w+1]=1;
+    };
+    for(const lot of islandCache432.lots)for(const it of lot.items)if(kinds448.has(it.type)){
+      const r=Math.hypot(it.w,it.h)*.5;
+      for(let y=Math.round(it.p[1]-r);y<=Math.round(it.p[1]+r);y++)
+        for(let x=Math.round(it.p[0]-r);x<=Math.round(it.p[0]+r);x++)protect(x,y);
+    }
+    for(const f of state.streetFixtures||[])protect(f.tx,f.ty);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const u=state.underground?.[y]?.[x];
+      if(state.grid[y]?.[x]||isWaterTile(x,y)||u?.power||u?.water||rail.has(y*n+x)||
+         lanes237.reserved(x,y)||curveReserve215(x,y)||diagReserve204(x,y)||curbSpill231(x,y)||
+         zoneState.queue.some(q=>q.tx===x&&q.ty===y))protect(x,y);
+    }
+    const ridge=(x,y,X,Y,rx,ry,h)=>{
+      const u=x-X,v=y-Y+.36*u+.52*Math.sin(x*.77);
+      return h*Math.pow(Math.max(0,1-(u/rx)**2-(v/ry)**2),1.45);
+    };
+    let changed=false;
+    for(let y=0;y<=n;y++)for(let x=0;x<=n;x++){
+      const i=y*w+x,v=old.get(i)||0;
+      let z=v;
+      if(mode==='flat')z=0;
+      else if(mode==='range'){
+        const X=x*32/n,Y=y*32/n;
+        const h=Math.max(ridge(X,Y,5,5,4.8,3.8,16.8),ridge(Y,X,9,3.7,4.2,2.5,8),
+          ridge(X,Y,21,4.8,5.6,3.3,17.6),ridge(X,Y,26,5,4.2,3.1,10),ridge(Y,X,23,3.2,5,2.5,6));
+        z=Math.max(v,Math.round(10*h*(.94+.09*Math.sin(x*4.2+y*2.3)+.05*Math.cos(y*3.3-x))));
+      }else{
+        const d=Math.hypot(x-cx-.5,y-cy-.5);
+        if(d>3.6)continue;
+        const delta=Math.round(48*(1-d*d/13)**2);
+        z=mode==='raise'?v+delta:mode==='lower'?v-delta:0;
+      }
+      if(z>v){
+        if(fixed[i]||!x||!y||x===n||y===n)continue;
+        // Taper towards buildings and shores, leaving shared boundaries level.
+        for(let j=-2;j<=2;j++)for(let k=-2;k<=2;k++)
+          if(x+k>=0&&x+k<=n&&y+j>=0&&y+j<=n&&fixed[i+j*w+k])z=Math.min(z,Math.max(v,Math.round(55*Math.hypot(j,k))));
+      }
+      z=Math.min(180,Math.max(0,z));if(z<3||mode==='range'&&z<10&&!v)z=0;
+      if(z===v)continue;
+      changed=true;if(z)next.set(i,z);else next.delete(i);
+    }
+    if(!changed){toast('Không có ô phù hợp để chỉnh núi');return}
+    if(!relief466){
+      try{const raw=localStorage.getItem(SAVE_KEY);if(raw&&!localStorage.getItem(SAVE_KEY+'_before466'))localStorage.setItem(SAVE_KEY+'_before466',raw)}catch(_){}
+      relief466=[];
+    }
+    pushUndoSnapshot();install466([...next]);invalidateRoadMaskCache();refresh448();recalcCity();saveGame();wake313();
+  }
+  function pick466(p){
+    const list=mountainMap379?.patches||[];
+    const side=(a,b)=>(b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);
+    const hit=(a,b,c)=>{const u=side(a,b),v=side(b,c),w=side(c,a);return Math.min(u,v,w)>=0||Math.max(u,v,w)<=0};
+    for(let i=list.length-1;i>=0;i--){
+      const t=list[i],{x,y,a,b,c,d}=t,o=gridToIso(x,y);
+      if(Math.abs(o.x-p.x)>ISO_HW)continue;
+      const A={x:o.x,y:o.y-ISO_HH-a*12},B={x:o.x+ISO_HW,y:o.y-b*12},C={x:o.x,y:o.y+ISO_HH-c*12},D={x:o.x-ISO_HW,y:o.y-d*12};
+      if(hit(A,B,C)||hit(A,C,D))return t;
+    }
+    return {x:Math.round((p.x/ISO_HW+p.y/ISO_HH)/2),y:Math.round((p.y/ISO_HH-p.x/ISO_HW)/2)};
+  }
+  function drawRelief466(ctx){
+    const n=MAP_SIZE,ox=-n*ISO_HW-4,oy=-260,ww=-2*ox,hh=2*n*ISO_HH-oy+8;
+    if(!rock466){
+      const cv=document.createElement('canvas'),sun=document.createElement('canvas');
+      const sc=Math.min(1,1600/ww);
+      cv.width=Math.ceil(ww*sc);cv.height=Math.ceil(hh*sc);
+      sun.width=Math.ceil(cv.width/2);sun.height=Math.ceil(cv.height/2);
+      const g=cv.getContext('2d'),a=sun.getContext('2d');
+      for(const c of [g,a]){const sx=c.canvas.width/ww,sy=c.canvas.height/hh;c.setTransform(sx,0,0,sy,-ox*sx,-oy*sy);c.lineJoin='round'}
+      const at=(x,y,h)=>[(x-y)*ISO_HW,(x+y-1)*ISO_HH-h*12,h];
+      const face=(c,P,Q,R,col)=>{
+        c.beginPath();c.moveTo(P[0],P[1]);c.lineTo(Q[0],Q[1]);c.lineTo(R[0],R[1]);c.closePath();
+        c.fillStyle=c.strokeStyle=col;c.fill();c.lineWidth=1.4;c.stroke();
+      };
+      function facet(A,B,C,l,r){
+        const h=(A[2]+B[2]+C[2])/3,stone=Math.min(1,Math.max(0,(h-4)/6)),snow=Math.min(1,Math.max(0,(h-10.6+r)/2.6));
+        const light=Math.max(-39,Math.min(33,l*8+r*7));
+        const rgb=[152+stone*4+snow*78,174-stone*21+snow*82,100+stone*60+snow*72].map(v=>Math.round(v+light));
+        face(g,A,B,C,'rgb('+rgb.join(',')+')');
+        if(h>1)face(a,A,B,C,l>0?'#ff9466':'#685676');
+        if(h>4){
+          const P=A.map((v,i)=>.54*v+.46*B[i]),Q=B.map((v,i)=>.23*v+.77*C[i]);
+          face(g,P,B,Q,l>0?'#fff2cb38':'#35485d36');
+        }
+      }
+      for(const {x,y,a:h,b,c,d,r} of mountainMap379.patches){
+        const A=at(x,y,h),B=at(x+1,y,b),C=at(x+1,y+1,c),D=at(x,y+1,d);
+        facet(A,B,C,2*b-h-c,r);facet(A,C,D,h+c-2*d,r);
+        const z=(h+c)/2;
+        if(z>.38&&z<7.8&&r<.77){
+          for(let j=0;j<2+Math.floor(r*3);j++){
+            const t=.18+j*.19+r*.14,X=A[0],Y=A[1]*(1-t)+C[1]*t,H=8+13*((r*17+j*.37)%1);
+            const dx=Math.sin(r*86+j*2.6)*.56,E=dx<0?D:B;
+            const u=X+dx*ISO_HW,v=Y+(E[1]-Y)*Math.abs(dx);
+            for(let k=0;k<3;k++){
+              const base=v-k*H*.23,R=H*(.31-k*.05);
+              face(g,[u-R,base],[u,base-H*.56],[u+R,base],k?'#446654':'#365545');
+              face(g,[u-R,base],[u,base-H*.56],[u,base],'#718856');
+            }
+          }
+        }
+      }
+      rock466={cv,sun};
+    }
+    const light=cozyLight(state.timeOfDay);
+    blitWorld48(ctx,rock466.cv,ox,oy,ww,hh);
+    const alpha=light.day*Math.max(light.dawn*.72,light.dusk)*(state.weather==='sunny'?.50:.16);
+    if(alpha>.005){ctx.save();ctx.globalAlpha*=alpha;blitWorld48(ctx,rock466.sun,ox,oy,ww,hh);ctx.restore()}
+  }
+  let mountainMap379=isMountainWorld379?mountainField379(worldSize378,mountainSeed379,mountainDensity379,mountainHeight379,mountainRough379):null;
   function isMountainTile379(x,y){return !!(mountainMap379&&Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<worldSize378&&y<worldSize378&&mountainMap379.blocked[y*worldSize378+x]);}
   const mountainKey379=isMountainWorld379?'_'+[mountainSeed379,mountainDensity379,mountainHeight379,mountainRough379,mountainTrees379].join('_'):'';
   function drawMountains379(g,visible,color,night,detail){
     if(!mountainMap379)return;
+    if(mountainMap379.editable&&color&&!tyMode110)return drawRelief466(g);
     const elev=12;
     const point=(x,y,h)=>({x:(x-y)*ISO_HW,y:(x+y)*ISO_HH-h*elev});
     function tri(a,b,c,h,light){
@@ -5354,7 +5495,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V465 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V466 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -20524,6 +20665,32 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const mode=button('',()=>{mode448=mode448==='green'?'bare':'green';armed448='';save448();refresh448();sync()});
     const fill=button('',()=>{armed448=armed448==='fill'?'':'fill';sync()});
     const clear=button('',()=>{armed448=armed448==='clear'?'':'clear';sync()});
+    if(!isMountainWorld379&&!hnTest430&&!skylineShowcase175){
+      const main=[mode,fill,clear],sub=[];
+      const switchMode=open=>{
+        armed448='';sync();
+        for(const b of main)b.hidden=open;
+        for(const b of sub)b.hidden=!open;
+        for(const b of sub)b.style.background='#fff9eb';
+      };
+      main.push(button('Núi',()=>{if(tyMode110||state.undergroundView){toast('Chuyển về mặt đất');return}
+        setTool('select');switchMode(true)}));
+      sub.push(button('Dãy núi',()=>{switchMode(true);edit466('range')}));
+      for(const [label,op] of [['Nâng','raise'],['Hạ','lower'],['San','level']]){
+        const b=button(label,()=>{
+          const on=armed448!==op;switchMode(true);
+          if(on){armed448=op;b.style.background='#a8dfc5';toast('Chạm vào vị trí muốn '+label.toLowerCase()+' địa hình')}
+        });
+        sub.push(b);
+      }
+      sub.push(button('San hết',()=>{switchMode(true);edit466('flat')}));
+      sub.push(button('Xong',()=>switchMode(false)));
+      box.style.width='max-content';box.style.maxWidth='96vw';box.style.flexWrap='wrap';box.style.justifyContent='center';
+      switchMode(false);
+      if(worldParams378.get('relief')==='1'&&!customWorld378&&relief466===null){
+        requestAnimationFrame(()=>{if(relief466===null&&!tyMode110)edit466('range')});
+      }
+    }
     document.body.append(box);ui448=box;sync();
     const consume=e=>{e.preventDefault();e.stopImmediatePropagation();};
     window.addEventListener('pointerdown',e=>{
@@ -20538,6 +20705,12 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(!pointer448||e.pointerId!==pointer448.id)return;
       consume(e);const p=pointer448;pointer448=null;if(p.cancel||!armed448)return;
       const w=screenToWorld(e.clientX,e.clientY),q={X:Math.round((w.x/ISO_HW+w.y/ISO_HH)*5000),Y:Math.round((w.y/ISO_HH-w.x/ISO_HW)*5000)};
+      if(['raise','lower','level'].includes(armed448)){
+        const {x,y}=pick466(w);
+        if(isInBounds(x,y)&&!state.undergroundView&&state.tool==='select')edit466(armed448,x,y);
+        else toast('Chọn ô trên mặt đất trong bản đồ');
+        return;
+      }
       const face=islandCache432.faces?.find(f=>f.land.reduce((inside,r)=>ClipperLib.Clipper.PointInPolygon(q,r)===1?!inside:inside,false));
       if(!face){box.title='Chạm bên trong một đảo đất khép kín';return;}
       const k=faceKey448(face);
@@ -22630,7 +22803,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const p56=mark56();
     try {
       const payload = {
-        mapSize:MAP_SIZE, terrainPreset:customWorld378?worldTerrain378:'legacy',
+        relief466, mapSize:MAP_SIZE, terrainPreset:customWorld378?worldTerrain378:'legacy',
         ...(isMountainWorld379?{mountain379:{seed:mountainSeed379,density:mountainDensity379,height:mountainHeight379,rough:mountainRough379,trees:mountainTrees379}}:{}),
         grid: state.grid,
         curveRoads: state.curveRoads || [], lanes237: state.lanes237, tunnelOpen380:state.tunnelOpen380||{},
@@ -22690,6 +22863,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         purgeRetiredCommercial161(d.grid);
       }
       state.grid = d.grid;
+      if(!isMountainWorld379)install466(d.relief466);
       state.curveRoads=curveNormalize215(d.curveRoads);
       state.lanes237=lanes237.normalize(d.lanes237);state.tunnelOpen380=lanes237.cleanTunnelSave380(d.tunnelOpen380);lanes237.reset();
       for(const row of state.grid)for(const c of row||[])if(c?.type==='park'&&!c.partOf&&(!c.w||!c.h||c.w===1&&c.h===1)){c.w=1;c.h=1;c.variant=-1;}
@@ -42456,102 +42630,6 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   // Zero ctx.shadowBlur, zero backdrop-filter
   // =====================================================================
   let valleyBgCache = null; // { canvas, ox, oy, ww, wh, cm, gfx }
-  // V465. A curved skyline follows the two rear edges of the isometric map.
-  // Bake all rock, snow and woodland detail once. Only the sunset tint changes.
-  function divide465(g,ox,oy,ww,N,rnd,smooth,plan){
-    const limit=N*ISO_HW,base=x=>Math.min(limit,Math.hypot(x,240)-240)*.48-120+110*Math.exp(-(((x+95)/350)**2));
-    const height=Math.ceil(base(limit+920)+30-oy);
-    const tint=document.createElement('canvas');
-    tint.width=Math.min(1280,Math.ceil(ww*.36));tint.height=Math.ceil(tint.width*height/ww);
-    const a=tint.getContext('2d');if(a)a.setTransform(tint.width/ww,0,0,tint.height/height,-ox*tint.width/ww,-oy*tint.height/height);
-    const line=(c,p)=>{c.beginPath();c.moveTo(...p[0]);for(let i=1;i<p.length;i++)c.lineTo(...p[i]);c.closePath()};
-    const fill=(c,p,col)=>{if(!c)return;line(c,p);c.fillStyle=col;c.fill()};
-    function noise(x,w,k){
-      const u=x/w,i=Math.floor(u);
-      return rnd(i,k)+(rnd(i+1,k)-rnd(i,k))*smooth(u-i);
-    }
-    const grad=(c,y,h,colors)=>{
-      const v=c.createLinearGradient(0,y,0,h);colors.forEach((s,i)=>v.addColorStop(i/(colors.length-1),s));return v;
-    };
-    const band=(pts,top)=>[[ox,top],...pts,[ox+ww,top]];
-    const front=[],step=8;
-    for(let x=ox;x<=ox+ww+step;x+=step)front.push([x,base(x)-12-40*noise(x,120,24)-10*noise(x,17,25)-6*rnd(x,27)]);
-    const upper=band(front,oy);
-    g.save();line(g,upper);g.clip();
-    g.fillStyle=grad(g,oy,-220,['#d9e7eb','#a0c9df','#cde0e7','#f5e6cf']);g.fillRect(ox,oy,ww,height);
-    if(a){a.save();line(a,upper);a.clip();a.fillStyle=grad(a,oy,-175,['#a493c000','#b49ab678','#ffad83cf','#ffcd91']);a.fillRect(ox,oy,ww,height)}
-    for(let i=0;i<34;i++){
-      const x=ox+rnd(i,44)*ww,y=base(x)-465-rnd(i,83)*240,w=45+220*rnd(i,6);
-      fill(g,[[x-w,y+8],[x-w*.24,y-3],[x,y-8],[x+w*.45,y-6],[x+w,y-9],[x+w*.4,y]],'#fff9e950');
-    }
-    const colors=['#a4b6cb','#788aa6','#8499a0','#84977f','#b5ac74'];
-    for(let k=0;k<5;k++){
-      const pts=[],pass=x=>Math.exp(-(((x+85)/310)**2));
-      for(const [x] of front){
-        const n=noise(x,238,k+60),r=noise(x,64,k+90),f=noise(x,16,k+70);
-        const relief=[322+125*n+38*r+13*f,243+190*n+72*r+26*f,161+117*n+38*r+7*f,96+97*n+23*r,58+63*n+12*r][k];
-        const peak=k===1?112*Math.exp(-(((x-385)/185)**2)):0;
-        pts.push([x,base(x)-relief*(1-[.32,.50,.40,.34,.28][k]*pass(x))-peak]);
-      }
-      const poly=band(pts,oy+height);
-      fill(g,poly,colors[k]);fill(a,poly,['#ae899b','#765576','#ac6572','#865959','#c4814c'][k]);
-      g.save();line(g,poly);g.clip();
-      if(a){a.save();line(a,poly);a.clip()}
-      for(let i=0;i<pts.length-1;){
-        const j=Math.min(pts.length-1,i+2+Math.floor(rnd(i,108+k)*(k===1?6:14)));
-        const [x,y]=pts[i],[X,Y]=pts[j],sun=Y<y;
-        const d=(.48+rnd(i,90+k)*.7)*[140,245,135,105,70][k];
-        const u=x+(X-x)*.5+(rnd(i,k+18)-.62)*d*.85,v=(y+Y)*.5+d;
-        const l=[(x+u)*.5-11,y+d*.46],m=[(X+u)*.5+5,Y+d*.57];
-        const face=[...pts.slice(i,j+1),m,[u,v],l];
-        fill(g,face,sun?['#dce4eb40','#e8d9c97d','#dde0c03b','#f5da8650','#ffd99069'][k]:'#374c7029');
-        fill(a,face,sun?['#dba1a0','#ff9974','#e98c72','#bd7859','#eba854'][k]:['#987d9e','#524568','#715e78','#776662','#987857'][k]);
-        if(k===1){
-          const snow=Math.min(.62,Math.max(0,(base(x)-y-345)/300));
-          if(snow>0){
-            const cap=pts.slice(i,j+1);
-            for(let z=j;z>=i;z--){
-              const t=snow*(.18+.82*rnd(z,911))*(sun?1:.65);
-              cap.push([pts[z][0]*(1-t)+u*t,pts[z][1]*(1-t)+v*t]);
-            }
-            fill(g,cap,sun?'#faf4e4':'#c2d2df');fill(a,cap,sun?'#ffb391':'#947da2');
-          }
-          fill(g,[l,[u,v],[u+8,v-25],[l[0]+7,l[1]-16]],'#45587b44');
-        }
-        i=j;
-      }
-      // Broken veils of haze settle between the spurs.
-      if(k<4){
-        const veil=pts.map(([x,y])=>[x,y+15+noise(x,170,119+k)*48]);
-        fill(g,band(veil,oy+height),['#eff2f544','#d8dfea2b','#f3ebce33','#f7dfa526'][k]);
-        fill(a,band(veil,oy+height),'#ffe0ba38');
-      }
-      if(k===3)for(let i=0;i<pts.length*3;i++){
-        const [x,y]=pts[i%pts.length],h=5+rnd(i,12)*21,b=y+12+rnd(i,78)*56;
-        fill(g,[[x-h*.21,b],[x,b-h],[x+h*.21,b]],'#344f4b83');
-      }
-      g.restore();if(a)a.restore();
-    }
-    g.restore();if(a)a.restore();
-    // Scatter low sage and tufts along the seam, leaving the river banks clear.
-    for(const [x,y] of front){
-      for(let i=0;i<5;i++){
-        const X=x+rnd(x,i)*10,Y=y-15+46*rnd(i,x),r=2+6*rnd(x+37,i);
-        const u=(X/ISO_HW+Y/ISO_HH)/2,v=(Y/ISO_HH-X/ISO_HW)/2;
-        if(Math.min(u,v)>-1||plan&&Math.abs(u-plan.center(v))<1.6)continue;
-        g.fillStyle=['#84824c99','#c9b965a6','#e4c779be','#8f9856b3','#a9ad63bf'][i];
-        g.beginPath();g.ellipse(X,Y,r*1.6,r*.64,0,0,Math.PI*2);g.fill();
-        fill(g,[[X-r,Y],[X-r*.45,Y-r],[X,Y-r*.38],[X+r*.6,Y-r*1.3],[X+r*.4,Y]],'#eada925f');
-      }
-    }
-    return {tint:a?tint:null,height,base};
-  }
-  function alpenglow465(c,b,light){
-    if(!b.tint||state.cam.y-vh/(2*state.cam.zoom)>b.oy+b.height)return;
-    const w=light.day*Math.max(light.dawn*.68,light.dusk)*(state.weather==='rain'?.12:state.weather==='cloudy'?.36:.68);
-    if(w<.005)return;
-    c.save();c.globalAlpha*=w;blitWorld48(c,b.tint,b.ox,b.oy,b.ww,b.height);c.restore();
-  }
   // V455: photographic countryside, baked in the same world coordinates as the town.
   // No simulation entities, no per-frame terrain mesh, no save format changes.
   function buildScenicValley455(gfx, plan) {
@@ -42633,7 +42711,6 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       }
       g.restore();
     }
-    const range465=divide465(g,ox,oy,ww,N,rnd,smooth,plan);
     // Forest pockets, meadows and occasional autumn trees, using existing v433 sprites.
     const plants=[], spacing=gfx==='low'||gfx==='auto'?2.15:1.65;
     for(let y=start;y<bound;y+=spacing)for(let x=start;x<bound;x+=spacing){
@@ -42641,7 +42718,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const X=x+(rnd(i,j)-.5)*spacing,Y=y+(rnd(j,i+67)-.5)*spacing;
       const d=edge(X,Y);if(d<.45||riverClear(X,Y))continue;
       const h=height(X,Y),p=project(X,Y,h);
-      if(p.y<range465.base(p.x)+12||p.x<ox-50||p.x>ox+ww+50||p.y<oy-50||p.y>oy+wh+90)continue;
+      if(p.x<ox-50||p.x>ox+ww+50||p.y<oy-50||p.y>oy+wh+90)continue;
       const forest=.48+.25*Math.sin(X*.32+Math.sin(Y*.27)*1.6)+.2*Math.cos(Y*.39-X*.15)+.12*Math.sin((X+Y)*.72);
       const chance=Math.max(.09,Math.min(.87,forest*.78+(h>1.5?.18:0)-(h>13?.24:0)));
       if(rnd(i+211,j)>chance)continue;
@@ -42655,7 +42732,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       g.fillStyle='rgba(65,80,40,.13)';g.beginPath();g.ellipse(p.x+4*p.s,p.y,19*p.s,7*p.s,0,0,Math.PI*2);g.fill();
       natural433.draw(g,p,scale>.56);
     }
-    return {tint:range465.tint,height:range465.height,canvas:cv,ox,oy,ww,wh,cm:true,gfx,scenic:true,terrain:state.terrain,shore:state.shore201,smooth:shore201.smooth448};
+    return {canvas:cv,ox,oy,ww,wh,cm:true,gfx,scenic:true,terrain:state.terrain,shore:state.shore201,smooth:shore201.smooth448};
   }
   function buildValleyBgCanvas() {
     const cm = !!state.colorMode;
@@ -42976,7 +43053,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V465 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V466 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
@@ -43401,13 +43478,11 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if (!valleyBgCache || valleyBgCache.cm !== !!state.colorMode || valleyBgCache.gfx !== _curGfx ||
         !!valleyBgCache.scenic!==!!(state.colorMode&&!tyMode110&&warmSun424()&&window.natural433) ||
         (valleyBgCache.scenic&&(valleyBgCache.terrain!==state.terrain||valleyBgCache.shore!==state.shore201||valleyBgCache.smooth!==shore201.smooth448))) {
-      if(valleyBgCache?.tint)valleyBgCache.tint.width=0;
       if(valleyBgCache?.canvas)valleyBgCache.canvas.width=0;
       buildValleyBgCanvas();
     }
     if (valleyBgCache && valleyBgCache.canvas) {
       blitWorld48(ctx,valleyBgCache.canvas,valleyBgCache.ox,valleyBgCache.oy,valleyBgCache.ww,valleyBgCache.wh);
-      if(valleyBgCache.scenic)alpenglow465(ctx,valleyBgCache,lighting);
     }
 
     // 1. Seamless organic watercolor terrain (grid lines HIDDEN in idle mode!)
@@ -45634,7 +45709,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function makeHistorySnapshot(withPopulation135=false,roadPen250=lanes237.penHistory250()) {
     return JSON.stringify({
-      grid: state.grid,
+      relief466,grid: state.grid,
       curveRoads: state.curveRoads || [], lanes237: state.lanes237, roadSteps250, roadPen250,
       terrain:state.terrain,shore201:state.shore201||{},
       allocatedBudget: state.allocatedBudget || {},
@@ -45680,6 +45755,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const snap = JSON.parse(raw);
       if (!snap || !Array.isArray(snap.grid)) return;
       state.grid = snap.grid;
+      if(!isMountainWorld379)install466(snap.relief466);
       state.curveRoads=curveNormalize215(snap.curveRoads);
       state.lanes237=lanes237.normalize(snap.lanes237);roadSteps250=Array.isArray(snap.roadSteps250)?snap.roadSteps250:[];lanes237.reset();lanes237.restorePen250(snap.roadPen250);clearPendingErase();
       if(snap.terrain){state.terrain=snap.terrain;state.shore201=snap.shore201||{};}
@@ -48899,7 +48975,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       });
       document.getElementById('m-reset')?.addEventListener('click', () => {
         try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
-        state = createInitialState();roadSteps250=[];undoStack.length=redoStack.length=0;lanes237.reset();updateUndoRedoUI();
+        if(!isMountainWorld379)install466(null);state = createInitialState();roadSteps250=[];undoStack.length=redoStack.length=0;lanes237.reset();updateUndoRedoUI();
         citizens = []; vehicles = []; particles = []; popups = [];
         recalcCity();
         buildToolbar();
@@ -49947,7 +50023,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     document.getElementById('set-world-menu378')?.addEventListener('click',()=>{saveGame();location.assign(new URL('menu.html',location.href).href);});
     document.getElementById('set-reset-btn').addEventListener('click', () => {
       try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
-      state = createInitialState();roadSteps250=[];undoStack.length=redoStack.length=0;lanes237.reset();updateUndoRedoUI();
+      if(!isMountainWorld379)install466(null);state = createInitialState();roadSteps250=[];undoStack.length=redoStack.length=0;lanes237.reset();updateUndoRedoUI();
       citizens = []; vehicles = []; particles = []; popups = [];
       recalcCity();
       setBackdrop.style.display = 'none';
