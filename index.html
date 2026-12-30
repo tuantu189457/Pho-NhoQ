@@ -5504,7 +5504,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V472 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V473 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -12381,8 +12381,18 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         a.straight=false;a.curveSide=side358(from,to,add(from,pairStart427,norm(v)*.35))||a.curveSide||1;
         bend=lockedPoint358(from,to,add(mix(from,to,.5),delta(axis,pairStart427),norm(v)*.2),a.curveSide);
       }
-      const start=pairStart427?{dir:pairStart427,sign:1}:a.straight?null:direction358(pen,false,axis,bend,a.curveSide,a.p0DirSign,a.axisOverride358);
-      const end=a.straight?null:direction358(b,true,axis,bend,a.curveSide,a.p2DirSign);
+      // V473: ordinary street junctions are crossings, not highway merges.
+      // For a shallow bend the dragged midpoint controls curvature, not the
+      // unrelated axes of the streets at the two snapped endpoints.
+      const streetFree473=streetMode411&&!pairMode370&&!a.straight;
+      const streetBody473=q=>q.s&&!q.head276&&q.t>1e-5&&q.t<.99999;
+      const shallow473=streetFree473&&Math.abs(dot(normal(axis),delta(from,bend)))<=norm(v)*.15;
+      if(shallow473){
+        const along=dot(axis,delta(from,bend)),L=norm(v);
+        bend=add(bend,axis,Math.max(.30*L,Math.min(.70*L,along))-along);
+      }
+      const start=pairStart427?{dir:pairStart427,sign:1}:a.straight||(streetFree473&&(shallow473||streetBody473(pen)))?null:direction358(pen,false,axis,bend,a.curveSide,a.p0DirSign,a.axisOverride358);
+      const end=a.straight||(streetFree473&&(shallow473||streetBody473(b)))?null:direction358(b,true,axis,bend,a.curveSide,a.p2DirSign);
       if(start)a.p0DirSign=start.sign;if(end)a.p2DirSign=end.sign;
       const s={from,to,h0:pen.h,h1:b.h,laneCount,oneWay:!streetMode411,roadClass:streetMode411?streetClass418:'highway',axis244:true,exactHeight287:true,float355:true};
       const score=arc=>{
@@ -12395,15 +12405,19 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         return d*2+(start?(1-dot(start.dir,sourcePoint247(test,0).tangent))*3:0)+(end?(1-dot(end.dir,sourcePoint247(test,1).tangent))*3:0);
       };
       let arc=a.radiusMatch365?a.perfectArc358?.arc:null;
-      if(!a.straight&&(a.preferCircle358||a.forceCircle370)){
+      if(!a.straight&&(!shallow473||a.forceCircle370)&&(a.preferCircle358||a.forceCircle370)){
         const choices=[circleThrough358(from,to,bend)];
         let best=Infinity;
         for(const q of choices){const x=score(q);if(x<best){best=x;arc=q;}}
       }
       if(!arc){
         arc=bezierArc358(from,to,bend,start,end,a.straight?0:a.curveSide);
-        if(!a.straight&&a.drag?.index===1&&!a.drag.moved&&!tapDragging364())arc=perfectCircle358(s,arc,bend)||arc;
-        else if(!a.straight&&a.perfectArc358){const q=circleThrough358(from,to,bend);if(q&&validArc({...s,arc242:q}))arc=q;}
+        if(streetFree473&&(start||end)&&arc.loop278&&loopProfile278(arc).minRadius<Math.max(.85,width(s)/2+.10)){
+          arc=bezierArc358(from,to,bend,null,null,a.curveSide);
+        }
+        if(!shallow473&&!a.straight&&a.drag?.index===1&&!a.drag.moved&&!tapDragging364())arc=perfectCircle358(s,arc,bend)||arc;
+        else if(!shallow473&&!a.straight&&a.perfectArc358){const q=circleThrough358(from,to,bend);if(q&&validArc({...s,arc242:q}))arc=q;}
+        else if(shallow473)a.perfectArc358=null;
       }
       if(a.straight)a.perfectArc358=null;
       if(a.radiusMatch365&&a.perfectArc358)arc=a.perfectArc358.arc;
@@ -43049,7 +43063,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V472 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V473 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
