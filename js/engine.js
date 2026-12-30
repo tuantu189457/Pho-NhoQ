@@ -72,7 +72,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v408-fixed-curve-ground-rails';
+    badge.id='build-version307';badge.textContent='v409-median-seam';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -4109,7 +4109,7 @@
         const b=add(s.to,normal(unit(endDir244(s))),-w);
         const mate=nodes.get(node(b,s.h1))?.outs.find(m=>m.s.isOffsetCurve&&
           count(m.s)===count(s)&&m.s.h1===s.h0&&dist(m.s.to,a)<.001);
-        if(mate){l.inside406=mate.inside406=-1;l.pairCurve407=mate.pairCurve407=true;}
+        if(mate){l.inside406=mate.inside406=-1;l.pairCurve407=mate.pairCurve407=true;l.curveMate409=mate;mate.curveMate409=l;}
       }
       for(const n of nodes.values()){
         if(n.ins.length!==1||n.outs.length!==1)continue;
@@ -9975,19 +9975,23 @@
             const contact=q.contact259?.[side];
             // Derived carriageways may have identical stored flow on both sides.
             // Use their actual shared shoulder even when relane is enabled.
-            const paired=l.inner===side||l.median366?.has(side);
+            const curvePair=l.curveMate409&&l.inside406===side;
+            const paired=curvePair||l.inner===side||l.median366?.has(side);
             const spur=q.ramp365&&!q.main365&&!paired;
             const keep=!q.grade365&&!spur&&(paired||contact&&!contact.open312&&!q.edgeOpen283?.[side]&&
               !(contact.other?.mergeNodes365&&!contact.other.keepMedian));
-            const c=q.grade365||spur?null:keep?(contact||{p:section(l,q,side*width(l.s)/2),h:q.h,other:l.mate}):contact?.open312?contact:null;
+            // A confirmed offset curve pair owns the exact center of its .04 median gap.
+            // Contact samples at a curve/straight seam can disappear or select a different ribbon.
+            const exact=curvePair?{p:add(q.p,normal(unit(q.dir)),side*(width(l.s)/2+.02)),h:q.h,other:l.curveMate409}:null;
+            const c=q.grade365||spur?null:keep?(exact||contact||{p:section(l,q,side*width(l.s)/2),h:q.h,other:l.mate}):contact?.open312?contact:null;
             const other=c?.other||l.mate;
             if(!c){run=null;continue;}
             const primary=other&&!!l.s.isOffsetCurve!==!!other.s.isOffsetCurve?
               l.s.isOffsetCurve:!other||index.get(l)<index.get(other);
-            if(!primary&&(!keep||l.inner===side&&other?.mate?.s===l.s)){run=null;continue;}
+            if(curvePair&&!primary||!primary&&(!keep||l.inner===side&&other?.mate?.s===l.s)){run=null;continue;}
             const dashed=!keep&&!!c.open312;
             if(!run||run.dashed!==dashed){
-              run={pts:[],level:l.paintZ,deck:!!l.floor,dashed,l,first:{q,c}};
+              run={pts:[],level:l.paintZ,deck:!!l.floor,dashed,l,side,first:{q,c}};
               runs.push(run);
             }
             run.level=Math.max(run.level,other?.paintZ??l.paintZ);
@@ -10008,6 +10012,18 @@
       }
       const bins=new Map(),key=(x,y)=>x+','+y;
       const sector=q=>q.p.map(x=>Math.floor(x*3));
+      // Permit a short seam only at a real, unbranched lane continuation.
+      // Check both carriageways because the median owner can switch at a bend.
+      function seam409(a,b){
+        if(a.dashed||b.dashed)return false;
+        const edges=r=>[r.l,r.first.c.other,r.last.c.other].filter(v=>v?.a&&v?.b);
+        for(const u of edges(a))for(const v of edges(b)){
+          if(u===v||count(u.s)!==count(v.s))continue;
+          const n=u.b===v.a?u.b:v.b===u.a?v.b:null;
+          if(n&&n.ins.length===1&&n.outs.length===1&&!n.sharp244&&n.kind365!=='AT_GRADE_JUNCTION'&&n.kind365!=='RAMP_MERGE')return true;
+        }
+        return false;
+      }
       for(const r of runs)if(r.pts.length>1){
         for(const end of [0,1]){
           const q=end?r.pts.at(-1):r.pts[0],k=key(...sector(q));
@@ -10021,6 +10037,7 @@
         const pts=root.pts.slice();
         for(let pass=0;pass<2;pass++){
           pts.reverse();
+          let tail=root;
           for(;;){
             const q=pts.at(-1),[x,y]=sector(q);
             let best=null,score=root.dashed?.08:.265;
@@ -10030,11 +10047,11 @@
               if(d>=score)continue;
               const forward=unit(delta(pts.at(-2).p,q.p)),next=unit(delta(a.q.p,a.r.pts.at(a.end?-2:1).p));
               if(dot(forward,next)<.7)continue;
-              if(d>.08&&(dot(forward,next)<.99||dot(forward,unit(delta(q.p,a.q.p)))<.995||root.l.a.kind365==='AT_GRADE_JUNCTION'||root.l.b.kind365==='AT_GRADE_JUNCTION'))continue;
+              if(d>.08&&!seam409(tail,a.r)&&(dot(forward,next)<.99||dot(forward,unit(delta(q.p,a.q.p)))<.995||root.l.a.kind365==='AT_GRADE_JUNCTION'||root.l.b.kind365==='AT_GRADE_JUNCTION'))continue;
               best=a;score=d;
             }
             if(!best)break;
-            best.r.used=true;
+            best.r.used=true;tail=best.r;
             const next=best.end?best.r.pts.slice().reverse():best.r.pts;
             if(score<.0001)pts.pop();
             for(const p of next)pts.push(p);
