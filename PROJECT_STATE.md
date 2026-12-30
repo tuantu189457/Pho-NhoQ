@@ -46,4 +46,4 @@ Chỉ cần gửi: "Phố Nhỏ ROAD", "Phố Nhỏ ART", "Phố Nhỏ MAP", "Ph
 | ART | V474 | Chi tiết mái/công viên đã commit; kiểm tra hình thực tế. |
 | MAP | V472 | Kiểm thử tất cả kích thước, rìa map, núi và save. |
 | PERF | Chưa có xác nhận mới | Đo zoom min-max, chuyển ngày/đêm trên 765G và 888. |
-| CORE | BGM khôi phục trước V473 | Kiểm tra Pages, nhạc, version và hồi quy. |
+| CORE | v0.1 (4cfbca15) | Nhãn phát hành V484 đổi thành v0.1, không thay gameplay/save. Chưa xác minh Pages hoặc test điện thoại; menu ảnh chưa tích hợp. |
