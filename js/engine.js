@@ -72,7 +72,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v402-metro-height';
+    badge.id='build-version307';badge.textContent='v403-tunnel-inner-wall';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -10904,8 +10904,6 @@
         if(!coveredEdge382(l,q))continue;
         const out=unit(delta(q.p,inside.p));
         const at=(k,h,d=0)=>project(add(section(l,q,k),out,d),h);
-        const w=r+.048;
-        // Thin slab at the ground plane. Surface streets render over it.
         if(at(0,0,.1)[1]>at(0,0)[1]){
           // A recessed road projects sideways across the median at this camera angle.
           // Keep each opening separate until its matching carriageway is known.
@@ -10941,11 +10939,15 @@
             draw389('dash385',[P(x,0),P(x,0,depth)]);
           }
         }
-        // Raised concrete coping follows the rounded portal silhouette.
-        const curve=cap388(q,inside,.16);
-        path('lipFace402',curve.concat(cap388(q,inside,.025).reverse()),true);
-        path('lip',curve.concat(cap388(q,inside,.16,.155).reverse()),true);
-        path('rim',curve);
+        // Curve the inner lintel down from the excavation edge. Both bands
+        // live below grade and use the same arc as the opening.
+        const wallDepth=Math.min(.32,-q.h*.38);
+        const wallTop=cap388(q,inside,0);
+        const wallBevel=cap388(q,inside,-wallDepth*.27);
+        const wallBottom=cap388(q,inside,-wallDepth);
+        path('portalBevel403',wallTop.concat(wallBevel.slice().reverse()),true);
+        path('portalWall403',wallBevel.concat(wallBottom.slice().reverse()),true);
+        path('portalEdge403',wallBottom);
         for(let i=0;i<4;i++){
           const d=.1*i;
           path('shade'+i,[at(-r,q.h,d),at(r,q.h,d),at(r,q.h,d+.1),at(-r,q.h,d+.1)],true);
@@ -10975,7 +10977,7 @@
     function gates340(ctx,view,night){
       ctx.save();ctx.setLineDash([]);
       for(const l of view.bores){
-        const s=tunnelShape340(l);if(!s.lip)continue;
+        const s=tunnelShape340(l);if(!s.portalWall403)continue;
         ctx.save();ctx.clip(s.road);
         for(let i=0;i<4;i++){
           ctx.fillStyle='rgba(10,20,31,'+(.10-i*.025)+')';ctx.fill(s['shade'+i]);
@@ -11118,12 +11120,12 @@
       }
       if(!lid340){
         gates340(ctx,view,night);
+        ctx.fillStyle=night?'#727d84':'#b4b3a4';
+        for(const s of shapes)paintShape(s,'portalWall403');
+        ctx.fillStyle=night?'#899397':'#d0cebd';
+        for(const s of shapes)paintShape(s,'portalBevel403');
+        stroke('portalEdge403',night?'#505a67':'#8b8c83',.75);
         ctx.restore();
-        ctx.fillStyle=night?'#525d64':'#999c91';
-        for(const s of shapes)if(s.lipFace402)ctx.fill(s.lipFace402);
-        ctx.fillStyle=night?'#879192':'#d6d5c5';
-        for(const s of shapes)if(s.lip)ctx.fill(s.lip);
-        stroke('rim','#505a60',1.15);
       }
       stroke('upright','#606b74',.75);stroke('rail','#636e73',.8);
       stroke('coping','#56616e',2.6);stroke('coping','#ccd4d8',1.25);
