@@ -5220,7 +5220,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V421 · Triangle test';
+    badge.id='build-version307';badge.textContent='V425 · Phố Việt test';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -43595,7 +43595,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   // Cached residual = inner polygon minus buffered building footprints and
   // other occupied geometry. Sampling is deterministic; no random per frame.
-  let triStyle='park',triDebug=false,triLayoutCache=null;
+  let triStyle='vn',triDebug=false,triLayoutCache=null;
   function triPropRing(p,r){return [[p[0]-r,p[1]-r],[p[0]+r,p[1]-r],[p[0]+r,p[1]+r],[p[0]-r,p[1]+r]];}
   function triLayout(){
     const net=zoneNetwork(),rev=shadowCityRevision39;
@@ -43610,7 +43610,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const items=[];
     for(const face of faces){
       const ring=face.innerPolygon,homes=buildings.filter(b=>triBoxHit(b.box,face.box)&&triOverlap(b.ring,face.edge)).map(b=>b.ring),props=[],paths=[];
-      const item={face,homes,props,paths};items.push(item);
+      const item={face,homes,props,paths,beds:[],vnKind:'garden'};items.push(item);
       if(!ring)continue;
       const [x0,y0,x1,y1]=triBox(ring);
       // Keep this a bounded pass even on the largest test map.
@@ -43639,6 +43639,11 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         if(paths.some(([a,b])=>triPointDist(p,a,b)<r+.13))return false;
         return props.every(q=>Math.hypot(p[0]-q.p[0],p[1]-q.p[1])>Math.SQRT2*(r+q.r)+.075);
       };
+      if(triStyle==='vn'){
+        triVNPlan(item,candidates,free,dry,net);
+        props.sort((a,b)=>a.p[0]+a.p[1]-b.p[0]-b.p[1]);
+        continue;
+      }
       const largest=[...candidates].sort((a,b)=>b.d-a.d||a.seed-b.seed);
       const nearHome=c=>homes.length?Math.min(...homes.map(h=>triBoundaryDist(c.p,h))):0;
       const central=[...largest].sort((a,b)=>(b.d-.12*nearHome(b))-(a.d-.12*nearHome(a))||a.seed-b.seed).find(c=>free(c.p,.26));
@@ -43680,17 +43685,179 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
     triLayoutCache={net,rev,style:triStyle,items};return items;
   }
+  // V425: deterministic Vietnamese street scenes; visual-only, no extra grid cells.
+  function triVNPlan(item,candidates,free,dry,net){
+    const {face,homes,props,beds}=item,ring=face.innerPolygon;
+    const area=triArea(ring),b=triBox(ring);
+    const seed=(Math.imul(Math.round(b[0]*100),73856093)^Math.imul(Math.round(b[1]*100),19349663))>>>0;
+    const sorted=[...candidates].sort((a,b)=>b.d-a.d||a.seed-b.seed);
+    const freeArea=Math.max(0,area-homes.reduce((s,h)=>s+Math.abs(triArea(h)),0));
+    item.vnKind=freeArea<.8?'tip':freeArea>4&&seed%3===0?'market':seed%3===1?'garden':'tea';
+    // A wedge planter follows each sharp corner. Every edge and footprint is
+    // checked against the existing island safety margin and nearby buildings.
+    const centroid=ring.reduce((p,q)=>[p[0]+q[0]/ring.length,p[1]+q[1]/ring.length],[0,0]);
+    for(let i=0;i<ring.length&&beds.length<3;i++){
+      const a=ring[(i+ring.length-1)%ring.length],p=ring[i],c=ring[(i+1)%ring.length];
+      const u=[a[0]-p[0],a[1]-p[1]],v=[c[0]-p[0],c[1]-p[1]],du=Math.hypot(...u),dv=Math.hypot(...v);
+      if(du<.08||dv<.08)continue;
+      const angle=Math.acos(Math.max(-1,Math.min(1,(u[0]*v[0]+u[1]*v[1])/(du*dv))));
+      if(angle>1.75)continue;
+      const n=[u[0]/du+v[0]/dv,u[1]/du+v[1]/dv],dn=Math.hypot(...n);
+      if(dn<.001)continue;
+      const setback=Math.min(.20,.04/Math.max(.12,Math.sin(angle/2)));
+      const tip=[p[0]+n[0]/dn*setback,p[1]+n[1]/dn*setback];
+      const center=[(tip[0]+centroid[0])/2,(tip[1]+centroid[1])/2];
+      for(const size of [.62,.40,.24]){
+        const len=Math.min(size,du*.78,dv*.78);
+        if(len<.09)continue;
+        const poly=[tip,[tip[0]+u[0]/du*len,tip[1]+u[1]/du*len],[tip[0]+v[0]/dv*len,tip[1]+v[1]/dv*len]];
+        if(triArea(poly)<0)poly.reverse();
+        if(triArea(poly)<.009||!poly.every(dry)||!triFootprintSafe(poly,face,.02)||homes.some(h=>triOverlap(poly,h))||beds.some(h=>triOverlap(poly,h)))continue;
+        const box=triBox(poly);let blocked=false;
+        for(let y=Math.round(box[1]);y<=Math.round(box[3]);y++)for(let x=Math.round(box[0]);x<=Math.round(box[2]);x++)
+          if((net.decks.get(y*MAP_SIZE+x)||[]).some(h=>triOverlap(poly,h)))blocked=true;
+        if(blocked)continue;
+        beds.push(poly);break;
+      }
+    }
+    const can=(p,r)=>free(p,r)&&!beds.some(b=>triOverlap(triPropRing(p,r),b));
+    function put(kind,r,anchor=null,limit=Infinity){
+      const list=anchor?[...sorted].sort((a,b)=>Math.hypot(a.p[0]-anchor[0],a.p[1]-anchor[1])-Math.hypot(b.p[0]-anchor[0],b.p[1]-anchor[1])||a.seed-b.seed):sorted;
+      const c=list.find(c=>(!anchor||Math.hypot(c.p[0]-anchor[0],c.p[1]-anchor[1])<=limit)&&can(c.p,r));
+      if(c){props.push({...c,r,kind});return c.p;}return null;
+    }
+    if(item.vnKind==='market'){
+      const a=put('marketVN',.28);
+      if(a){put('marketVN',.23,a,1.3);put('scooterVN',.11,a,1.05);put('potVN',.075,a,.9);}
+      else item.vnKind='tea';
+    }
+    if(item.vnKind==='tea'){
+      const a=put('teaVN',.26)||put('cartVN',.16);
+      if(a){put('scooterVN',.115,a,1.05);put('potVN',.075,a,.85);}
+      else item.vnKind='garden';
+    }
+    if(item.vnKind==='garden'){
+      const a=put('treeVN',.23)||put('potVN',.095);
+      if(a){put('stoneVN',.12,a,.9);put('potVN',.085,a,.8);}
+    }
+    if(freeArea>2&&item.vnKind!=='garden')put('treeVN',.19);
+    if(freeArea>3)put('stoneVN',.12);
+    if(freeArea>6)put('treeVN',.22);
+    if(freeArea>.6)put('lamp',.055);
+    // Leave open pedestrian circulation; tiny islands still have a full paved base.
+    if(!props.length)put('potVN',.06);
+  }
+  function triVNBrick(g,ring,night,kind){
+    const [x0,y0,x1,y1]=triBox(ring);
+    const red=kind==='garden'||kind==='tip';
+    const base=red?(night?'#88736c':'#CDA08A'):(night?'#83817a':'#D8CFC0');
+    triFill(g,ring,base);
+    g.save();triPath(g,ring);g.clip();
+    // Brick/terrazzo bands in world space; no screen-space tile rotation.
+    const step=Math.max(.19,Math.sqrt((x1-x0)*(y1-y0)/1800));
+    const at=(x,y)=>gridToIso(x,y);
+    g.lineWidth=.42;g.strokeStyle=red?(night?'rgba(55,46,43,.45)':'rgba(118,77,61,.40)'):'rgba(112,104,92,.32)';
+    g.beginPath();
+    for(let j=Math.floor(y0/step);j<=Math.ceil(y1/step);j++){
+      const y=j*step,a=at(x0,y),b=at(x1,y);g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);
+      for(let i=Math.floor(x0/(step*1.8))-1;i<=Math.ceil(x1/(step*1.8));i++){
+        const x=(i+(red&&j%2?.5:0))*step*1.8,p=at(x,y),q=at(x,y+step);g.moveTo(p.x,p.y);g.lineTo(q.x,q.y);
+      }
+    }
+    g.stroke();g.restore();
+    triStroke(g,ring,night?'#6d625a':'#9E806E',.7);
+  }
+  function triVNBed(g,poly,night){
+    g.save();g.lineJoin='round';
+    triFill(g,poly,night?'#766759':'#A98672');
+    triStroke(g,poly,night?'#534d44':'#755b4d',1.05);
+    const m=poly.reduce((p,q)=>[p[0]+q[0]/poly.length,p[1]+q[1]/poly.length],[0,0]);
+    const inner=poly.map(q=>[m[0]+(q[0]-m[0])*.75,m[1]+(q[1]-m[1])*.75]);
+    triFill(g,inner,night?'#60745b':'#8CA66C');
+    const p=gridToIso(...m);
+    const k=Math.max(.65,Math.min(2,Math.sqrt(Math.abs(triArea(poly)))*ISO_HW*.22));
+    for(let j=0;j<3;j++){
+      const q=gridToIso(...inner[j%inner.length]);
+      g.beginPath();g.ellipse((p.x+q.x)/2,(p.y+q.y)/2,k,k*.58,0,0,Math.PI*2);g.fillStyle=night?'#9d7771':['#DA8583','#E3BD78','#E9D9AE'][j];g.fill();
+    }
+    g.restore();
+  }
+  function triVNProp(g,prop,night,pen){
+    const {p,r,kind,seed}=prop,q=gridToIso(...p),u=Math.max(.42,ISO_HW*r/5);
+    const color=(a,b)=>night?b:a;
+    g.save();g.translate(q.x,q.y);g.scale(u,u);g.lineWidth=.65;g.strokeStyle=pen;g.lineJoin='round';g.lineCap='round';
+    const poly=(a,c,stroke=true)=>{g.beginPath();a.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fillStyle=c;g.fill();if(stroke)g.stroke();};
+    const oval=(x,y,w,h,c,stroke=true)=>{g.beginPath();g.ellipse(x,y,w,h,0,0,Math.PI*2);g.fillStyle=c;g.fill();if(stroke)g.stroke();};
+    const line=(x,y,X,Y)=>{g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.stroke();};
+    const shadow=()=>oval(0,1,4.9,2.4,'rgba(44,40,30,.18)',false);
+    const stool=(x,y,c)=>{line(x-1.3,y,x-1.3,y-1.6);line(x+1.3,y,x+1.3,y-1.6);poly([[x-1.8,y-2],[x,y-3],[x+1.8,y-2],[x,y-1]],c);};
+    const pot=(x,y)=>{poly([[x-2,y-2],[x+2,y-2],[x+1.5,y+.5],[x-1.5,y+.5]],color('#B97A5F','#815c50'));oval(x,y-2,2,.8,color('#74654e','#514e42'));oval(x,y-3.5,2,1.6,color('#77995c','#566c4c'));oval(x-.8,y-4.1,1.1,1.05,color('#DDA0A1','#956f71'),false);};
+    shadow();
+    if(kind==='treeVN'){
+      poly([[-4,0],[0,-2.4],[4,0],[0,2.4]],color('#B48D75','#796456'));
+      poly([[-3,0],[0,-1.7],[3,0],[0,1.7]],color('#768B59','#53684b'));
+      line(0,0,0,-7);line(0,-4,-2,-6);line(0,-5,2,-7);
+      oval(-2,-8,3.4,2.8,color('#789653','#526a49'));oval(2,-8.5,3.6,2.8,color('#88A760','#5f7750'));oval(0,-10,3.7,2.7,color('#A0B875','#718759'));
+    }else if(kind==='teaVN'){
+      stool(-3.3,1,color('#C86D65','#8a5555'));stool(3.4,.5,color('#6C96A5','#4c7081'));stool(.3,2,color('#D0A35C','#947745'));
+      line(-1,-.4,-1,-3);line(1,-.4,1,-3);
+      oval(0,-3,2.6,1.35,color('#B9C8A3','#818d74'));
+      oval(-.8,-3.4,.45,.35,'#e8e4c9',false);oval(.9,-3.1,.45,.35,'#e8e4c9',false);
+      line(0,-3,0,-9.2);
+      const C=color('#D8A45F','#9d784e'),D=color('#E9D8A9','#aa9979');
+      poly([[-5,-7],[0,-11],[5,-7],[0,-5.5]],C);
+      poly([[-5,-7],[0,-11],[0,-5.5]],D);
+      poly([[0,-11],[5,-7],[2.6,-6.3]],color('#AD7263','#80584f'));
+      line(-5,-7,0,-5.5);line(0,-5.5,5,-7);
+    }else if(kind==='marketVN'||kind==='cartVN'){
+      const cart=kind==='cartVN',roof=color(seed%2?'#83A9A4':'#C8876E','#756c61');
+      oval(-2.9,.8,.8,.8,'#4D4D48');oval(3,.1,.8,.8,'#4D4D48');
+      poly([[-4,-3],[1,-5],[4,-3],[0,-1],[0,1],[-4,-1]],color('#BCAD87','#81785f'));
+      poly([[0,-1],[4,-3],[4,-1],[0,1]],color('#9C8D70','#665f50'));
+      poly([[-4,-3],[0,-5],[4,-3],[0,-1]],color('#D9C5A1','#a1957d'));
+      for(let i=0;i<4;i++)oval(-2.5+i*1.5,-3+(i%2)*.6,.7,.5,cart?'#D4AA63':['#91A65F','#D28A64','#C6B06B','#799A61'][i]);
+      line(-3,-3,-3,-7.5);line(3,-3,3,-7.5);
+      poly([[-5,-7],[0,-9.5],[5,-7],[0,-4.8]],roof);
+      for(let i=0;i<3;i++)line(-4+i*1.7,-7.5+i*.8,1+i*1.1,-8.9+i*.6);
+      poly([[-4,-3.2],[-.2,-1.5],[-.2,-.1],[-4,-1.9]],color('#E5D8B5','#a49a83'));
+      g.fillStyle=pen;g.font='bold 1.7px sans-serif';g.fillText(cart?'BÁNH MÌ':'RAU',-3.8,-1.85);
+    }else if(kind==='scooterVN'){
+      oval(-2.5,.7,1,.9,'#4D4D48');oval(2.6,-.2,1,.9,'#4D4D48');
+      poly([[-3,0],[-1,-2],[1,-1.7],[2.2,-3.2],[3,-2.6],[2.7,0],[0,.7]],color('#83A5AF','#5d7780'));
+      poly([[-2,-2],[-.1,-2.7],[1,-1.9],[-.5,-1.3]],'#55534E');line(2,-2.8,2.6,-4);line(1.7,-4,3.4,-4);
+    }else if(kind==='stoneVN'){
+      poly([[-4,-1],[1,-3],[4,-1.5],[-1,.5]],color('#D4D0C2','#9a9587'));
+      line(-3.5,-.5,-3.5,1.1);line(3,-1.1,3,.2);
+      poly([[-4,-1],[-4,-3],[1,-5],[1,-3]],color('#BEBBAE','#848174'));
+    }else if(kind==='potVN')pot(0,0);
+    g.restore();
+  }
   function triPath(g,ring){g.beginPath();ring.forEach((q,i)=>{const p=gridToIso(...q);if(i)g.lineTo(p.x,p.y);else g.moveTo(p.x,p.y);});g.closePath();}
   function triFill(g,ring,color){triPath(g,ring);g.fillStyle=color;g.fill();}
   function triStroke(g,ring,color,width){triPath(g,ring);g.strokeStyle=color;g.lineWidth=width;g.stroke();}
   function triDrawGround(g,night){
     const pen=state.colorMode?'#565747':'#565650';
-    for(const {face,props,paths} of triLayout()){
+    for(const {face,props,paths,beds,vnKind} of triLayout()){
       const {edge,innerPolygon:ring}=face;
       g.save();g.lineJoin='round';g.lineCap='round';
       triFill(g,edge,night?'#817F77':state.colorMode?'#EAE1D4':'#ecebe3');
       triStroke(g,edge,night?'#625f57':'#A6998C',.65);
-      if(!ring){g.restore();continue;}
+      if(!ring){
+        if(triStyle==='vn')triVNBrick(g,edge,night,'tip');
+        g.restore();continue;
+      }
+      if(triStyle==='vn'){
+        triVNBrick(g,ring,night,vnKind);
+        for(const bed of beds)triVNBed(g,bed,night);
+        // Building sprites and road ribbons retain their original passes.
+        for(const prop of props){
+          if(prop.kind==='lamp'){
+            const q=gridToIso(...prop.p);g.strokeStyle=pen;g.lineWidth=.7;g.beginPath();g.moveTo(q.x,q.y);g.lineTo(q.x,q.y-6);g.lineTo(q.x+2,q.y-6);g.stroke();
+            g.fillStyle=night?'#E6C57C':'#E4DCCE';g.beginPath();g.ellipse(q.x+2,q.y-6,1,.7,0,0,Math.PI*2);g.fill();
+          }else triVNProp(g,prop,night,pen);
+        }
+        g.restore();continue;
+      }
       triFill(g,ring,triStyle==='park'?(night?'#748369':state.colorMode?'#ACCA92':'#d3d9c8'):(night?'#817F77':'#C9C7BD'));
       triStroke(g,ring,pen,.45);
       g.save();triPath(g,ring);g.clip();
@@ -43737,8 +43904,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     panel.style.cssText='position:absolute;left:8px;top:calc(100px + var(--safe-top));z-index:19;display:flex;flex-direction:column;align-items:flex-start;gap:5px;pointer-events:auto';
     const mode=document.createElement('button'),debug=document.createElement('button');
     for(const b of [mode,debug]){b.type='button';b.className='hud-btn';b.style.cssText='font-size:10px;min-height:28px;padding:3px 6px;touch-action:manipulation';panel.appendChild(b);}
-    function sync(){mode.textContent=triStyle==='park'?'Đảo: Công viên + Tiểu cảnh':'Đảo: Quảng trường + Bồn hoa/Ki-ốt';debug.textContent='Debug đảo: '+(triDebug?'BẬT':'TẮT');debug.classList.toggle('active',triDebug);}
-    mode.onclick=e=>{e.stopPropagation();triStyle=triStyle==='park'?'plaza':'park';roadYardDirty=true;layer65.key='';sync();};
+    function sync(){mode.textContent=triStyle==='vn'?'Đảo: Phố Việt':triStyle==='park'?'Đảo: Công viên + Tiểu cảnh':'Đảo: Quảng trường + Bồn hoa/Ki-ốt';debug.textContent='Debug đảo: '+(triDebug?'BẬT':'TẮT');debug.classList.toggle('active',triDebug);}
+    mode.onclick=e=>{e.stopPropagation();triStyle=triStyle==='vn'?'park':triStyle==='park'?'plaza':'vn';roadYardDirty=true;layer65.key='';sync();};
     debug.onclick=e=>{e.stopPropagation();triDebug=!triDebug;layer65.key='';sync();};
     panel.addEventListener('pointerdown',e=>e.stopPropagation());document.getElementById('game-wrap').appendChild(panel);sync();
   }
