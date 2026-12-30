@@ -8705,14 +8705,48 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const isStreet411=s=>s?.roadClass==='street';
     function streetTag411(s){return {...s,laneCount:2,oneWay:false,roadClass:'street'};}
     function streetOpen411(three=true){setTool('lane237');streetPrevEdge411=edgeEnabled354;edgeEnabled354=false;streetMode411=true;laneCount=2;pairMode370=0;if(three)mode355(true);sync();}
+    // A level municipal intersection is a real shared graph node, not a highway merge.
+    function streetCrossings412(s){
+      if(!townStreet(s))return [];
+      const sample=e=>{const n=Math.max(2,Math.ceil(spanLength246(e)/.12));return Array.from({length:n+1},(_,i)=>sourcePoint247(e,i/n));};
+      const cross=(a,b)=>a[0]*b[1]-a[1]*b[0],rows=sample(s),hits=[];
+      const bounds=rows.reduce((b,q)=>[Math.min(b[0],q.p[0]),Math.min(b[1],q.p[1]),Math.max(b[2],q.p[0]),Math.max(b[3],q.p[1])],[Infinity,Infinity,-Infinity,-Infinity]);
+      const derivative=(e,t)=>{const a=Math.max(0,t-.00001),b=Math.min(1,t+.00001);return delta(sourcePoint247(e,a).p,sourcePoint247(e,b).p).map(v=>v/(b-a));};
+      for(const e of state.lanes237){
+        if(!townStreet(e))continue;
+        const other=sample(e);
+        if(other.every(q=>q.p[0]<bounds[0]-.13)||other.every(q=>q.p[0]>bounds[2]+.13)||other.every(q=>q.p[1]<bounds[1]-.13)||other.every(q=>q.p[1]>bounds[3]+.13))continue;
+        for(let i=1;i<rows.length;i++)for(let j=1;j<other.length;j++){
+          const a=rows[i-1],b=rows[i],c=other[j-1],d=other[j],hit=intersection249(a.p,b.p,c.p,d.p);if(!hit)continue;
+          let t=a.t+(b.t-a.t)*hit.t,k=c.t+(d.t-c.t)*hit.k;
+          for(let n=0;n<8;n++){
+            const x=sourcePoint247(s,t).p,y=sourcePoint247(e,k).p,f=delta(x,y);
+            if(norm(f)<1e-8)break;
+            const u=derivative(s,t),v=derivative(e,k),det=cross(u,v);
+            if(Math.abs(det)<1e-8)break;
+            t=clamp247(t+cross(f,v)/det);k=clamp247(k+cross(f,u)/det);
+          }
+          const x=sourcePoint247(s,t),y=sourcePoint247(e,k);
+          if(dist(x.p,y.p)>1e-6||Math.abs(dot(x.tangent,y.tangent))>.94)continue;
+          const atEnd=(q,z)=>Math.min(dist(q.p,z.from),dist(q.p,z.to))<.026;
+          if(atEnd(x,s)&&atEnd(y,e))continue;
+          const p=atEnd(y,e)?(k<.5?e.from:e.to):atEnd(x,s)?(t<.5?s.from:s.to):mix(x.p,y.p,.5);
+          if(hits.some(q=>dist(q.p,p)<1e-5))continue;
+          hits.push({p,h:0,exact287:true});
+        }
+      }
+      return hits;
+    }
     function streetCommit411(s,exit=false){
       if(!s)return;
       s=streetTag411(s);
       if(townStreet(s)&&streetStrip(s,sourcePoint247,spanLength246(s)).tight){toast('Cua quá gắt cho vỉa hè · Tăng bán kính');return;}
       delete s.rawMerge344;delete s.edgeFrom283;delete s.edgeTo283;
-      const parts=splitAtEnds(s),err=invalid(s,parts);
-      if(err){toast(err);return;}
-      const list=[...parts,s],price=buildPrice354(list);if(price==null)return;
+      const hits=streetCrossings412(s),parts=splitPoints247(state.lanes237,[...joinPoints283(s),...hits]);
+      const pieces=hits.length?splitPoints247([s],hits):[s];
+      const list=[...parts,...pieces];
+      for(const piece of pieces){const err=invalid(piece,list.filter(e=>e!==piece));if(err){toast(err);return;}}
+      const price=buildPrice354(list);if(price==null)return;
       stack.push({s,before:state.lanes237,pen,price});pen={p:s.to,h:s.h1,tangent:canonical244(endDir244(s))};
       draft353=false;cycle353=null;ghostTurn=0;commit(list,stack.at(-1));remember355(s);
       if(exit)setTool('select');
@@ -13558,6 +13592,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(s.arc242?.axis&&spiral(s.arc242,0).radius<(s.arc242.fair344?.40:width(s)/2+.10)-1e-8)return 'R quá nhỏ cho bề rộng đường';
       const reverse=reverseParents332(s,parts),start=startDir244(s);
       for(const e of parts){
+        if(townStreet(s)&&townStreet(e))continue;
         if(reverse){
           if(reverse.members.has(e)){
             const reference=reverseReference332(e,s,reverse.axis);
@@ -13592,7 +13627,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           if(degree>1)break;
         }
         if(!end&&reverse?.members.has(armSource))continue;
-        if(degree===1&&dot(arm,end?endDir244(s).map(x=>-x):startDir244(s))>-.5+1e-6)
+        if(degree===1&&dot(arm,end?endDir244(s).map(x=>-x):startDir244(s))>(townStreet(s)&&townStreet(armSource) ? .94 : -.5)+1e-6)
           return 'Góc nối quá nhọn · Cần thêm chỗ bo';
       }
       const all=built248||build([...parts,s]).lanes,segments=all.filter(l=>l.source===s);
