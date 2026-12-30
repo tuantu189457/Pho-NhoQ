@@ -18677,83 +18677,724 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const ib=(ia+2+bHash(d,5)%(vnTubePals.length-3))%vnTubePals.length;
     return [{sd:a,floors:fa,pal:vnTubePals[ia]},{sd:d,floors:fb,pal:vnTubePals[ib]}];
   }
-  function drawFreeTubePair(g,x,y,b,sz,night){
-    const plan=buildingPlan(x,y,sz.w,sz.h,{...b.pose,dx:0,dy:0},b.rot);
-    const pt=(u,v,z)=>{const p=gridToIso(...plan.point(u,v));return [p.x,p.y-z];};
-    const pen=state.colorMode?'#5A4A3F':'#161614';
-    const poly=(p,col,line=pen,width=.65)=>{
-      g.beginPath();p.forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));g.closePath();
-      g.fillStyle=col;g.fill();if(line){g.strokeStyle=line;g.lineWidth=width;g.stroke();}
-    };
-    const units=tubePairModel(b).map((m,i)=>({...m,u0:i? .012:-.98,u1:i?.98:-.012}));
-    units.sort((a,b)=>pt((a.u0+a.u1)/2,0,0)[1]-pt((b.u0+b.u1)/2,0,0)[1]);
-    for(const {sd,floors,pal,u0,u1} of units){
-      const H=floors===1?13.5:floors*10.6+2.6;
-      const v0=-.98,v1=.98,um=(u0+u1)/2;
-      const shade=(col,n)=>hexShade(col,night?n-38:n);
-      const front=state.colorMode?pal.front:'#f0efe7',side=state.colorMode?pal.side:'#d6d6ce',
-        top=state.colorMode?pal.top:'#e8e7df',trim=state.colorMode?pal.trim:'#cecdc5';
-      const corners=[[u0,v0],[u1,v0],[u1,v1],[u0,v1]];
-      for(let k=0;k<4;k++){
-        const A=corners[k],B=corners[(k+1)%4];
-        if(pt(...A,0)[0]-pt(...B,0)[0]<=.001)continue;
-        const at=(t,z)=>pt(A[0]+(B[0]-A[0])*t,A[1]+(B[1]-A[1])*t,z);
-        const strip=(l,r,z,Z,c,edge=pen)=>poly([at(l,z),at(r,z),at(r,Z),at(l,Z)],c,edge);
-        const isFront=k===2,back=k===0;
-        strip(0,1,0,H,shade(isFront?front:side,0));
-        const glass=f=>night?(bHash(sd,90+f)%4?'#ffec9c':'#4a5968'):'#dce6e8';
-        if(isFront){
-          strip(.04,.96,0,2,shade(trim,0));
-          strip(.20,.80,1,8.8,shade('#8d6952',0));
-          strip(.47,.53,1,8.8,shade('#c4ab90',0),null);
-          for(let f=1;f<floors;f++){
-            const z=f*10.6;
-            strip(.16,.84,z+1,z+8.3,glass(f));
-            strip(.48,.52,z+1,z+8.3,shade(trim,0),null);
-            if(bHash(sd,37+f)%3!==0){
-              strip(.06,.94,z,z+1.5,shade(trim,8));
-              strip(.10,.90,z+1.5,z+3.6,shade('#c6b6a1',0));
-              for(const u of [.28,.5,.72])strip(u,u+.025,z+1.5,z+3.6,pen,null);
-            }
-          }
-          if(bHash(sd,29)%3===0)strip(.06,.94,9,10.5,shade('#b96b58',0));
-          else strip(.06,.94,9,10,shade(trim,6));
-        }else{
-          for(let f=1;f<floors;f++){
-            const z=f*10.6;
-            strip(0,1,z,z+.45,shade(trim,0),null);
-            if(back||bHash(sd,55+f)%3===0){
-              strip(.30,.48,z+3,z+7,glass(f));
-              strip(.38,.40,z+3,z+7,shade(trim,0),null);
-            }
-          }
-          if(back)strip(.37,.63,1,7,shade('#927c69',0));
+  function drawFreeTubePair(ctx,tx,ty,b,sz,isNight){
+    const seed=typeof b.seed==='number'?b.seed:(((tx*73856093)^(ty*19349663))>>>0);
+      // CẶP NHÀ ỐNG VIỆT NAM (giữ form 2 căn sát vách 1-5 tầng, nét vẽ tay ấm #5A4A3F, 14 màu tươi dịu & nóc đa dạng)
+      const pen = state.colorMode ? '#5A4A3F' : '#161614';
+      const winBlue = tyMode110 ? '#6e1e26' : (state.colorMode ? '#DCE6E8' : '#e6e6de');
+      const winCream = state.colorMode ? '#F0E8D6' : '#ecebe3';
+      const winNight = tyMode110 ? '#85252f' : '#ffec9c';
+      const pickWinCol = (sd) => tyMode110 ? noirHomePane133(sd) : (isNight ? winNight : (bChance(sd, 9, 0.72) ? winBlue : winCream));
+
+      // 14 màu phố Việt hài hòa, sáng tươi hơn khi bật Màu dịu (mặt tiền sáng hơn vách hông ~15-20%)
+      const vnTubePals = [
+        { front: '#F0CF78', side: '#CEAC59', top: '#F6E3AF', trim: '#B89444' }, // vàng nắng ấm
+        { front: '#F4E3A8', side: '#D3C187', top: '#F9F0CE', trim: '#BDA96E' }, // vàng kem bơ
+        { front: '#E8A682', side: '#C68663', top: '#F2C9B2', trim: '#B0704E' }, // cam đào / cam gạch tươi
+        { front: '#E6B0B2', side: '#C48F91', top: '#F2CFD0', trim: '#AE7A7C' }, // hồng phấn đất
+        { front: '#DC8E80', side: '#BA6E61', top: '#EBBAB0', trim: '#A35A4E' }, // đỏ gạch dịu
+        { front: '#95CBB9', side: '#75AA98', top: '#BCE0D4', trim: '#5F9382' }, // xanh ngọc mint rõ sắc
+        { front: '#95BCD9', side: '#749BB8', top: '#BCD6E8', trim: '#5E85A3' }, // xanh dương biển dịu
+        { front: '#8CA8D4', side: '#6C87B2', top: '#B6C9E5', trim: '#56709C' }, // xanh coban nhạt
+        { front: '#ABC295', side: '#8AA175', top: '#CBD9BD', trim: '#748B5F' }, // xanh rêu ấm
+        { front: '#C7B2D2', side: '#A690B2', top: '#DFD2E6', trim: '#8F7A9B' }, // tím oải hương / khói nhạt
+        { front: '#F5EFE2', side: '#D5CFC2', top: '#FAF7F0', trim: '#BEB7A8' }, // trắng sữa
+        { front: '#B4C2C9', side: '#93A1A8', top: '#D2DCE0', trim: '#7E8C93' }, // xám xanh
+        { front: '#DFC8AA', side: '#BEA789', top: '#EDE0CD', trim: '#A68F72' }, // be cà phê sữa
+        { front: '#C5D4A0', side: '#A4B37F', top: '#DCE5C5', trim: '#8D9C69' }, // xanh bơ nhạt
+      ];
+      // Mái hiên sọc: đỏ-trắng, xanh-trắng, vàng-trắng, cam-kem, rêu đậm
+      const awningCols = [
+        { a: '#C95E55', b: '#F8F2E7' },
+        { a: '#5E92B0', b: '#F6F4EE' },
+        { a: '#DFB155', b: '#FAF5E8' },
+        { a: '#D98552', b: '#F7EFE0' },
+        { a: '#587A56', b: '#F1EDE2' },
+      ];
+      const shutterCols = ['#5E855B', '#8D694D', '#527B9B', '#B06256'];
+      const signPals = [
+        { bg: '#BE554B', fg: '#FAE7B0' },
+        { bg: '#4E7FA0', fg: '#F6F4EC' },
+        { bg: '#D17E4B', fg: '#FAF1E0' },
+        { bg: '#588263', fg: '#F4F1E6' },
+        { bg: '#846591', fg: '#F5EEF8' },
+      ];
+      // Mái ngói / mái Thái: đỏ gạch, xanh rêu đậm, xanh than/xám đá, nâu đất
+      const tileRoofCols = ['#C06E5B', '#688766', '#637380', '#9A725A'];
+      const tumRoofCols = ['#8EA0AA', '#6C8A98', '#BC7A69', '#6C8A6A'];
+
+      // Hash độc lập cho từng căn con dựa trên seed đã khóa của công trình (KHÔNG phụ thuộc tọa độ tx, ty)
+      const mixSeed = (subIdx) => Math.abs(Math.imul(((seed >>> 0) + 1) ^ ((subIdx + 1) * 83492791), 2654435761)) >>> 0;
+      const seedA = mixSeed(0);
+      const seedB = mixSeed(1);
+
+      const pickFloors = (sd) => {
+        const r = bHash(sd, 7) % 100;
+        if (r < 15) return 1;
+        if (r < 35) return 2;
+        if (r < 55) return 3;
+        if (r < 80) return 4;
+        return 5;
+      };
+      const flA = pickFloors(seedA);
+      let flB = pickFloors(seedB);
+      if (flB === flA) flB = (flA >= 4) ? flA - 1 : flA + 1;
+
+      const idxA = bHash(seedA, 3) % vnTubePals.length;
+      const idxB = (idxA + 2 + (bHash(seedB, 5) % (vnTubePals.length - 3))) % vnTubePals.length;
+
+      // Chọn kiểu mái chính khác nhau giữa 2 căn trong cùng ô
+      const pickRoofKind = (floors, sd) => {
+        if (floors === 1) return bChance(sd, 81, 0.80) ? 'gable' : 'metal';
+        if (floors === 2) {
+          const r = bHash(sd, 82) % 100;
+          if (r < 38) return 'gable';
+          if (r < 62) return 'hip';
+          return 'flat';
         }
+        // Nhà 3-5 tầng: ~32% mái ngói / mái Thái (chữ A / chóp 4 mặt / tum ngói), còn lại mái bằng sân thượng
+        const r = bHash(sd, 83) % 100;
+        if (r < 12) return 'gable';
+        if (r < 24) return 'hip';
+        if (r < 34) return 'tum_tile';
+        return 'flat';
+      };
+      const roofKindA = pickRoofKind(flA, seedA);
+      let roofKindB = pickRoofKind(flB, seedB);
+      if (roofKindB === roofKindA) {
+        if (flB >= 3) roofKindB = (roofKindA === 'flat') ? 'hip' : 'flat';
+        else if (flB === 2) roofKindB = (roofKindA === 'flat') ? 'gable' : 'flat';
       }
-      const kind=bHash(sd,83)%100;
-      const pitched=floors===1||floors===2&&kind<62||kind<24;
-      if(pitched){
-        const peak=floors===1?5:6.5;
-        const clay=state.colorMode?['#C06E5B','#688766','#637380','#9A725A'][bHash(sd,42)%4]:'#b8b8b0';
-        const faces=[
-          {p:[pt(u0,v0,H),pt(u1,v0,H),pt(u1,0,H+peak),pt(u0,0,H+peak)],c:shade(clay,-12)},
-          {p:[pt(u0,v1,H),pt(u1,v1,H),pt(u1,0,H+peak),pt(u0,0,H+peak)],c:shade(clay,6)},
-          {p:[pt(u0,v0,H),pt(u0,v1,H),pt(u0,0,H+peak)],c:shade(side,0)},
-          {p:[pt(u1,v0,H),pt(u1,v1,H),pt(u1,0,H+peak)],c:shade(side,-8)}
-        ];
-        // Only the camera-facing gable is visible; both roof slopes form the roof.
-        const leftVisible=pt(u0,v1,0)[0]-pt(u0,v0,0)[0]>.001;
-        const roof=[faces[0],faces[1],faces[leftVisible?2:3]];
-        roof.sort((a,b)=>a.p.reduce((t,p)=>t+p[1],0)/a.p.length-b.p.reduce((t,p)=>t+p[1],0)/b.p.length);
-        roof.forEach(o=>poly(o.p,o.c));
-      }else{
-        poly(corners.map(([u,v])=>pt(u,v,H)),shade(top,0));
-        const l=um-(u1-u0)*.24,r=um+(u1-u0)*.24;
-        poly([pt(l,-.65,H),pt(r,-.65,H),pt(r,.05,H),pt(l,.05,H)],shade('#92a3a6',0));
-        poly([pt(l,.05,H),pt(r,.05,H),pt(r,.05,H+4),pt(l,.05,H+4)],shade(side,0));
-        poly([pt(l,-.65,H+4),pt(r,-.65,H+4),pt(r,.05,H+4),pt(l,.05,H+4)],shade(top,0));
+
+      // Only the projection changes: the legacy facade, roof and seeded details remain intact.
+      const plan=buildingPlan(tx,ty,sz.w,sz.h,{...b.pose,dx:0,dy:0},b.rot);
+      const screen=(u,v)=>{const p=gridToIso(...plan.point(u,v));return [p.x,p.y];};
+      const up=screen(1,0),um=screen(-1,0),vp=screen(0,1),vm=screen(0,-1);
+      const faceV=vp[1]>=vm[1]?1:-1;
+      const nearU=up[1]>=um[1]?1:-1;
+      const A=screen(nearU,faceV),B=screen(-nearU,faceV),D=screen(nearU,-faceV);
+      const dxD=D[0]-A[0],dyD=D[1]-A[1];
+      const sgn=(B[0]-A[0])>=0?1:-1;
+      const backFace=faceV<0;
+      const _sideBlocked=false;
+      const fPt=(u,z)=>[A[0]+(B[0]-A[0])*u,A[1]+(B[1]-A[1])*u-z];
+      const drawQuad = (p0, p1, p2, p3, fill, lw = 0.85, strokeCol = pen) => {
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = lw;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]);
+        ctx.lineTo(p2[0], p2[1]); ctx.lineTo(p3[0], p3[1]);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      };
+
+      const drawCozyWindow = (p0, p1, p2, p3, glassFill, hasSill = true) => {
+        drawQuad(p0, p1, p2, p3, glassFill, 0.7, pen);
+        const mxB = (p0[0] + p1[0]) * 0.5, myB = (p0[1] + p1[1]) * 0.5;
+        const mxT = (p2[0] + p3[0]) * 0.5, myT = (p2[1] + p3[1]) * 0.5;
+        const mxL = (p0[0] + p3[0]) * 0.5, myL = (p0[1] + p3[1]) * 0.5;
+        const mxR = (p1[0] + p2[0]) * 0.5, myR = (p1[1] + p2[1]) * 0.5;
+        ctx.strokeStyle = pen;
+        ctx.lineWidth = 0.48;
+        ctx.beginPath();
+        ctx.moveTo(mxB, myB); ctx.lineTo(mxT, myT);
+        ctx.moveTo(mxL, myL); ctx.lineTo(mxR, myR);
+        ctx.stroke();
+        if (hasSill) {
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(p0[0] - sgn * 0.6, p0[1] + 0.35);
+          ctx.lineTo(p1[0] + sgn * 0.6, p1[1] + 0.35);
+          ctx.stroke();
+        }
+      };
+
+      const drawGableTileRoof = (p0h, p1h, b0h, b1h, uSeed, isMetal) => {
+        const rfCol = tyMode110&&!isMetal ? noirTileRoof133(uSeed) : (state.colorMode
+          ? (roofTone193(isMetal ? (tyMode110||isNight?'#8CA0AA':['#729BB4','#788F79','#7B8994'][bHash(uSeed,71)%3]) : tileRoofCols[bHash(uSeed, 42) % tileRoofCols.length],isNight))
+          : '#b8b8b0');
+        const peakOff = isMetal ? 3.5 : 7.0;
+        const rM0 = [p0h[0] + dxD * 0.5, p0h[1] + dyD * 0.5 - peakOff];
+        const rM1 = [p1h[0] + dxD * 0.5, p1h[1] + dyD * 0.5 - peakOff];
+        // Mái dốc trước & sau
+        drawQuad(p0h, p1h, rM1, rM0, rfCol, 0.85, pen);
+        drawQuad(rM0, rM1, b1h, b0h, tyMode110&&noirRoofTone133(rfCol) ? '#4a1e24' : (state.colorMode ? coolShadeHex(rfCol, 0.16) : '#a4a49c'), 0.78, pen);
+        if(!tyMode110&&!isNight&&state.colorMode)roofRibs193(ctx,[rM0,rM1,b1h,b0h],5);
+        // Nét kẻ ngói mảnh
+        ctx.strokeStyle = isMetal ? 'rgba(62, 72, 78, 0.3)' : 'rgba(60, 44, 36, 0.34)';
+        ctx.lineWidth = 0.44;
+        const cols = tyMode110||isNight?(isMetal?2:3):(isMetal?5:4);
+        for (let k = 1; k <= cols; k++) {
+          const fk = k / (cols + 1);
+          ctx.beginPath();
+          ctx.moveTo(p0h[0] + (p1h[0] - p0h[0]) * fk, p0h[1] + (p1h[1] - p0h[1]) * fk);
+          ctx.lineTo(rM0[0] + (rM1[0] - rM0[0]) * fk, rM0[1] + (rM1[1] - rM0[1]) * fk);
+          ctx.stroke();
+        }
+        if (!isMetal) {
+          for (let r = 1; r <= 2; r++) {
+            const fr = r / 3;
+            ctx.beginPath();
+            ctx.moveTo(p0h[0] + (rM0[0] - p0h[0]) * fr, p0h[1] + (rM0[1] - p0h[1]) * fr);
+            ctx.lineTo(p1h[0] + (rM1[0] - p1h[0]) * fr, p1h[1] + (rM1[1] - p1h[1]) * fr);
+            ctx.stroke();
+          }
+        }
+        ctx.strokeStyle = pen; ctx.lineWidth = 0.92;
+        ctx.beginPath(); ctx.moveTo(rM0[0], rM0[1]); ctx.lineTo(rM1[0], rM1[1]); ctx.stroke();
+      };
+
+      // Mái chóp 4 mặt (Mái Thái)
+      const drawHipTileRoof = (p0h, p1h, b0h, b1h, uSeed) => {
+        const rfCol = tyMode110 ? noirTileRoof133(uSeed) : (state.colorMode ? roofTone193(tileRoofCols[bHash(uSeed, 44) % tileRoofCols.length],isNight) : '#b2b2aa');
+        const peak = [(p0h[0] + p1h[0] + b0h[0] + b1h[0]) * 0.25, (p0h[1] + p1h[1] + b0h[1] + b1h[1]) * 0.25 - 8.8];
+        const drawTri = (a, b, c, fill) => {
+          ctx.fillStyle = fill; ctx.strokeStyle = pen; ctx.lineWidth = 0.8; ctx.lineJoin = 'round';
+          ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        };
+        drawTri(b0h, b1h, peak, tyMode110&&noirRoofTone133(rfCol) ? '#4a1e24' : (state.colorMode ? coolShadeHex(rfCol, 0.22) : '#9c9c94'));
+        drawTri(p1h, b1h, peak, tyMode110&&noirRoofTone133(rfCol) ? '#4a1e24' : (state.colorMode ? coolShadeHex(rfCol, 0.14) : '#a8a8a0'));
+        drawTri(p0h, b0h, peak, tyMode110&&noirRoofTone133(rfCol) ? '#4a1e24' : (state.colorMode ? coolShadeHex(rfCol, 0.10) : '#adadA5'));
+        drawTri(p0h, p1h, peak, rfCol);
+        if(!tyMode110&&!isNight&&state.colorMode)roofRibs193(ctx,[p0h,p1h,peak,peak],5);
+        // Nét ngói mảnh trên mặt trước
+        ctx.strokeStyle = 'rgba(60, 44, 36, 0.34)'; ctx.lineWidth = 0.44;
+        for (let r = 1; r <= 2; r++) {
+          const fr = r / 3;
+          ctx.beginPath();
+          ctx.moveTo(p0h[0] + (peak[0] - p0h[0]) * fr, p0h[1] + (peak[1] - p0h[1]) * fr);
+          ctx.lineTo(p1h[0] + (peak[0] - p1h[0]) * fr, p1h[1] + (peak[1] - p1h[1]) * fr);
+          ctx.stroke();
+        }
+        // Chóp nhỏ trên đỉnh mái Thái
+        ctx.fillStyle = pen;
+        ctx.beginPath(); ctx.arc(peak[0], peak[1] - 0.6, 0.8, 0, Math.PI * 2); ctx.fill();
+      };
+
+      // Chậu cây đất nung nhỏ gọn có viền ấm (chỉ đặt góc mái hoặc cạnh tường)
+      const drawRoofPot = (px, py, pSeed) => {
+        ctx.save();
+        ctx.fillStyle = state.colorMode ? '#BE8368' : '#c0beb6';
+        ctx.strokeStyle = pen; ctx.lineWidth = 0.65;
+        ctx.beginPath();
+        ctx.moveTo(px - 1.7, py - 0.4); ctx.lineTo(px + 1.7, py - 0.4);
+        ctx.lineTo(px + 1.15, py + 1.5); ctx.lineTo(px - 1.15, py + 1.5);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = state.colorMode ? bPick(pSeed, 3, ['#6F9A5E', '#83AD6B', '#5C854E']) : '#b6b6ae';
+        ctx.beginPath(); ctx.arc(px, py - 2.1, 1.9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      };
+
+      const drawSubUnit = (u0, u1, floors, pal, uSeed, isFrontUnit, neighborH, roofKind) => {
+        const floorH = 10.6;
+        const h = (floors === 1) ? 13.5 : (floors * floorH + 2.6);
+        const fCol = state.colorMode ? pal.front : '#f0efe7';
+        const sCol = state.colorMode ? pal.side : '#d6d6ce';
+        const tCol = state.colorMode ? pal.top : '#e8e7df';
+        const trCol = state.colorMode ? pal.trim : '#cecdc5';
+        const winCol = pickWinCol(uSeed);
+
+        const p00 = fPt(u0, 0), p10 = fPt(u1, 0), p1h = fPt(u1, h), p0h = fPt(u0, h);
+        const b00 = [p00[0] + dxD, p00[1] + dyD];
+        const b0h = [p0h[0] + dxD, p0h[1] + dyD];
+        const b1h = [p1h[0] + dxD, p1h[1] + dyD];
+
+        ctx.save();
+        if(!isNight)base194(ctx,b00,p00,p10);
+        drawQuad(p00, b00, b0h, p0h, face194(sCol,sgn<0,isNight), 0.9, pen);
+        drawQuad(p00, p10, p1h, p0h, face194(fCol,sgn>0,isNight), 0.96, pen);
+        drawQuad(p0h, p1h, b1h, b0h, tCol, 0.85, pen);
+
+        // Vách hông lộ: chỉ phân tầng ngang mảnh, ống nước, mảng sơn viền cổ điển, 1-2 ô thoáng / cửa sổ chớp lệch tầng
+        const sStartZ = isFrontUnit ? 0 : Math.max(0, neighborH);
+        const sExposed = isFrontUnit ? !_sideBlocked : (h > neighborH + 6);
+        ctx.strokeStyle = 'rgba(90, 74, 63, 0.28)'; ctx.lineWidth = 0.58;
+        for (let fl = 1; fl < floors; fl++) {
+          const zL = fl * floorH + 1.0;
+          const lf0 = fPt(u0, zL), lf1 = fPt(u1, zL);
+          ctx.beginPath(); ctx.moveTo(lf0[0], lf0[1]); ctx.lineTo(lf1[0], lf1[1]); ctx.stroke();
+          if (zL > sStartZ + 1) {
+            ctx.beginPath(); ctx.moveTo(lf0[0], lf0[1]); ctx.lineTo(lf0[0] + dxD, lf0[1] + dyD); ctx.stroke();
+          }
+        }
+        // Mảng sơn viền cổ điển / chống thấm nhẹ trên vách hông
+        if (sExposed && bChance(uSeed, 19, 0.52)) {
+          const pz0 = sStartZ + 2, pz1 = Math.min(h - 2, pz0 + 11.5);
+          const sp0 = [fPt(u0, pz0)[0] + dxD * 0.14, fPt(u0, pz0)[1] + dyD * 0.14];
+          const sp1 = [fPt(u0, pz0)[0] + dxD * 0.78, fPt(u0, pz0)[1] + dyD * 0.78];
+          const sp2 = [fPt(u0, pz1)[0] + dxD * 0.78, fPt(u0, pz1)[1] + dyD * 0.78];
+          const sp3 = [fPt(u0, pz1)[0] + dxD * 0.14, fPt(u0, pz1)[1] + dyD * 0.14];
+          drawQuad(sp0, sp1, sp2, sp3, state.colorMode ? 'rgba(246, 240, 228, 0.28)' : 'rgba(180, 180, 172, 0.16)', 0.45, 'rgba(90, 74, 63, 0.26)');
+        }
+        // Ống thoát nước chạy dọc góc tường
+        if (isFrontUnit && floors >= 2 && bChance(uSeed, 21, 0.75)) {
+          const d0 = fPt(u0, 0), dh = fPt(u0, h - 0.6);
+          ctx.strokeStyle = state.colorMode ? '#7A6D62' : '#707068';
+          ctx.lineWidth = 1.0;
+          ctx.beginPath(); ctx.moveTo(d0[0] + dxD * 0.06, d0[1] + dyD * 0.06); ctx.lineTo(dh[0] + dxD * 0.06, dh[1] + dyD * 0.06); ctx.stroke();
+        }
+        // 1-2 ô thoáng / cửa sổ chớp lệch tầng trên vách hông lộ
+        if (sExposed && floors >= 2) {
+          const sideWinSlots = [];
+          const zW1 = Math.max(sStartZ + 3.4, 13.5);
+          if (zW1 + 5.0 < h) sideWinSlots.push({ z: zW1, dA: 0.20 + (bHash(uSeed, 25) % 2) * 0.14 });
+          const zW2 = zW1 + 11.4;
+          if (floors >= 3 && zW2 + 5.0 < h) sideWinSlots.push({ z: zW2, dA: 0.50 - (bHash(uSeed, 26) % 2) * 0.18 });
+          sideWinSlots.forEach((slot, si) => {
+            const dB = slot.dA + 0.22;
+            const sw0 = [fPt(u0, slot.z)[0] + dxD * slot.dA, fPt(u0, slot.z)[1] + dyD * slot.dA];
+            const sw1 = [fPt(u0, slot.z)[0] + dxD * dB, fPt(u0, slot.z)[1] + dyD * dB];
+            const sw2 = [fPt(u0, slot.z + 4.8)[0] + dxD * dB, fPt(u0, slot.z + 4.8)[1] + dyD * dB];
+            const sw3 = [fPt(u0, slot.z + 4.8)[0] + dxD * slot.dA, fPt(u0, slot.z + 4.8)[1] + dyD * slot.dA];
+            if (bChance(uSeed, 27 + si, 0.72)) {
+              drawCozyWindow(sw0, sw1, sw2, sw3, winCol, false);
+            } else {
+              drawQuad(sw0, sw1, sw2, sw3, state.colorMode ? '#E4DDD0' : '#dcdcd4', 0.62, pen);
+              ctx.strokeStyle = 'rgba(90, 74, 63, 0.5)'; ctx.lineWidth = 0.42;
+              ctx.beginPath();
+              ctx.moveTo((sw0[0] + sw3[0]) * 0.5, (sw0[1] + sw3[1]) * 0.5);
+              ctx.lineTo((sw1[0] + sw2[0]) * 0.5, (sw1[1] + sw2[1]) * 0.5);
+              ctx.moveTo(sw0[0] + (sw1[0] - sw0[0]) * 0.33, sw0[1] + (sw1[1] - sw0[1]) * 0.33);
+              ctx.lineTo(sw3[0] + (sw2[0] - sw3[0]) * 0.33, sw3[1] + (sw2[1] - sw3[1]) * 0.33);
+              ctx.moveTo(sw0[0] + (sw1[0] - sw0[0]) * 0.67, sw0[1] + (sw1[1] - sw0[1]) * 0.67);
+              ctx.lineTo(sw3[0] + (sw2[0] - sw3[0]) * 0.67, sw3[1] + (sw2[1] - sw3[1]) * 0.67);
+              ctx.stroke();
+            }
+          });
+        }
+
+        // Gờ mái mảnh trên mặt tiền
+        const p0p = fPt(u0, h - 1.25), p1p = fPt(u1, h - 1.25);
+        ctx.strokeStyle = trCol; ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.moveTo(p0p[0], p0p[1]); ctx.lineTo(p1p[0], p1p[1]); ctx.stroke();
+
+        if (backFace) {
+          // MẶT HẬU (LƯNG NHÀ) cho 2 góc xoay ra sau (rot = 2 NE / rot = 3 NW):
+          // Không dán lại mặt tiền! Chỉ vẽ tường hậu, phào phân tầng, cửa hậu nhỏ, ô thoáng/cửa sổ lệch tầng, ống nước, điều hòa & giàn phơi
+          const bkDu0 = u0 + 0.14, bkDu1 = u1 - 0.14;
+          if (bChance(uSeed, 91, 0.58)) {
+            // Cửa hậu gỗ/kim loại nhỏ gọn
+            const backDoorCol = state.colorMode ? bPick(uSeed, 92, ['#8F7C6C', '#9BA1A3', '#7E8C84']) : '#96968e';
+            drawQuad(fPt(bkDu0, 0), fPt(bkDu1, 0), fPt(bkDu1, 7.6), fPt(bkDu0, 7.6), backDoorCol, 0.68, pen);
+            // Tay nắm cửa hậu
+            const knob = fPt(bkDu0 + 0.05, 3.6);
+            ctx.fillStyle = pen;
+            ctx.beginPath(); ctx.arc(knob[0], knob[1], 0.55, 0, Math.PI * 2); ctx.fill();
+          } else {
+            // Ô gạch bông gió nhỏ phía sau tầng trệt
+            const v0 = fPt(u0 + 0.16, 4.2), v1 = fPt(u1 - 0.16, 4.2), v2 = fPt(u1 - 0.16, 6.8), v3 = fPt(u0 + 0.16, 6.8);
+            drawQuad(v0, v1, v2, v3, state.colorMode ? '#E4DDD0' : '#dcdcd4', 0.58, pen);
+            ctx.strokeStyle = 'rgba(90, 74, 63, 0.48)'; ctx.lineWidth = 0.42;
+            ctx.beginPath();
+            ctx.moveTo((v0[0] + v3[0]) * 0.5, (v0[1] + v3[1]) * 0.5);
+            ctx.lineTo((v1[0] + v2[0]) * 0.5, (v1[1] + v2[1]) * 0.5);
+            ctx.stroke();
+          }
+          // Ống thoát nước mưa chạy dọc mép tường hậu
+          if (floors >= 2 && bChance(uSeed, 93, 0.8)) {
+            const pDrainU = isFrontUnit ? (u1 - 0.04) : (u0 + 0.04);
+            const pd0 = fPt(pDrainU, 0), pdh = fPt(pDrainU, h - 0.8);
+            ctx.strokeStyle = state.colorMode ? '#74685E' : '#6e6e66';
+            ctx.lineWidth = 1.05;
+            ctx.beginPath(); ctx.moveTo(pd0[0], pd0[1]); ctx.lineTo(pdh[0], pdh[1]); ctx.stroke();
+          }
+          // Các tầng trên mặt hậu: cửa sổ nhỏ lệch tầng, ô gạch thông gió, cục nóng điều hòa, giàn phơi đồ nhỏ
+          for (let fl = 1; fl < floors; fl++) {
+            const z0 = fl * floorH + 2.2;
+            const z1 = z0 + 4.8;
+            const sideShift = ((fl + bHash(uSeed, 94)) % 2 === 0) ? 0.04 : 0.14;
+            const wu0 = u0 + sideShift, wu1 = u0 + sideShift + 0.24;
+            const flWinCol = pickWinCol(uSeed + fl * 23);
+            if (bChance(uSeed, 95 + fl, 0.65)) {
+              drawCozyWindow(fPt(wu0, z0), fPt(wu1, z0), fPt(wu1, z1), fPt(wu0, z1), flWinCol, true);
+            } else {
+              // Ô gạch thông gió vuông
+              drawQuad(fPt(wu0, z0 + 0.8), fPt(wu1 - 0.04, z0 + 0.8), fPt(wu1 - 0.04, z1 - 0.4), fPt(wu0, z1 - 0.4), state.colorMode ? '#E6DFD2' : '#dcdcd4', 0.56, pen);
+            }
+            // Cục nóng điều hòa nhỏ mặt sau
+            if (bChance(uSeed, 97 + fl * 3, 0.55)) {
+              const acU = (sideShift < 0.1) ? (u1 - 0.08) : (u0 + 0.08);
+              const acPt = fPt(acU, z0 + 1.4);
+              ctx.fillStyle = state.colorMode ? '#E4DFD5' : '#deded6';
+              ctx.strokeStyle = pen; ctx.lineWidth = 0.5;
+              ctx.fillRect(acPt[0] - 1.5, acPt[1] - 1.1, 3.0, 2.2);
+              ctx.strokeRect(acPt[0] - 1.5, acPt[1] - 1.1, 3.0, 2.2);
+              ctx.beginPath(); ctx.arc(acPt[0] - 0.35, acPt[1], 0.65, 0, Math.PI * 2); ctx.stroke();
+            }
+            // Giàn phơi đồ pastel nhỏ ở 1 tầng sau
+            if (fl === 1 && bChance(uSeed, 99, 0.5)) {
+              const l0 = fPt(u0 + 0.08, z0 - 0.4), l1 = fPt(u1 - 0.08, z0 - 0.4);
+              ctx.strokeStyle = 'rgba(90, 74, 63, 0.62)'; ctx.lineWidth = 0.45;
+              ctx.beginPath(); ctx.moveTo(l0[0], l0[1]); ctx.lineTo(l1[0], l1[1]); ctx.stroke();
+              if (state.colorMode) {
+                const lx = (l0[0] + l1[0]) * 0.5, ly = (l0[1] + l1[1]) * 0.5;
+                ctx.fillStyle = bPick(uSeed, 100, ['#E5B8BD', '#AFCDE0', '#E8D6A4']);
+                ctx.strokeStyle = pen; ctx.lineWidth = 0.38;
+                ctx.fillRect(lx - 1.3, ly + 0.1, 2.4, 2.0);
+                ctx.strokeRect(lx - 1.3, ly + 0.1, 2.4, 2.0);
+              }
+            }
+          }
+        } else {
+        // TẦNG TRỆT: bậc tam cấp + cửa cuốn / sắt kéo / cửa gỗ đôi / tiệm nhỏ biển hiệu + mái hiên sọc đa dạng
+        const doorStyle = bHash(uSeed, 31) % 4;
+        const du0 = u0 + 0.06, du1 = u1 - 0.06;
+        if (!backFace) {
+          // Bậc tam cấp nhỏ sát mặt đất
+          const st0 = fPt(du0 - 0.01, -0.3), st1 = fPt(du1 + 0.01, -0.3);
+          drawQuad(st0, st1, [st1[0] + sgn * 1.4, st1[1] + 0.85], [st0[0] + sgn * 1.4, st0[1] + 0.85], state.colorMode ? '#E4DDD2' : '#deded6', 0.48, pen);
+        }
+        if (doorStyle === 0) {
+          drawQuad(fPt(du0, 0), fPt(du1, 0), fPt(du1, 8.8), fPt(du0, 8.8), state.colorMode ? '#C8C7C2' : '#c6c6be', 0.72, pen);
+          ctx.strokeStyle = 'rgba(90, 74, 63, 0.42)'; ctx.lineWidth = 0.45;
+          for (let ry = 1.9; ry <= 7.5; ry += 1.8) {
+            const r0 = fPt(du0 + 0.01, ry), r1 = fPt(du1 - 0.01, ry);
+            ctx.beginPath(); ctx.moveTo(r0[0], r0[1]); ctx.lineTo(r1[0], r1[1]); ctx.stroke();
+          }
+        } else if (doorStyle === 1) {
+          drawQuad(fPt(du0, 0), fPt(du1, 0), fPt(du1, 8.8), fPt(du0, 8.8), state.colorMode ? '#83B5AB' : '#bfc4c0', 0.72, pen);
+          ctx.strokeStyle = 'rgba(46, 68, 64, 0.45)'; ctx.lineWidth = 0.45;
+          for (let f = 0.2; f <= 0.8; f += 0.2) {
+            const uu = du0 + (du1 - du0) * f;
+            ctx.beginPath(); ctx.moveTo(fPt(uu, 0.2)[0], fPt(uu, 0.2)[1]); ctx.lineTo(fPt(uu, 8.6)[0], fPt(uu, 8.6)[1]); ctx.stroke();
+          }
+        } else if (doorStyle === 2) {
+          drawQuad(fPt(du0, 0), fPt(du1, 0), fPt(du1, 8.9), fPt(du0, 8.9), state.colorMode ? '#966F52' : '#64645c', 0.72, pen);
+          const dm0 = fPt((du0 + du1) * 0.5, 0), dm1 = fPt((du0 + du1) * 0.5, 8.9);
+          ctx.strokeStyle = pen; ctx.lineWidth = 0.55;
+          ctx.beginPath(); ctx.moveTo(dm0[0], dm0[1]); ctx.lineTo(dm1[0], dm1[1]); ctx.stroke();
+          if (state.colorMode) {
+            drawQuad(fPt(du0 + 0.03, 4.4), fPt((du0 + du1) * 0.5 - 0.02, 4.4), fPt((du0 + du1) * 0.5 - 0.02, 7.6), fPt(du0 + 0.03, 7.6), isNight ? winNight : winBlue, 0.48, pen);
+            drawQuad(fPt((du0 + du1) * 0.5 + 0.02, 4.4), fPt(du1 - 0.03, 4.4), fPt(du1 - 0.03, 7.6), fPt((du0 + du1) * 0.5 + 0.02, 7.6), isNight ? winNight : winBlue, 0.48, pen);
+          }
+        } else {
+          drawCozyWindow(fPt(du0, 0.3), fPt(du1, 0.3), fPt(du1, 7.9), fPt(du0, 7.9), isNight ? winNight : winBlue, false);
+          const sp = signPals[bHash(uSeed, 33) % signPals.length];
+          drawQuad(fPt(u0 + 0.04, 8.4), fPt(u1 - 0.04, 8.4), fPt(u1 - 0.04, 11.2), fPt(u0 + 0.04, 11.2), state.colorMode ? sp.bg : '#c8c8c0', 0.62, pen);
+          const t0 = fPt(u0 + 0.09, 9.8), t1 = fPt(u1 - 0.09, 9.8);
+          ctx.strokeStyle = state.colorMode ? sp.fg : '#f5f5ef'; ctx.lineWidth = 0.95;
+          ctx.beginPath(); ctx.moveTo(t0[0], t0[1]); ctx.lineTo(t1[0], t1[1]); ctx.stroke();
+        }
+        // Mái hiên bạt sọc 5 cặp màu tươi dịu
+        if (!backFace && (floors === 1 || doorStyle === 3 || bChance(uSeed, 35, 0.62))) {
+          const awPair = awningCols[bHash(uSeed, 37) % awningCols.length];
+          const awZ = (doorStyle === 3) ? 8.3 : 9.6;
+          const awOffX = sgn * (floors === 1 ? 3.5 : 2.8), awOffY = (floors === 1 ? 2.1 : 1.7);
+          for (let s = 0; s < 4; s++) {
+            const su0 = u0 + 0.02 + (u1 - u0 - 0.04) * (s / 4);
+            const su1 = u0 + 0.02 + (u1 - u0 - 0.04) * ((s + 1) / 4);
+            const a0 = fPt(su0, awZ), a1 = fPt(su1, awZ);
+            drawQuad(a0, a1, [a1[0] + awOffX, a1[1] + awOffY], [a0[0] + awOffX, a0[1] + awOffY], state.colorMode ? (s % 2 === 0 ? awPair.a : awPair.b) : (s % 2 === 0 ? '#c8c8c0' : '#f4f4ec'), 0.48, pen);
+          }
+        }
+        // Xe máy hoặc bộ bàn ghế nhựa tí hon trước cửa
+        if (!backFace) {
+          const propR = bHash(uSeed, 39) % 10;
+          if (propR < 3) {
+            const mp = fPt((u0 + u1) * 0.5, -0.4);
+            ctx.fillStyle = state.colorMode ? bPick(uSeed, 40, ['#C96F6B', '#6FA1B8', '#7FA579', '#DFB672']) : '#babab2';
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.55;
+            ctx.beginPath(); ctx.roundRect(mp[0] + sgn * 1.4 - 2.4, mp[1] - 1.4, 4.8, 2.4, 0.8); ctx.fill(); ctx.stroke();
+          } else if (propR === 3 && doorStyle === 3) {
+            const sp = fPt(u1 - 0.14, -0.2);
+            ctx.fillStyle = state.colorMode ? '#D66B62' : '#bebeb6';
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.45;
+            ctx.fillRect(sp[0] + sgn * 1.1 - 1.0, sp[1] - 0.8, 2.0, 1.5);
+            ctx.strokeRect(sp[0] + sgn * 1.1 - 1.0, sp[1] - 0.8, 2.0, 1.5);
+            ctx.fillStyle = state.colorMode ? '#6FA2BD' : '#c8c8c0';
+            ctx.fillRect(sp[0] + sgn * 2.8 - 0.8, sp[1] - 0.5, 1.6, 1.2);
+            ctx.strokeRect(sp[0] + sgn * 2.8 - 0.8, sp[1] - 0.5, 1.6, 1.2);
+          }
+        }
+
+        // CÁC TẦNG TRÊN (2-5 tầng): trộn cửa chớp màu, cửa vòm, ban công lồi + hoa, ô gạch bông gió vuông, cục nóng điều hòa
+        for (let fl = 1; fl < floors; fl++) {
+          const z0 = fl * floorH + 1.6;
+          const z1 = z0 + 6.4;
+          const wu0 = u0 + 0.085, wu1 = u1 - 0.085;
+          const wStyle = bHash(uSeed, 43 + fl * 11) % 5;
+          const flWinCol = pickWinCol(uSeed + fl * 17);
+          if (wStyle === 0) {
+            const shCol = state.colorMode ? shutterCols[bHash(uSeed, 47 + fl) % shutterCols.length] : '#8a8a82';
+            drawCozyWindow(fPt(wu0, z0 + 0.7), fPt(wu1, z0 + 0.7), fPt(wu1, z1), fPt(wu0, z1), flWinCol, true);
+            drawQuad(fPt(wu0 - 0.036, z0 + 0.7), fPt(wu0, z0 + 0.7), fPt(wu0, z1), fPt(wu0 - 0.036, z1), shCol, 0.52, pen);
+            drawQuad(fPt(wu1, z0 + 0.7), fPt(wu1 + 0.036, z0 + 0.7), fPt(wu1 + 0.036, z1), fPt(wu1, z1), shCol, 0.52, pen);
+          } else if (wStyle === 1) {
+            drawCozyWindow(fPt(wu0, z0 + 0.5), fPt(wu1, z0 + 0.5), fPt(wu1, z1), fPt(wu0, z1), flWinCol, false);
+            if (!backFace) {
+              const bl0 = fPt(u0 + 0.035, z0), bl1 = fPt(u1 - 0.035, z0);
+              const boX = sgn * 2.4, boY = 1.2;
+              drawQuad(bl0, bl1, [bl1[0] + boX, bl1[1] + boY], [bl0[0] + boX, bl0[1] + boY], state.colorMode ? '#EFE8DB' : '#e6e5dc', 0.62, pen);
+              ctx.strokeStyle = pen; ctx.lineWidth = 0.55;
+              ctx.beginPath();
+              ctx.moveTo(bl0[0] + boX, bl0[1] + boY - 2.6); ctx.lineTo(bl1[0] + boX, bl1[1] + boY - 2.6);
+              ctx.moveTo(bl0[0] + boX, bl0[1] + boY); ctx.lineTo(bl0[0] + boX, bl0[1] + boY - 2.6);
+              ctx.moveTo(bl1[0] + boX, bl1[1] + boY); ctx.lineTo(bl1[0] + boX, bl1[1] + boY - 2.6);
+              ctx.stroke();
+              if (state.colorMode && bChance(uSeed, 51 + fl, 0.62)) {
+                const fx = (bl0[0] + bl1[0]) * 0.5 + boX, fy = (bl0[1] + bl1[1]) * 0.5 + boY - 1.5;
+                ctx.fillStyle = '#739A60'; ctx.strokeStyle = pen; ctx.lineWidth = 0.48;
+                ctx.beginPath(); ctx.arc(fx, fy, 1.35, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = bPick(uSeed, 53 + fl, ['#DF8D9E', '#E8B86D', '#E6A0A0']);
+                ctx.beginPath(); ctx.arc(fx + 0.7, fy + 0.7, 0.75, 0, Math.PI * 2); ctx.fill();
+              } else if (state.colorMode) {
+                const lx0 = bl0[0] + boX * 0.8, ly0 = bl0[1] + boY - 2.2;
+                const lx1 = bl1[0] + boX * 0.8, ly1 = bl1[1] + boY - 2.2;
+                ctx.strokeStyle = 'rgba(90, 74, 63, 0.55)'; ctx.lineWidth = 0.45;
+                ctx.beginPath(); ctx.moveTo(lx0, ly0); ctx.lineTo(lx1, ly1); ctx.stroke();
+                ctx.fillStyle = bPick(uSeed, 52 + fl, ['#E2B9BC', '#B6CEDB', '#E8D5A3']);
+                ctx.strokeStyle = pen; ctx.lineWidth = 0.4;
+                ctx.fillRect((lx0 + lx1) * 0.5 - 1.2, (ly0 + ly1) * 0.5, 2.4, 2.0);
+                ctx.strokeRect((lx0 + lx1) * 0.5 - 1.2, (ly0 + ly1) * 0.5, 2.4, 2.0);
+              }
+            }
+          } else if (wStyle === 2) {
+            drawCozyWindow(fPt(wu0, z0 + 0.6), fPt(wu1, z0 + 0.6), fPt(wu1, z1), fPt(wu0, z1), flWinCol, true);
+            if (!backFace) {
+              const cxOff = sgn * 2.0, cyOff = 1.0;
+              const c0 = fPt(u0 + 0.04, z0 + 0.35), c1 = fPt(u1 - 0.04, z0 + 0.35);
+              const c2 = fPt(u1 - 0.04, z1 + 0.25), c3 = fPt(u0 + 0.04, z1 + 0.25);
+              ctx.strokeStyle = state.colorMode ? 'rgba(90, 74, 63, 0.72)' : pen;
+              ctx.lineWidth = 0.48;
+              ctx.beginPath();
+              ctx.moveTo(c0[0] + cxOff, c0[1] + cyOff); ctx.lineTo(c1[0] + cxOff, c1[1] + cyOff);
+              ctx.lineTo(c2[0] + cxOff, c2[1] + cyOff); ctx.lineTo(c3[0] + cxOff, c3[1] + cyOff); ctx.closePath();
+              for (let k = 1; k <= 2; k++) {
+                const fk = k / 3;
+                const vx0 = c0[0] + (c1[0] - c0[0]) * fk + cxOff, vy0 = c0[1] + (c1[1] - c0[1]) * fk + cyOff;
+                const vx1 = c3[0] + (c2[0] - c3[0]) * fk + cxOff, vy1 = c3[1] + (c2[1] - c3[1]) * fk + cyOff;
+                ctx.moveTo(vx0, vy0); ctx.lineTo(vx1, vy1);
+              }
+              ctx.stroke();
+            }
+          } else if (wStyle === 3) {
+            const aL = fPt(wu0 + 0.015, z0 + 0.7), aR = fPt(wu1 - 0.015, z0 + 0.7);
+            const aTL = fPt(wu0 + 0.015, z1 - 2.1), aTR = fPt(wu1 - 0.015, z1 - 2.1);
+            const aTop = fPt((wu0 + wu1) * 0.5, z1 + 0.55);
+            ctx.fillStyle = flWinCol; ctx.strokeStyle = pen; ctx.lineWidth = 0.7;
+            ctx.beginPath();
+            ctx.moveTo(aL[0], aL[1]); ctx.lineTo(aR[0], aR[1]);
+            ctx.lineTo(aTR[0], aTR[1]);
+            ctx.quadraticCurveTo(aTop[0], aTop[1], aTL[0], aTL[1]);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+            ctx.lineWidth = 0.46;
+            const amB = [(aL[0] + aR[0]) * 0.5, (aL[1] + aR[1]) * 0.5];
+            const amT = [(aTL[0] + aTR[0]) * 0.5, (aTL[1] + aTR[1]) * 0.5 - 0.7];
+            ctx.beginPath();
+            ctx.moveTo(amB[0], amB[1]); ctx.lineTo(amT[0], amT[1]);
+            ctx.moveTo(aTL[0], aTL[1]); ctx.lineTo(aTR[0], aTR[1]);
+            ctx.stroke();
+          } else {
+            // Cửa sổ nhỏ + ô gạch bông gió vuông trang trí
+            drawCozyWindow(fPt(wu0, z0 + 1.0), fPt(wu1 - 0.12, z0 + 1.0), fPt(wu1 - 0.12, z1 - 0.2), fPt(wu0, z1 - 0.2), flWinCol, true);
+            const b0 = fPt(wu1 - 0.08, z0 + 1.4), b1 = fPt(wu1 + 0.02, z0 + 1.4);
+            const b2 = fPt(wu1 + 0.02, z1 - 0.6), b3 = fPt(wu1 - 0.08, z1 - 0.6);
+            drawQuad(b0, b1, b2, b3, state.colorMode ? '#EFE8DA' : '#dcdcd4', 0.55, pen);
+            ctx.strokeStyle = 'rgba(90, 74, 63, 0.48)'; ctx.lineWidth = 0.4;
+            ctx.beginPath();
+            ctx.moveTo((b0[0] + b3[0]) * 0.5, (b0[1] + b3[1]) * 0.5);
+            ctx.lineTo((b1[0] + b2[0]) * 0.5, (b1[1] + b2[1]) * 0.5);
+            ctx.stroke();
+          }
+          // Cục nóng điều hòa + ống đồng nhỏ
+          if (bChance(uSeed, 55 + fl * 5, 0.48)) {
+            const acPt = fPt(fl % 2 === 1 ? u1 - 0.055 : u0 + 0.055, z0 + 2.5);
+            ctx.fillStyle = state.colorMode ? '#E7E2D8' : '#deded6';
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.52;
+            ctx.fillRect(acPt[0] - 1.5, acPt[1] - 1.2, 3.0, 2.2);
+            ctx.strokeRect(acPt[0] - 1.5, acPt[1] - 1.2, 3.0, 2.2);
+            ctx.strokeStyle = state.colorMode ? '#A87658' : pen; ctx.lineWidth = 0.42;
+            ctx.beginPath(); ctx.moveTo(acPt[0] + sgn * 1.4, acPt[1]); ctx.lineTo(acPt[0] + sgn * 1.4, acPt[1] - 2.2); ctx.stroke();
+          }
+        }
+
+        }
+        // XỬ LÝ NÓC NHÀ: mái ngói chữ A / mái Thái chóp 4 mặt / tum ngói / mái bằng sân thượng 4 góc + 1-2 đồ đa dạng
+        const rCx = (p0h[0] + p1h[0] + b0h[0] + b1h[0]) * 0.25;
+        const rCy = (p0h[1] + p1h[1] + b0h[1] + b1h[1]) * 0.25;
+
+        if (roofKind === 'gable') {
+          drawGableTileRoof(p0h, p1h, b0h, b1h, uSeed, false);
+          ctx.restore();
+          return;
+        }
+        if (roofKind === 'metal') {
+          drawGableTileRoof(p0h, p1h, b0h, b1h, uSeed, true);
+          ctx.restore();
+          return;
+        }
+        if (roofKind === 'hip') {
+          drawHipTileRoof(p0h, p1h, b0h, b1h, uSeed);
+          ctx.restore();
+          return;
+        }
+
+        // Lan can sắt mảnh đủ 4 cạnh HOẶC tường chắn thấp + 4 trụ cột góc nổi rõ
+        if(!isNight)roofDeck193(ctx,[p0h,p1h,b1h,b0h]);
+        const hasPillars = (roofKind === 'flat') && bChance(uSeed, 60, 0.52);
+        const railH = hasPillars ? 2.4 : 2.2;
+        if (hasPillars) {
+          // Tường chắn gạch thấp dọc mép trước & mép hông
+          drawQuad(p0h, p1h, [p1h[0], p1h[1] - 1.8], [p0h[0], p0h[1] - 1.8], fCol, 0.62, pen);
+          drawQuad(p0h, b0h, [b0h[0], b0h[1] - 1.8], [p0h[0], p0h[1] - 1.8], sCol, 0.58, pen);
+          // 4 trụ cột nhỏ nổi rõ ở 4 góc mái
+          const corners = [p0h, p1h, b1h, b0h];
+          corners.forEach((cp, ci) => {
+            ctx.fillStyle = state.colorMode ? trCol : '#cacac2';
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.56;
+            ctx.fillRect(cp[0] - 1.0, cp[1] - 3.6, 2.0, 3.6);
+            ctx.strokeRect(cp[0] - 1.0, cp[1] - 3.6, 2.0, 3.6);
+            if (ci === 0 && bChance(uSeed, 66, 0.55)) {
+              drawRoofPot(cp[0], cp[1] - 3.8, uSeed + 13);
+            } else {
+              // Chỏm trụ vuông mảnh
+              ctx.fillStyle = state.colorMode ? '#EFE7D8' : '#deded6';
+              ctx.fillRect(cp[0] - 1.25, cp[1] - 4.1, 2.5, 0.8);
+              ctx.strokeRect(cp[0] - 1.25, cp[1] - 4.1, 2.5, 0.8);
+            }
+          });
+        } else {
+          // Lan can sắt mảnh chạy đủ 4 cạnh
+          ctx.strokeStyle = pen; ctx.lineWidth = 0.52;
+          ctx.beginPath();
+          ctx.moveTo(p0h[0], p0h[1] - railH); ctx.lineTo(p1h[0], p1h[1] - railH);
+          ctx.lineTo(b1h[0], b1h[1] - railH); ctx.lineTo(b0h[0], b0h[1] - railH); ctx.closePath();
+          for (let r = 0; r <= 3; r++) {
+            const f = r / 3;
+            ctx.moveTo(p0h[0] + (p1h[0] - p0h[0]) * f, p0h[1] + (p1h[1] - p0h[1]) * f);
+            ctx.lineTo(p0h[0] + (p1h[0] - p0h[0]) * f, p0h[1] + (p1h[1] - p0h[1]) * f - railH);
+          }
+          ctx.moveTo(b0h[0], b0h[1]); ctx.lineTo(b0h[0], b0h[1] - railH);
+          ctx.moveTo(b1h[0], b1h[1]); ctx.lineTo(b1h[0], b1h[1] - railH);
+          ctx.stroke();
+        }
+
+        // Pool đồ sân thượng phong phú (1-2 món khác nhau, XÓA hẳn "2 cục xanh xanh trơn")
+        const drawRoofProp = (kind, ox, oy, pSd) => {
+          const px = rCx + ox, py = rCy + oy;
+          if(!isNight)roofShade193(ctx,[px,py],kind===7?4.2:2.75);
+          if (kind === 0) {
+            // Bồn nước inox trên chân thép nâng cao
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.58;
+            ctx.beginPath();
+            ctx.moveTo(px - 2.4, py + 1.0); ctx.lineTo(px - 2.4, py - 2.6);
+            ctx.moveTo(px + 2.4, py + 1.0); ctx.lineTo(px + 2.4, py - 2.6);
+            ctx.moveTo(px - 2.4, py - 0.6); ctx.lineTo(px + 2.4, py - 0.6);
+            ctx.stroke();
+            ctx.fillStyle = state.colorMode ? '#DCE6E8' : '#dcdcd4';
+            ctx.beginPath(); ctx.roundRect(px - 3.4, py - 5.2, 6.8, 2.9, 1.3); ctx.fill(); ctx.stroke();
+          } else if (kind === 1) {
+            // Máy nước nóng năng lượng mặt trời nghiêng xanh đen + bình trụ
+            drawQuad([px - 3.2, py + 0.4], [px + 2.6, py - 0.8], [px + 3.2, py - 3.8], [px - 2.6, py - 2.6], state.colorMode ? '#435E73' : '#70706a', 0.62, pen);
+            ctx.fillStyle = state.colorMode ? '#DCE6E8' : '#dcdcd4';
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.56;
+            ctx.beginPath(); ctx.roundRect(px - 3.0, py - 5.0, 6.4, 2.0, 0.9); ctx.fill(); ctx.stroke();
+          } else if (kind === 2) {
+            // Giàn mái tôn / khung lam sắt che nắng
+            const cCol = state.colorMode ? 'rgba(149, 188, 200, 0.78)' : 'rgba(206, 206, 198, 0.75)';
+            const ch = 4.6;
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.55;
+            ctx.beginPath();
+            ctx.moveTo(px - 3.8, py + 0.8); ctx.lineTo(px - 3.8, py - ch + 0.8);
+            ctx.moveTo(px + 3.8, py - 0.8); ctx.lineTo(px + 3.8, py - ch - 0.8);
+            ctx.stroke();
+            drawQuad([px - 4.6, py - ch + 0.9], [px + 4.2, py - ch - 1.0], [px + 5.2, py - ch + 0.6], [px - 3.6, py - ch + 2.5], cCol, 0.6, pen);
+          } else if (kind === 3) {
+            // Bồn cây xây gạch dọc mép có tán lá viền đậm & hoa nhỏ
+            drawQuad([px - 3.6, py + 0.4], [px + 3.2, py - 1.0], [px + 3.2, py - 2.6], [px - 3.6, py - 1.2], state.colorMode ? '#C48A6E' : '#b8b8b0', 0.58, pen);
+            ctx.fillStyle = state.colorMode ? '#6F995D' : '#a8a8a0';
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.55;
+            ctx.beginPath(); ctx.arc(px - 1.4, py - 2.8, 1.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = state.colorMode ? '#83AD6B' : '#b6b6ae';
+            ctx.beginPath(); ctx.arc(px + 1.0, py - 3.4, 1.65, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            if (state.colorMode) {
+              ctx.fillStyle = bPick(pSd, 9, ['#E496A4', '#F0C36B']);
+              ctx.beginPath(); ctx.arc(px + 0.2, py - 3.6, 0.6, 0, Math.PI * 2); ctx.fill();
+            }
+          } else if (kind === 4) {
+            // Dây phơi đồ pastel nhỏ trên 2 cọc sắt mảnh
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.5;
+            ctx.beginPath();
+            ctx.moveTo(px - 3.0, py + 0.5); ctx.lineTo(px - 3.0, py - 3.2);
+            ctx.moveTo(px + 3.0, py - 0.5); ctx.lineTo(px + 3.0, py - 4.2);
+            ctx.moveTo(px - 3.0, py - 2.8); ctx.lineTo(px + 3.0, py - 3.8);
+            ctx.stroke();
+            if (state.colorMode) {
+              ctx.fillStyle = '#E8B6BC'; ctx.fillRect(px - 1.8, py - 3.0, 1.6, 1.8); ctx.strokeRect(px - 1.8, py - 3.0, 1.6, 1.8);
+              ctx.fillStyle = '#A9CDE0'; ctx.fillRect(px + 0.4, py - 3.4, 1.6, 1.7); ctx.strokeRect(px + 0.4, py - 3.4, 1.6, 1.7);
+            }
+          } else if (kind === 5) {
+            // Ống thông gió / ống khói mảnh có chụp mũ
+            ctx.fillStyle = state.colorMode ? '#9BA0A3' : '#b4b4ac';
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.55;
+            ctx.fillRect(px - 1.0, py - 5.2, 2.0, 5.2);
+            ctx.strokeRect(px - 1.0, py - 5.2, 2.0, 5.2);
+            ctx.fillRect(px - 1.7, py - 5.9, 3.4, 0.9);
+            ctx.strokeRect(px - 1.7, py - 5.9, 3.4, 0.9);
+          } else if (kind === 6) {
+            // Giếng trời kính đóng khung gọn
+            drawQuad([px - 3.4, py + 0.6], [px + 3.0, py - 0.8], [px + 1.4, py - 2.8], [px - 4.8, py - 1.4], state.colorMode ? '#C6DDE6' : '#e2e2da', 0.65, pen);
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.45;
+            ctx.beginPath(); ctx.moveTo(px - 0.2, py - 0.1); ctx.lineTo(px - 1.7, py - 2.1); ctx.stroke();
+          } else {
+            // Tum thang lợp ngói / tôn
+            const tumCol = tyMode110&&roofKind==='tum_tile' ? noirTileRoof133(pSd) : (state.colorMode ? (roofKind === 'tum_tile' ? roofTone193(tileRoofCols[bHash(pSd, 64) % tileRoofCols.length],isNight) : tumRoofCols[bHash(pSd, 63) % tumRoofCols.length]) : '#cacac2');
+            const th = 5.6;
+            ctx.fillStyle = fCol; ctx.strokeStyle = pen; ctx.lineWidth = 0.72;
+            ctx.fillRect(px - 4.2, py - th, 8.4, th + 0.4);
+            ctx.strokeRect(px - 4.2, py - th, 8.4, th + 0.4);
+            ctx.fillStyle = tumCol;
+            ctx.beginPath();
+            ctx.moveTo(px - 5.2, py - th); ctx.lineTo(px + 5.2, py - th - 1.6);
+            ctx.lineTo(px + 5.2, py - th + 0.4); ctx.lineTo(px - 5.2, py - th + 2.0);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+          }
+        };
+
+        if (roofKind === 'tum_tile') {
+          drawRoofProp(7, 0, 0.2, uSeed);
+        } else {
+          const prop1 = bHash(uSeed, 61) % 8;
+          drawRoofProp(prop1, -0.6, 0.3, uSeed);
+          if (floors >= 3 && bChance(uSeed, 67, 0.58)) {
+            const prop2 = (prop1 + 2 + (bHash(uSeed, 68) % 5)) % 7;
+            drawRoofProp(prop2, sgn * 3.0, -1.6, uSeed + 19);
+          }
+        }
+        // Cột ăng-ten hoặc chảo parabol tí hon trên nhà 4-5 tầng
+        if (floors >= 4 && bChance(uSeed, 71, 0.6)) {
+          const ax = rCx + 3.2, ay = rCy - 1.4;
+          ctx.strokeStyle = pen; ctx.lineWidth = 0.58;
+          if (bChance(uSeed, 72, 0.6)) {
+            ctx.beginPath();
+            ctx.moveTo(ax, ay); ctx.lineTo(ax, ay - 10.5);
+            ctx.moveTo(ax - 2.2, ay - 9.2); ctx.lineTo(ax + 2.2, ay - 9.2);
+            ctx.moveTo(ax - 1.4, ay - 7.8); ctx.lineTo(ax + 1.4, ay - 7.8);
+            ctx.stroke();
+          } else {
+            ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax, ay - 3.6); ctx.stroke();
+            ctx.fillStyle = state.colorMode ? '#E8E4DA' : '#dcdcd4';
+            ctx.beginPath(); ctx.ellipse(ax + 0.8, ay - 4.4, 2.2, 1.3, -0.45, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          }
+        }
+        ctx.restore();
+      };
+
+      const hA = (flA === 1) ? 13.5 : (flA * 10.6 + 2.6);
+      const hB = (flB === 1) ? 13.5 : (flB * 10.6 + 2.6);
+      if (backFace) {
+        drawSubUnit(0.50, 1.00, flA, vnTubePals[idxA], seedA, false, hB, roofKindA);
+        drawSubUnit(0.00, 0.50, flB, vnTubePals[idxB], seedB, true, hA, roofKindB);
+      } else {
+        drawSubUnit(0.50, 1.00, flB, vnTubePals[idxB], seedB, false, hA, roofKindB);
+        drawSubUnit(0.00, 0.50, flA, vnTubePals[idxA], seedA, true, hB, roofKindA);
+        // Chậu cây nhỏ trước cửa tầng trệt
+        const pp = fPt(0.08, -0.3);
+        drawPottedPlant(ctx, pp[0] + sgn * 1.1, pp[1] + 0.3, seed + 30);
       }
-    }
   }
   function facadeProfile(b){
     const seed=((b.seed>>>0)%16+3*(b.variant||0))%16;
@@ -22185,7 +22826,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const _sTypeTag = (cell.type === 'water_tower') ? 'water_tower_v6' : (cell.type === 'chung_cu' ? 'chung_cu_v9' : cell.type);
     const _mergeMask = computeCampusMergeMask(tx, ty, sz, cell.type);
     const _mergeKey = _mergeMask ? _mergeMask.key : '0';
-    const _sKey = cell.pose ? ["free",cell.type,sz.w,sz.h,cell.pose.angle,_rot,cell.type==="house"?_ySeed:facadeProfile(cell).seed,_var,isNight,state.colorMode,scale138].join("|") : `v${SPRITE_CACHE_VERSION}|${_sTypeTag}_${_var}_${_col}_${_rot}|wh${sz.w}x${sz.h}|s${_ySeed >>> 0}|c${state.colorMode ? 1 : 0}|n${isNight ? 1 : 0}|a${_hasAdjE | _hasAdjW}|nb${_resNbMask}|mg${_mergeKey}|struct${cell.structureOnly?1:0}|motion${motion70?1:0}${tyMode110?`|noir138:${scale138}`:(crimsonBuilding129(cell.type,_var)?'|crimson129:0':'')}`;
+    const _sKey = cell.pose ? ["free",cell.type==="house"?"house-legacy-v2":cell.type,sz.w,sz.h,cell.pose.angle,_rot,cell.type==="house"?_ySeed:facadeProfile(cell).seed,_var,isNight,state.colorMode,scale138].join("|") : `v${SPRITE_CACHE_VERSION}|${_sTypeTag}_${_var}_${_col}_${_rot}|wh${sz.w}x${sz.h}|s${_ySeed >>> 0}|c${state.colorMode ? 1 : 0}|n${isNight ? 1 : 0}|a${_hasAdjE | _hasAdjW}|nb${_resNbMask}|mg${_mergeKey}|struct${cell.structureOnly?1:0}|motion${motion70?1:0}${tyMode110?`|noir138:${scale138}`:(crimsonBuilding129(cell.type,_var)?'|crimson129:0':'')}`;
     spriteKeys57.set(cell,{angle:cell.pose?.angle,rev:shadowCityRevision39,road:trafficRoadRevision38,x:tx,y:ty,w:sz.w,h:sz.h,type:cell.type,rot:cell.rot,seed:cell.seed,variant:cell.variant,color:cell.color,structure:cell.structureOnly,night:isNight,cm:state.colorMode,motion70,hqMode:tyMode110,key:_sKey});
     let _sp = cache138.get(_sKey);
     if (_sp) {
@@ -22200,9 +22841,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const sprite56=mark56();
     const _origIso = gridToIso(tx, ty);
     const _dim = Math.max(sz.w, sz.h);
-    const _halfW = cell.pose?Math.ceil(ISO_HW*(.65*Math.hypot(sz.w,sz.h)+Math.abs(sz.w-sz.h)/2)+5):Math.round(74 + (_dim - 1) * 44);
+    const _halfW = cell.pose?Math.ceil(ISO_HW*(.65*Math.hypot(sz.w,sz.h)+Math.abs(sz.w-sz.h)/2)+(cell.type==="house"?16:5)):Math.round(74 + (_dim - 1) * 44);
     const _topH = cell.pose?facadeProfile(cell).height+48:cell.type==='tycoon_hq'?300:Math.round(((cell.type === 'fb_complex' || cell.type === 'stadium') ? 260 : ((cell.type === 'fb_7v7' || cell.type === 'bm_hall' || cell.type === 'pb_club') ? 205 : (cell.type === 'waste_center' ? 265 : (cell.type === 'recycling' ? 220 : (cell.type === 'fire_hq' ? 328 : (cell.type === 'fire_rescue' ? 275 : (cell.type === 'fire_district' ? 235 : (cell.type === 'fire_station' ? 200 : (cell.type === 'fire_post' ? 180 : (cell.type === 'police_hq' ? 270 : (cell.type === 'police_city' ? 265 : (cell.type === 'police_district' ? 205 : (cell.type === 'police_station' ? 165 : (cell.type === 'police_post' ? 145 : (cell.type === 'central_hospital' ? 315 : (cell.type === 'specialty_hospital' ? 260 : (cell.type === 'hospital' ? 210 : (cell.type === 'health_center' ? 170 : (cell.type === 'health_station' ? 150 : (cell.type === 'secondary_school' ? 235 : (cell.type === 'landmark_vietcombank' ? 195 : (cell.type === 'shop_lv2' ? 230 : (cell.type === 'shop_lv1' ? 150 : (cell.type === 'landmark_bitexco' ? 185 : (cell.type === 'luxury_condo' ? 260 : (cell.type === 'chung_cu' ? 220 : (cell.type === 'house' ? 200 : (cell.type === 'primary_school' ? 190 : (cell.type === 'kindergarten' ? 170 : (cell.type === 'school_thcs' ? 130 : 145)))))))))))))))))))))))))))) + (_dim - 1) * 42)));
-    const _botH = cell.pose?Math.ceil(ISO_HH*((sz.w+sz.h-2)/2+.65*Math.hypot(sz.w,sz.h))+5):cell.type === 'police_hq' ? 54 : Math.round(52 + (_dim - 1) * 28);
+    const _botH = cell.pose?Math.ceil(ISO_HH*((sz.w+sz.h-2)/2+.65*Math.hypot(sz.w,sz.h))+(cell.type==="house"?16:5)):cell.type === 'police_hq' ? 54 : Math.round(52 + (_dim - 1) * 28);
     const _w = _halfW * 2, _h = _topH + _botH;
     const _oc = document.createElement('canvas');
     _oc.width = _w * scale138;
