@@ -72,7 +72,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v407-curve-width-wall';
+    badge.id='build-version307';badge.textContent='v408-fixed-curve-ground-rails';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -9413,8 +9413,8 @@
       // A confirmed reverse-flow pair has a fixed .04 median gap. Do not
       // let automatic shoulder contacts inflate its outside on a bend.
       // Keep explicit ramp, merge and transition geometry on their own paths.
-      if(l.pairCurve407&&!l.merge&&!l.flare&&!q.flush292&&!l.taper313&&!l.s.rampConnector334&&!l.s.taper293&&!l.s.approach293){
-        const inner=l.inside406,edge=Math.max(0,Math.min(1,inner*k/r)),offset=k+inner*.02*edge;
+      if((l.s.arc242||l.s.isOffsetCurve||l.pairCurve407)&&!l.merge&&!l.flare&&!q.flush292&&!l.taper313&&!l.s.rampConnector334&&!l.s.taper293&&!l.s.approach293&&!l.s.arc242?.accel299){
+        const inner=l.pairCurve407?l.inside406:0,edge=Math.max(0,Math.min(1,inner*k/r)),offset=k+inner*.02*edge;
         const cap=q.offsetCap244??Infinity;
         return add(q.p,normal(unit(q.dir)),Math.max(-cap,Math.min(cap,offset)));
       }
@@ -9936,7 +9936,7 @@
             if(Math.abs(q.h-prev.h)>1e-6){
               // Ease the lower cap into the upper one without a vertical spike.
               const low=q.h>prev.h?prev:{l,run,q};
-              const lift=Math.abs(q.h-prev.h)*rise+2.4*Math.abs(clamp247(q.h/.32)-clamp247(prev.h/.32));
+              const lift=Math.abs(q.h-prev.h)*rise;
               const reach=Math.min(.32,low.run.at(-1).d-low.run[0].d);
               for(const pt of low.run){
                 const t=clamp247(1-Math.abs(pt.d-low.q.d)/Math.max(1e-6,reach));
@@ -9955,7 +9955,7 @@
       for(const k of [-1,1])if(!l.hidden.has(k)||l.flare?.has(k))for(const run of exposed259(l,k)){
         const rail=run.map(q=>{
           const p=project(q.lip366||q.outer366?.[k]||edge(q,k*r),q.h);
-          p[1]-=2.4*clamp247(q.h/.32)+(run.lift366?.get(q)||0);return p;
+          p[1]-=2.4+(run.lift366?.get(q)||0);return p;
         });
         line(rail,cap?'#DCD6C9':ink,cap?1.25:2.05);
       }
@@ -10220,9 +10220,9 @@
         return;
       }
       if(pass==='base'){
-        if(!deck)for(const k of [-1,1])for(const run of exposed259(l,k))if(run.lift366){
+        if(!deck)for(const k of [-1,1])if(!l.hidden.has(k)||l.flare?.has(k))for(const run of exposed259(l,k)){
           const rim=run.map(q=>project(q.lip366||q.outer366?.[k]||edge(q,k*r),q.h));
-          band(rim.map(([x,y],i)=>[x,y-(run.lift366.get(run[i])||0)]),rim,'#C4BDB0');
+          band(rim.map(([x,y],i)=>[x,y-2.4-(run.lift366?.get(run[i])||0)]),rim,'#C4BDB0');
         }
         if(deck){
           const underside='#C4BDB0';
@@ -10242,7 +10242,7 @@
           for(const k of [-1,1])if(!l.hidden.has(k))for(const run of exposed259(l,k)){
             const lip=k*half,top=side(lip,0,false,run),bottom=soffit(k,run);
             const rim=run.map(q=>project(q.lip366||q.outer366?.[k]||edge(q,k*r),q.h));
-            band(rim.map(([x,y],i)=>[x,y-2.4*clamp247(run[i].h/.32)-(run.lift366?.get(run[i])||0)]),rim,'#C4BDB0');
+            band(rim.map(([x,y],i)=>[x,y-2.4-(run.lift366?.get(run[i])||0)]),rim,'#C4BDB0');
             if(skirt){
               const ground=side(lip,0,true,run);
               band(bottom,ground.slice(),'#A29B8E');
@@ -10257,7 +10257,7 @@
           }
           if(l.flare)for(const k of l.flare.keys())for(const run of exposed259(l,k)){
             const rim=run.map(q=>project(q.lip366||q.outer366[k],q.h));
-            band(rim.map(([x,y],i)=>[x,y-2.4*clamp247(run[i].h/.32)-(run.lift366?.get(run[i])||0)]),rim.map(([x,y])=>[x,y+3.2]),underside);
+            band(rim.map(([x,y],i)=>[x,y-2.4-(run.lift366?.get(run[i])||0)]),rim.map(([x,y])=>[x,y+3.2]),underside);
           }
         }
         return;
