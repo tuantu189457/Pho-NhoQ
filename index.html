@@ -5354,7 +5354,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V463 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V464 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -25321,6 +25321,19 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   function upkeep81(cell,ratio=budget81(cell)) { return Math.round((BUILDINGS[cell?.type]?.maint||0)*ratio/100); }
   function debt81(cell) { return cell?.isMortgaged===true ? Math.max(0,Math.floor(Number(cell.mortgageDebt)||0)) : 0; }
   function mortgageValue81(cell) { const d=BUILDINGS[cell?.type]; if(!d||isRoadType(cell.type)||isNaturalTreeCell(cell)||d.cat==='special'||cell.construction)return 0; return Math.floor((cell.type==='shop_lv2'?getShopLv2Meta(cell.variant||0).cost:d.cost||0)*.4); }
+  // Reuse access only across non-structural ticks. A newly fitted curb can move the facade.
+  let access464=null;
+  function roadAccess464(x,y,w,h,c){
+    const cells=occupiedCells56(),surface=diagScope212().surface;
+    let a=access464;
+    if(!a||a.cells!==cells||a.surface!==surface||a.curves!==state.curveRoads||a.lanes!==state.lanes237||a.metro!==state.metro187||a.shore!==shore201.revision)
+      a=access464={cells,surface,curves:state.curveRoads,lanes:state.lanes237,metro:state.metro187,shore:shore201.revision,memo:new WeakMap()};
+    const prev=a.memo.get(c);
+    if(prev&&prev.x===x&&prev.y===y&&prev.w===w&&prev.h===h&&prev.rot===c.rot&&prev.type===c.type&&prev.pose===c.pose&&prev.snap===c.curbSnap233)return prev.ok;
+    const ok=footprintHasRoadAccess(x,y,w,h);
+    a.memo.set(c,{x,y,w,h,rot:c.rot,type:c.type,pose:c.pose,snap:c.curbSnap233,ok});
+    return ok;
+  }
   function recalcCity(geometryChanged=true) {
     if(geometryChanged){
     shadowCityRevision39++;
@@ -25397,6 +25410,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     // Physical flood-fill connectivity for Power & Water along roads or underground conduits
     const powerCond = Array.from({ length: MAP_SIZE }, () => new Uint8Array(MAP_SIZE));
     const waterCond = Array.from({ length: MAP_SIZE }, () => new Uint8Array(MAP_SIZE));
+    const allP=infinitePower69||powerBudget81>0,allW=infiniteWater69||waterBudget81>0;
     const pQueue = [], wQueue = [];
     const dirs4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
@@ -25413,16 +25427,16 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       return isRoadType(t) || WATER_SOURCES.has(t) || isAnyBldgTile(t) || Boolean(state.underground[y]?.[x]?.water);
     };
 
-    for (let y = 0; y < MAP_SIZE; y++) {
+    if(!allP||!allW)for (let y = 0; y < MAP_SIZE; y++) {
       for (let x = 0; x < MAP_SIZE; x++) {
         const t = state.grid[y][x]?.type;
         const c=state.grid[y][x],origin=c?.partOf?state.grid[c.partOf.y]?.[c.partOf.x]:c;
-        if (!infinitePower69 && POWER_SOURCES.has(t) && !(utility69(t)&&origin?.construction) && budget81(origin)>0) { powerCond[y][x] = 1; pQueue.push([x, y]); }
-        if (!infiniteWater69 && WATER_SOURCES.has(t) && !(utility69(t)&&origin?.construction) && budget81(origin)>0) { waterCond[y][x] = 1; wQueue.push([x, y]); }
+        if (!allP && POWER_SOURCES.has(t) && !(utility69(t)&&origin?.construction) && budget81(origin)>0) { powerCond[y][x] = 1; pQueue.push([x, y]); }
+        if (!allW && WATER_SOURCES.has(t) && !(utility69(t)&&origin?.construction) && budget81(origin)>0) { waterCond[y][x] = 1; wQueue.push([x, y]); }
       }
     }
-    while (pQueue.length > 0) {
-      const [cx, cy] = pQueue.shift();
+    for(let head=0;head<pQueue.length;head++){
+      const [cx,cy]=pQueue[head];
       for (const [dx, dy] of dirs4) {
         const nx = cx + dx, ny = cy + dy;
         if (nx < 0 || ny < 0 || nx >= MAP_SIZE || ny >= MAP_SIZE) continue;
@@ -25432,8 +25446,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         }
       }
     }
-    while (wQueue.length > 0) {
-      const [cx, cy] = wQueue.shift();
+    for(let head=0;head<wQueue.length;head++){
+      const [cx,cy]=wQueue[head];
       for (const [dx, dy] of dirs4) {
         const nx = cx + dx, ny = cy + dy;
         if (nx < 0 || ny < 0 || nx >= MAP_SIZE || ny >= MAP_SIZE) continue;
@@ -25444,30 +25458,25 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       }
     }
     // Auto-bridge standalone buildings within short radius (<= 4 tiles) of any powered/watered tile so players never need manual wiring
-    const autoBridge = (condGrid) => {
-      const seeds = [];
-      for (let y = 0; y < MAP_SIZE; y++) {
-        for (let x = 0; x < MAP_SIZE; x++) {
-          if (condGrid[y][x]) seeds.push([x, y]);
-        }
-      }
-      if (seeds.length === 0) return;
-      for (let y = 0; y < MAP_SIZE; y++) {
-        for (let x = 0; x < MAP_SIZE; x++) {
-          const cell = state.grid[y][x];
-          if (!cell || condGrid[y][x] || BUILDINGS[cell.type]?.cat === 'special') continue;
-          for (const [sx, sy] of seeds) {
-            if (Math.abs(sx - x) + Math.abs(sy - y) <= 4) {
-              condGrid[y][x] = 1;
-              ensureUndergroundTile(x, y);
-              break;
-            }
+    const autoBridge = (condGrid,queue) => {
+      if(!queue.length)return;
+      // Only original seeds can bridge a gap. Never chain through newly connected lots.
+      const seeds=condGrid.map(row=>row.slice());
+      for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
+        const cell=state.grid[y][x];
+        if(!cell||seeds[y][x]||BUILDINGS[cell.type]?.cat==='special')continue;
+        for(let sy=Math.max(0,y-4);sy<=Math.min(MAP_SIZE-1,y+4);sy++){
+          const r=4-Math.abs(sy-y);
+          let sx=Math.max(0,x-r),end=Math.min(MAP_SIZE-1,x+r);
+          while(sx<=end&&!seeds[sy][sx])sx++;
+          if(sx<=end){
+            condGrid[y][x]=1;ensureUndergroundTile(x,y);break;
           }
         }
       }
     };
-    if(infinitePower69||powerBudget81>0)powerCond.forEach(row=>row.fill(1));else autoBridge(powerCond);
-    if(infiniteWater69||waterBudget81>0)waterCond.forEach(row=>row.fill(1));else autoBridge(waterCond);
+    if(allP)powerCond.forEach(row=>row.fill(1));else autoBridge(powerCond,pQueue);
+    if(allW)waterCond.forEach(row=>row.fill(1));else autoBridge(waterCond,wQueue);
     state.powerFlow = powerCond;
     state.waterFlow = waterCond;
 
@@ -25507,7 +25516,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if (!def) continue;
         const sz = cell.w && cell.h ? { w: cell.w, h: cell.h } : getBuildingSize(cell.type);
 
-        const roadOk = isRoadType(cell.type) || BUILDINGS[cell.type].cat === 'special' || POWER_SOURCES.has(cell.type) || WATER_SOURCES.has(cell.type) || footprintHasRoadAccess(x, y, sz.w, sz.h);
+        const roadOk = isRoadType(cell.type) || BUILDINGS[cell.type].cat === 'special' || POWER_SOURCES.has(cell.type) || WATER_SOURCES.has(cell.type) || roadAccess464(x,y,sz.w,sz.h,cell);
         const connP = def.power >= 0 || footprintHasConduit(x, y, sz.w, sz.h, powerCond);
         const connW = def.water >= 0 || footprintHasConduit(x, y, sz.w, sz.h, waterCond);
         cell.roadOk = roadOk;
@@ -25668,12 +25677,13 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   function occupiedCells56(){
     const rev=shadowCityRevision39,road=trafficRoadRevision38;
     if(occupied56?.rev===rev&&occupied56.road===road&&occupied56.grid===state.grid)return occupied56.cells;
-    const cells=[];
+    const cells=[],sites=[];
     for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
-      const c=state.grid[y]?.[x];if(c&&(!c.partOf||isRoadType(c.type)||c.construction))cells.push({x,y});
+      const c=state.grid[y]?.[x];if(c&&(!c.partOf||isRoadType(c.type)||c.construction)){const pos={x,y};cells.push(pos);if(c.construction)sites.push(pos);}
     }
-    occupied56={rev,road,grid:state.grid,cells};return cells;
+    occupied56={rev,road,grid:state.grid,cells,sites};return cells;
   }
+  function sites464(){occupiedCells56();return occupied56.sites;}
   let roadList47=null;
   function getRoadTiles() {
     if(roadList47 && roadList47.rev===trafficRoadRevision38 && roadList47.city===shadowCityRevision39 && roadList47.grid===state.grid)return roadList47.roads;
@@ -40036,6 +40046,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     return {u:Math.cos(angle)*len,v:Math.sin(angle)*len};
   }
   let _shadowCanvas=null,_shadowCtx=null,_contactCanvas415=null,_contactCtx415=null,rainShadowKey39='';
+  const shadowPaths464=new Map();
   let shadowBuilds68=0,contactKey461='';
   function drawCozyShadowLayer(ctx,isVis){
     if(state.undergroundView)return;
@@ -40055,100 +40066,109 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(_shadowCanvas.width!==cw||_shadowCanvas.height!==ch){_shadowCanvas.width=cw;_shadowCanvas.height=ch;_contactCanvas415.width=cw;_contactCanvas415.height=ch;rainShadowKey39=contactKey461='';}
     const footprint461=[MAP_SIZE,cw,ch,Number(state.colorMode),themeId420,islandShadowRev445,shadowCityRevision39,trafficRoadRevision38,state.movingFrom?.tx,state.movingFrom?.ty,state.movingFrom?.treeFixture?.side,state.movingFrom?.treeFixture?.offset,Number(utilityXray()),Number(treePlacementMode171())].join('|');
     const key=footprint461+'|'+bucket;
+    if(contactKey461!==footprint461)shadowPaths464.clear();
     if(key!==rainShadowKey39){
       const contact461=contactKey461!==footprint461;
       const g=_shadowCtx;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cw,ch);g.setTransform(sc,0,0,sc,-ox*sc,-oy*sc);
       g.fillStyle=themeOn420()?THEMES[themeId420].shadow.replace(/,\.[0-9]+\)$/,',1)'):'#354039';g.beginPath();
       const c=_contactCtx415;if(contact461){c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cw,ch);c.setTransform(sc,0,0,sc,-ox*sc,-oy*sc);c.fillStyle=themeOn420()?THEMES[themeId420].shadow.replace(/,\.[0-9]+\)$/,',1)'):'#30382f';c.strokeStyle=c.fillStyle;c.lineWidth=3.0;c.lineJoin='round';c.beginPath();}
-      // Fixed-sign extrusion of a rectangle in grid space gives a convex six-point hull.
-      // Every contour has identical winding: one opaque fill prevents overlapping shadows becoming darker.
-      const append=(u,v,move=false)=>{const p=gridToIso(u,v);if(move)g.moveTo(p.x,p.y);else g.lineTo(p.x,p.y);};
-      // All contours are appended to the same opaque mask, so overlaps cannot darken twice.
-      const reach=bucket===0?.20:bucket===1?.40:.88+.065*(bucket-2);
-      const du=reach/ISO_HW,dv=-.24*du;
-      const projected=h=>({x:(du-dv)*h*ISO_HW,y:(du+dv)*h*ISO_HH});
-      // One positive-winding convex hull for each footprint and its projected roof.
-      // The mask stays opaque; overlapping cast shadows never multiply.
-      function hull445(pts){
-        const sorted=pts.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
-        const turn=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
-        const chain=arr=>{const z=[];for(const p of arr){while(z.length>1&&turn(z[z.length-2],z[z.length-1],p)<=1e-9)z.pop();z.push(p)}return z};
-        const lo=chain(sorted),hi=chain(sorted.slice().reverse());lo.pop();hi.pop();return lo.concat(hi);
-      }
-      function grounded445(ring,height){
-        if(!ring||ring.length<3)return;
-        const base=hull445(ring);if(base.length<3)return;
-        if(contact461){base.forEach(([u,v],i)=>{const p=gridToIso(u,v);if(i)c.lineTo(p.x,p.y);else c.moveTo(p.x,p.y)});c.closePath();}
-        const h=Math.min(height,64)+.78*Math.max(0,Math.min(height,220)-64);
-        const shape=hull445(base.concat(base.map(([u,v])=>[u+du*h,v+dv*h])));
-        shape.forEach(([u,v],i)=>append(u,v,!i));g.closePath();
-      }
-      const oval=(x,y,rx,ry)=>{g.moveTo(x+rx,y);g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.closePath();};
-      const bar=(x,y,dx,dy,w)=>{
-        const len=Math.hypot(dx,dy)||1,px=-dy/len*w*.5,py=dx/len*w*.5;
-        g.moveTo(x-px,y-py);g.lineTo(x+dx-px,y+dy-py);g.lineTo(x+dx+px,y+dy+py);g.lineTo(x+px,y+py);g.closePath();
-      };
-      const treeShadow=(x,y,id)=>{
-        const m=treeMetrics169(id),d=projected(m.h*(id===7?.86:.72)),cx=x+d.x,cy=y+d.y;
-        bar(x,y,d.x,d.y,Math.max(.8,m.h*.035));
-        const rx=Math.max(2,m.w*.43),ry=Math.max(1.4,m.w*.23+m.h*.035);
-        // Species-specific crowns: columnar Sao đen, broad Phượng vĩ,
-        // rounded Bằng lăng, tiered Bàng Đài Loan and Muồng hoàng yến.
-        if(id===7){oval(cx,cy,rx*.8,ry);oval(cx+d.x*.13,cy+d.y*.13,rx*.68,ry*.85);}
-        else if(id===5){oval(cx-d.x*.17,cy-d.y*.17,rx,ry);oval(cx+d.x*.16,cy+d.y*.16,rx*.68,ry*.76);}
-        else{oval(cx,cy,rx,ry);oval(cx-rx*.49,cy+ry*.12,rx*.62,ry*.79);oval(cx+rx*.49,cy-ry*.12,rx*.62,ry*.79);}
-      };
-      for(const {x,y} of occupiedCells56()){
-        const cell=state.grid[y]?.[x];
-        if(!cell||cell.partOf||isRoadType(cell.type)||isMovingOriginCell(x,y)||hideUtilityBuilding(cell))continue;
-        if(cell.construction&&cell.construction.progress<.25)continue;
-        if(cell.type==='forest'){const p=gridToIso(x,y);treeShadow(p.x,p.y-SIDEWALK_ELEV,treeVariant162(cell,x,y));continue;}
-        if(treePlacementMode171()&&!isNaturalTreeCell(cell)&&!isDecorEntity(cell.type))continue;
-        const sz=cell.w&&cell.h?{w:cell.w,h:cell.h}:getBuildingFootprint(cell.type,cell.variant,cell.rot||0);
-        const height=buildingHeight68(cell,x,y)*(cell.construction?Math.max(.25,Math.min(1,cell.construction.progress)):1);
-        if(!Number.isFinite(height)||height<=0||!sz||!Number.isFinite(sz.w)||!Number.isFinite(sz.h)||sz.w<1||sz.h<1)continue;
-        // V446: actual footprint and height; use the same hull for rotated and generated buildings.
-        const t=cell.type;
-        const inset=t==='forest'||t==='tree'?.26:t==='water_tower'?.29:t==='landmark_bitexco'||t==='landmark_vietcombank'?.15:t==='tile_house'?.13:.075;
-        const shift227=curbOffset227(cell,x,y),u0=x-.5+inset+shift227.dx,u1=x+sz.w-.5-inset+shift227.dx,v0=y-.5+inset+shift227.dy,v1=y+sz.h-.5-inset+shift227.dy;
-        const ring=cell.pose?buildingPlan(x,y,sz.w,sz.h,{...cell.pose,...shift227},cell.rot||0,cell.type).ring:[[u0,v0],[u1,v0],[u1,v1],[u0,v1]];
-        grounded445(ring,height);
-      }
-      // Procedural island houses are not grid entities; use their actual polygon
-      // and the same floor counts/heights as islands432.sprite.
-      if(state.colorMode)for(const lot of islandCache432.lots)for(const it of lot.items){
-        if(!['tube','tile','shop','prow','coffee','kiosk'].includes(it.type))continue;
-        const floors=it.type==='tile'||it.w<.8?1:it.type==='tube'?3:2;
-        const height=floors*17+(it.type==='tile'?8:0);
-        const ring=['coffee','kiosk','shop'].includes(it.type)?it.ring.map(([x,y])=>[it.p[0]+(x-it.p[0])*.87,it.p[1]+(y-it.p[1])*.87]):it.ring;
-        grounded445(ring,height);
-      }
-      for(const it of hnDecor430())if(it.kind==='hn_tree'){
-        const m=treeMetrics169(it.variant),k=it.scale,d=projected(m.h*k*.72),rx=m.w*k*.42,ry=Math.max(1.4,m.w*k*.22);
-        bar(it.x,it.y,d.x,d.y,Math.max(.65,m.h*k*.028));
-        for(let j=0;j<8;j++){const v=hnHash430(it.seed%10000,j),angle=j*Math.PI/4;
-          oval(it.x+d.x+Math.cos(angle)*rx*.65,it.y+d.y+Math.sin(angle)*ry*.66,rx*(.26+(v%5)*.028),ry*(.30+(v%7)*.027));}
-      }
-      for(const f of state.streetFixtures||[]){
-        if(f.kind==='forest'){
-          if(movingTree165()&&f===state.movingFrom.treeFixture)continue;
-          const a=curbTreeAnchor163(f);if(a)treeShadow(a.x,a.y,treeVariant162(f,f.tx,f.ty));
-        }else if(f.kind==='utility_pole'||f.kind==='street_lamp'){
-          const a=fixtureAnchor163(f);if(!a)continue;
-          const d=projected(f.kind==='utility_pole'?23.1:19.7);
-          bar(a.x,a.y,d.x,d.y,f.kind==='utility_pole'?1.65:1.05);
-          const tip={x:a.x+d.x,y:a.y+d.y};
-          if(f.kind==='utility_pole'){
-            const u=a.dir==='x'?1:0,v=a.dir==='y'?1:0,dx=(u-v)*ISO_HW*.12,dy=(u+v)*ISO_HH*.12;
-            bar(tip.x-dx,tip.y-dy,dx*2,dy*2,1.0);
-          }else{
-            const n=streetLampNormal43(a.side),dx=(n[0]-n[1])*ISO_HW*.245,dy=(n[0]+n[1])*ISO_HH*.245;
-            bar(tip.x,tip.y,dx,dy,.95);oval(tip.x+dx,tip.y+dy,2.1,1.05);
+      // Keep at most 13 vector paths for one static scene, never extra full-size canvases.
+      const cacheable464=!sites464().length&&typeof Path2D==='function';
+      let path464=cacheable464&&shadowPaths464.get(bucket);
+      if(!path464){
+        path464=cacheable464?new Path2D():g;
+        const pen464=path464;
+        // Fixed-sign extrusion of a rectangle in grid space gives a convex six-point hull.
+        // Every contour has identical winding: one opaque fill prevents overlapping shadows becoming darker.
+        const append=(u,v,move=false)=>{const p=gridToIso(u,v);if(move)pen464.moveTo(p.x,p.y);else pen464.lineTo(p.x,p.y);};
+        // All contours are appended to the same opaque mask, so overlaps cannot darken twice.
+        const reach=bucket===0?.20:bucket===1?.40:.88+.065*(bucket-2);
+        const du=reach/ISO_HW,dv=-.24*du;
+        const projected=h=>({x:(du-dv)*h*ISO_HW,y:(du+dv)*h*ISO_HH});
+        // One positive-winding convex hull for each footprint and its projected roof.
+        // The mask stays opaque; overlapping cast shadows never multiply.
+        function hull445(pts){
+          const sorted=pts.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+          const turn=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+          const chain=arr=>{const z=[];for(const p of arr){while(z.length>1&&turn(z[z.length-2],z[z.length-1],p)<=1e-9)z.pop();z.push(p)}return z};
+          const lo=chain(sorted),hi=chain(sorted.slice().reverse());lo.pop();hi.pop();return lo.concat(hi);
+        }
+        function grounded445(ring,height){
+          if(!ring||ring.length<3)return;
+          const base=hull445(ring);if(base.length<3)return;
+          if(contact461){base.forEach(([u,v],i)=>{const p=gridToIso(u,v);if(i)c.lineTo(p.x,p.y);else c.moveTo(p.x,p.y)});c.closePath();}
+          const h=Math.min(height,64)+.78*Math.max(0,Math.min(height,220)-64);
+          const shape=hull445(base.concat(base.map(([u,v])=>[u+du*h,v+dv*h])));
+          shape.forEach(([u,v],i)=>append(u,v,!i));pen464.closePath();
+        }
+        const oval=(x,y,rx,ry)=>{pen464.moveTo(x+rx,y);pen464.ellipse(x,y,rx,ry,0,0,Math.PI*2);pen464.closePath();};
+        const bar=(x,y,dx,dy,w)=>{
+          const len=Math.hypot(dx,dy)||1,px=-dy/len*w*.5,py=dx/len*w*.5;
+          pen464.moveTo(x-px,y-py);pen464.lineTo(x+dx-px,y+dy-py);pen464.lineTo(x+dx+px,y+dy+py);pen464.lineTo(x+px,y+py);pen464.closePath();
+        };
+        const treeShadow=(x,y,id)=>{
+          const m=treeMetrics169(id),d=projected(m.h*(id===7?.86:.72)),cx=x+d.x,cy=y+d.y;
+          bar(x,y,d.x,d.y,Math.max(.8,m.h*.035));
+          const rx=Math.max(2,m.w*.43),ry=Math.max(1.4,m.w*.23+m.h*.035);
+          // Species-specific crowns: columnar Sao đen, broad Phượng vĩ,
+          // rounded Bằng lăng, tiered Bàng Đài Loan and Muồng hoàng yến.
+          if(id===7){oval(cx,cy,rx*.8,ry);oval(cx+d.x*.13,cy+d.y*.13,rx*.68,ry*.85);}
+          else if(id===5){oval(cx-d.x*.17,cy-d.y*.17,rx,ry);oval(cx+d.x*.16,cy+d.y*.16,rx*.68,ry*.76);}
+          else{oval(cx,cy,rx,ry);oval(cx-rx*.49,cy+ry*.12,rx*.62,ry*.79);oval(cx+rx*.49,cy-ry*.12,rx*.62,ry*.79);}
+        };
+        for(const {x,y} of occupiedCells56()){
+          const cell=state.grid[y]?.[x];
+          if(!cell||cell.partOf||isRoadType(cell.type)||isMovingOriginCell(x,y)||hideUtilityBuilding(cell))continue;
+          if(cell.construction&&cell.construction.progress<.25)continue;
+          if(cell.type==='forest'){const p=gridToIso(x,y);treeShadow(p.x,p.y-SIDEWALK_ELEV,treeVariant162(cell,x,y));continue;}
+          if(treePlacementMode171()&&!isNaturalTreeCell(cell)&&!isDecorEntity(cell.type))continue;
+          const sz=cell.w&&cell.h?{w:cell.w,h:cell.h}:getBuildingFootprint(cell.type,cell.variant,cell.rot||0);
+          const height=buildingHeight68(cell,x,y)*(cell.construction?Math.max(.25,Math.min(1,cell.construction.progress)):1);
+          if(!Number.isFinite(height)||height<=0||!sz||!Number.isFinite(sz.w)||!Number.isFinite(sz.h)||sz.w<1||sz.h<1)continue;
+          // V446: actual footprint and height; use the same hull for rotated and generated buildings.
+          const t=cell.type;
+          const inset=t==='forest'||t==='tree'?.26:t==='water_tower'?.29:t==='landmark_bitexco'||t==='landmark_vietcombank'?.15:t==='tile_house'?.13:.075;
+          const shift227=curbOffset227(cell,x,y),u0=x-.5+inset+shift227.dx,u1=x+sz.w-.5-inset+shift227.dx,v0=y-.5+inset+shift227.dy,v1=y+sz.h-.5-inset+shift227.dy;
+          const ring=cell.pose?buildingPlan(x,y,sz.w,sz.h,{...cell.pose,...shift227},cell.rot||0,cell.type).ring:[[u0,v0],[u1,v0],[u1,v1],[u0,v1]];
+          grounded445(ring,height);
+        }
+        // Procedural island houses are not grid entities; use their actual polygon
+        // and the same floor counts/heights as islands432.sprite.
+        if(state.colorMode)for(const lot of islandCache432.lots)for(const it of lot.items){
+          if(!['tube','tile','shop','prow','coffee','kiosk'].includes(it.type))continue;
+          const floors=it.type==='tile'||it.w<.8?1:it.type==='tube'?3:2;
+          const height=floors*17+(it.type==='tile'?8:0);
+          const ring=['coffee','kiosk','shop'].includes(it.type)?it.ring.map(([x,y])=>[it.p[0]+(x-it.p[0])*.87,it.p[1]+(y-it.p[1])*.87]):it.ring;
+          grounded445(ring,height);
+        }
+        for(const it of hnDecor430())if(it.kind==='hn_tree'){
+          const m=treeMetrics169(it.variant),k=it.scale,d=projected(m.h*k*.72),rx=m.w*k*.42,ry=Math.max(1.4,m.w*k*.22);
+          bar(it.x,it.y,d.x,d.y,Math.max(.65,m.h*k*.028));
+          for(let j=0;j<8;j++){const v=hnHash430(it.seed%10000,j),angle=j*Math.PI/4;
+            oval(it.x+d.x+Math.cos(angle)*rx*.65,it.y+d.y+Math.sin(angle)*ry*.66,rx*(.26+(v%5)*.028),ry*(.30+(v%7)*.027));}
+        }
+        for(const f of state.streetFixtures||[]){
+          if(f.kind==='forest'){
+            if(movingTree165()&&f===state.movingFrom.treeFixture)continue;
+            const a=curbTreeAnchor163(f);if(a)treeShadow(a.x,a.y,treeVariant162(f,f.tx,f.ty));
+          }else if(f.kind==='utility_pole'||f.kind==='street_lamp'){
+            const a=fixtureAnchor163(f);if(!a)continue;
+            const d=projected(f.kind==='utility_pole'?23.1:19.7);
+            bar(a.x,a.y,d.x,d.y,f.kind==='utility_pole'?1.65:1.05);
+            const tip={x:a.x+d.x,y:a.y+d.y};
+            if(f.kind==='utility_pole'){
+              const u=a.dir==='x'?1:0,v=a.dir==='y'?1:0,dx=(u-v)*ISO_HW*.12,dy=(u+v)*ISO_HH*.12;
+              bar(tip.x-dx,tip.y-dy,dx*2,dy*2,1.0);
+            }else{
+              const n=streetLampNormal43(a.side),dx=(n[0]-n[1])*ISO_HW*.245,dy=(n[0]+n[1])*ISO_HH*.245;
+              bar(tip.x,tip.y,dx,dy,.95);oval(tip.x+dx,tip.y+dy,2.1,1.05);
+            }
           }
         }
+        if(cacheable464)shadowPaths464.set(bucket,path464);
       }
       // Feather once when baking, never per building or frame. Single masks avoid stacking cast shadows.
-      g.shadowColor='#354039';g.shadowBlur=themeOn420()||effectiveLevel45()>=2?0:Math.max(.5,2.2*sc);g.fill('nonzero');g.shadowBlur=0;
+      g.shadowColor='#354039';g.shadowBlur=themeOn420()||effectiveLevel45()>=2?0:Math.max(.5,2.2*sc);if(cacheable464)g.fill(path464,'nonzero');else g.fill('nonzero');g.shadowBlur=0;
       if(contact461){c.shadowColor='#30382f';c.shadowBlur=themeOn420()||effectiveLevel45()>=2?0:1.2;c.fill('nonzero');c.stroke();c.shadowBlur=0;contactKey461=footprint461;}
       rainShadowKey39=key;shadowBuilds68++;
     }
@@ -42859,7 +42879,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V463 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V464 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
@@ -43799,7 +43819,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       ((state.colorMode&&!tyMode110)||getRoadTiles().some(({x,y})=>!!state.grid[y]?.[x]?.construction)));
     if(_ryNeedsBuild){
       const stable=!structural461&&state.colorMode&&!tyMode110&&!_mvKey&&
-        !occupiedCells56().some(({x,y})=>state.grid[y]?.[x]?.construction);
+        !sites464().length;
       if(!stable){
         if(otherYard461)otherYard461.width=0;
         otherYard461=null;
@@ -44611,7 +44631,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   /** Cập nhật tiến độ các công trình đang thi công & hiệu ứng bụi */
   function updateConstructionSites(simDt, rawDt) {
     let finishedAny = false;
-    for (const {x:cx,y:cy} of occupiedCells56()) {
+    for (const {x:cx,y:cy} of sites464()) {
         const cc = state.grid[cy][cx];
         if (cc && cc.construction) {
           cc.construction.progress += simDt / (cc.construction.duration || CONFIG.sim.defaultBuildDuration);
