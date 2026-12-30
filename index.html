@@ -3943,9 +3943,9 @@ html body #game-wrap #inspector.utility99 #insp-manip98.guide-compact103 button:
         <button class="hud-btn" id="set-lang-btn">Tiếng Việt</button>
       </div>
       <div class="menu-row">
-        <div><b id="set-theme420-lbl">Theme</b><div style="font-size:11px">Màu bản đồ · đổi tức thì</div></div>
+        <div><b id="set-theme420-lbl">Theme</b><div style="font-size:11px">Ánh nắng vàng kem · bóng râm dịu</div></div>
         <div id="theme420" role="group" aria-label="Theme" style="display:inline-flex;flex-wrap:wrap;justify-content:flex-end;gap:2px;max-width:100%">
-          <button type="button" class="hud-btn" data-theme420="classic" aria-pressed="true">Hiện tại</button><button type="button" class="hud-btn" data-theme420="crisp" aria-pressed="false">Trong trẻo</button><button type="button" class="hud-btn" data-theme420="sc4" aria-pressed="false">SimCity 4</button><button type="button" class="hud-btn" data-theme420="warm_sun" aria-pressed="false">Nắng ấm</button>
+          <span class="hud-btn active" aria-label="Theme: Nắng ấm">☀ Nắng ấm</span>
         </div>
       </div>
       <div class="menu-row">
@@ -5161,12 +5161,12 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   function threeTapStage399(first,middle,straight=false){return !first?0:!middle&&!straight?1:2;}
   if(window.__phoMenuRedirect378)return;
 
-  // V420: visual themes only. Classic always returns the original paint verbatim.
-  const THEMES=Object.freeze({"classic":{"label":"Hiện tại","ink":"#5A4A3F","grass":"#8FBC6D","grassDark":"#75A65A","grassLight":"#B4CE9E","road":"#59636F","roadNight":"#48525E","laneRoad":"#626970","deck":"#626970","rail":"#EDE9DF","yellow":"#E2BD75","pier":"#C4BDB0","pierDark":"#A29B8E","pave":"#D9D2C5","curb":"#B8B2A6","water":"#8EB9C2","bank":"#D4CEC0","sand":"#D6C6AE","shadow":"rgba(53,64,57,.23)","bridgeShadow":"rgba(35,39,51,.17)"},"crisp":{"label":"Trong trẻo","ink":"#1D2430","grass":"#83A16B","grassDark":"#6E8A58","grassLight":"#92B078","road":"#3E4654","deck":"#4F5A6B","rail":"#E6ECF2","yellow":"#F2D06B","pier":"#B5BFCC","pierDark":"#8692A2","pave":"#CFD6DE","curb":"#B2BCC7","buildings":["#DF8060","#DC96A2","#7FAD8E","#7DA6C9","#ECE3CE","#E6C46A"],"sun":"rgba(255,247,224,.08)","shade":"rgba(36,48,74,.22)","shadow":"rgba(38,51,79,.26)","bridgeShadow":"rgba(30,42,68,.36)","cars":["#F4F7FA","#F2C14E","#DC5D4C","#5A93C7","#58B088"],"water":"#7AA2C7","bank":"#DCEBF5","sand":"#DFCFA9","grid":"rgba(29,36,48,.45)","idleGrid":"rgba(29,36,48,.025)"},"sc4":{"label":"SimCity 4","ink":"#1B222E","grass":"#738663","grassDark":"#5D6E4F","grassLight":"#869974","road":"#373D47","deck":"#464E5B","rail":"#D6DCE5","yellow":"#D9B85B","pier":"#BFC5CE","pierDark":"#8D95A2","pave":"#BFC5CE","curb":"#9CA4B0","buildings":["#A86E5C","#C7BCA8","#859488","#7A8999","#D4D7DC","#6B838E"],"sun":"rgba(255,248,232,.10)","shade":"rgba(36,46,68,.32)","shadow":"rgba(34,44,66,.32)","bridgeShadow":"rgba(28,37,58,.42)","cars":["#EAEFF5","#DFB758","#C45B4D","#5B86AD","#A7B1BD"],"water":"#7B96B2","bank":"#CFDCE8","sand":"#D2C4A6","grid":"rgba(27,34,46,.38)","idleGrid":"rgba(27,34,46,.025)"},"warm_sun":{"label":"Nắng ấm","strokeScale":0.79,"lineCap":"round","lineJoin":"round","ink":"#3A2E2A","detailInk":"#5E5044","detailAlpha":0.38,"grass":"#97AD6B","grassDark":"#7F9657","grassLight":"#ADC07F","parkGrass":"#8EB06D","road":"#4A4952","roadNight":"#4A4952","laneRoad":"#4A4952","deck":"#5B5A66","rail":"#FAF3E3","yellow":"#F2CE72","pier":"#DDD2BE","pierDark":"#AFA392","pave":"#E6DCC9","curb":"#C8BCA6","buildings":["#DF8668","#E39FA0","#8DB292","#8AB0C6","#F3E7CB","#EAC975"],"sun":"rgba(255,240,198,.14)","shade":"rgba(74,66,98,.20)","shadow":"rgba(70,62,92,.24)","bridgeShadow":"rgba(58,52,82,.34)","cars":["#FAF5EA","#F4C858","#D96250","#66A5B8","#78B584"],"water":"#7EB0B8","bank":"#EFEADC","sand":"#E8D4B0","grid":"rgba(94,80,68,.38)","idleGrid":"rgba(94,80,68,.035)","sunlight":"#FFE8B4","sunlightAlpha":0.045}});
+  // V425: Nắng ấm is the only visual theme; old preferences are migrated.
+  const THEMES=Object.freeze({"warm_sun":{"label":"Nắng ấm","strokeScale":0.79,"lineCap":"round","lineJoin":"round","ink":"#57483C","detailInk":"#776651","detailAlpha":0.4,"grass":"#9CB473","grassDark":"#819953","grassLight":"#B5C783","parkGrass":"#A5B879","road":"#918A7D","roadNight":"#777581","laneRoad":"#918A7D","deck":"#85838A","rail":"#FFF5DD","yellow":"#EFC16B","pier":"#E3D4B9","pierDark":"#B2A99F","pave":"#E5D8BD","curb":"#BDB19C","buildings":["#C88059","#E1A99A","#91A981","#8DA9BA","#F0DFC1","#E4C37E"],"sun":"rgba(255,225,165,.24)","shade":"rgba(96,106,124,.28)","shadow":"rgba(99,105,119,.32)","bridgeShadow":"rgba(89,96,112,.32)","cars":["#FAF5EA","#EBC264","#C96E53","#79A7B3","#83A97C"],"water":"#84B3B8","bank":"#EFE2C8","sand":"#E8D4B0","grid":"rgba(94,80,68,.38)","idleGrid":"rgba(94,80,68,.035)","sunlight":"#FFE8B4","sunlightAlpha":0.018}});
   const THEME_KEY420='phonho_visual_theme_v1';
-  let themeId420='classic',classicColor420=true;
-  try{const stored=localStorage.getItem(THEME_KEY420);if(Object.hasOwn(THEMES,stored))themeId420=stored;}catch(_){}
-  const themeOn420=()=>themeId420!=='classic';
+  const themeId420='warm_sun';
+  try{localStorage.setItem(THEME_KEY420,themeId420);}catch(_){}
+  const themeOn420=()=>true;
   const warmSun424=()=>themeId420==='warm_sun';
   const warmWidth424=w=>warmSun424()?w*THEMES.warm_sun.strokeScale:w;
   const warmPaint424=(role,original)=>warmSun424()?THEMES.warm_sun[role]:original;
@@ -5201,10 +5201,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     else{
       let h=0;if(delta){h=hi===r?((g-b)/delta+6)%6:hi===g?(b-r)/delta+2:(r-g)/delta+4;h*=60;}
       let i=delta<21?4:h<17||h>=345?0:h<43?(L>195?1:0):h<75?5:h<172?2:h<263?3:1;
-      if(themeId420==='sc4'&&i===5)i=1;
+      // Warm sunlight keeps the original material family.
       const target=themeHex420(t.buildings[i]),tl=(Math.max(...target)+Math.min(...target))/2;
       const sourceBase=i===0?155:i===1?203:i===2?170:i===3?170:i===4?198:200;
-      const offset=(L-sourceBase)*(themeId420==='sc4'?.72:.83);
+      const offset=(L-sourceBase)*.83;
       out=rgba(target.map(x=>x+offset),a);
     }
     if(themePaintMemo420.size<4096)themePaintMemo420.set(key,out);
@@ -5246,23 +5246,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     return c;
   }
   function syncTheme420(){
-    for(const b of document.querySelectorAll('[data-theme420]')){const on=b.dataset.theme420===themeId420;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));}
-    for(const id of ['set-color-btn','btn-color-bl']){const b=document.getElementById(id);if(b){b.disabled=themeOn420();b.title=themeOn420()?'Chế độ đen trắng chỉ dùng với Hiện tại':'';}}
-  }
-  function setTheme420(id){
-    if(!Object.hasOwn(THEMES,id)||id===themeId420)return;
-    if(themeId420==='classic')classicColor420=state.colorMode;
-    themeId420=id;state.colorMode=id==='classic'?classicColor420:true;themePaintMemo420.clear();
-    try{localStorage.setItem(THEME_KEY420,id);}catch(_){}
-    // Only invalidate rendered assets; never reset city/camera/road geometry.
-    clearBuildingSpriteCache();for(const list of cache192.values())list.length=0;
-    bitexcoSkins202.clear();bankSprites145.clear();trafficArt.clear();vehicleSpriteCache.clear();
-    sprites185.clear();streetLifeSprites.clear();streetLifeItems=null;parkingCache43=null;parkingObstacleCache43=null;poleSprites.clear();rcSprites.clear();islandSprites.clear();
-    treeSprites162.clear();swTreeSprites.fill(null);propArt47.clear();roadDecorCache49.clear();
-    shore201.atlas.clear();shore201.ref=null;shore201.canvas=null;shore201.nightCanvas=null;
-    updateWater201();valleyBgCache=null;gridCache277=null;cachedPaperPattern=null;rainShadowKey39='';
-    bridgeShadow72=null;render._skyKey47='';scene57.cache.clear();scene57.seen.clear();scene57.bytes=0;
-    hideLayer65();roadYardDirty=true;dirty313=true;updateHUD();syncTheme420();
+    for(const id of ['set-color-btn','btn-color-bl']){
+      const b=document.getElementById(id);
+      if(b){b.disabled=true;b.style.display='none';if(id==='set-color-btn')b.closest('.menu-row')?.style.setProperty('display','none');}
+    }
   }
 
   const worldParams378=new URLSearchParams(location.search), worldRequest378=worldParams378.get('world');
@@ -5334,7 +5321,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V424 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V425 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -21925,7 +21912,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         weather: state.weather,
         expandIdx: state.expandIdx,
         muted: state.muted,
-        colorMode: themeOn420()?classicColor420:state.colorMode,
+        colorMode: true,
       showFps: !!state.showFps,
         lang: state.lang,
         unlocked: state.unlocked,
@@ -22740,7 +22727,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   window.addEventListener('error', (e) => {
     if (window.__showRuntimeErr) window.__showRuntimeErr(e.error || { message: e.message, lineno: e.lineno }, 'onerror');
   });
-  const SPRITE_CACHE_VERSION = 182;
+  const SPRITE_CACHE_VERSION = 183;
   function clearBuildingSpriteCache() {
     buildingSpriteCache.clear();
     noirBuildings138.clear();noirBuildingBytes138=0;noirBuildingLimit138=noirBase149;diagAdd148('clear149');
@@ -39302,7 +39289,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const light=cozyLight(state.timeOfDay),rain=state.weather==='rain',cloud=state.weather==='cloudy';
     // V415: readable diffuse shadows even under rain, with a separate contact mask.
     const alpha=light.day*(rain?.10:cloud?.15:themeOn420()?themeRgb420(THEMES[themeId420].shadow)[3]:.23+.035*(1-light.sun));
-    const contactAlpha=light.day*(rain?.10:warmSun424()?themeRgb420(THEMES.warm_sun.shadow)[3]:.15)+light.night*.055;
+    const contactAlpha=light.day*(rain?.10:cloud?.12:.17)+light.night*.055;
     if(alpha<=.001&&contactAlpha<=.001)return;
     // Equal sun elevations share geometry, including the long plateau around noon.
     const bucket=rain?0:cloud?1:2+Math.round(10*(1-light.sun));
@@ -39322,7 +39309,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       // Every contour has identical winding: one opaque fill prevents overlapping shadows becoming darker.
       const append=(u,v,move=false)=>{const p=gridToIso(u,v);if(move)g.moveTo(p.x,p.y);else g.lineTo(p.x,p.y);};
       // All contours are appended to the same opaque mask, so overlaps cannot darken twice.
-      const reach=bucket===0?.12:bucket===1?.19:.34+.025*(bucket-2);
+      const reach=bucket===0?.12:bucket===1?.19:.83+.055*(bucket-2);
       const du=reach/ISO_HW,dv=-.24*du;
       const projected=h=>({x:(du-dv)*h*ISO_HW,y:(du+dv)*h*ISO_HH});
       const oval=(x,y,rx,ry)=>{g.moveTo(x+rx,y);g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.closePath();};
@@ -43478,7 +43465,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         ctx.fillStyle="#152044";ctx.fillRect(0,0,vw,vh);ctx.restore();
       }
       const [r,g,b,a]=goldenGrade68(state.timeOfDay,lighting,state.weather,state.colorMode);
-      if(warmSun424()&&state.colorMode){const t=THEMES.warm_sun;const sunAlpha=t.sunlightAlpha*lighting.day*(state.weather==='rain'?.35:state.weather==='cloudy'?.65:1);if(sunAlpha>.001){ctx.save();ctx.globalCompositeOperation='source-over';ctx.globalAlpha=sunAlpha;ctx.fillStyle=t.sunlight;ctx.fillRect(0,0,vw,vh);ctx.restore();}}
+      if(warmSun424()&&state.colorMode&&lighting.day>.001){const t=THEMES.warm_sun;const sunAlpha=t.sunlightAlpha*lighting.day*(state.weather==='rain'?.25:state.weather==='cloudy'?.45:1);if(sunAlpha>.001){ctx.save();ctx.globalCompositeOperation='source-over';ctx.globalAlpha=sunAlpha;ctx.fillStyle=t.sunlight;ctx.fillRect(0,0,vw,vh);ctx.restore();}}
       else if(a>.003){ctx.save();ctx.fillStyle=`rgba(${r},${g},${b},${a})`;ctx.fillRect(0,0,vw,vh);ctx.restore();}
     }
     add56('env',env57);
@@ -48426,7 +48413,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     initShops192();
     initWater201();
     const loaded = loadGame();
-    classicColor420=state.colorMode;if(themeOn420())state.colorMode=true;
+    state.colorMode=true;
     if(skylineShowcase175&&!loaded){createSkyline175();saveGame();}
     if(skylineShowcase175&&loaded){
       try{const key=SAVE_KEY+'_before_v176';if(!localStorage.getItem(key))localStorage.setItem(key,localStorage.getItem(SAVE_KEY));}catch(_){}
@@ -48619,7 +48606,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       updateHUD();
       saveGame();
     });
-    syncTheme420();document.querySelectorAll('[data-theme420]').forEach(b=>b.addEventListener('click',()=>{setTheme420(b.dataset.theme420);}));
+    syncTheme420();
     document.getElementById('set-color-btn').addEventListener('click', () => {
       ensureAudio(); playSfx('click');
       state.colorMode = !state.colorMode;
