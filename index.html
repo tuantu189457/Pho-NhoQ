@@ -5343,7 +5343,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V452 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V453 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -18633,19 +18633,40 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         }
       }
     }
+    // V453: cache sidewalk-only paths; cut gaps at other road surfaces.
+    let sidewalkRoutes453=null;
+    function walkRoutes453(){
+      const ref=state.lanes237,rev=trafficRoadRevision38;
+      if(sidewalkRoutes453?.ref===ref&&sidewalkRoutes453.rev===rev)return sidewalkRoutes453;
+      const routes=[];let roadLength=0;
+      for(const s of ref){if(!townStreet(s))continue;
+        const g=streetStrip(s,sourcePoint247,spanLength246(s));if(!g||g.total<1.15)continue;
+        roadLength+=g.total;const offset=(g.outer+g.curb)*.5;
+        for(const side of [-1,1]){
+          let pts=[],cum=[0];const flush=()=>{if(pts.length>1&&cum.at(-1)>.65)routes.push({pts,cum,length:cum.at(-1)});pts=[];cum=[0];};
+          const steps=Math.max(1,Math.ceil((g.total-.9)/.12));
+          for(let i=0;i<=steps;i++){const q=roadSample(g,.45+(g.total-.9)*i/steps),p=[q.p[0]+q.n[0]*offset*side,q.p[1]+q.n[1]*offset*side];
+            if(streetMarkBlocked419(s,p)){flush();continue;}
+            if(pts.length)cum.push(cum.at(-1)+Math.hypot(p[0]-pts.at(-1)[0],p[1]-pts.at(-1)[1]));pts.push(p);
+          }flush();
+        }
+      }
+      return sidewalkRoutes453={ref,rev,routes,roadLength};
+    }
     function spawn(graph,max){
       if(!graph||!state.lanes237.length||vehicles.length>=max)return;
       const pool=graph.singlePool ??= graph.lanes.filter(a=>a.s);
-      if(!pool.length||vehicles.filter(v=>v._curve220?.leg.s).length>=Math.ceil(pool.length/5))return;
-      const sources=pool.filter(a=>a.source);
-      const choices=sources.length?sources:pool;
-      const l=choices[Math.floor(Math.random()*choices.length)],q=l.sample(0);
+      const total=graph.retroLength453??=(pool.reduce((n,a)=>n+a.length,0));
+      const streetPool=graph.retroStreets453??=pool.filter(a=>townStreet(a.s));
+      if(!pool.length||vehicles.filter(v=>v._curve220?.leg.s).length>=Math.min(max,Math.max(1,Math.ceil(total/3.1))))return;
+      const choices=streetPool.length&&Math.random()<.82?streetPool:pool;
+      const l=choices[Math.floor(Math.random()*choices.length)],initial=Math.random()*.8+.1,q=l.sample(initial);
       if(vehicles.some(v=>{
         const p=trafficPose(v,false);
         return Math.abs((p.h||0)-q.h)<.55&&Math.hypot(q.gx-p.gx,q.gy-p.gy)<.5;
       }))return;
       const spec=_pickVehicleSpec(true),v={...spec,kind:spec.vKind};
-      curveTrafficSet220(v,graph,l);vehicles.push(v);
+      curveTrafficSet220(v,graph,l);v.t=initial;v.tx=v.nx=Math.round(q.gx);v.ty=v.ny=Math.round(q.gy);vehicles.push(v);
     }
     // Reserve the common exit for the straightest approach. Break ties
     // by arrival distance and stable vehicle order, never by random retries.
@@ -18751,7 +18772,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     return {islandDeck432:s=>{
       const g=streetStrip(s,sourcePoint247,spanLength246(s)),w=width(s)/2+.12;
       return [...stripFaces(g,w),...curveCaps219(g,w)];
-    },streetStrip:s=>streetStrip(s,sourcePoint247,spanLength246(s)),metroClear390,paintPins381,paintLens367,dragLayer355:()=>!!activeDraft.layer,priority340,halfGrid,buildGridVisible360,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,onHighway,pedestrianBlocked,parallel,drawer,streetOpen411,reset,tap,paint,ghost,rise,normalize,cleanTunnelSave380,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,eraseArea377,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
+    },streetStrip:s=>streetStrip(s,sourcePoint247,spanLength246(s)),metroClear390,paintPins381,paintLens367,dragLayer355:()=>!!activeDraft.layer,priority340,halfGrid,buildGridVisible360,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,onHighway,pedestrianBlocked,walkRoutes453,parallel,drawer,streetOpen411,reset,tap,paint,ghost,rise,normalize,cleanTunnelSave380,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,eraseArea377,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
   })();
 
   function curveDrawer215(grid){
@@ -25841,17 +25862,23 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
 
   function syncEntities(dt) {
     const roads = getRoadTiles();
-    if (roads.length === 0 && !state.lanes237.length) {
+    if (roads.length === 0 && !state.lanes237.length && !state.curveRoads?.length) {
       citizens = [];
       vehicles = [];
       return;
     }
     const curveGraph220=curveTrafficGraph220(),walkGraph221=curveTrafficGraph220(true);
     trafficPrune(citizens,walkGraph221); trafficPrune(vehicles,curveGraph220);
-    const maxWalkers = Math.min(TRAFFIC_V7.maxPeople, Math.max(4, Math.floor(Math.sqrt(state.pop) * 1.4)));
+    const street453=lanes237.walkRoutes453(),streetWalk=street453.routes;
+    const maxWalkers=Math.min(TRAFFIC_V7.maxPeople,Math.max(4,Math.ceil((roads.length+street453.roadLength)*.28),Math.floor(Math.sqrt(state.pop)*1.7)));
+    const streetTarget=streetWalk.length?Math.min(maxWalkers,Math.max(2,Math.round(maxWalkers*street453.roadLength/Math.max(1,roads.length+street453.roadLength)))):0;
+    let streetCount=citizens.filter(c=>c._street453).length;
+    while(streetCount>streetTarget){const i=citizens.findIndex(c=>c._street453);citizens.splice(i,1);streetCount--;}
+    while(streetCount<streetTarget){const route=streetWalk[streetCount%streetWalk.length];if(citizens.length>=maxWalkers){const i=citizens.findIndex(c=>!c._street453);if(i<0)break;citizens.splice(i,1);}
+      const c={_street453:{cache:street453,route,dist:Math.random()*route.length,dir:Math.random()<.5?1:-1},spd:.38+Math.random()*.20,phase:Math.random()*6.28,hairStyle:['short','nonla','cap','bun','ponytail'][streetCount%5],outfitStyle:streetCount%3===0?'shirt':'tee',topCol:TRAFFIC_V7.shirts[streetCount%5]};citizens.push(c);streetCount++;}
     // V178: Noir adds 25% total vehicles, within the existing spawn/spacing and render LOD rules.
     const noirDensity178=tyMode110?1.25:1;
-    const targetVehicles = Math.min(Math.round(TRAFFIC_V7.maxCars*noirDensity178), Math.max(roads.length >= 2 || state.lanes237.length ? 1 : 0, Math.floor(((state.pop * 0.16) + (state.counts.commercial || 0) * 0.5 + (state.counts.factory || 0) * 0.7)*noirDensity178)));
+    const targetVehicles=Math.min(Math.round(TRAFFIC_V7.maxCars*noirDensity178),Math.max(roads.length>=2||state.lanes237.length?1:0,Math.ceil((roads.length+street453.roadLength)*.32),Math.floor(((state.pop*.16)+(state.counts.commercial||0)*.5+(state.counts.factory||0)*.7)*noirDensity178)));
 
     while (roads.length && citizens.length < maxWalkers) {
       // Spread walkers evenly across distinct road tiles (prefer least-occupied tiles)
@@ -25924,6 +25951,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
 
     for(let ci=citizens.length-1;ci>=0;ci--){
       const c=citizens[ci];
+      if(c._street453){const w=c._street453;w.dist+=dt*c.spd*w.dir;if(w.dist>=w.route.length){w.dist=w.route.length;w.dir=-1;}else if(w.dist<=0){w.dist=0;w.dir=1;}c.phase+=dt*7;continue;}
       if(lanes237.pedestrianBlocked(c,dt)){citizens.splice(ci,1);continue;}
       if(c._curve220){c.phase+=dt*7;curveTrafficAdvance220(c,dt,state.weather==='rain'?.85:1,null,[]);continue;}
       c.t += dt * c.spd * (state.weather === 'rain' ? 0.85 : 1) / trafficGetPath(c,true).length;
@@ -39499,89 +39527,29 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     return `rgb(${r},${g},${b})`;
   }
 
+  // V453: everyday 1990s fleet, using the existing directed traffic simulation.
   function _pickVehicleSpec(allowCars) {
-    const raw=Math.random();
-    // Preserve the ordinary fleet mix; Noir slightly favors cars over two-wheelers.
-    const r=tyMode110&&allowCars?(raw<.576?raw*.60/.576:.60+(raw-.576)*.40/.424):raw;
-    if (!allowCars) {
-      if (r < 0.80) {
-        const vr = Math.random();
-        return {
-          isMoto: true,
-          vKind: 'scooter',
-          vColor: VEH_SCOOTER_COLS[Math.floor(Math.random() * VEH_SCOOTER_COLS.length)],
-          vVariant: vr < 0.50 ? 0 : (vr < 0.78 ? 1 : 2), // 0: 1 rider, 1: 2 riders, 2: shipper
-          vShirt: VEH_SHIRT_COLS[Math.floor(Math.random() * VEH_SHIRT_COLS.length)],
-          vHelmet: VEH_HELMET_COLS[Math.floor(Math.random() * VEH_HELMET_COLS.length)],
-          spd: 1.15 + Math.random() * 0.45
-        };
-      }
-      return {
-        isMoto: true,
-        vKind: 'bicycle',
-        vColor: (Math.random() < 0.5 ? '#C77E72' : '#7FA59F'),
-        vVariant: Math.random() < 0.5 ? 0 : 1,
-        vShirt: VEH_SHIRT_COLS[Math.floor(Math.random() * VEH_SHIRT_COLS.length)],
-        vHelmet: '#5A4A3F',
-        spd: 0.72 + Math.random() * 0.22
-      };
+    const choose=a=>a[Math.floor(Math.random()*a.length)];
+    const r=Math.random(),moto=!allowCars||r<(tyMode110?.35:.43);
+    if(moto){
+      const k=Math.random(),vKind=k<.48?'cub':k<.72?'scooter':k<.86?'bicycle':'classic_moto';
+      return {isMoto:true,vKind,vColor:choose(VEH_SCOOTER_COLS),vVariant:0,
+        vShirt:choose(VEH_SHIRT_COLS),vHelmet:choose(VEH_HELMET_COLS),
+        spd:vKind==='bicycle'?.72+Math.random()*.22:1.08+Math.random()*.42};
     }
-    if (r < 0.50) {
-      const vr = Math.random();
-      return {
-        isMoto: true,
-        vKind: 'scooter',
-        vColor: VEH_SCOOTER_COLS[Math.floor(Math.random() * VEH_SCOOTER_COLS.length)],
-        vVariant: vr < 0.48 ? 0 : (vr < 0.76 ? 1 : 2),
-        vShirt: VEH_SHIRT_COLS[Math.floor(Math.random() * VEH_SHIRT_COLS.length)],
-        vHelmet: VEH_HELMET_COLS[Math.floor(Math.random() * VEH_HELMET_COLS.length)],
-        spd: 1.18 + Math.random() * 0.48
-      };
-    }
-    if (r < 0.60) {
-      return {
-        isMoto: true,
-        vKind: 'bicycle',
-        vColor: (Math.random() < 0.5 ? '#C77E72' : '#7FA59F'),
-        vVariant: Math.random() < 0.5 ? 0 : 1,
-        vShirt: VEH_SHIRT_COLS[Math.floor(Math.random() * VEH_SHIRT_COLS.length)],
-        vHelmet: '#5A4A3F',
-        spd: 0.72 + Math.random() * 0.22
-      };
-    }
-    if (r < 0.72) {
-      return {
-        isMoto: false,
-        vKind: 'hatchback',
-        vColor: VEH_HATCH_COLS[Math.floor(Math.random() * VEH_HATCH_COLS.length)],
-        vVariant: 0, vShirt: '', vHelmet: '',
-        spd: 1.12 + Math.random() * 0.42
-      };
-    }
-    if (r < 0.78) {
-      return { isMoto: false, vKind: 'sedan', vColor: '#9EC298', vVariant: 0, vShirt: '', vHelmet: '', spd: 1.15 + Math.random() * 0.40 };
-    }
-    if (r < 0.84) {
-      return { isMoto: false, vKind: 'taxi', vColor: '#8BC482', vVariant: 0, vShirt: '', vHelmet: '', spd: 1.22 + Math.random() * 0.42 };
-    }
-    if (r < 0.89) {
-      return { isMoto: false, vKind: 'van', vColor: '#ECD58A', vVariant: 0, vShirt: '', vHelmet: '', spd: 0.98 + Math.random() * 0.30 };
-    }
-    if (r < 0.93) {
-      return { isMoto: false, vKind: 'truck', vColor: '#92B9CF', vVariant: 0, vShirt: '', vHelmet: '', spd: 0.88 + Math.random() * 0.28 };
-    }
-    if (r < 0.97) {
-      return { isMoto: false, vKind: 'bagac', vColor: '#D98D74', vVariant: 0, vShirt: '#9BB5A2', vHelmet: '#E8DEC8', spd: 0.84 + Math.random() * 0.26 };
-    }
-    return { isMoto: false, vKind: 'minibus', vColor: '#E6B3A8', vVariant: 0, vShirt: '', vHelmet: '', spd: 0.92 + Math.random() * 0.25 };
+    const kinds=['retro_sedan','retro_sedan','hatchback','hatchback','wagon','taxi','pickup','van','minibus','truck','bagac','retro_sedan'];
+    const vKind=choose(kinds),large=['minibus','truck','van','bagac'].includes(vKind);
+    const paints=['#E5DCC8','#9DB6B8','#B2B6A8','#C18F80','#C9C3AD','#A0B6CA'];
+    return {isMoto:false,vKind,vColor:vKind==='taxi'?'#E6CB80':choose(paints),vVariant:0,
+      vShirt:'#B5C5B2',vHelmet:'#E8DEC8',spd:(large?.88:1.12)+Math.random()*.28};
   }
 
 // PHO NHO — Traffic V7. Insert inside the game's main script/IIFE.
 // Uses the existing road graph, ISO_HW/ISO_HH, state, and drawList.
 const TRAFFIC_V7 = {
   lane: .13, alleyLane: .085, walk: .37, alleyWalk: .335,
-  scale: .6084, personScale: .5256, vehicleRatio: .78, personRatio: .73, lodZoom: .67, cacheLimit: 192,
-  maxCars: 28, maxPeople: 18, gap: .40,
+  scale: .6084, personScale: .5256, vehicleRatio: .78, personRatio: .73, lodZoom: .67, cacheLimit: 256,
+  maxCars: 42, maxPeople: 32, gap: .40,
   pen: '#786455', rubber: '#665B53', glass: '#B9D2D6',
   skin: '#F2CDB0', hair: '#695044',
   paint: ['#E8DCC5','#A9C7AD','#EBD39A','#A9CBDD','#E4AEA3'],
@@ -39590,7 +39558,7 @@ const TRAFFIC_V7 = {
 const trafficArt = new Map();
 const trafficPaths = new WeakMap();
 const trafficK = TRAFFIC_V7;
-function trafficPrune(list,graph=null){for(let i=list.length-1;i>=0;i--){const e=list[i];if(e._curve220){if(e._curve220.graph!==graph||e._curve220.done)list.splice(i,1);continue;}const a=bridgeInfo72(e.tx,e.ty),b=bridgeInfo72(e.nx,e.ny);if(!trafficRoad(e.tx,e.ty)||!trafficRoad(e.nx,e.ny)||((e.tx!==e.nx||e.ty!==e.ny)&&(diagAxis204(diagCell204(e.tx,e.ty))||diagAxis204(diagCell204(e.nx,e.ny)))&&!diagNeighbor204(e.tx,e.ty,e.nx,e.ny))||(a&&(a.h?e.ty!==e.ny:e.tx!==e.nx))||(b&&(b.h?e.ty!==e.ny:e.tx!==e.nx)))list.splice(i,1);}}
+function trafficPrune(list,graph=null){for(let i=list.length-1;i>=0;i--){const e=list[i];if(e._street453){if(e._street453.cache!==lanes237.walkRoutes453())list.splice(i,1);continue;}if(e._curve220){if(e._curve220.graph!==graph||e._curve220.done)list.splice(i,1);continue;}const a=bridgeInfo72(e.tx,e.ty),b=bridgeInfo72(e.nx,e.ny);if(!trafficRoad(e.tx,e.ty)||!trafficRoad(e.nx,e.ny)||((e.tx!==e.nx||e.ty!==e.ny)&&(diagAxis204(diagCell204(e.tx,e.ty))||diagAxis204(diagCell204(e.nx,e.ny)))&&!diagNeighbor204(e.tx,e.ty,e.nx,e.ny))||(a&&(a.h?e.ty!==e.ny:e.tx!==e.nx))||(b&&(b.h?e.ty!==e.ny:e.tx!==e.nx)))list.splice(i,1);}}
 const trafficClamp = t => Math.max(0,Math.min(1,t));
 function trafficRoad(x,y){return isRoadType(state.grid[y]?.[x]?.type);}
 function trafficOffset(x,y,dx,dy,walk,side){
@@ -39663,7 +39631,7 @@ function trafficSample(q,t){
   if(Math.abs(q.hx)+Math.abs(q.hy)<1e-6){q.hx=q.nx-q.x||1;q.hy=q.ny-q.y;}
   return q;
 }
-function trafficPose(e,walk,t=e.t){return e._curve220?e._curve220.leg.sample(trafficClamp(t)):trafficSample(trafficGetPath(e,walk),t);}
+function trafficPose(e,walk,t=e.t){if(walk&&e._street453){const {route:r,dist:d,dir}=e._street453;let lo=1,hi=r.cum.length-1;while(lo<hi){const m=(lo+hi)>>1;if(r.cum[m]<d)lo=m+1;else hi=m;}const a=r.pts[lo-1],b=r.pts[lo],f=(d-r.cum[lo-1])/Math.max(1e-9,r.cum[lo]-r.cum[lo-1]);return {gx:a[0]+(b[0]-a[0])*f,gy:a[1]+(b[1]-a[1])*f,hx:(b[0]-a[0])*dir,hy:(b[1]-a[1])*dir};}return e._curve220?e._curve220.leg.sample(trafficClamp(t)):trafficSample(trafficGetPath(e,walk),t);}
 function trafficFacing(dx,dy){return Math.abs(dx)>=Math.abs(dy)?(dx>=0?0:2):(dy>=0?1:3);}
 function trafficIndex(s){let n=0;for(let i=0;i<s.length;i++)n=(Math.imul(n,31)+s.charCodeAt(i))>>>0;return n;}
 function trafficSprite(kind,paint,shirt,hat,dir,phase,mono){
@@ -39711,11 +39679,11 @@ function trafficSprite(kind,paint,shirt,hat,dir,phase,mono){
     if(variant===0){c.beginPath();c.moveTo(A-3.5,B-8.8-bob);c.quadraticCurveTo(A-1.6,B-10.5-bob,A-.4,B-12-bob);c.quadraticCurveTo(A,B-12.4-bob,A+.5,B-12-bob);c.quadraticCurveTo(A+1.7,B-10.3-bob,A+3.5,B-8.8-bob);c.quadraticCurveTo(A,B-7.8-bob,A-3.5,B-8.8-bob);c.fillStyle='#E7D3A5';c.fill();c.strokeStyle=pen;c.lineWidth=.45;c.stroke();}
     if(variant===3){oval(A,B-9.3-bob,2.05,1.35,mono?'#C8C3B8':shirt,pen);line([A,B-8.9-bob],[A+sideSign*2.8,B-8.8-bob],pen,.65);}
     if(variant===4)oval(A-sideSign*1.8,B-9.3-bob,.85,.95,k.hair);
-  }else if(kind==='scooter'||kind==='parked_scooter'||kind==='bicycle'||kind==='bagac'){
+  }else if(['scooter','parked_scooter','bicycle','bagac','cub','classic_moto'].includes(kind)){
     const bike=kind==='bicycle',cargo=kind==='bagac';
     wheel(-3.6,0,bike?1.65:1.45);wheel(3.6,0,bike?1.65:1.45);
     if(bike){line(P(-3.6,0,1.65),P(0,0,2),col,1);line(P(0,0,2),P(2.4,0,5),col,1);line(P(-1,0,4.4),P(-3.6,0,1.65),col,.9);line(P(-1,0,4.4),P(2.4,0,5),col,.8);}
-    else{body(3.6,1.12,1.35,3.1,top,side,front);const a=P(2.55,0,3.9);oval(a[0],a[1],1.4,2.1,col,pen);}
+    else{body(3.6,kind==='classic_moto'?.88:1.12,1.35,kind==='cub'?2.65:3.1,top,side,front);const a=P(2.55,0,3.9);oval(a[0],a[1],kind==='classic_moto'?1.05:1.4,kind==='cub'?1.7:2.1,col,pen);if(kind==='cub')face([-.6,near*.7],[1.8,near*.7],2.1,3.8,'#E9E1CD');if(kind==='classic_moto')body(1.5,1.0,3.1,4.2,top,side,front);}
     const seat=P(-1.2,0,4);rr(seat[0]-1.9,seat[1]-.6,3.7,1.2,.5,k.rubber);
     if(kind!=='parked_scooter'){
     const p=P(-.7,0,4.6),h=P(.1,0,8.1),arm=P(2.9,0,5.1);
@@ -39727,20 +39695,28 @@ function trafficSprite(kind,paint,shirt,hat,dir,phase,mono){
     const lamp=P(fore?3.6:-3.6,0,3);oval(lamp[0],lamp[1],.75,.55,fore?'#FFF0BC':'#D99488');
   }else{
     const van=['van','truck','minibus','ambulance','fire','garbage'].includes(kind);
-    const l=van?7.2:6.2,w=van?2.65:2.55;
+    const pickup=kind==='pickup',truck=kind==='truck',wagon=kind==='wagon',hatch=kind==='hatchback';
+    const l=van||pickup?7.2:hatch?5.5:6.5,w=van?2.65:2.55;
+    const roofH=van?9:7.1,roofW=w*.87;
     wheel(-l*.64,near*w,1.5);wheel(l*.64,near*w,1.5);
     body(l,w,1.5,4.5,top,side,front);
-    // Sloped windshield and gently chamfered roof instead of a hollow cube.
-    const roofH=van?9:7.1, cabL=van?4.3:3.4, roofW=w*.80;
-    const lo=-cabL-.7,hi=cabL+.7;
-    const end=fore?hi:lo,roofEnd=fore?cabL-.5:-cabL+.5;
-    poly([P(lo,near*w,4.5),P(hi,near*w,4.5),P(cabL,near*roofW,roofH),P(-cabL,near*roofW,roofH)],side);
+    const rear=pickup||truck?-.25:van||wagon?-l+.65:hatch?-l+.55:-3.2;
+    const nose=pickup||truck?l-1.05:van?l-.65:3.05;
+    const roofRear=rear+.28,roofNose=nose-.65;
+    poly([P(rear,near*w,4.5),P(nose,near*w,4.5),P(roofNose,near*roofW,roofH),P(roofRear,near*roofW,roofH)],side);
+    const end=fore?nose:rear,roofEnd=fore?roofNose:roofRear;
     poly([P(end,-w,4.5),P(end,w,4.5),P(roofEnd,roofW,roofH),P(roofEnd,-roofW,roofH)],glass);
-    poly([P(-cabL,-roofW,roofH),P(cabL,-roofW,roofH),P(cabL,roofW,roofH),P(-cabL,roofW,roofH)],top);
-    for(let i=0;i<2;i++){const x=-cabL+.35+i*cabL;poly([P(x,near*w,5),P(x+cabL-.6,near*w,5),P(x+cabL-.7,near*roofW,roofH-.5),P(x+.15,near*roofW,roofH-.5)],glass,null);}
-    line(P(roofEnd,-roofW*.5,roofH-.15),P(end,-w*.5,4.8),'#F3F7EF',.65);
+    poly([P(roofRear,-roofW,roofH),P(roofNose,-roofW,roofH),P(roofNose,roofW,roofH),P(roofRear,roofW,roofH)],top);
+    const n=kind==='minibus'?3:pickup||truck?1:2;
+    for(let i=0;i<n;i++){const a=rear+.35+(nose-rear-.7)*i/n,b=rear+.35+(nose-rear-.7)*(i+1)/n-.22;
+      poly([P(a,near*w,5),P(b,near*w,5),P(b-.12,near*roofW,roofH-.5),P(a+.12,near*roofW,roofH-.5)],glass,pen,.30);
+      if(i>0)line(P(a-.12,near*w,4.5),P(a-.12,near*w,2.5),pen,.35);
+    }
+    if(pickup||truck){const bed=-l+.45,tail=rear-.18;poly([P(bed,-w*.76,4.58),P(tail,-w*.76,4.58),P(tail,w*.76,4.58),P(bed,w*.76,4.58)],'#817D70',pen,.4);if(truck){const z=8.2;face([bed,near*w],[tail,near*w],4.5,z,'#C4B39A');poly([P(bed,-w, z),P(tail,-w,z),P(tail,w,z),P(bed,w,z)],'#D7C8AE');}}
+    line(P(fore?l:-l,-w*.86,2.3),P(fore?l:-l,w*.86,2.3),'#A8A59A',.9);
     if(kind==='taxi'||kind==='police'||kind==='ambulance'||kind==='fire'){const p=P(0,0,roofH);rr(p[0]-1.5,p[1]-1.2,3,1.5,.45,kind==='taxi'?'#F8EDC6':'#D99D94');}
-    for(let i=-1;i<=1;i+=2){const p=P(fore?l:-l,i*w*.64,3.3);oval(p[0],p[1],.92,.65,fore?'#FFF1C7':'#D68B80');}
+    for(let i=-1;i<=1;i+=2){const q=fore?l:-l;poly([P(q,i*w*.64-.52,3.0),P(q,i*w*.64+.52,3.0),P(q,i*w*.64+.52,3.75),P(q,i*w*.64-.52,3.75)],fore?'#FFF1C7':'#D68B80',pen,.3);}
+
   }
   sp={canvas:cv,w:W,h:H,ax:A,ay:B};trafficArt.set(key,sp);
   if(trafficArt.size>k.cacheLimit)trafficArt.delete(trafficArt.keys().next().value);
@@ -39769,9 +39745,9 @@ function vehicleGlowSprite178(front){
 function drawNoirVehicleLights178(ctx,x,y,kind,dir,s,bob,moving,far){
   if(kind==='bicycle')return;
   const front=dir===0||dir===1;
-  const small=kind==='scooter'||kind==='bagac';
+  const small=['scooter','bagac','cub','classic_moto'].includes(kind);
   const van=['van','truck','minibus','ambulance','fire','garbage'].includes(kind);
-  const l=small?3.6:van?7.2:6.2,w=van?2.65:2.55,z=small?3:3.3;
+  const l=small?3.6:van||kind==='pickup'?7.2:kind==='hatchback'?5.5:6.5,w=van?2.65:2.55,z=small?3:3.3;
   const long=(front?l:-l),glow=far?null:vehicleGlowSprite178(front);
   const rearBrake=!front&&!moving;
   for(let i=0;i<(small?1:2);i++){
@@ -39787,7 +39763,7 @@ function drawNoirVehicleLights178(ctx,x,y,kind,dir,s,bob,moving,far){
 function trafficDrawVehicle(ctx,item,isNight,ownedState=false){
   const v=item.v,k=trafficK,kind=v.vKind||(v.isMoto?'scooter':'hatchback');
   const dx=item.dxs,dy=item.dys,dir=trafficFacing(dx/ISO_HW+dy/ISO_HH,dy/ISO_HH-dx/ISO_HW);
-  const small=kind==='scooter'||kind==='bicycle'||kind==='bagac';
+  const small=['scooter','bicycle','bagac','cub','classic_moto'].includes(kind);
   const s=k.scale, paint=v.vColor||k.paint[item.vi%k.paint.length];
   const sp=entitySprite59(v,kind,paint,v.vShirt||k.shirts[0],v.vHelmet||k.paint[0],dir,0,!state.colorMode);
   const x=item.vx,y=item.vy,len=Math.hypot(dx,dy)||1,ux=dx/len,uy=dy/len;
@@ -42592,7 +42568,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V452 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Cache '+q.hits+'/'+q.bakes);badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V453 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Cache '+q.hits+'/'+q.bakes);badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
@@ -43721,11 +43697,11 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       if(_lowGfxEnt&&(_npcIdx++)%5>=Math.round(_keep45*5))continue;
       if(!keepNPC62(c))continue;
       const q=trafficPose(c,true);
-      if(lanes237.onHighway(q.gx,q.gy))continue;
+      if(!c._street453&&lanes237.onHighway(q.gx,q.gy))continue;
       const drawX=(q.gx-q.gy)*ISO_HW,footY=(q.gx+q.gy)*ISO_HH;
       const nx=Math.round(q.gx),ny=Math.round(q.gy),nu=Math.abs(q.gx-nx),nv=Math.abs(q.gy-ny);
       const crossing=rcJunction(nx,ny)&&((nu>=.34&&nv<.24)||(nv>=.34&&nu<.24));
-      const surfaceZ=c._curve220?(junctionContains212(diagScope212().surface?.asphalt,q.gx,q.gy)?ROAD_Z:SIDEWALK_ELEV):pedestrianSurfaceZ(q.gx,q.gy);
+      const surfaceZ=c._street453?SIDEWALK_ELEV:c._curve220?(junctionContains212(diagScope212().surface?.asphalt,q.gx,q.gy)?ROAD_Z:SIDEWALK_ELEV):pedestrianSurfaceZ(q.gx,q.gy);
       const drawY=footY-surfaceZ;
       if(isVis(drawX,drawY)&&!curbActorHidden226(q.gx,q.gy,.018)){const r=trafficRecord59(dynamic59.people,c);r.sy=footY;r.kind='npc';r.c=c;r.drawX=drawX;r.drawY=drawY;r.crossing=surfaceZ<ROAD_Z+.4;r.gx=q.gx;r.gy=q.gy;r.hx=q.hx;r.hy=q.hy;drawList.push(r);}
     }
