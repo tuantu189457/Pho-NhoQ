@@ -5220,7 +5220,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V418 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V419 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -8763,7 +8763,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
             t=clamp247(t+cross(f,v)/det);k=clamp247(k+cross(f,u)/det);
           }
           const x=sourcePoint247(s,t),y=sourcePoint247(e,k);
-          if(dist(x.p,y.p)>1e-6||Math.abs(dot(x.tangent,y.tangent))>.94)continue;
+          if(dist(x.p,y.p)>1e-6)continue; // V419: detect acute municipal crossings.
           const atEnd=(q,z)=>Math.min(dist(q.p,z.from),dist(q.p,z.to))<.026;
           if(atEnd(x,s)&&atEnd(y,e))continue;
           const p=atEnd(y,e)?(k<.5?e.from:e.to):atEnd(x,s)?(t<.5?s.from:s.to):mix(x.p,y.p,.5);
@@ -8773,9 +8773,35 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       }
       return hits;
     }
+    // V419: genuine straight centerlines, including legacy straight Beziers.
+    function straightTown419(s){
+      if(!townStreet(s)||!s.arc242)return s;
+      const v=delta(s.from,s.to),L=norm(v);
+      if(L<.025)return s;
+      const d=unit(v),n=normal(d);
+      for(let i=0;i<=16;i++){
+        const q=sourcePoint247(s,i/16),offset=delta(s.from,q.p);
+        if(Math.abs(dot(offset,n))>1e-6||dot(q.tangent,d)<.999999||dot(offset,d)<-1e-6||dot(offset,d)>L+1e-6)return s;
+      }
+      const out={...s};delete out.arc242;return out;
+    }
+    // Bound permissible pavement contact by the angle at a real shared node.
+    function streetJoint419(a,b){
+      if(!townStreet(a)||!townStreet(b))return [];
+      const result=[];
+      for(const ta of [0,1])for(const tb of [0,1]){
+        const x=sourcePoint247(a,ta),y=sourcePoint247(b,tb);
+        if(dist(x.p,y.p)>1e-5)continue;
+        const u=x.tangent.map(v=>ta?-v:v),v=y.tangent.map(v=>tb?-v:v);
+        const sin=Math.sqrt(Math.max(0,(1-dot(u,v))/2));
+        if(sin<.025)continue;
+        result.push({p:x.p,reach:spacing(a,b)/sin+.12});
+      }
+      return result;
+    }
     function streetCommit411(s,exit=false){
       if(!s)return;
-      s=streetTag411(s);
+      s=straightTown419(streetTag411(s));
       if(s.roadClass==='street_alley'&&(s.h0!==0||s.h1!==0))return toast('Đường hẻm chỉ xây ở mặt đất T0');
       if(townStreet(s)&&streetStrip(s,sourcePoint247,spanLength246(s)).tight){toast('Cua quá gắt cho vỉa hè · Tăng bán kính');return;}
       delete s.rawMerge344;delete s.edgeFrom283;delete s.edgeTo283;
@@ -13662,12 +13688,12 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       }
       for(const e of parts){
         if(exempt.has(e))continue;
-        if(duplicate249(s,e)){
+        if(duplicate249(straightTown419(s),straightTown419(e))){
           const id=state.lanes237.indexOf(e),label=id>=0?'#'+(id+1):'mới #'+(parts.indexOf(e)+1);
           const n=normal(heading(s)),d=Math.max(...[e.from,e.to].map(p=>Math.abs(dot(delta(s.from,p),n))));
           return 'Trùng đốt đường · '+label+' · d='+d.toFixed(3)+' ≤ 0.020 ô';
         }
-        const overlap255=parallelSpan255(s,e);
+        const overlap255=parallelSpan255(straightTown419(s),straightTown419(e));
         if(overlap255&&!(spanLength246(s)<=2&&(joint341(s,e,link).origin||joint341(s,e,link).merge))&&!(s.approach293&&link?.receivers?.has(e))&&!(link?.tail&&link.receivers?.has(e)&&joint341(s,e,link).merge)&&overlap255.side<spacing(s,e)-.025&&overlap255.gap<MIN_OVERPASS_CLEARANCE-1e-7)
           return overlap255.gap>.15?clearanceMessage249():'Hai mặt đường chồng nhau · Đặt khít mép đường';
         if(!s.arc242&&!e.arc242&&e.h1===s.h0&&dist(e.to,s.from)<.001&&dot(heading(e),heading(s))<-.98)return 'Không thể quay đầu';
@@ -13683,7 +13709,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           if(degree>1)break;
         }
         if(!end&&reverse?.members.has(armSource))continue;
-        if(degree===1&&dot(arm,end?endDir244(s).map(x=>-x):startDir244(s))>(townStreet(s)&&townStreet(armSource) ? .94 : -.5)+1e-6)
+        if(degree===1&&!(townStreet(s)&&townStreet(armSource))&&dot(arm,end?endDir244(s).map(x=>-x):startDir244(s))>-.5+1e-6)
           return 'Góc nối quá nhọn · Cần thêm chỗ bo';
       }
       const all=built248||build([...parts,s]).lanes,segments=all.filter(l=>l.source===s);
@@ -13713,6 +13739,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           if(!nearBounds311(lb,ob,spacing(l.s,o.s)+SIDE_GAP248+.05)||dist(l.mid,o.mid)>(l.length+o.length)/2+spacing(l.s,o.s)+.30)continue;
           const joined=l.a===o.a||l.a===o.b||l.b===o.a||l.b===o.b;
           const limit=spacing(l.s,o.s),crossings=[];
+           const streetJoints419=streetJoint419(l.s,o.s);
           const zone=joint341(s,o.source,link);
           // Scope the body exemption to the selected receiver and last two tiles.
           const explicitReceiver342=!!(link?.receivers?.has(o.source)&&(link.tail||s.taper293));
@@ -13763,6 +13790,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
              crossings.push(mix(a.p,b.p,t));
           }
           const localApproach=(a,b)=>{
+            if(Math.abs(a.h-b.h)<.025&&streetJoints419.some(j=>dist(a.p,j.p)<=j.reach&&dist(b.p,j.p)<=j.reach))return true;
             // Only facing shoulders of this directed receiver may touch.
             // Centerline crossings still go through the overpass checks above.
             if(link?.receivers?.has(o.source)&&(s.taper293||link.tail&&(s.approach293||l.length-a.d<.55))&&
@@ -15706,6 +15734,31 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
     // The isometric projection preserves orientation. In y-down grid coordinates
     // the driver's left is minus the normal. Trace each uninterrupted stripe once.
+    // V419: index real municipal asphalt, clipping edge paint inside junctions.
+    let streetMask419=null;
+    function streetMarkBlocked419(source,p){
+      const paths=townPaths();
+      if(streetMask419?.paths!==paths){
+        const index=junctionIndex212(),owners=new WeakMap();
+        for(const {c,g} of paths){
+          for(const poly of [...stripFaces(g,g.asphalt),...curveCaps219(g,g.asphalt)]){
+            owners.set(poly,c);junctionInsert212(index,poly);
+          }
+        }
+        streetMask419={paths,index,owners};
+      }
+      const {index,owners}=streetMask419;
+      for(const poly of index.get(junctionKey212(Math.round(p[0]),Math.round(p[1])))||[]){
+        if(owners.get(poly)===source)continue;
+        let inside=false;
+        for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+          const a=poly[i],b=poly[j];
+          if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+        }
+        if(inside)return true;
+      }
+      return false;
+    }
     function roadMarks365(l){
       const paths={},r=width(l.s)/2,profile=roadSection406(l);
       for(const k of ['shoulder','edge','lane','merge','zebra','stop','gore','hatch'])paths[k]=new Path2D();
@@ -15733,7 +15786,13 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           }
           if(a.lead339?.[k]!=null||l.s.rampConnector334||l.taper313&&b.d>l.length-l.taper313.reach)continue;
           const p=paths.shoulder;if(!townStreet(l.s)){p.moveTo(...x);p.lineTo(...strip(a,k*r));p.lineTo(...strip(b,k*r));p.lineTo(...y);p.closePath();}
-          line(paths.edge,x,y);
+          if(townStreet(l.s)){
+            const p=section(l,a,boundary),q=section(l,b,boundary),N=Math.max(1,Math.ceil(dist(p,q)/.035));
+            for(let i=0;i<N;i++){
+              const t=i/N,u=(i+1)/N;
+              if([t,(t+u)/2,u].every(f=>!streetMarkBlocked419(l.source||l.s,mix(p,q,f))))line(paths.edge,mix(x,y,t),mix(x,y,u));
+            }
+          }else line(paths.edge,x,y);
         }
       }
       for(const [side,f] of l.flare||[]){
@@ -15779,6 +15838,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(!v.main.length)continue;
         for(const arm of v.arms){
           if(v.main.includes(arm))continue;
+          if(townStreet(arm.l.s)&&v.main.every(a=>townStreet(a.l.s)))continue; // municipal union, no highway gore
           const main=v.main[arm.end?0:1],back=v.main[arm.end?1:0],sign=arm.end?-1:1;
           const along=(a,t)=>stationAt365(a.l.route365,a.l.phase365+(a.end?a.l.length-t:t));
           const edge=(q,k)=>section(q.l,{...q,d:q.l.length*.5},k*(width(q.l.s)*.41));
