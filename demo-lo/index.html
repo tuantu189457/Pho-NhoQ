@@ -11963,7 +11963,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         }
       }
       const samples=tapDragging364()?16:48,rows=Array.from({length:samples+1},(_,i)=>sourcePoint247(s,i/samples));
-      if(!a.straight){
+      if(streetMode411&&a.straight){
+        const mid=sourcePoint247(s,.5);a.p1={p:mid.p.slice(),h:mid.h};
+      }else if(!a.straight){
         if(profile){
           const t=profile.lengths[128]/profile.length;
           const mid=sourcePoint247(s,t);a.p1={p:mid.p.slice(),h:mid.h};
@@ -12161,7 +12163,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const hit=a.rayHitTarget,chip=hud.querySelector('[data-apply349]');
       chip.hidden=!hit;
       if(hit){chip.textContent='Đặt = '+rayTier357(hit.h);chip.style.color=chip.style.borderColor=getTierColor(hit.h);}
-      const text=(!pen?'1/3 Chấm đầu':a.p2?(hit?'Kéo · Xong':'Kéo P0/P1/P2 · Xong'):a.p1||a.straight?'3/3 Chấm cuối':'2/3 Chấm uốn')+(a.shape?.edge354?' · '+a.shape.feedback.text:'')+(a.circularSubSpan?.isFullArc?' · Tròn R='+a.circularSubSpan.R_med.toFixed(2)+' ô':'')+(a.radiusMatch365?' · R = R trước':'')+(a.shape?.warn?' · ⚠ Dốc/bo':'');edgeButtons356();
+      const text=(streetMode411?(!pen?'Chấm đầu đường':!a.p2?'Chấm cuối đường':a.straight?'Kéo đầu · Giữa để bo':'Kéo đầu / giữa · Xong'):(!pen?'1/3 Chấm đầu':a.p2?(hit?'Kéo · Xong':'Kéo P0/P1/P2 · Xong'):a.p1||a.straight?'3/3 Chấm cuối':'2/3 Chấm uốn'))+(a.shape?.edge354?' · '+a.shape.feedback.text:'')+(a.circularSubSpan?.isFullArc?' · Tròn R='+a.circularSubSpan.R_med.toFixed(2)+' ô':'')+(a.radiusMatch365?' · R = R trước':'')+(a.shape?.warn?' · ⚠ Dốc/bo':'');edgeButtons356();
       const out=hud.querySelector('output');
       if(out.textContent!==text)out.textContent=out.title=text;
       out.style.color='#fff';
@@ -12202,8 +12204,26 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       }
       buildTap355();if(a.three)tapUI355();
     }
+    // V417: municipal road starts as a straight editable segment. Only P1
+    // dragging introduces curvature; endpoint positioning never creates a bend.
+    function streetSeedStraight417(){
+      const a=activeDraft;if(!pen||a.p2)return;
+      const bounds=getActiveBounds(),run=pen.tangent&&norm(pen.tangent)>.001?unit(pen.tangent):[1,0];
+      const dirs=[run,run.map(v=>-v),normal(run),normal(run).map(v=>-v)];
+      const distance=d=>Math.max(0,Math.min(3,...d.map((v,i)=>v>1e-8?(bounds.max-pen.p[i])/v:v< -1e-8?(bounds.min-pen.p[i])/v:Infinity)));
+      const d=dirs.find(v=>distance(v)>=2.99)||dirs.reduce((best,v)=>distance(v)>distance(best)?v:best,dirs[0]);
+      const L=distance(d);
+      a.straight=true;a.p1=null;a.curveSide=0;
+      if(L>=.05)a.p2={p:add(pen.p,d,L),h:pen.h};
+      buildTap355();tapUI355();
+    }
     function tapPoint355(world){
       const a=activeDraft;
+      if(streetMode411){
+        if(!pen){a.straight=true;moveTap355(0,world);streetSeedStraight417();}
+        else moveTap355(2,world);
+        return;
+      }
       moveTap355(threeTapStage399(pen,a.p1,a.straight),world);
     }
     function endTap355(){
@@ -12244,7 +12264,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(action==='edge'){edgeEnabled354=!edgeEnabled354;try{localStorage.setItem(edgeKey354,edgeEnabled354?'1':'0');}catch{}edgeButtons356();if(!edgeEnabled354){a.refChain=null;for(const q of [pen,a.p1,a.p2])if(q)delete q.edge354;}else if(pen){pen=worldEdge366(pen,null)||pen;}buildTap355();tapUI355();return;}
       if(action==='lanes'){const choices=[2,22,44,1];selectLane370(choices[(choices.indexOf(laneChoice370())+1)%choices.length]);if(edgeEnabled354){if(pen?.edge354)pen=edgePoint356(pen.edge354);if(a.p2?.edge354)a.p2=edgePoint356(a.p2.edge354);}}
       else if(action==='back'){
-        if(a.p2){a.p2=null;a.curveSide=0;a.axisOverride358=false;a.perfectArc358=null;}
+        if(streetMode411){a.p2=a.p1=null;pen=null;a.straight=true;a.curveSide=0;a.forceCircle370=false;a.preferCircle358=false;a.axisOverride358=false;a.perfectArc358=null;}
+        else if(a.p2){a.p2=null;a.curveSide=0;a.axisOverride358=false;a.perfectArc358=null;}
         else if(a.p1||a.straight){a.p1=null;a.straight=false;a.curveSide=0;a.preferCircle358=false;}
         else pen=null;
       }else if(action==='straight'){a.forceCircle370=false;a.straight=true;a.p1=null;a.curveSide=0;a.preferCircle358=false;a.axisOverride358=false;a.perfectArc358=null;}
@@ -12417,7 +12438,14 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(!a.p2)a.height=d.h;
       }else if(d.index===1){
         a.p1=q;a.straight=false;a.preferCircle358=false;a.axisOverride358=false;
-        if(a.p2){const side=side358(pen.p,a.p2.p,q.p);if(side)a.curveSide=side;}
+        if(a.p2){
+          const side=side358(pen.p,a.p2.p,q.p);
+          if(side)a.curveSide=side;
+          if(streetMode411&&a.three){
+            a.straight=!side;
+            if(!side){a.curveSide=0;a.forceCircle370=false;}
+          }
+        }
       }else{
         a.p2=q;a.height=d.h;
       }
@@ -12425,7 +12453,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         a.p1={...a.p1,p:mapBend358(old0,old2,pen.p,a.p2.p,old1)};
       }
       buildTap355();
-      if(d.index===1)a.p1=q;
+      if(d.index===1&&!(streetMode411&&a.three&&a.straight))a.p1=q;
       if(a.three)tapUI355();
       else{
         draft353=true;ghostMemo305=arcMemo281=null;previewUntil305=Infinity;
