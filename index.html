@@ -5504,7 +5504,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V481 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V482 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -13053,7 +13053,14 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       for(const b of hud.querySelectorAll('[data-mode355]'))b.onclick=()=>mode355(b.dataset.mode355==='tap');
       for(const b of hud.querySelectorAll('[data-tap]'))b.onclick=()=>tapAction355(b.dataset.tap);
       const release=e=>{
-        if(!a.three&&e.target.closest('[data-dir],[data-count],[data-loop355],[data-flip316],[data-edge354],[data-apply349],input[type=range]'))clearHandles355();
+        if(!a.three&&e.target.closest('[data-dir],[data-count],[data-loop355],[data-flip316],[data-edge354],[data-apply349],input[type=range]')){
+          // Slider regeneration must retain the live endpoint tier rather than recalculate rise from length.
+          if(pen&&e.target.closest('input[type=range],[data-loop355]')){
+            const h=a.p2?.h??a.shape?.stroke?.h1;
+            if(Number.isFinite(h))elevation349={pen,h,manual482:true};
+          }
+          clearHandles355();
+        }
       };
       for(const event of ['pointerdown','input','click'])hud.addEventListener(event,release,true);
       const stop=()=>{const d=a.drag;if(!d)return;closeLens367(d);dropLayer355();a.move=a.drag=null;try{if(canvas.hasPointerCapture(d.id))canvas.releasePointerCapture(d.id);}catch{}queueSync348();};
@@ -18613,7 +18620,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(!sliderActive305){r.value=String(Math.round(roundSlider301*1000));l.max=String(Math.ceil(maxLength315()));l.value=String(dpadLength300());}
       setText('[data-radiuslabel301]','R='+radius301().toFixed(2)+' ô');setText('[data-lengthlabel309]','L='+dpadLength300().toFixed(2)+' ô');
       for(const b of hud.querySelectorAll('[data-count]'))b.setAttribute('aria-pressed',String(Number(b.dataset.count)===laneChoice370()));
-      for(const b of hud.querySelectorAll('[data-grade]')){const v=b.dataset.grade;b.setAttribute('aria-pressed',String(v===pendingSlope));b.disabled=!pen||(v==='up'&&pen.h>=MAX_ELEVATION)||(v==='down'&&pen.h<=MIN_ELEVATION);}
+      for(const b of hud.querySelectorAll('[data-grade]')){const v=b.dataset.grade;b.setAttribute('aria-pressed',String(v===pendingSlope));const h=measured?.h1??pen?.h;b.disabled=!pen||(v==='up'&&h>=3)||(v==='down'&&h<=-1);}
       flipButtons316();
       for(const b of hud.querySelectorAll('[data-dir]')){b.disabled=!pen||connectMode247;b.setAttribute('aria-pressed',String(Number(b.dataset.dir)===dir));}
       dirty313=true;
@@ -18816,12 +18823,14 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(g?.stroke?.arc242?.accel299)return toast('Đoạn nhập làn khóa cao độ · chỉnh điểm nối trước');
         elevation349=null;
         // V480: the live endpoint owns its elevation; flat must never rewind to P0.
-        const targetHeight480=stroke=>mode==='flat'?stroke.h1:nextHeight246(stroke.h1,spanLength246(stroke),mode);
+        // V482: manual grade clicks are absolute quarter-tier steps, independent of span length.
+        const targetHeight480=stroke=>{const h=stroke.h1;return mode==='flat'?h:mode==='up'?Math.max(h,Math.min(3,quant248(h+.25))):Math.min(h,Math.max(-1,quant248(h-.25)));};
         if(g?.stroke&&!a.three)gradeDraft477(g,targetHeight480(g.stroke));
         else if(!a.three&&pen){const [,mid,end]=padHandles476();if(mid&&end){const stroke={from:pen.p.slice(),to:end.p.slice(),h0:pen.h,h1:end.h,laneCount,oneWay:!streetMode411,roadClass:streetMode411?streetClass418:'highway',axis244:true};gradeDraft477({stroke},targetHeight480(stroke));}}
         draft353=true;dir=null;ghostTurn=0;
         arcMemo281=ghostMemo305=feedbackMemo311=null;rejectedArc310=null;
         pendingSlope=mode;matchTrim314=null;pendingMergeTarget=null;previewUntil305=Infinity;
+        if(a.shape?.stroke)elevation349={pen,h:a.shape.stroke.h1,manual482:true};
         queueSync348();
       };
       hud.querySelector('[data-connect247]').onclick=()=>{if(!pairMode370)return connectAction342();if(!pen?.pairTail404)return toast('Chạm đầu đường đôi còn trống');draft353=true;previewUntil305=Infinity;sync();finish353();};
@@ -43257,7 +43266,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V481 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V482 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
