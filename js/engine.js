@@ -72,7 +72,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v406-shoulders';
+    badge.id='build-version307';badge.textContent='v407-curve-width-wall';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -4109,7 +4109,7 @@
         const b=add(s.to,normal(unit(endDir244(s))),-w);
         const mate=nodes.get(node(b,s.h1))?.outs.find(m=>m.s.isOffsetCurve&&
           count(m.s)===count(s)&&m.s.h1===s.h0&&dist(m.s.to,a)<.001);
-        if(mate)l.inside406=mate.inside406=-1;
+        if(mate){l.inside406=mate.inside406=-1;l.pairCurve407=mate.pairCurve407=true;}
       }
       for(const n of nodes.values()){
         if(n.ins.length!==1||n.outs.length!==1)continue;
@@ -9410,6 +9410,14 @@
       // The acceleration ribbon is already a complete smooth shoulder profile.
       // Do not reapply generic seam extensions or junction shoulder offsets.
       if(l.s.arc242?.accel299?.smooth300)return add(q.p,normal(unit(q.dir)),k*(q.edgeTaper283??1));
+      // A confirmed reverse-flow pair has a fixed .04 median gap. Do not
+      // let automatic shoulder contacts inflate its outside on a bend.
+      // Keep explicit ramp, merge and transition geometry on their own paths.
+      if(l.pairCurve407&&!l.merge&&!l.flare&&!q.flush292&&!l.taper313&&!l.s.rampConnector334&&!l.s.taper293&&!l.s.approach293){
+        const inner=l.inside406,edge=Math.max(0,Math.min(1,inner*k/r)),offset=k+inner*.02*edge;
+        const cap=q.offsetCap244??Infinity;
+        return add(q.p,normal(unit(q.dir)),Math.max(-cap,Math.min(cap,offset)));
+      }
       function shoulder(n,f){
         if(n.ins.length!==1||n.outs.length!==1)return 0;
         const a=n.ins[0],b=n.outs[0];
@@ -10750,7 +10758,7 @@
     function shoulder406(){return tyMode110?'#53575a':state.colorMode?'#444f5a':'#b0b3b2';}
     function tunnelPalette386(night){
       return {road:tyMode110?noirRoadFill116('road'):state.colorMode?'#626970':'#e0e0d8',
-        wall:night?'#58636e':'#ccc5a9',shoulder:shoulder406()};
+        wall:night?'#c4c9cb':'#ccc5a9',shoulder:shoulder406()};
     }
     // Cache only the palettes used in this city.
     const inks388=[
@@ -11161,7 +11169,7 @@
       stroke('white386',HIGHWAY_LANE_LINE_COLOR,Math.max(.95,1/state.cam.zoom));
       stroke('divider',dashColor366(.27),.78*Math.max(.95,1/state.cam.zoom));
       ctx.fillStyle=HIGHWAY_LANE_LINE_COLOR;for(const s of shapes)paintShape(s,'arrow');
-      ctx.fillStyle=lid340?'#98a5ab':colors.wall;
+      ctx.fillStyle=lid340?(night?'#c4cdd0':'#98a5ab'):colors.wall;
       for(const s of shapes)paintShape(s,'wall');
       if(!lid340)for(const s of shapes)if(s.river385){
         ctx.save();ctx.clip(s.wall);
@@ -11199,9 +11207,9 @@
       }
       if(!lid340){
         gates340(ctx,view,night);
-        ctx.fillStyle=night?'#727d84':'#b4b3a4';
+        ctx.fillStyle=night?'#b5bec2':'#b4b3a4';
         for(const s of shapes)paintShape(s,'portalWall403');
-        ctx.fillStyle=night?'#899397':'#d0cebd';
+        ctx.fillStyle=night?'#d3d8d8':'#d0cebd';
         for(const s of shapes)paintShape(s,'portalBevel403');
         stroke('portalEdge403',night?'#505a67':'#8b8c83',.75);
         ctx.restore();
