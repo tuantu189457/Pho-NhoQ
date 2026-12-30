@@ -5292,40 +5292,45 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   const isMountainWorld379=worldTerrain378==='hills'||worldTerrain378==='mountain';
   const param379=(k,d,lo,hi)=>{const t=worldParams378.get(k),v=t===null?d:Number(t);return Number.isFinite(v)?Math.max(lo,Math.min(hi,Math.round(v))):d;};
   const mountainSeed379=param379('seed',1484793828,0,4294967295),mountainDensity379=param379('density',60,0,100),mountainHeight379=param379('height',worldTerrain378==='hills'?6:16,1,18),mountainRough379=param379('rough',45,0,100),mountainTrees379=param379('trees',35,0,100);
+  // V471: use V467's compact ridge geometry, not the old continuous noise mountains.
   function mountainField379(n,seed,density,maxHeight,rough){
-  const hash=(x,y,s=0)=>{let h=(Math.imul(x+127,374761393)^Math.imul(y+913,668265263)^Math.imul((seed+s)|0,1274126177))|0;h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967295;};
-  const smooth=t=>t*t*(3-2*t),mix=(a,b,t)=>a+(b-a)*t;
-  function noise(x,y,s){const a=Math.floor(x),b=Math.floor(y),u=smooth(x-a),v=smooth(y-b);return mix(mix(hash(a,b,s),hash(a+1,b,s),u),mix(hash(a,b+1,s),hash(a+1,b+1,s),u),v);}
-  const stride=n+1,heights=new Float32Array(stride*stride),blocked=new Uint8Array(n*n),patches=[];let peak=0;
-  if(density>0&&maxHeight>0){
-    for(let y=0;y<=n;y++)for(let x=0;x<=n;x++){
-      const u=x/n,v=y/n,d=Math.hypot((u-.5)*1.05,v-.5);
-      const center=smooth(Math.max(0,Math.min(1,(d-.20)/.22)));
-      const border=smooth(Math.max(0,Math.min(1,Math.min(u,v,1-u,1-v)*n/2)));
-      const r=rough/100;
-      const a=noise(u*3.8,v*3.8,19)*.66+noise(u*8.6,v*8.6,71)*(.30-.12*r)+noise(u*17,v*17,113)*(.04+.12*r);
-      const threshold=.69-.0041*density;
-      const h=Math.pow(Math.max(0,(a-threshold)/(1-threshold)),1.18)*center*border;
-      heights[y*stride+x]=h;peak=Math.max(peak,h);
+    const w=n+1,heights=new Float32Array(w*w),blocked=new Uint8Array(n*n),patches=[],columns=new Map();
+    const hash=(x,y,salt=0)=>{let h=(Math.imul(x+127,374761393)^Math.imul(y+913,668265263)^Math.imul((seed+salt)|0,1274126177))|0;h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967295;};
+    const ridge=(x,y,X,Y,rx,ry,h)=>{
+      const u=x-X,v=y-Y+.36*u+.52*Math.sin(x*.77);
+      return h*Math.pow(Math.max(0,1-(u/rx)**2-(v/ry)**2),1.45);
+    };
+    // Same tile-scale peaks as the editable V467 range, distributed along the outer world.
+    if(density>0&&maxHeight>0){
+      const count=Math.max(1,Math.round(n/32)),step=n/count;
+      for(let row=0;row<count;row++)for(let col=0;col<count;col++){
+        if(row>0&&col>0&&row<count-1&&col<count-1)continue;
+        if(hash(col,row,71)>density/100&&!(row===0&&col===0))continue;
+        const flip=hash(col,row,19)>.5,turn=hash(col,row,91)>.5;
+        const ox=col*step,oy=row*step,k=step/32;
+        for(let y=Math.max(1,Math.floor(oy));y<=Math.min(n-1,Math.ceil(oy+step));y++)
+          for(let x=Math.max(1,Math.floor(ox));x<=Math.min(n-1,Math.ceil(ox+step));x++){
+            let X=(x-ox)/k,Y=(y-oy)/k;
+            if(flip)X=32-X;
+            if(turn){const t=X;X=Y;Y=t;}
+            const h=Math.max(ridge(X,Y,5,5,4.8,3.8,16.8),ridge(Y,X,9,3.7,4.2,2.5,8),
+              ridge(X,Y,21,4.8,5.6,3.3,17.6),ridge(X,Y,26,5,4.2,3.1,10),ridge(Y,X,23,3.2,5,2.5,6));
+            const z=Math.min(18,h*maxHeight/17.6*(.94+(.04+.11*rough/100)*Math.sin(x*4.2+y*2.3)+.05*Math.cos(y*3.3-x)));
+            if(z>=1)heights[y*w+x]=Math.max(heights[y*w+x],z);
+          }
+      }
     }
-    // V469: sharpen existing mountains without changing the blocked footprint or save key.
-    if(peak>0)for(let i=0;i<heights.length;i++){
-      const h=heights[i]/peak*maxHeight;
-      heights[i]=h<.12?0:Math.max(.12,maxHeight*Math.pow(h/maxHeight,1.35));
+    const at=(x,y)=>heights[y*w+x]||0;
+    for(let sum=0;sum<=2*(n-1);sum++)for(let y=Math.max(0,sum-n+1);y<=Math.min(n-1,sum);y++){
+      const x=sum-y,a=at(x,y),b=at(x+1,y),c=at(x+1,y+1),d=at(x,y+1);
+      if(Math.max(a,b,c,d)>0){
+        blocked[y*n+x]=1;
+        const p={x,y,a,b,c,d,r:((x*73856093^y*19349663)>>>0)%997/997};patches.push(p);
+        for(const i of [x-y-1,x-y,x-y+1]){if(!columns.has(i))columns.set(i,[]);columns.get(i).push(p);}
+      }
     }
+    return {n,heights,blocked,patches,at,columns};
   }
-  const at=(x,y)=>heights[y*stride+x]||0;
-  for(let sum=0;sum<=2*(n-1);sum++)for(let y=Math.max(0,sum-n+1);y<=Math.min(n-1,sum);y++){
-    const x=sum-y,a=at(x,y),b=at(x+1,y),c=at(x+1,y+1),d=at(x,y+1);
-    if(Math.max(a,b,c,d)>0){blocked[y*n+x]=1;patches.push({x,y,a,b,c,d,r:hash(x,y,233)});}
-  }
-  const columns=new Map();
-  for(const p of patches)for(const i of [p.x-p.y-1,p.x-p.y,p.x-p.y+1]){
-    if(!columns.has(i))columns.set(i,[]);
-    columns.get(i).push(p);
-  }
-  return {n,heights,blocked,patches,at,columns};
-}
   // V466. Heights live at shared tile corners. Store only nonzero samples.
   let relief466=null,rock466=null;
   function install466(data){
@@ -5422,8 +5427,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
     return {x:Math.round((p.x/ISO_HW+p.y/ISO_HH)/2),y:Math.round((p.y/ISO_HH-p.x/ISO_HW)/2)};
   }
-  function drawRelief466(ctx){
+  function drawRelief466(ctx,color=true){
     const n=MAP_SIZE,ox=-n*ISO_HW-4,oy=-260,ww=-2*ox,hh=2*n*ISO_HH-oy+8;
+    if(rock466&&rock466.color!==color){rock466.cv.width=rock466.sun.width=0;rock466=null;}
     if(!rock466){
       const cv=document.createElement('canvas'),sun=document.createElement('canvas');
       // V469: bounded bitmap resolution for 60/120-tile worlds, no per-frame facet drawing.
@@ -5441,19 +5447,20 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         const h=(A[2]+B[2]+C[2])/3,stone=Math.min(1,Math.max(0,(h-4)/6)),snow=Math.min(1,Math.max(0,(h-10.6+r)/2.6));
         const light=Math.max(-39,Math.min(33,l*8+r*7));
         const rgb=[152+stone*4+snow*78,174-stone*21+snow*82,100+stone*60+snow*72].map(v=>Math.round(v+light));
+        if(!color){const v=Math.round(rgb[0]*.299+rgb[1]*.587+rgb[2]*.114);rgb.fill(v);}
         face(g,A,B,C,'rgb('+rgb.join(',')+')');
         if(h>1)face(a,A,B,C,l>0?'#ff9466':'#685676');
         if(h>4){
           const P=A.map((v,i)=>.54*v+.46*B[i]),Q=B.map((v,i)=>.23*v+.77*C[i]);
-          face(g,P,B,Q,l>0?'#fff2cb38':'#35485d36');
+          face(g,P,B,Q,color?(l>0?'#fff2cb38':'#35485d36'):(l>0?'#ffffff38':'#33333336'));
         }
       }
       for(const {x,y,a:h,b,c,d,r} of mountainMap379.patches){
         const A=at(x,y,h),B=at(x+1,y,b),C=at(x+1,y+1,c),D=at(x,y+1,d);
         facet(A,B,C,2*b-h-c,r);facet(A,C,D,h+c-2*d,r);
         const z=(h+c)/2;
-        const trees=isMountainWorld379?(mountainTrees379<=35?mountainTrees379/35:1+.28*(mountainTrees379-35)/65):1;
-        if(z>.38&&z<7.8&&r<.77*trees){
+        const trees=isMountainWorld379?mountainTrees379/100:1;
+        if(color&&z>.38&&z<7.8&&r<.77*trees){
           for(let j=0;j<2+Math.floor(r*3);j++){
             const t=.18+j*.19+r*.14,X=A[0],Y=A[1]*(1-t)+C[1]*t,H=8+13*((r*17+j*.37)%1);
             const dx=Math.sin(r*86+j*2.6)*.56,E=dx<0?D:B;
@@ -5466,43 +5473,20 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           }
         }
       }
-      rock466={cv,sun};
+      rock466={cv,sun,color};
     }
     const light=cozyLight(state.timeOfDay);
     blitWorld48(ctx,rock466.cv,ox,oy,ww,hh);
-    const alpha=light.day*Math.max(light.dawn*.72,light.dusk)*(state.weather==='sunny'?.50:.16);
+    const alpha=color?light.day*Math.max(light.dawn*.72,light.dusk)*(state.weather==='sunny'?.10:.04):0;
     if(alpha>.005){ctx.save();ctx.globalAlpha*=alpha;blitWorld48(ctx,rock466.sun,ox,oy,ww,hh);ctx.restore()}
   }
   let mountainMap379=isMountainWorld379?mountainField379(worldSize378,mountainSeed379,mountainDensity379,mountainHeight379,mountainRough379):null;
   function isMountainTile379(x,y){return !!(mountainMap379&&Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<worldSize378&&y<worldSize378&&mountainMap379.blocked[y*worldSize378+x]);}
-  const mountainKey379=isMountainWorld379?'_'+[mountainSeed379,mountainDensity379,mountainHeight379,mountainRough379,mountainTrees379].join('_'):'';
+  const mountainKey379=isMountainWorld379?'_ridge471_'+[mountainSeed379,mountainDensity379,mountainHeight379,mountainRough379,mountainTrees379].join('_'):'';
+  // V471: one cached mountain renderer for all map sizes and palettes.
   function drawMountains379(g,visible,color,night,detail){
     if(!mountainMap379)return;
-    // V469: generated hills and editable legacy mountains share the same faceted atlas.
-    if(color&&!tyMode110)return drawRelief466(g);
-    const elev=12;
-    const point=(x,y,h)=>({x:(x-y)*ISO_HW,y:(x+y)*ISO_HH-h*elev});
-    function tri(a,b,c,h,light){
-      const rock=Math.max(0,Math.min(1,(h-5)/9)),snow=Math.max(0,Math.min(1,(h-13)/4));
-      let r=117+rock*34+snow*73,gc=165-rock*29+snow*90,bl=92+rock*36+snow*96;
-      if(!color)r=gc=bl=200+rock*12+snow*22;
-      else if(themeOn420()){const [tr,tg,tb]=themeHex420(THEMES[themeId420].grassDark);r=tr+rock*34+snow*73;gc=tg-rock*29+snow*90;bl=tb+rock*36+snow*96;}
-      const shade=Math.max(.70,Math.min(1.18,1+light))*(night?.84:1);
-      g.fillStyle='rgb('+[r,gc,bl].map(v=>Math.max(0,Math.min(255,Math.round(v*shade)))).join(',')+')';
-      g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.lineTo(c.x,c.y);g.closePath();g.fill();
-    }
-    for(const p of mountainMap379.patches){
-      const {x,y,a,b,c,d,r}=p,base=gridToIso(x,y),h=(a+b+c+d)/4;
-      if(!visible(base.x,base.y)&&!visible(base.x,base.y-Math.max(a,b,c,d)*elev))continue;
-      const A=point(x-.5,y-.5,a),B=point(x+.5,y-.5,b),C=point(x+.5,y+.5,c),D=point(x-.5,y+.5,d);
-      tri(A,B,C,(a+b+c)/3,(b-a-(c-b))*.065);
-      tri(A,C,D,(a+c+d)/3,(c-d-(d-a))*.065);
-      if(detail&&color&&h>.7&&h<9&&r<mountainTrees379/100*.62&&Math.max(a,b,c,d)-Math.min(a,b,c,d)<2.8){
-        const px=base.x,py=base.y-h*elev,z=10+r*8;
-        g.fillStyle='#695c42';g.fillRect(px-1,py-z*.25,2,z*.3);
-        g.fillStyle=night?'#355442':'#4c794b';g.beginPath();g.moveTo(px,py-z);g.lineTo(px-z*.37,py-3);g.lineTo(px+z*.37,py-3);g.closePath();g.fill();
-      }
-    }
+    return drawRelief466(g,color&&!tyMode110);
   }
   const worldMinZoom378=worldSize378>60?Math.min(.2,12/worldSize378):worldSize378>32?.2:.45;
   const CLOVER_RADII=[1.5,2,2.5,3,4], BENDS243=[30,45,90,270], EULER_ZONE=.17, PILLAR_SPACING=2.5, ARC_SAMPLES=48;
@@ -5512,7 +5496,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V470 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V471 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -43077,7 +43061,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V470 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V471 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
