@@ -5354,7 +5354,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V456 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V457 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -17018,7 +17018,45 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       ctx.save();ctx.lineJoin='round';ctx.setLineDash([]);
       const net=network();
       const medianLevels261=net.dividers276;
+      // V457: cache each static deck independently. Vehicles, crossing
+      // shadows, tunnel lids and selection stay in painter order.
       function deckLayer(group,h){
+        const z=state.cam.zoom;
+        if(!group.length)return;
+        if(z>.85||tyMode110||state.tool!=='select'||focus277()||net.view277.bores.length)
+          return paintDeck(ctx,group,h);
+        const scale=Math.ceil(z*dpr*8)/8;
+        const key=[scale,Math.round(z*24),night,state.colorMode,themeId420,trafficRoadRevision38].join('/');
+        let pool=net.decks457;
+        if(!pool||pool.key!==key){
+          if(pool)for(const r of pool.layers.values())r.cv.width=0;
+          pool=net.decks457={key,layers:new Map(),pixels:0};
+        }
+        const old=pool.layers.get(h);
+        if(old&&old.group.length===group.length&&group.every((l,i)=>l===old.group[i])){
+          ctx.drawImage(old.cv,old.x,old.y,old.cv.width/scale,old.cv.height/scale);
+          return;
+        }
+        if(cameraMoving48())return paintDeck(ctx,group,h);
+        if(old){pool.pixels-=old.cv.width*old.cv.height;old.cv.width=0;pool.layers.delete(h);}
+        let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+        for(const l of group){
+          const b=l.bounds277;
+          left=Math.min(left,b.left);top=Math.min(top,b.top);
+          right=Math.max(right,b.right);bottom=Math.max(bottom,b.bottom);
+        }
+        const x=Math.floor(left)-128,y=Math.floor(top)-128;
+        const w=Math.ceil((right+128-x)*scale),height=Math.ceil((bottom+128-y)*scale);
+        if(w>3072||height>3072||pool.pixels+w*height>2600000)return paintDeck(ctx,group,h);
+        const cv=document.createElement('canvas');cv.width=w;cv.height=height;
+        const g=cv.getContext('2d');
+        if(!g)return paintDeck(ctx,group,h);
+        g.setTransform(scale,0,0,scale,-x*scale,-y*scale);g.lineJoin='round';
+        paintDeck(g,group,h);
+        pool.layers.set(h,{cv,x,y,group});pool.pixels+=w*height;
+        ctx.drawImage(cv,x,y,w/scale,height/scale);
+      }
+      function paintDeck(ctx,group,h){
         if(!group.length)return;
         // Ground streets use the raised curb union baked by diagPaint204.
         // Keep route-phase markings; do not overpaint with a highway slab.
@@ -42705,7 +42743,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V456 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Cache '+q.hits+'/'+q.bakes);badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V457 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Cache '+q.hits+'/'+q.bakes);badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
@@ -42998,10 +43036,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       ctx.fillStyle = '#f6f6f0';
     }
     ctx.fillRect(0, 0, vw, vh);
-    } else if(terrain53.use && state.colorMode && !tyMode110 && !state.undergroundView && lighting.night>.001){
-      // Overlay needs an opaque backdrop. Match the CSS offset of the padded ground cache.
-      const gx=(pan66.x-cam.x)*cam.zoom-pan66.padX,gy=(pan66.y-cam.y)*cam.zoom-pan66.padY;
-      ctx.drawImage(layer65.cv,gx,gy,vw+2*pan66.padX,vh+2*pan66.padY);
+    // V457: source-over night tints composite over the visible ground canvas directly.
     } else {ctx.clearRect(0,0,vw,vh);}
 
     const isNight = lighting.night > 0.38;
