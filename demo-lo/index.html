@@ -19436,6 +19436,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   function facadeProfile(b){
     const seed=((b.seed>>>0)%16+3*(b.variant||0))%16;
     if(b.type==='old_ktt')return {seed,tower:false,floors:3,height:46};
+    if(b.type==='chung_cu'){const v=Number.isFinite(b.variant)?b.variant:(b.seed>>>0)%3;const floors=((v%3+3)%3===1)?6:5;return {seed,tower:false,floors,height:12.6+(floors-1)*9+8.2};}
     if(b.type==='house'){const floors=Math.max(...tubePairModel(b).map(m=>m.floors));return {seed,tower:false,floors,height:(floors===1?13.5:floors*10.6+2.6)+7};}
     const tower=['apartment','res_tower','chung_cu','luxury_condo'].includes(b.type)||b.type==='shop_lv2'&&b.variant===16;
     const floors=tower?9+seed%7+(b.type==='luxury_condo'?4:0):
@@ -19444,6 +19445,12 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   }
   function drawFreeBuilding(g,x,y,b,sz,night){
     if(b.type==='house'){drawFreeTubePair(g,x,y,b,sz,night);return;}
+    if(b.type==='chung_cu'){
+      const total=normalizeRot(b.rot)*90+(Number(b.pose.angle)||0),quarter=Math.round(total/90),yaw=(total-quarter*90)*Math.PI/180;
+      const mid=gridToIso(x+(sz.w-1)/2,y+(sz.h-1)/2);
+      drawResChungCu(g,mid.x,mid.y,b.seed,night,state.colorMode?'#5C4C44':'#161614',normalizeRot(quarter),sz.w,sz.h,b.variant,b.color,yaw);
+      return;
+    }
     if(b.type==='old_ktt'){
       // Reproject the original facade, roof, balconies and seeded variants; never use the generic block.
       const total=normalizeRot(b.rot)*90+(Number(b.pose.angle)||0),quarter=Math.round(total/90),angle=(total-quarter*90)*Math.PI/180;
@@ -22872,7 +22879,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const _sTypeTag = (cell.type === 'water_tower') ? 'water_tower_v6' : (cell.type === 'chung_cu' ? 'chung_cu_v9' : cell.type);
     const _mergeMask = computeCampusMergeMask(tx, ty, sz, cell.type);
     const _mergeKey = _mergeMask ? _mergeMask.key : '0';
-    const _sKey = cell.pose ? ["free",cell.type==="house"?"house-legacy-v2":cell.type,sz.w,sz.h,cell.pose.angle,_rot,cell.type==="house"?_ySeed:facadeProfile(cell).seed,_var,isNight,state.colorMode,scale138].join("|") : `v${SPRITE_CACHE_VERSION}|${_sTypeTag}_${_var}_${_col}_${_rot}|wh${sz.w}x${sz.h}|s${_ySeed >>> 0}|c${state.colorMode ? 1 : 0}|n${isNight ? 1 : 0}|a${_hasAdjE | _hasAdjW}|nb${_resNbMask}|mg${_mergeKey}|struct${cell.structureOnly?1:0}|motion${motion70?1:0}${tyMode110?`|noir138:${scale138}`:(crimsonBuilding129(cell.type,_var)?'|crimson129:0':'')}`;
+    const _sKey = cell.pose ? ["free",cell.type==="house"?"house-legacy-v2":cell.type==="chung_cu"?"chung-cu-legacy-yaw-v1":cell.type,sz.w,sz.h,cell.pose.angle,_rot,["house","chung_cu"].includes(cell.type)?_ySeed:facadeProfile(cell).seed,_var,cell.type==="chung_cu"?_col:0,isNight,state.colorMode,scale138,tyMode110].join("|") : `v${SPRITE_CACHE_VERSION}|${_sTypeTag}_${_var}_${_col}_${_rot}|wh${sz.w}x${sz.h}|s${_ySeed >>> 0}|c${state.colorMode ? 1 : 0}|n${isNight ? 1 : 0}|a${_hasAdjE | _hasAdjW}|nb${_resNbMask}|mg${_mergeKey}|struct${cell.structureOnly?1:0}|motion${motion70?1:0}${tyMode110?`|noir138:${scale138}`:(crimsonBuilding129(cell.type,_var)?'|crimson129:0':'')}`;
     spriteKeys57.set(cell,{angle:cell.pose?.angle,rev:shadowCityRevision39,road:trafficRoadRevision38,x:tx,y:ty,w:sz.w,h:sz.h,type:cell.type,rot:cell.rot,seed:cell.seed,variant:cell.variant,color:cell.color,structure:cell.structureOnly,night:isNight,cm:state.colorMode,motion70,hqMode:tyMode110,key:_sKey});
     let _sp = cache138.get(_sKey);
     if (_sp) {
@@ -27170,7 +27177,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     ctx.restore();
   }
 
-  function drawResChungCu(ctx, cx, cy, seed, isNight, pen, rot, fpW = 2, fpH = 2, variantIdx = null, colorIdx = null) {
+  function drawResChungCu(ctx, cx, cy, seed, isNight, pen, rot, fpW = 2, fpH = 2, variantIdx = null, colorIdx = null, yaw = 0) {
     // CHUNG CƯ HIỆN ĐẠI VIỆT NAM v6 (2x2 isometric, KHÔNG vẽ nền trong sprite, nền phẳng ở ground pass, depth sort chuẩn không che NPC vỉa hè, 3 biến thể khóa cứng, xoay 4 hướng, KHÔNG shadowBlur)
     const pals = [
       { front: '#F6E5AD', side: '#E0CA89', accent: '#FAF4E6', roof: '#EBE2CE' }, // vàng kem ấm
@@ -27218,10 +27225,11 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const inset = 0.89;
     const wEff = fpW * inset;
     const hEff = fpH * inset;
-    const ptRaw = (u, v, z = 0) => [
-      cx + ((u - 0.5) * wEff - (v - 0.5) * hEff) * ISO_HW,
-      cy + ((u - 0.5) * wEff + (v - 0.5) * hEff) * ISO_HH - z
-    ];
+    const ca=Math.cos(yaw),sa=Math.sin(yaw);
+    const ptRaw = (u, v, z = 0) => {
+      const a=(u-.5)*wEff,b=(v-.5)*hEff,dx=ca*a+sa*b,dy=-sa*a+ca*b;
+      return [cx+(dx-dy)*ISO_HW,cy+(dx+dy)*ISO_HH-z];
+    };
     const pt = (u, v, z = 0) => flip ? ptRaw(v, u, z) : ptRaw(u, v, z);
 
     const dQuad = (a, b, c, d, fill, lw = 0.82) => {
