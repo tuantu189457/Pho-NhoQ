@@ -5343,7 +5343,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V450 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V451 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -42564,22 +42564,24 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const q=cache444;q.lastNative=now;q.bakes++;
     if(!allowed444())return;
     const key=syncRevision444(),cam=state.cam,bytes=h.cv.width*h.cv.height*4;
+    // V451: avoid repeated full-canvas allocations during continuous pinch.
+    if(q.lastCopy451!=null&&now-q.lastCopy451<250)return;
     if(bytes>q.cap||!bytes)return;
     const id=tier444(cam.zoom)+'|'+key.slice(key.lastIndexOf('|')+1);
     const old=q.entries.get(id);
     if(old&&old.key===key){const age=now-old.time,near=Math.abs(old.x-cam.x)*cam.zoom<32&&Math.abs(old.y-cam.y)*cam.zoom<32;
       // Keep the wider snapshot for the return zoom; do not allocate a canvas on every native frame.
-      if(age<120||(near&&age<2500&&old.z<=cam.zoom*1.04)||(near&&age<350&&cam.zoom/old.z>0.88))return;}
+      if(age<900||(near&&age<4500&&old.z<=cam.zoom*1.04)||(near&&age<1500&&cam.zoom/old.z>0.88))return;}
     if(old){q.entries.delete(id);q.bytes-=old.bytes;old.cv.width=0;old.cv.height=0}
     while(q.entries.size&&q.bytes+bytes>q.cap){const k=q.entries.keys().next().value,s=q.entries.get(k);q.entries.delete(k);q.bytes-=s.bytes;s.cv.width=0;s.cv.height=0}
     const cv=makeSurface277(h.cv.width,h.cv.height);
     const c=cv.getContext('2d',{alpha:false});if(!c)return;
-    c.drawImage(h.cv,0,0);
+    c.drawImage(h.cv,0,0);q.lastCopy451=now;
     q.entries.set(id,{id,key,cv,bytes,x:cam.x,y:cam.y,z:cam.zoom,dpr:groundDpr,time:now,anim:t});q.bytes+=bytes;
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V450 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Cache '+q.hits+'/'+q.bakes);badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V451 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Cache '+q.hits+'/'+q.bakes);badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
@@ -42675,7 +42677,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       if(pan66.padX!==px||pan66.padY!==py){h.key='';pan66.padX=px;pan66.padY=py;}
       const dx=(pan66.x-cam.x)*z,dy=(pan66.y-cam.y)*z,key=layerKey65(padded);
       const outside=padded&&(Math.abs(dx)>px-2||Math.abs(dy)>py-2);
-      const dirty=h.reused444||roadYardDirty||h.metro194!==state.metro187||h.topo194!==cache187||h.ref!==state.terrain||h.grid!==state.grid||h.key!==key||outside||(!tyMode110&&Math.abs(t-h.lastT)>=(state.tool==='lane237' ? .25 : .05))||!Number.isFinite(h.lastT);
+      // V451: sample only the slowly animated opaque ground at overview scale.
+      // Camera changes and world edits still invalidate immediately; foreground stays full-rate.
+      const interval451=state.tool==='lane237'?.25:z<=.60?.20:z<=.78?.125:.075;
+      const dirty=h.reused444||roadYardDirty||h.metro194!==state.metro187||h.topo194!==cache187||h.ref!==state.terrain||h.grid!==state.grid||h.key!==key||outside||(!tyMode110&&Math.abs(t-h.lastT)>=interval451)||!Number.isFinite(h.lastT);
       if(dirty){const now444=performance.now();let reused444=false;try{reused444=reuse444(h,ww,hh,cw,ch,t,now444)}catch(e){cache444.failed=true;clear444();console.warn('[V444] fallback',e)}
       if(reused444){h.hits++;pan66.panHits++;pan66.x=cam.x;pan66.y=cam.y;}
       else{h.reused444=false;diagAdd148('groundBake');const main=ctx,oldDpr=dpr,oldDetail=terrain53.detailZoom,started=performance.now(),bake149=mark56();
