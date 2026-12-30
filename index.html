@@ -5354,7 +5354,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V457 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V458 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -17029,6 +17029,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         const key=[scale,Math.round(z*24),night,state.colorMode,themeId420,trafficRoadRevision38].join('/');
         let pool=net.decks457;
         if(!pool||pool.key!==key){
+          if(cameraMoving48())return paintDeck(ctx,group,h);
           if(pool)for(const r of pool.layers.values())r.cv.width=0;
           pool=net.decks457={key,layers:new Map(),pixels:0};
         }
@@ -17057,6 +17058,11 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         ctx.drawImage(cv,x,y,w/scale,height/scale);
       }
       function paintDeck(ctx,group,h){
+        if(typeof h==='string'){
+          const pass=h.startsWith('pier')?'pier':'shadow';
+          for(const l of group)draw(ctx,l,night,pass);
+          return;
+        }
         if(!group.length)return;
         // Ground streets use the raised curb union baked by diagPaint204.
         // Keep route-phase markings; do not overpaint with a highway slab.
@@ -17128,7 +17134,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(!cars){
         paintTunnel340(ctx,net.view277,belowCars,night);
         deckLayer(net.view277.ground,0);paintMedian261(ctx,medianLevels261.get(0),night);
-        for(const group of net.view277.levels.values())for(const l of group)draw(ctx,l,night,'shadow');
+        for(const [level,group] of net.view277.levels)deckLayer(group,'shadow'+level);
       }else{
         const levels=net.view277.levels,carLevels=new Map();
         for(const car of cars){
@@ -17137,7 +17143,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           carLevels.get(z).push(car);
         }
         crossingShadows247(net.view277.ground);
-        for(const group of net.view277.levels.values())for(const l of group)draw(ctx,l,night,'pier');
+        for(const [level,group] of net.view277.levels)deckLayer(group,'pier'+level);
         for(const z of [...new Set([...levels.keys(),...carLevels.keys(),...[...medianLevels261.keys()].filter(z=>z>0)])].sort((a,b)=>a-b)){
           const group=levels.get(z)||[];
           deckLayer(group,z);
@@ -23364,28 +23370,31 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   let perfLevel45=0, perfFrames45=0, perfStart45=0, perfCost45=0, perfGood45=0, perfBad45=0;
   // V151: hysteresis for Auto; a failed quality upgrade cannot oscillate all session.
   let perfFloor151=0,perfProbeFrom151=-1,perfProbeUntil151=0,perfChangedAt151=-Infinity,perfSwitches151=0;
-  const perfDpr45=[1,.92,.84,.76];
+  const perfDpr45=[1,.90,.78,.65];
+  let resizeAuto458=false,lastAuto458=0;
   function effectiveLevel45(){return gfxPreset==='auto'?perfLevel45:gfxPreset==='ultra'?3:gfxPreset==='low'?1:0;}
   function renderKeep45(){return gfxPreset==='auto'?[1,.8,.6,.4][perfLevel45]:getGfxCfg().entKeepRatio;}
   function samplePerf45(ts,cost){
     if(gfxPreset!=='auto'||document.hidden)return;
-    if(cameraMoving48()){perfStart45=perfFrames45=perfCost45=perfGood45=perfBad45=0;return;}
+    // Continuous gestures count toward load. Ignore idle and background gaps.
+    if(ts-lastAuto458>500)resetPerfSample51();
+    lastAuto458=ts;
     if(!perfStart45){perfStart45=ts;return;}
-    perfFrames45++;perfCost45+=cost;const elapsed=ts-perfStart45;if(elapsed<2000)return;
+    perfFrames45++;perfCost45+=cost;const elapsed=ts-perfStart45;if(elapsed<1250)return;
     const fps=perfFrames45*1000/elapsed,avg=perfCost45/Math.max(1,perfFrames45);
     perfFrames45=0;perfCost45=0;perfStart45=ts;
     if(elapsed>5000){perfBad45=perfGood45=0;return;}
     const target=fpsCap51;
-    if(fps<target*.80||avg>1000/target*.92){perfBad45++;perfGood45=0;}
+    if(fps<target*.90||avg>1000/target*.92){perfBad45++;perfGood45=0;}
     else if(fps>=target*.97&&avg<(1000/target)*.55){perfGood45++;perfBad45=0;}
     else {perfBad45=perfGood45=0;}
     let next=perfLevel45;
     if(perfBad45>=2)next=Math.min(3,next+1);
-    else if(perfGood45>=15&&ts-perfChangedAt151>=30000)next=Math.max(perfFloor151,next-1);
+    else if(perfGood45>=20&&!cameraMoving48()&&ts-perfChangedAt151>=30000)next=Math.max(perfFloor151,next-1);
     if(next!==perfLevel45){
       if(next<perfLevel45){perfProbeFrom151=perfLevel45;perfProbeUntil151=ts+20000;}
       else if(perfProbeFrom151>=0&&ts<=perfProbeUntil151){perfFloor151=Math.max(perfFloor151,perfProbeFrom151);perfProbeFrom151=-1;}
-      perfLevel45=next;perfChangedAt151=ts;perfSwitches151++;perfGood45=perfBad45=0;resizeCanvas();
+      perfLevel45=next;perfChangedAt151=ts;perfSwitches151++;perfGood45=perfBad45=0;resizeAuto458=true;
     }else if(perfProbeFrom151>=0&&ts>perfProbeUntil151){perfProbeFrom151=-1;}
   }
   document.addEventListener('visibilitychange',()=>{perfStart45=perfFrames45=perfCost45=perfGood45=perfBad45=0;});
@@ -42714,7 +42723,15 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     for(const s of q.entries.values()){
       if(s.key!==key||now-s.time>6000||Math.abs(t-s.anim)>6)continue;
       const ratio=cam.zoom/s.z;if(ratio<.65||ratio>1.45)continue;
-      const r=crop444(s,cam,ww,hh,cw,ch);if(!r)continue;
+      // The next frame always refreshes a reused layer. Only the visible
+      // viewport needs coverage during pinch, not the hidden pan margins.
+      let r=crop444(s,cam,ww,hh,cw,ch);
+      if(!r&&ww>vw&&hh>vh){
+        const dx=(ww-vw)*cw/(2*ww),dy=(hh-vh)*ch/(2*hh);
+        r=crop444(s,cam,vw,vh,cw-2*dx,ch-2*dy);
+        if(r){r[4]=dx;r[5]=dy;}
+      }
+      if(!r)continue;
       const dist=Math.abs(Math.log(ratio));
       if(dist<score){best=s;score=dist;rect=r}
     }
@@ -42743,7 +42760,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V457 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Cache '+q.hits+'/'+q.bakes);badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V458 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Cache '+q.hits+'/'+q.bakes);badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
@@ -42841,7 +42858,9 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const outside=padded&&(Math.abs(dx)>px-2||Math.abs(dy)>py-2);
       // V451: sample only the slowly animated opaque ground at overview scale.
       // Camera changes and world edits still invalidate immediately; foreground stays full-rate.
-      const interval451=state.tool==='lane237'?.25:z<=.60?.20:z<=.78?.125:.075;
+      // Sample slow background animation less often at overview scale under load.
+      const far458=z<=.70&&allowed444()&&effectiveLevel45()>=1;
+      const interval451=state.tool==='lane237'?.25:far458?.40:z<=.60?.20:z<=.78?.125:.075;
       const dirty=h.reused444||roadYardDirty||h.metro194!==state.metro187||h.topo194!==cache187||h.ref!==state.terrain||h.grid!==state.grid||h.key!==key||outside||(!tyMode110&&Math.abs(t-h.lastT)>=interval451)||!Number.isFinite(h.lastT);
       if(dirty){const now444=performance.now();let reused444=false;try{reused444=reuse444(h,ww,hh,cw,ch,t,now444)}catch(e){cache444.failed=true;clear444();console.warn('[V444] fallback',e)}
       if(reused444){h.hits++;pan66.panHits++;pan66.x=cam.x;pan66.y=cam.y;}
@@ -45051,6 +45070,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function scheduleWarm58(){if(tyMode110)return;const h=stutter58;if(typeof window.requestIdleCallback!=='function'||h.idle||performance.now()-h.last<120||!idleAllowed58()||h.lastFrameCost>1000/fpsCap51*.8)return;h.idle=window.requestIdleCallback(warmOne58);}
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&stutter58.idle){window.cancelIdleCallback?.(stutter58.idle);stutter58.idle=0;}});
   const perf277=new URLSearchParams(location.search).get('perf')==='1';
+  let simSum458=0;
   let perfSum277=0,perfPlace278=0,perfPrev278=0;
   let dirty313=true,lastRender313='',inputUntil313=0;
   const wake313=()=>{dirty313=true;inputUntil313=performance.now()+250;};
@@ -45163,17 +45183,18 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const _shouldRender = sliderFrame311||(!dragOnly355&&active313&&frameDue51(ts));
     try {
       if (_shouldRender) {
+        if(resizeAuto458){resizeAuto458=false;resizeCanvas();}
         dirty313=false;lastRender313=renderKey313;
         const _start45=performance.now(),r56=mark56();renderTerrain53(animTime);perfMark449(performance.now()-_start45,ts);const noirFx148=mark56();if(tyMode110)tyDraw110(ts);add56('noirFx',noirFx148);if(tyTransitionPhase134==='loading'&&tyMode110&&!tyTransitionFrame134){tyTransitionFrame134=true;tyReveal134();}add56('render',r56);if(!pacing60.menu)samplePerf45(ts,performance.now()-_start45);
         if((state.showFps||perf277)&&!pacing60.menu){
-          if(!lastFpsTs){lastFpsTs=ts;fpsFrames=0;perfSum277=0;}
+          if(!lastFpsTs){lastFpsTs=ts;fpsFrames=0;perfSum277=simSum458=0;}
           else {
-            fpsFrames++;perfSum277+=performance.now()-_start45;
+            fpsFrames++;simSum458+=_start45-loopStart58;perfSum277+=performance.now()-_start45;
             const elapsed=(ts-lastFpsTs)/1000;
             if(elapsed>=.5){
               const fpsVal=Math.round(fpsFrames/elapsed);
               const fb=document.getElementById('fps-badge');
-              if(fb){fb.style.display='block';fb.textContent=perf277?`${fpsVal} FPS · ${(perfSum277/fpsFrames).toFixed(1)} ms | place: ${perfPlace278.toFixed(1)} ms | prev: ${perfPrev278.toFixed(1)} ms`:`FPS ${fpsVal}`;perfSum277=0;}
+              if(fb){fb.style.display='block';fb.textContent=perf277?`${fpsVal} FPS · ${(perfSum277/fpsFrames).toFixed(1)} ms | place: ${perfPlace278.toFixed(1)} ms | prev: ${perfPrev278.toFixed(1)} ms`:`FPS ${fpsVal}/${fpsCap51} · Sim ${(simSum458/fpsFrames).toFixed(1)} · Vẽ ${(perfSum277/fpsFrames).toFixed(1)} ms`;perfSum277=simSum458=0;}
               fpsFrames=0;lastFpsTs=ts;
             }
           }
