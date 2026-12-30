@@ -12458,7 +12458,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(g?.stroke&&!g.covered354&&dist(g.stroke.from,pen.p)<1e-7&&Math.abs(g.stroke.h0-pen.h)<1e-7){
           importTap358(g);
           a.straight=!g.stroke.arc242;
-          if(a.straight&&!streetMode411)a.p1=null;
+          // Keep the midpoint handle even on a straight imported draft.
           draft353=true;
           previewUntil305=Infinity;
         }
@@ -14648,7 +14648,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(err){toast(err);return;}
       const list=[...parts,mate,s],price=buildPrice354(list);if(price==null)return;
       draft353=false;cycle353=null;ghostTurn=0;stack.push({s,before:state.lanes237,pen,price});
-      pen={p:s.to,h:s.h1,tangent:canonical244(endDir244(s)),pairTail404:true};
+      pen={p:s.to.slice(),h:s.h1,tangent:unit(sourcePoint247(s,1).tangent),pairTail404:true};
       if(nextHeight246(pen.h,1)===pen.h)pendingSlope='flat';
       commit(list,stack.at(-1));remember355(s);
     }
