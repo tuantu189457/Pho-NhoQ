@@ -72,7 +72,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v403-tunnel-inner-wall';
+    badge.id='build-version307';badge.textContent='v404-pair-tail';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -7224,6 +7224,26 @@
       anchor352(best);return true;
     }
 
+    // A divided road continues from the outgoing end. Its reverse lane
+    // starts at the other half of the same cross section.
+    function pairTail404(finger,limit,source=null){
+      if(!pairMode370||edgeEnabled354)return null;
+      const heads=heads276(),starts=new Map();
+      for(const q of heads)if(!q.t&&count(q.s)===pairMode370)starts.set(node(q.p,q.h),q);
+      let best=null,score=Infinity;
+      for(const q of heads){
+        if(!q.t||count(q.s)!==pairMode370||(!lid340&&q.h<=ROOF340))continue;
+        const other=add(q.p,normal(unit(q.tangent)),-width(q.s)-.04);
+        const b=starts.get(node(other,q.h));
+        if(!b||b.s===q.s||dist(other,b.p)>.001||Math.abs(b.h-q.h)>.0001||
+           dot(q.tangent,b.tangent)<.999||source&&source!==q.s&&source!==b.s)continue;
+        const a=project(q.p,q.h),v=delta(a,project(b.p,b.h));
+        const t=clamp247(dot(delta(a,finger),v)/(dot(v,v)||1));
+        const miss=dist(add(a,v,t),finger)*state.cam.zoom;
+        if(miss<=limit&&miss<score){best={...q,pairTail404:true};score=miss;}
+      }
+      return best;
+    }
     function chooseAnchor353(world){
       clearHandles355();
       const {x,y,zoom:z}=state.cam;
@@ -7247,7 +7267,8 @@
         const edge=pickEdge354(finger);
         if(edge){clearPicker252();anchor352(edge);return;}
       }
-      const seen=new Set(heads.map(q=>q.s)),hits=heads.slice();
+      const tail=pairTail404(finger,Math.min(22,(heads[0]?.px??22)+2));
+      const seen=new Set(heads.map(q=>q.s)),hits=tail?[tail,...heads.filter(q=>q.s!==tail.s&&dist(project(q.p,q.h),finger)*z>2)]:heads.slice();
       const centers=[],edges=[];
       for(const q of pick(world,false,true,true)){
         if(seen.has(q.s)||!lid340&&q.h<=ROOF340)continue;
@@ -7279,7 +7300,8 @@
         }
         laneCount=count(s);
       }
-      if(q.s&&!q.edge354)q=guide365(null,q);
+      if(q.head276&&!q.pairTail404)q=pairTail404(project(q.p,q.h),.1,q.s)||q;
+      if(q.s&&!q.edge354&&!q.pairTail404)q=guide365(null,q);
       pen={...q,h:q.h,p:q.p.slice(),tangent:q.tangent?.slice(),source251:q.s?laneKey250(q.s):undefined};
       pendingSlope='flat';dir=null;ghostTurn=0;stack=[];
       previewUntil305=Infinity;sync();
@@ -9064,7 +9086,7 @@
       if(err){toast(err);return;}
       const list=[...parts,mate,s],price=buildPrice354(list);if(price==null)return;
       draft353=false;cycle353=null;ghostTurn=0;stack.push({s,before:state.lanes237,pen,price});
-      pen={p:s.to,h:s.h1,tangent:canonical244(endDir244(s))};
+      pen={p:s.to,h:s.h1,tangent:canonical244(endDir244(s)),pairTail404:true};
       if(nextHeight246(pen.h,1)===pen.h)pendingSlope='flat';
       commit(list,stack.at(-1));remember355(s);
     }
@@ -12529,9 +12551,9 @@
           held=false;preTurnDir305=null;previewUntil305=0;sliderActive305=false;sliderDirty311=sliderRadiusDirty311=false;feedbackMemo311=null;dirty313=true;place(i);};
         hud.querySelector('.compass').append(b);
       });
-      for(const b of hud.querySelectorAll('[data-count]'))b.onclick=()=>{selectLane370(Number(b.dataset.count));autoRadius245=radius301();arcMemo281=ghostMemo305=null;if(pen?.anchor){const p=pen.anchor,q=snap(p,0,.25);pen.p=q===p?p.map(v=>Math.round(v*4)/4):q;}queueSync348();};
+      for(const b of hud.querySelectorAll('[data-count]'))b.onclick=()=>{selectLane370(Number(b.dataset.count));if(pen?.head276&&pairMode370){const tail=pairTail404(project(pen.p,pen.h),.1,pen.s);if(tail)anchor352(tail);}autoRadius245=radius301();arcMemo281=ghostMemo305=null;if(pen?.anchor){const p=pen.anchor,q=snap(p,0,.25);pen.p=q===p?p.map(v=>Math.round(v*4)/4):q;}queueSync348();};
       for(const b of hud.querySelectorAll('[data-grade]'))b.onclick=()=>{draft353=true;dir=null;ghostTurn=0;arcMemo281=ghostMemo305=null;elevation349=null;pendingSlope=b.dataset.grade;matchTrim314=null;previewUntil305=Infinity;queueSync348();};
-      hud.querySelector('[data-connect247]').onclick=()=>pairMode370?toast('Đường đôi: đặt từng cặp; Nối riêng từng chiều bằng chế độ thường'):connectAction342();
+      hud.querySelector('[data-connect247]').onclick=()=>{if(!pairMode370)return connectAction342();if(!pen?.pairTail404)return toast('Chạm đầu đường đôi còn trống');draft353=true;previewUntil305=Infinity;sync();finish353();};
       hud.querySelector('[data-done]').onclick=finish353;
       const edgeButton=hud.querySelector('[data-edge354]');
       const updateEdge=()=>{
