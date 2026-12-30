@@ -5212,6 +5212,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       set(t,k,v){return Reflect.set(t,k,k==='fillStyle'?themeBuildingPaint420(v):k==='strokeStyle'?themeBuildingPaint420(v,true):v,t);}
     });themeWrapped420.add(p);themeRaw420.set(p,g);themeContexts420.set(g,p);return p;
   }
+  function themeFace420(c,role){
+    const base=themeRgb420(themeBuildingPaint420(c)),over=themeRgb420(THEMES[themeId420][role]);if(!base||!over)return themeBuildingPaint420(c);
+    const a=over[3];return 'rgba('+base.slice(0,3).map((v,i)=>Math.round(v*(1-a)+over[i]*a)).join(',')+','+base[3]+')';
+  }
   function themeCar420(c){
     if(!themeOn420())return c;const p=themeRgb420(c);if(!p)return c;
     const [r,g,b]=p,hi=Math.max(r,g,b),lo=Math.min(r,g,b);let i=0;
@@ -5319,7 +5323,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V421 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V422 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -5558,11 +5562,15 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   const ids185=Object.keys(decor185),isDecor185=id=>Object.hasOwn(decor185,id);
   const sprites185=new Map(),icons185={};
   function sprite185(id,side,v,night){
-    return sprites185.get(id)[side][2*v+Number(night&&decor185[id][5])];
+    // On theme switch, recreate only the decor sprites actually needed.
+    let set=sprites185.get(id);if(!set){set={};sprites185.set(id,set);}
+    const a=set[side]??=[],i=2*v+Number(night&&decor185[id][5]);
+    if(!a[i])a[i]=bake185(id,side,v,!!(night&&decor185[id][5]));
+    return a[i];
   }
   function bake185(id,side,v,night){
     const cv=document.createElement('canvas');cv.width=160;cv.height=160;
-    const c=cv.getContext('2d');c.scale(4,4);c.translate(20,27);c.lineJoin=c.lineCap='round';
+    const c=themeBuildingContext420(cv.getContext('2d'));c.scale(4,4);c.translate(20,27);c.lineJoin=c.lineCap='round';
     const ink='#302d31',ivory='#fff1cf',steel='#c1ccd0',red='#df5748',blue='#4487b2',green='#7faa65';
     const P=(u,n,z=0)=>{const p=streetLampProject43({side,x:0,y:0},u,n,z);return [p.x,p.y];};
     const path=(pts,col,w=.54)=>{
@@ -23013,7 +23021,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     diagAdd148('missBank');
     const ax=Math.ceil(sz.h*ISO_HW+8),ay=Math.ceil(m.height+ISO_HH+12),w=ax+Math.ceil(sz.w*ISO_HW+8),h=ay+Math.ceil((sz.w+sz.h-1)*ISO_HH+8);
     const cv=document.createElement('canvas');cv.width=w;cv.height=h;const g=cv.getContext('2d');
-    drawNoirBank144(g,ax+(sz.w-sz.h)*ISO_HW/2,ay+(sz.w+sz.h-2)*ISO_HH/2,sz.w,sz.h,dark,v,r);
+    drawNoirBank144(dark?g:themeBuildingContext420(g),ax+(sz.w-sz.h)*ISO_HW/2,ay+(sz.w+sz.h-2)*ISO_HH/2,sz.w,sz.h,dark,v,r);
     const sp={canvas:cv,w,h,ax,ay,noir138:dark,crimson129:false};
     if(dark)noirTinted118.add(cv);bankSprites145.set(key,sp);return sp;
   }
@@ -26152,10 +26160,18 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
 
     // Fine inner strokes (~0.75px) for soft cozy hand-drawn feel
     ctx.lineWidth = 0.75;
-    sketchPoly(ctx, leftFace, seed + 3, cLeft, pen, 0.45, true);
-    sketchPoly(ctx, rightFace, seed + 9, cRight, pen, 0.45, true);
-    hatchPoly(ctx, rightFace, seed + 17, 5.6);
-    sketchPoly(ctx, topFace, seed + 23, cTop, pen, 0.45, true);
+    if(themeOn420()&&themeRaw420.has(ctx)&&state.colorMode&&!tyMode110){
+      const raw=themeRaw420.get(ctx),ink=THEMES[themeId420].ink;
+      sketchPoly(raw,leftFace,seed+3,themeFace420(cLeft,'sun'),ink,.45,true);
+      sketchPoly(raw,rightFace,seed+9,themeFace420(cLeft,'shade'),ink,.45,true);
+      hatchPoly(ctx,rightFace,seed+17,5.6);
+      sketchPoly(raw,topFace,seed+23,themeFace420(cTop,'sun'),ink,.45,true);
+    }else{
+      sketchPoly(ctx, leftFace, seed + 3, cLeft, pen, 0.45, true);
+      sketchPoly(ctx, rightFace, seed + 9, cRight, pen, 0.45, true);
+      hatchPoly(ctx, rightFace, seed + 17, 5.6);
+      sketchPoly(ctx, topFace, seed + 23, cTop, pen, 0.45, true);
+    }
 
     // Subtle crisp contact edge (no heavy dark smear)
     if (zOff === 0) {
