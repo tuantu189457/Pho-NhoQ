@@ -5354,7 +5354,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V460 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V461 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -23324,7 +23324,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   const buildingSpriteCache = new Map();
   const roadSpriteCache = new Map();
   // Single static offscreen layer for ALL roads, medians, aprons & footprint yard bases (RAM-only!)
-  let roadYardCanvas = null;
+  let roadYardCanvas = null,otherYard461=null;
   let roadYardCtx = null;
   let roadYardDirty = true;
   let roadYardFailed = false;
@@ -38769,7 +38769,22 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     return sp;
   }
   function drawCachedProp47(ctx,item,isNight){const sp=cachedPropSprite57(item,isNight);if(sp)ctx.drawImage(tyMode110?tyTintSprite111(sp,'gray'):sp,item.x-16,item.y-32,32,40);else drawSidewalkProp(ctx,item,isNight);}
-  function drawSidewalkProp(ctx, item, isNight) {
+  // At overview scale only the side and bulb brightness vary, not the pole geometry.
+  const lampFrames461=new Map();
+  function lampFrame461(item){
+    const glow=lampIntensity42(),step=glow<=.005?0:Math.max(1,Math.round(glow*16));
+    const key=(item.side||'NE')+':'+step;
+    let cv=lampFrames461.get(key);
+    if(!cv){
+      cv=makeSurface277(96,96);
+      const g=cv.getContext('2d');if(!g)return null;
+      g.scale(2,2);
+      drawSidewalkProp(g,{kind2:'street_lamp',side:item.side,x:24,y:38},step>0,step/16);
+      lampFrames461.set(key,cv);
+    }
+    return cv;
+  }
+  function drawSidewalkProp(ctx, item, isNight, glow461=undefined) {
     if(isDecor185(item.kind2))return paint185(ctx,item,isNight);
     const { x, y, kind2, seed } = item;
     const pen = state.colorMode ? '#6B584A' : '#3a3a34';
@@ -38821,7 +38836,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       }
       // Cột điện thuần (KHÔNG gắn tay đèn hay phát sáng ban đêm)
     } else if (kind2 === 'street_lamp') {
-      const geom=streetLampGeom43(item),glow=tyMode110?0:lampIntensity42(),color=state.colorMode;
+      const geom=streetLampGeom43(item),glow=tyMode110?0:(glow461??lampIntensity42()),color=state.colorMode;
       if(geom){
         ctx.fillStyle='rgba(70,58,48,0.13)';ctx.beginPath();ctx.ellipse(x+.2,y+.35,2.7,1.18,0,0,Math.PI*2);ctx.fill();
         const metal={top:color?'#A7B8BF':'#B4B2AA',light:color?'#9AACB4':'#A6A49D',dark:color?'#738993':'#86847D',stroke:color?'#657780':'#77746D',width:.28};
@@ -39987,7 +40002,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     return {u:Math.cos(angle)*len,v:Math.sin(angle)*len};
   }
   let _shadowCanvas=null,_shadowCtx=null,_contactCanvas415=null,_contactCtx415=null,rainShadowKey39='';
-  let shadowBuilds68=0;
+  let shadowBuilds68=0,contactKey461='';
   function drawCozyShadowLayer(ctx,isVis){
     if(state.undergroundView)return;
     const light=cozyLight(state.timeOfDay),rain=state.weather==='rain',cloud=state.weather==='cloudy';
@@ -40003,12 +40018,14 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(!_shadowCanvas){_shadowCanvas=document.createElement('canvas');_shadowCtx=_shadowCanvas.getContext('2d');}
     if(!_contactCanvas415){_contactCanvas415=document.createElement('canvas');_contactCtx415=_contactCanvas415.getContext('2d');}
     if(!_shadowCtx||!_contactCtx415)return;
-    if(_shadowCanvas.width!==cw||_shadowCanvas.height!==ch){_shadowCanvas.width=cw;_shadowCanvas.height=ch;_contactCanvas415.width=cw;_contactCanvas415.height=ch;rainShadowKey39='';}
-    const key=[MAP_SIZE,cw,ch,bucket,themeId420,islandShadowRev445,shadowCityRevision39,trafficRoadRevision38,state.movingFrom?.tx,state.movingFrom?.ty,state.movingFrom?.treeFixture?.side,state.movingFrom?.treeFixture?.offset,Number(utilityXray()),Number(treePlacementMode171())].join('|');
+    if(_shadowCanvas.width!==cw||_shadowCanvas.height!==ch){_shadowCanvas.width=cw;_shadowCanvas.height=ch;_contactCanvas415.width=cw;_contactCanvas415.height=ch;rainShadowKey39=contactKey461='';}
+    const footprint461=[MAP_SIZE,cw,ch,Number(state.colorMode),themeId420,islandShadowRev445,shadowCityRevision39,trafficRoadRevision38,state.movingFrom?.tx,state.movingFrom?.ty,state.movingFrom?.treeFixture?.side,state.movingFrom?.treeFixture?.offset,Number(utilityXray()),Number(treePlacementMode171())].join('|');
+    const key=footprint461+'|'+bucket;
     if(key!==rainShadowKey39){
+      const contact461=contactKey461!==footprint461;
       const g=_shadowCtx;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cw,ch);g.setTransform(sc,0,0,sc,-ox*sc,-oy*sc);
       g.fillStyle=themeOn420()?THEMES[themeId420].shadow.replace(/,\.[0-9]+\)$/,',1)'):'#354039';g.beginPath();
-      const c=_contactCtx415;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cw,ch);c.setTransform(sc,0,0,sc,-ox*sc,-oy*sc);c.fillStyle=themeOn420()?THEMES[themeId420].shadow.replace(/,\.[0-9]+\)$/,',1)'):'#30382f';c.strokeStyle=c.fillStyle;c.lineWidth=3.0;c.lineJoin='round';c.beginPath();
+      const c=_contactCtx415;if(contact461){c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cw,ch);c.setTransform(sc,0,0,sc,-ox*sc,-oy*sc);c.fillStyle=themeOn420()?THEMES[themeId420].shadow.replace(/,\.[0-9]+\)$/,',1)'):'#30382f';c.strokeStyle=c.fillStyle;c.lineWidth=3.0;c.lineJoin='round';c.beginPath();}
       // Fixed-sign extrusion of a rectangle in grid space gives a convex six-point hull.
       // Every contour has identical winding: one opaque fill prevents overlapping shadows becoming darker.
       const append=(u,v,move=false)=>{const p=gridToIso(u,v);if(move)g.moveTo(p.x,p.y);else g.lineTo(p.x,p.y);};
@@ -40027,7 +40044,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       function grounded445(ring,height){
         if(!ring||ring.length<3)return;
         const base=hull445(ring);if(base.length<3)return;
-        base.forEach(([u,v],i)=>{const p=gridToIso(u,v);if(i)c.lineTo(p.x,p.y);else c.moveTo(p.x,p.y)});c.closePath();
+        if(contact461){base.forEach(([u,v],i)=>{const p=gridToIso(u,v);if(i)c.lineTo(p.x,p.y);else c.moveTo(p.x,p.y)});c.closePath();}
         const h=Math.min(height,64)+.78*Math.max(0,Math.min(height,220)-64);
         const shape=hull445(base.concat(base.map(([u,v])=>[u+du*h,v+dv*h])));
         shape.forEach(([u,v],i)=>append(u,v,!i));g.closePath();
@@ -40098,10 +40115,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       }
       // Feather once when baking, never per building or frame. Single masks avoid stacking cast shadows.
       g.shadowColor='#354039';g.shadowBlur=themeOn420()||effectiveLevel45()>=2?0:Math.max(.5,2.2*sc);g.fill('nonzero');g.shadowBlur=0;
-      c.shadowColor='#30382f';c.shadowBlur=themeOn420()||effectiveLevel45()>=2?0:1.2;c.fill('nonzero');c.stroke();c.shadowBlur=0;
+      if(contact461){c.shadowColor='#30382f';c.shadowBlur=themeOn420()||effectiveLevel45()>=2?0:1.2;c.fill('nonzero');c.stroke();c.shadowBlur=0;contactKey461=footprint461;}
       rainShadowKey39=key;shadowBuilds68++;
     }
-    ctx.save();ctx.globalAlpha*=alpha;blitWorld48(ctx,_shadowCanvas,ox,oy,cw/sc,ch/sc);ctx.restore();
+    if(alpha>.001){ctx.save();ctx.globalAlpha*=alpha;blitWorld48(ctx,_shadowCanvas,ox,oy,cw/sc,ch/sc);ctx.restore();}
     ctx.save();ctx.globalAlpha*=contactAlpha;blitWorld48(ctx,_contactCanvas415,ox,oy,cw/sc,ch/sc);ctx.restore();
   }
 
@@ -42698,7 +42715,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function hideLayer65(free=false){const h=layer65;if(h.shown){h.cv.style.display='none';canvas.style.position=h.oldPos;canvas.style.zIndex=h.oldZ;h.shown=false;}h.key='';h.lastT=-Infinity;if(free&&h.cv){h.cv.remove();h.cv=null;h.g=null;} }
   function setLayer65(on,persist=true){const h=layer65;hideLayer65(!on);h.enabled=!!on;h.failed=false;h.draws=h.hits=h.peak=0;if(persist){try{localStorage.setItem('phonho_layer65',on?'on':'off');}catch(_){}resetProfileWindow60();resetPerfSample51();}syncLayer65();syncPan66();}
   function layerEligible65(){return (layer65.enabled||tyMode110)&&!layer65.failed&&!roadYardFailed&&canvas.width>0&&canvas.height>0&&canvas.width*canvas.height*4<=12*1024*1024&&(state.tool==='select'||state.tool==='lane237')&&!state.pendingTile&&!state.pendingRoads?.length&&(!state.selectedTile||tyMode110)&&!state.undergroundView&&(state.overlay==='none'||tyMode110)&&!zoneState.queue.length&&!document.body.classList.contains('is-loading');}
-  function layerKey65(padded=false){const c=state.cam,b=getActiveBounds();return [state.tool,padded?'pan':c.x,padded?'pan':c.y,c.zoom,vw,vh,dpr,shadowCityRevision39,trafficRoadRevision38,roadBake53,b.min,b.max,Number(state.colorMode),themeId420,Number(tyMode110),tyMode110?state.overlay:'none',tyMode110&&state.overlay!=='none'?state.day:0,Number(cozyLight(state.timeOfDay).night>.38),shore201.revision,gfxPreset,effectiveLevel45(),SPRITE_SCALE,Number(lanes237.buildGridVisible360())].join('|');}
+  function layerKey65(padded=false){const c=state.cam,b=getActiveBounds();return [state.tool,padded?'pan':c.x,padded?'pan':c.y,c.zoom,vw,vh,dpr,shadowCityRevision39,trafficRoadRevision38,roadBake53,b.min,b.max,Number(state.colorMode),themeId420,Number(tyMode110),tyMode110?state.overlay:'none',tyMode110&&state.overlay!=='none'?state.day:0,Number(cozyLight(state.timeOfDay).night>.38),Number(cozyLight(state.timeOfDay).night>.18),shore201.revision,gfxPreset,effectiveLevel45(),SPRITE_SCALE,Number(lanes237.buildGridVisible360())].join('|');}
 
   // V444: retained ground snapshots at fixed zoom tiers; all foreground and input stay original.
   const cache444={enabled:new URLSearchParams(location.search).get('cache444')!=='0',levels:[.20,.32,.45,.60,.77,1.0,1.45,2.2],entries:new Map(),bytes:0,cap:40*1048576,hits:0,bakes:0,misses:0,invalidations:0,lastNative:-Infinity,lastUI:0,gestureUntil:0,lastZoom:null,lastX:null,lastY:null,key:'',grid:null,terrain:null,metro:null,failed:false};
@@ -42780,7 +42797,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V460 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset));badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V461 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset));badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
@@ -42971,6 +42988,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const k=item.k186||1;image=image185(item,isNight);x=item.x-20*k;y=item.y-27*k;w=h=40*k;
     }else if(item.kind==='sw_prop'&&item.kind2==='utility_pole'){
       image=poleSprite(item.dir||'x',POLE_UX.enablePoleTransformerVariant&&((item.seed>>>0)%11===0),!state.colorMode);x=item.x-13;y=item.y-29;w=26;h=34;
+    }else if(item.kind==='sw_prop'&&item.kind2==='street_lamp'&&!tyMode110&&state.colorMode&&state.cam.zoom<=1){
+      image=lampFrame461(item);x=item.x-24;y=item.y-38;w=h=48;
     }else if(item.kind==='sw_prop'){
       image=cachedPropSprite57(item,isNight);x=item.x-16;y=item.y-32;w=32;h=40;
     }else if(item.kind==='street_life'&&!item.parking43&&item.sp){
@@ -43537,6 +43556,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     // 2. HARD Ground pass: ALL roads/medians/aprons/yard bases baked into ONE static offscreen canvas (roadYardCanvas)
     drawBridgeShadow72(ctx);
     if(tyMode110){noirPerf116.groundPaints++;ctx.save();try{ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='saturation';ctx.fillStyle='#808080';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);ctx.globalCompositeOperation='multiply';ctx.fillStyle='#1B2029';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);}finally{ctx.restore();ctx.globalCompositeOperation='source-over';}} // V129: ground only, before roads and all foreground sprites
+    // Stagger ground materials and illuminated windows during dawn/dusk.
+    const yardNight461=state.colorMode&&!tyMode110?lighting.night>.18:isNight;
     const _drawRoadYardPass = (targetCtx, visFn) => {
       beginMarkings39();
       nearCurbMasks.clear();swTreeItems.clear();swRailItems.clear();roadDecorCache49.clear();
@@ -43551,7 +43572,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
             const _rp = gridToIso(x, y);
             if (visFn(_rp.x, _rp.y)) {
               nearCurbBakeKey=y*MAP_SIZE+x;
-              try{drawIsoTile(targetCtx, x, y, cell, 0, isNight);}finally{nearCurbBakeKey=-1;}
+              try{drawIsoTile(targetCtx, x, y, cell, 0, yardNight461);}finally{nearCurbBakeKey=-1;}
               if (cell.type !== 'highway' && cell.type !== 'bridge' && cell.type !== 'dirt_road') {
                 drawRoadFlatDecor(targetCtx, x, y, roadMask(x, y), ((x * 73856093) ^ (y * 19349663)) >>> 0);
               }
@@ -43560,10 +43581,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         }
       }
       } finally { flushRibbonBake(targetCtx); }
-      drawBridgeDecks72(targetCtx,visFn,isNight);
+      drawBridgeDecks72(targetCtx,visFn,yardNight461);
       drawDualRoadMedians(targetCtx, visFn);
       drawDualRoadFallbackCenterLines(targetCtx, visFn);
-      gridWear448(targetCtx,visFn,isNight);
+      gridWear448(targetCtx,visFn,yardNight461);
       flushMarkings39(targetCtx);beginCrossings39();
       for(let yy=0;yy<MAP_SIZE;yy++)for(let xx=0;xx<MAP_SIZE;xx++){
         if(!rcWide(xx,yy)||junctionOwned212(xx,yy)||bridgeDeckInfo174(xx,yy))continue;const p=gridToIso(xx,yy);if(visFn(p.x,p.y))roadCrosswalk34(targetCtx,xx,yy);
@@ -43571,13 +43592,13 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       flushCrossings39(targetCtx);
       // Finish mixed junctions after legacy median and marking passes so no
       // stale curb or zebra fragment can be painted over the union.
-      diagPaint204(targetCtx,[...diagScope212().cells.values()],diagCell204,isNight);
-      paintIslands432(targetCtx,isNight);
-      foundations446(targetCtx,isNight,visFn);
+      diagPaint204(targetCtx,[...diagScope212().cells.values()],diagCell204,yardNight461);
+      paintIslands432(targetCtx,yardNight461);
+      foundations446(targetCtx,yardNight461,visFn);
 
       for(const {x,y} of occupiedCells56()){
         const cell=state.grid[y]?.[x];
-        if(cell?.type===MELINH234&&!cell.partOf&&!cell.construction&&!isMovingOriginCell(x,y))drawMeLinhOuter234(targetCtx,cell,x,y,isNight);
+        if(cell?.type===MELINH234&&!cell.partOf&&!cell.construction&&!isMovingOriginCell(x,y))drawMeLinhOuter234(targetCtx,cell,x,y,yardNight461);
       }
       bakeStreetLifeBays(targetCtx,visFn);
       const _apTop = state.colorMode ? '#EAE1D4' : '#ecebe3';
@@ -43634,7 +43655,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
             if (!isMovingOriginCell(x, y)) {
               const _yMid = gridToIso(x + (sz.w - 1) * 0.5, y + (sz.h - 1) * 0.5);
               if (visFn(_yMid.x, _yMid.y)) {
-                if(!cell.pose)drawMoveCurbBase226(targetCtx,x,y,sz.w,sz.h,cell,isNight);
+                if(!cell.pose)drawMoveCurbBase226(targetCtx,x,y,sz.w,sz.h,cell,yardNight461);
                 if(!cell.pose&&BUILDINGS[cell.type]?.cat!=='special'){
                   targetCtx.save();targetCtx.translate(Number(cell.visualOffsetX)||0,Number(cell.visualOffsetY)||0);
                   drawFootprintYardBase(targetCtx,x,y,sz.w,sz.h,cell.type,_ySeed,normalizeRot(cell.rot||0));targetCtx.restore();
@@ -43649,17 +43670,31 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     ctx.save();
     if (state.undergroundView) ctx.globalAlpha = 0.24;
     const _mvKey = (state.tool === 'move' && state.movingFrom) ? `${state.movingFrom.tx},${state.movingFrom.ty}` : '';
-    const _ryNeedsBuild = !roadYardFailed && (
-      roadYardDirty ||
-      !roadYardCanvas ||
-      roadYardCanvas.width <= 0 ||
-      roadYardMeta.colorMode !== !!state.colorMode ||
-      roadYardMeta.noir117 !== !!tyMode110 ||
-      (roadYardMeta.isNight !== isNight && ((state.colorMode && !tyMode110) || getRoadTiles().some(({x,y})=>!!state.grid[y]?.[x]?.construction))) ||
-      roadYardMeta.movingKey !== _mvKey ||
-      roadYardMeta.curbHatchLOD !== curbHatchLOD() || roadYardMeta.hnLod430 !== hnLod430()
-    );
-    if (!_ryNeedsBuild && roadYardCanvas) roadYardMeta.isNight=isNight;
+    // The opposite lighting variant is valid only for an unchanged static map.
+    const structural461=roadYardDirty||!roadYardCanvas||roadYardCanvas.width<=0||
+      roadYardMeta.colorMode!==!!state.colorMode||roadYardMeta.noir117!==!!tyMode110||
+      roadYardMeta.movingKey!==_mvKey||roadYardMeta.curbHatchLOD!==curbHatchLOD()||
+      roadYardMeta.hnLod430!==hnLod430();
+    const flip461=roadYardMeta.isNight!==yardNight461;
+    let _ryNeedsBuild=!roadYardFailed&&(structural461||flip461&&
+      ((state.colorMode&&!tyMode110)||getRoadTiles().some(({x,y})=>!!state.grid[y]?.[x]?.construction)));
+    if(_ryNeedsBuild){
+      const stable=!structural461&&state.colorMode&&!tyMode110&&!_mvKey&&
+        !occupiedCells56().some(({x,y})=>state.grid[y]?.[x]?.construction);
+      if(!stable){
+        if(otherYard461)otherYard461.width=0;
+        otherYard461=null;
+      }else if(otherYard461){
+        const prev=roadYardCanvas;
+        roadYardCanvas=otherYard461;otherYard461=prev;
+        roadYardCtx=roadYardCanvas.getContext('2d');
+        _ryNeedsBuild=false;roadBake53++;
+      }else if(roadYardCanvas.width*roadYardCanvas.height<=5*1024*1024){
+        otherYard461=roadYardCanvas;
+        roadYardCanvas=null;roadYardCtx=null;
+      }
+    }
+    if(!_ryNeedsBuild&&roadYardCanvas)roadYardMeta.isNight=yardNight461;
     if (_ryNeedsBuild) {
       const bake56=mark56();try {
         const _ryPad = 80;
@@ -43686,7 +43721,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         _drawRoadYardPass(tyMode110?noirRoadContext117(roadYardCtx):roadYardCtx, () => true);
         roadYardMeta.noir117=!!tyMode110;
         roadYardMeta.colorMode = !!state.colorMode;
-        roadYardMeta.isNight = isNight;
+        roadYardMeta.isNight = yardNight461;
         roadYardMeta.movingKey = _mvKey;
         roadYardMeta.curbHatchLOD = curbHatchLOD();roadYardMeta.hnLod430=hnLod430();
         roadYardMeta.rcArrows = ROAD_CONTROL.enableLaneArrows;
@@ -45139,7 +45174,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       return; // One complete sprite at most. Canvas drawing itself is not preemptible.
     }
   }
-  function scheduleWarm58(){if(tyMode110)return;const h=stutter58;if(typeof window.requestIdleCallback!=='function'||h.idle||performance.now()-h.last<120||!idleAllowed58()||h.lastFrameCost>1000/fpsCap51*.8)return;h.idle=window.requestIdleCallback(warmOne58);}
+  function scheduleWarm58(){if(tyMode110)return;const h=stutter58;if(typeof window.requestIdleCallback!=='function'||h.idle||performance.now()-h.last<(state.timeOfDay>=15&&state.timeOfDay<19||state.timeOfDay>=3&&state.timeOfDay<6?50:120)||!idleAllowed58()||h.lastFrameCost>1000/fpsCap51*.8)return;h.idle=window.requestIdleCallback(warmOne58);}
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&stutter58.idle){window.cancelIdleCallback?.(stutter58.idle);stutter58.idle=0;}});
   const perf277=new URLSearchParams(location.search).get('perf')==='1';
   let simSum458=0;
