@@ -5504,7 +5504,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V480 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V481 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -17851,6 +17851,29 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       ctx.strokeStyle=ready?'#f8fafc':'#0f172a';ctx.lineWidth=(ready?1.7:1.25)*u;ctx.stroke();
     }
 
+    // V481: read-only engineering ruler, current draft only.
+    let ruler481=1;
+    function paintMeasure481(ctx,g,u){
+      const s=g?.stroke;if(!ruler481||!s||cityView173)return;
+      const L=spanLength246(s);if(!Number.isFinite(L)||L<.05)return;
+      const step=Math.max(.5,Math.ceil(L/80)*.5),detail=ruler481===2;
+      const offset=q=>{const a=project(q.p,q.h),b=project(add(q.p,q.tangent,1),q.h),n=normal(unit(delta(a,b)));return add(a,n,-(width(s)*.5*dist(a,project(add(q.p,normal(q.tangent),1),q.h))+14*u));};
+      const line=(a,b)=>{ctx.moveTo(...a);ctx.lineTo(...b);};
+      const label=(p,t)=>{const w=ctx.measureText(t).width+10*u;ctx.fillStyle='#172b35';ctx.beginPath();ctx.roundRect(p[0]-w/2,p[1]-8*u,w,16*u,4*u);ctx.fill();ctx.fillStyle='#eafff7';ctx.fillText(t,...p);};
+      ctx.save();ctx.globalAlpha=1;ctx.setLineDash([]);ctx.lineCap='round';ctx.lineJoin='round';ctx.font='bold '+10*u+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+      const a=sourcePoint247(s,0),b=sourcePoint247(s,1),N=Math.min(64,Math.max(2,Math.ceil(L*2)));
+      ctx.beginPath();for(let i=0;i<=N;i++){const p=offset(sourcePoint247(s,i/N));if(i)ctx.lineTo(...p);else ctx.moveTo(...p);}
+      ctx.strokeStyle='#19313b';ctx.lineWidth=3*u;ctx.stroke();ctx.strokeStyle='#d9fff3';ctx.lineWidth=1*u;ctx.stroke();
+      ctx.beginPath();for(let d=0;d<L;d+=step){const q=sourcePoint247(s,d/L),p=offset(q),n=unit(delta(project(q.p,q.h),p)),major=Math.abs(d/5-Math.round(d/5))<.001;if(detail||major)line(p,add(p,n,(major?8:4)*u));}
+      for(const q of [a,b])line(project(q.p,q.h),offset(q));ctx.strokeStyle='#d9fff3';ctx.lineWidth=1*u;ctx.stroke();
+      const mid=offset(sourcePoint247(s,.5));label(add(mid,[0,-1],12*u),L.toFixed(2)+(state.lang==='en'?' tiles':' ô'));
+      if(detail){
+        const p=project(b.p,b.h),base=project(b.p,0),x=12*u;ctx.beginPath();line(add(p,[1,0],x),add(base,[1,0],x));
+        const lo=Math.min(0,b.h),hi=Math.max(0,b.h),inc=Math.max(.25,Math.ceil((hi-lo)/12)*.25);
+        for(let h=Math.ceil(lo/inc)*inc;h<=hi+1e-6;h+=inc){const q=project(b.p,h);line(add(q,[1,0],x-4*u),add(q,[1,0],x+4*u));}ctx.strokeStyle='#ffda8a';ctx.lineWidth=1.2*u;ctx.stroke();
+        label(add(p,[1,0],48*u),fmt(b.h));label(add(mid,[0,-1],30*u),(state.lang==='en'?'Grade ':'Dốc ')+((b.h-a.h)*TIER_TO_TILE246/L*100).toFixed(2)+'%');
+      }ctx.restore();
+    }
     let cleanGhost348=null;
     function ghost(ctx,night,live368=false){
       if(activeDraft.layer&&!live368&&state.tool==='lane237')return;
@@ -17869,10 +17892,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         return;
       }
       if(state.tool!=='lane237'||!pen)return;
-      if(activeDraft.three){if(!activeDraft.layer||live368)paintTap355(ctx,true);return;}
+      if(activeDraft.three){if(!activeDraft.layer||live368)paintTap355(ctx,true);paintMeasure481(ctx,activeDraft.shape,1/state.cam.zoom);return;}
       paintLocalGrid360(ctx,activeDraft.shape&&!activeDraft.imported?activeDraft.shape.end:cleanGhost348?.end||pen);
       if(activeDraft.shape&&!activeDraft.imported){
-        paintTap355(ctx,false);paintAim359(ctx,activeDraft.shape.end,activeDraft.shape.end.tangent,selectedAim349(),activeDraft.shape.stroke);paintPadHandles476(ctx,1/state.cam.zoom);return;
+        paintTap355(ctx,false);paintAim359(ctx,activeDraft.shape.end,activeDraft.shape.end.tangent,selectedAim349(),activeDraft.shape.stroke);paintMeasure481(ctx,activeDraft.shape,1/state.cam.zoom);paintPadHandles476(ctx,1/state.cam.zoom);return;
       }
       if(connectMode247){
         if(connectPreview247?.path277){ctx.save();ctx.globalAlpha=.65;ctx.strokeStyle='#79e69b';ctx.lineWidth=1/state.cam.zoom;ctx.stroke(connectPreview247.path277);ctx.restore();}
@@ -17887,6 +17910,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(cleanGhost348){
         if(!cleanGhost348.covered354)paintArc310(ctx,cleanGhost348,u,true);
         paintDiameter371(ctx,cleanGhost348.stroke,true);
+        paintMeasure481(ctx,cleanGhost348,u);
       }
       else if(preview?.list===state.lanes237&&preview.l){ctx.save();ctx.globalAlpha=.54;for(const part of preview.pieces||[preview.l])draw(ctx,part,night,'surface');ctx.restore();}
       paintAim359(ctx,cleanGhost348?.end||pen,cleanGhost348?.end?.tangent||unit(aimDirection349().map(v=>v*axisFlip316)),selectedAim349(),cleanGhost348?.stroke);
@@ -18606,6 +18630,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         '<div class="round245"><label for="round301">Bo gấp</label><input id="round301" data-round301 type="range" min="0" max="1000" step="1" value="350"><span><span data-radiuslabel301></span> <button type="button" data-curveparams372 aria-expanded="false" style="font-size:10px;min-height:0;padding:2px 4px;touch-action:manipulation">Thông số bo</button></span></div>'+
         '<div class="round245"><label for="length309">Chiều dài</label><input id="length309" data-length309 type="range" min="0.5" max="12" step="0.05" value="1.5"><span><span data-lengthlabel309></span> <button type="button" data-loop355 style="touch-action:manipulation;font-size:10px;min-height:0;height:17px;padding:0 3px">270°</button></span></div>'+
         '<div class="mergeRow353"><button type="button" data-overlap334>Tách chồng lấn</button><button type="button" data-auto353></button><button type="button" data-edge354></button></div></div>';
+      const rb481=document.createElement('button');rb481.type='button';rb481.style.cssText='flex:none;font-size:10px;padding:2px 5px;white-space:nowrap';const sync481=()=>{rb481.textContent=['Thước: Tắt','Thước: Gọn','Thước: Chi tiết'][ruler481];rb481.setAttribute('aria-pressed',String(!!ruler481));};sync481();rb481.onclick=()=>{ruler481=(ruler481+1)%3;sync481();dirty313=true;};hud.querySelector('header').insertBefore(rb481,hud.querySelector('[data-dock282]'));
       const boBox373=hud.querySelector('[data-bopanel370]'),boButton373=boBox373.querySelector('[data-boparams373]');
       const boForm373=document.createElement('div');
       boForm373.style.cssText='display:none;flex-basis:100%;width:100%;box-sizing:border-box;flex-wrap:wrap;gap:4px;align-items:center;padding:5px;border:1px solid #64748b;border-radius:6px;color:#fff;font:11px system-ui';
@@ -43232,7 +43257,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V480 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V481 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
