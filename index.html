@@ -5354,7 +5354,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V462 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V463 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -40004,6 +40004,31 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const nc=[18,26,52],wc=[32,57,77];
     return [0,1,2].map(i=>Math.round((rgb[i]*d+nc[i]*n+wc[i]*wa)/total)).concat(total);
   }
+  // Source-over sunlight on top of the cool grade, collapsed into one fill.
+  function grade463(g,light){
+    const color=state.colorMode,weather=state.weather;
+    const cool=color&&light.night>.001?.13*light.night:0;
+    const warm=color&&warmSun424()&&light.day>.001;
+    const t=THEMES.warm_sun;
+    const sun=warm?t.sunlightAlpha*light.day*(weather==='rain'?.25:weather==='cloudy'?.45:1):0;
+    let alpha=cool,paint='#17243E';
+    if(sun>.001){
+      const under=cool*(1-sun);
+      alpha=under+sun;
+      if(!under)paint=t.sunlight;
+      else{
+        const rgb=themeHex420(t.sunlight);
+        paint='rgb('+[23,36,62].map((v,i)=>Math.round((v*under+rgb[i]*sun)/alpha)).join(',')+')';
+      }
+    }else if(!warm&&!cool){
+      const [red,green,blue,a]=goldenGrade68(state.timeOfDay,light,weather,color);
+      if(a<=.003)return;
+      paint='rgb('+red+','+green+','+blue+')';alpha=a;
+    }
+    if(alpha<=0)return;
+    g.save();g.globalCompositeOperation='source-over';g.globalAlpha=alpha;g.fillStyle=paint;
+    g.fillRect(0,0,vw,vh);g.restore();
+  }
   function shadowVector68(h,height){
     const l=cozyLight(h),angle=Math.atan(l.direction);
     const reach=.49+1.18*Math.pow(1-l.sun,1.12); // V177: more readable height separation, still bounded at low sun.
@@ -42724,7 +42749,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function hideLayer65(free=false){const h=layer65;if(h.shown){h.cv.style.display='none';canvas.style.position=h.oldPos;canvas.style.zIndex=h.oldZ;h.shown=false;}h.key='';h.lastT=-Infinity;if(free&&h.cv){h.cv.remove();h.cv=null;h.g=null;} }
   function setLayer65(on,persist=true){const h=layer65;hideLayer65(!on);h.enabled=!!on;h.failed=false;h.draws=h.hits=h.peak=0;if(persist){try{localStorage.setItem('phonho_layer65',on?'on':'off');}catch(_){}resetProfileWindow60();resetPerfSample51();}syncLayer65();syncPan66();}
   function layerEligible65(){return (layer65.enabled||tyMode110)&&!layer65.failed&&!roadYardFailed&&canvas.width>0&&canvas.height>0&&canvas.width*canvas.height*4<=12*1024*1024&&(state.tool==='select'||state.tool==='lane237')&&!state.pendingTile&&!state.pendingRoads?.length&&(!state.selectedTile||tyMode110)&&!state.undergroundView&&(state.overlay==='none'||tyMode110)&&!zoneState.queue.length&&!document.body.classList.contains('is-loading');}
-  function layerKey65(padded=false){const c=state.cam,b=getActiveBounds();return [state.tool,padded?'pan':c.x,padded?'pan':c.y,c.zoom,vw,vh,dpr,shadowCityRevision39,trafficRoadRevision38,roadBake53,b.min,b.max,Number(state.colorMode),themeId420,Number(tyMode110),tyMode110?state.overlay:'none',tyMode110&&state.overlay!=='none'?state.day:0,Number(cozyLight(state.timeOfDay).night>.38),Number(cozyLight(state.timeOfDay).night>.18),shore201.revision,gfxPreset,effectiveLevel45(),SPRITE_SCALE,Number(lanes237.buildGridVisible360())].join('|');}
+  function layerKey65(padded=false){const c=state.cam,b=getActiveBounds();return [state.tool,padded?'pan':c.x,padded?'pan':c.y,c.zoom,vw,vh,dpr,shadowCityRevision39,trafficRoadRevision38,roadBake53,b.min,b.max,Number(state.colorMode),themeId420,Number(tyMode110),tyMode110?state.overlay:'none',tyMode110&&state.overlay!=='none'?state.day:0,Number(cozyLight(state.timeOfDay).night>(state.colorMode&&!tyMode110&&!state.undergroundView ? .18 : .38)),shore201.revision,gfxPreset,effectiveLevel45(),SPRITE_SCALE,Number(lanes237.buildGridVisible360())].join('|');}
 
   // V444: retained ground snapshots at fixed zoom tiers; all foreground and input stay original.
   const cache444={enabled:new URLSearchParams(location.search).get('cache444')!=='0',levels:[.20,.32,.45,.60,.77,1.0,1.45,2.2],entries:new Map(),bytes:0,cap:40*1048576,hits:0,bakes:0,misses:0,invalidations:0,lastNative:-Infinity,lastUI:0,gestureUntil:0,lastZoom:null,lastX:null,lastY:null,key:'',grid:null,terrain:null,metro:null,failed:false};
@@ -42761,10 +42786,11 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const q=cache444,cam=state.cam;
     const moving=gesture444(now);
     if(!allowed444()){if(q.entries.size)clear444();return false}
+    if(!moving)return false;
     const key=syncRevision444();
     if(roadYardDirty||!h.key||h.ref!==state.terrain||h.grid!==state.grid||h.metro194!==state.metro187){if(q.entries.size)clear444();return false}
     // Only reuse while actively zooming. Refresh full original art periodically.
-    if(!moving||now-q.lastNative>500)return false;
+    if(now-q.lastNative>500)return false;
     let best=null,score=Infinity,rect=null;
     for(const s of q.entries.values()){
       if(s.key!==key||now-s.time>6000||Math.abs(t-s.anim)>6)continue;
@@ -42785,9 +42811,15 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     h.g.save();try{h.g.setTransform(1,0,0,1,0,0);h.g.globalAlpha=1;h.g.globalCompositeOperation='source-over';h.g.drawImage(best.cv,...rect)}finally{h.g.restore()}
     q.entries.delete(best.id);q.entries.set(best.id,best);q.hits++;h.reused444=true;return true;
   }
+  function transition463(){
+    const h=state.timeOfDay;
+    return state.speed>0&&state.colorMode&&!tyMode110&&!state.undergroundView&&
+      ((h>=5.1&&h<6.7)||(h>=17.4&&h<19.7));
+  }
   function remember444(h,ww,hh,groundDpr,t,now){
     const q=cache444;q.lastNative=now;q.bakes++;
-    if(!allowed444())return;
+    // Do not copy transient lighting levels into zoom history while stationary.
+    if(!allowed444()||(transition463()&&now>=q.gestureUntil))return;
     const key=syncRevision444(),cam=state.cam,bytes=h.cv.width*h.cv.height*4;
     // V451: avoid repeated full-canvas allocations during continuous pinch.
     if(q.lastCopy451!=null&&now-q.lastCopy451<250)return;
@@ -42811,12 +42843,23 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const phase=h>=5.1&&h<6.7?'dawn':h>=17.4&&h<19.7?'dusk':'';
     const elapsed=ts-q.last;
     if(phase&&phase!==q.phase)q[phase]=0;
-    if(phase&&phase===q.phase&&q.last&&elapsed>0)q[phase]=Math.max(q[phase],Math.round(elapsed));
+    if(phase&&phase===q.phase&&q.last&&Math.round(elapsed)>q[phase]){
+      // Work submitted after the previous timestamp, not the current render.
+      q[phase]=Math.round(elapsed);
+      q[phase+'Work']=Math.round(stutter58.lastFrameCost);
+      q[phase+'Ground']=layer65.draws!==q.draws;
+    }
+    q.draws=layer65.draws;
     q.phase=phase;q.last=ts;
+  }
+  function peak463(phase){
+    const q=gaps462;
+    if(!q[phase])return '–';
+    return q[phase]+' ('+q[phase+'Work']+(q[phase+'Ground']?' nền':'')+')';
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V462 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+(gaps462.dawn||'–')+' / Tối '+(gaps462.dusk||'–')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V463 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
@@ -42993,7 +43036,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     q.night=light.night;
     const now=performance.now();
     if(q.night>.01&&q.night<.99)q.until=now+900;
-    q.left=state.speed!==0&&now<q.until?2:Infinity;
+    // Spend the sprite budget on frames without a ground redraw when possible.
+    const busy=terrain53.use&&layer65.draws!==q.lastGround;
+    q.lastGround=layer65.draws;
+    q.left=state.speed!==0&&now<q.until?(busy?1:2):Infinity;
   }
   function windowPhase462(x,y,fallback){
     const q=lighting462;
@@ -43082,7 +43128,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(a.key!==key){
       a.pages.length=0;a.slots=new WeakMap();a.key=key;
     }
-    a.collect=a.pages.length<6&&!cameraMoving48()&&(lighting462.night<=.01||lighting462.night>=.99);
+    a.collect=a.pages.length<6&&!transition463()&&!cameraMoving48()&&(lighting462.night<=.01||lighting462.night>=.99);
   }
   function image459(img,x,y,w,h){
     const a=atlas459;
@@ -43099,7 +43145,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   const plants459={drawImage:image459};
   function finish459(){
     const a=atlas459;
-    if(!a.active||!a.pending.size)return;
+    if(!a.active||!a.pending.size||transition463())return;
     try{
       const page=makeSurface277(512,512),g=page.getContext('2d');
       if(!g)throw Error('No sprite page');
@@ -43213,7 +43259,9 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     // V457: source-over night tints composite over the visible ground canvas directly.
     } else {ctx.clearRect(0,0,vw,vh);}
 
-    const isNight = lighting.night > 0.38;
+    // Keep the terrain on the road-material threshold. Foreground lamps and
+    // vehicles still use their own twilight timing on the live pass.
+    const isNight = lighting.night > (terrain53.capture&&state.colorMode&&!tyMode110&&!state.undergroundView ? .18 : .38);
 
     ctx.save();
     ctx.translate(vw / 2, vh / 2);
@@ -44541,14 +44589,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
     // V68: one low-alpha, screen-space golden/purple grade. UI and underground are not tinted.
     if(!state.undergroundView&&!tyMode110){
-      // V454: cheap foreground tint; ground has its own darker grade.
-      if(state.colorMode && lighting.night>.001){
-        ctx.save();ctx.globalAlpha=.13*lighting.night;
-        ctx.fillStyle="#17243E";ctx.fillRect(0,0,vw,vh);ctx.restore();
-      }
-      const [r,g,b,a]=goldenGrade68(state.timeOfDay,lighting,state.weather,state.colorMode);
-      if(warmSun424()&&state.colorMode&&lighting.day>.001){const t=THEMES.warm_sun;const sunAlpha=t.sunlightAlpha*lighting.day*(state.weather==='rain'?.25:state.weather==='cloudy'?.45:1);if(sunAlpha>.001){ctx.save();ctx.globalCompositeOperation='source-over';ctx.globalAlpha=sunAlpha;ctx.fillStyle=t.sunlight;ctx.fillRect(0,0,vw,vh);ctx.restore();}}
-      else if(a>.003&&(!state.colorMode||lighting.night<=.001)){ctx.save();ctx.fillStyle=`rgba(${r},${g},${b},${a})`;ctx.fillRect(0,0,vw,vh);ctx.restore();}
+      grade463(ctx,lighting);
     }
     add56('env',env57);
   }
@@ -45200,7 +45241,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function add56(key,t,bankShare=0,kind149=''){if(t>=0&&profile56.active&&profile56.cur){const dt=performance.now()-t,c=profile56.cur;c[key]=(c[key]||0)+dt;if(bankShare)c.bank=(c.bank||0)+dt*bankShare;if(kind149==='veh')c.veh149+=dt;else if(kind149==='npc')c.npc149+=dt;}}
   function queueAutosave56(){lastSaveEdit278=performance.now();if(!pendingSave56)pendingSave56=lastSaveEdit278||1;}
   function serviceAutosave56(){if(!pendingSave56)return;const now=performance.now();
-    if(now-pendingSave56>=10000||(!cameraMoving48()&&now-lastInput56>350&&now-lastSaveEdit278>=1800))saveGame();}
+    if(now-pendingSave56>=10000||(!transition463()&&!cameraMoving48()&&now-lastInput56>350&&now-lastSaveEdit278>=1800))saveGame();}
   canvas.addEventListener('pointerdown',()=>{lastInput56=performance.now();},{passive:true});
   canvas.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch')lastInput56=performance.now();},{passive:true});
   canvas.addEventListener('wheel',()=>{lastInput56=performance.now();},{passive:true});
@@ -45221,7 +45262,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function appendWire58(p,paths){for(const q of paths){if(!q||!Number.isFinite(q.ax)||!Number.isFinite(q.ay)||!Number.isFinite(q.cx)||!Number.isFinite(q.cy)||!Number.isFinite(q.bx)||!Number.isFinite(q.by))continue;p.moveTo(q.ax,q.ay);p.quadraticCurveTo(q.cx,q.cy,q.bx,q.by);}}
   const stutter58={idle:0,last:0,cursor:0,rev:'',warmBytes:0,warmed:0,ghostDeferred:0,warmPeak:0,types:new Map(),lastFrameCost:0};
   function noteSpriteBake58(type,cost){const prev=stutter58.types.get(type)||0;stutter58.types.set(type,Math.max(cost,prev*.94));}
-  function idleAllowed58(){return !settingsOpen60()&&!document.hidden&&!cameraMoving48()&&performance.now()-lastInput56>350&&!terrain53.capture&&!document.body.classList.contains('is-loading')&&state.tool==='select'&&!state.pendingTile&&!state.pendingRoads?.length&&!zoneState.active;}
+  function idleAllowed58(){return !transition463()&&!settingsOpen60()&&!document.hidden&&!cameraMoving48()&&performance.now()-lastInput56>350&&!terrain53.capture&&!document.body.classList.contains('is-loading')&&state.tool==='select'&&!state.pendingTile&&!state.pendingRoads?.length&&!zoneState.active;}
   function warmOne58(deadline){
     const h=stutter58;h.idle=0;h.last=performance.now();
     if(!idleAllowed58()||deadline.timeRemaining()<5||h.lastFrameCost>1000/fpsCap51*.8)return;
