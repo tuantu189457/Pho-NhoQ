@@ -72,7 +72,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v401-tunnel-erase';
+    badge.id='build-version307';badge.textContent='v402-metro-height';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -10941,8 +10941,10 @@
             draw389('dash385',[P(x,0),P(x,0,depth)]);
           }
         }
-        const curve=cap388(q,inside,.035);
-        path('lip',curve.concat(cap388(q,inside,.035,.105).reverse()),true);
+        // Raised concrete coping follows the rounded portal silhouette.
+        const curve=cap388(q,inside,.16);
+        path('lipFace402',curve.concat(cap388(q,inside,.025).reverse()),true);
+        path('lip',curve.concat(cap388(q,inside,.16,.155).reverse()),true);
         path('rim',curve);
         for(let i=0;i<4;i++){
           const d=.1*i;
@@ -11117,7 +11119,9 @@
       if(!lid340){
         gates340(ctx,view,night);
         ctx.restore();
-        ctx.fillStyle=night?'#737977':'#c6c5b7';
+        ctx.fillStyle=night?'#525d64':'#999c91';
+        for(const s of shapes)if(s.lipFace402)ctx.fill(s.lipFace402);
+        ctx.fillStyle=night?'#879192':'#d6d5c5';
         for(const s of shapes)if(s.lip)ctx.fill(s.lip);
         stroke('rim','#505a60',1.15);
       }
@@ -16922,7 +16926,11 @@
     dirty313=true;
     railZ395=flat?anchor390.z:railTarget397(railZ395??anchor390.z,dz);
     railDelta397=railZ395-anchor390.z;
-    if(end392){end392={...end392,z:railZ395};railKeepMid400();refresh392();}else controls392();
+    if(end392){end392={...end392,z:railZ395};railKeepMid400();refresh392();}
+    else {
+      if(railMid399)railMid399.z=(anchor390.z+railZ395)/2;
+      controls392();
+    }
   }
   const lift392=p=>{const q=gridToIso(p.tx,p.ty);return {x:q.x,y:q.y-p.z*lanes237.rise};};
   const node392=p=>[p.tx,p.ty,p.z].map(x=>x.toFixed(4)).join(',');
@@ -17067,8 +17075,13 @@
       const p=panel392=document.createElement('div');
       p.id='rail392';
       p.innerHTML=`<style>
-        #rail392:not([hidden]){display:grid;grid-template-columns:71px repeat(3,minmax(0,1fr));align-items:center;gap:4px;position:fixed;bottom:calc(57px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:130;width:min(328px,calc(100vw - 20px));box-sizing:border-box;background:#22333cf7;color:#fff;border:1px solid #94adad;border-radius:9px;padding:5px;box-shadow:0 3px 10px #0003;font:700 11px system-ui;touch-action:none;user-select:none}
-        @media (orientation:landscape){#rail392:not([hidden]){left:calc(82px + env(safe-area-inset-left,0px));bottom:calc(57px + env(safe-area-inset-bottom,0px));transform:none;width:min(328px,calc(100vw - 100px));}}
+        #rail392:not([hidden]){display:grid;grid-template-columns:71px repeat(3,minmax(0,1fr));align-items:center;gap:4px;position:fixed;bottom:calc(57px + env(safe-area-inset-bottom,0px));left:calc(50% + 24px);transform:translateX(-50%);z-index:130;width:min(328px,calc(100vw - 66px));box-sizing:border-box;background:#22333cf7;color:#fff;border:1px solid #94adad;border-radius:9px;padding:5px;box-shadow:0 3px 10px #0003;font:700 11px system-ui;touch-action:none;user-select:none}
+        @media (orientation:landscape){#rail392:not([hidden]){left:calc(110px + env(safe-area-inset-left,0px));bottom:calc(57px + env(safe-area-inset-bottom,0px));transform:none;width:min(328px,calc(100vw - 125px));}}
+        #rail392 .rail-height402{position:absolute;right:calc(100% + 5px);bottom:0;width:41px;height:126px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;flex-direction:column;gap:2px;padding:5px 2px;background:#22333cf7;border:1px solid #94adad;border-radius:8px;color:#abf5d5;font-size:10px}
+        #rail392 .rail-height402 input{writing-mode:vertical-lr;direction:rtl;width:34px;height:76px;flex:1;min-height:0;margin:0;touch-action:none}
+        #rail392 .rail-height402 input:disabled{opacity:.4}
+        #rail392[data-start402=true]{box-sizing:border-box;width:0;padding:0;border:0;box-shadow:none;left:63px;transform:none;background:none}
+        #rail392[data-start402=true] > :not(.rail-height402):not(style){display:none}
         #rail392 button{background:#4c7f78;color:#fff;border:1px solid #769e98;border-radius:5px;min-height:30px;padding:2px;font:750 11px system-ui;touch-action:manipulation;white-space:nowrap;min-width:0}
         #rail392 button:active:not(:disabled){background:#90e1cb;color:#143f39}
         #rail392 button:disabled{opacity:.4}
@@ -17090,7 +17103,7 @@
         #rail392 .rail-edit398 button[data-isolated400=true]{background:#ffdf83;color:#493719;border-color:#fff1b7}
         #rail392 .rail-edit398 button{touch-action:none;-webkit-touch-callout:none}
         #rail392 output:before{content:"⋮  METRO · ";color:white;padding-right:3px}
-      </style><output title="Kéo để di chuyển bảng"></output><button type="button" data-advanced398 aria-label="Nâng cao: ba điểm điều khiển" aria-expanded="false" title="Nâng cao">⋯</button><div class="rail-compass395"><button type="button" data-dir395="0" aria-label="Tây Bắc">↖</button><button type="button" data-dir395="1" aria-label="Đông Bắc">↗</button><button type="button" data-dir395="2" aria-label="Tây Nam">↙</button><button type="button" data-dir395="3" aria-label="Đông Nam">↘</button></div><button type="button" data-step="1">Đẩy lên</button><button type="button" data-level394>Giữ ngang</button><button type="button" data-step="-1">Hạ thấp</button><div class="rail-bend394"><label for="bend392">Uốn</label><input id="bend392" type="range" min="-100" max="100" value="0" aria-label="Uốn ray trái hoặc phải"></div><div class="rail-actions395"><button type="button" data-place395>Đặt</button><button type="button" data-join395>Nối</button><button type="button" data-done395>Xong</button></div><div class="rail-edit398" hidden><button type="button" data-handle398="A">A · Giữ đuôi</button><button type="button" data-handle398="C">C · Bo</button><button type="button" data-handle398="B">B · Đầu nối</button></div>`;
+      </style><div class="rail-height402"><label for="height402">Cao độ</label><input type="range" id="height402" min="1" max="10" step="0.25" aria-label="Cao độ Metro"><span></span></div><output title="Kéo để di chuyển bảng"></output><button type="button" data-advanced398 aria-label="Nâng cao: ba điểm điều khiển" aria-expanded="false" title="Nâng cao">⋯</button><div class="rail-compass395"><button type="button" data-dir395="0" aria-label="Tây Bắc">↖</button><button type="button" data-dir395="1" aria-label="Đông Bắc">↗</button><button type="button" data-dir395="2" aria-label="Tây Nam">↙</button><button type="button" data-dir395="3" aria-label="Đông Nam">↘</button></div><button type="button" data-step="1">Đẩy lên</button><button type="button" data-level394>Giữ ngang</button><button type="button" data-step="-1">Hạ thấp</button><div class="rail-bend394"><label for="bend392">Uốn</label><input id="bend392" type="range" min="-100" max="100" value="0" aria-label="Uốn ray trái hoặc phải"></div><div class="rail-actions395"><button type="button" data-place395>Đặt</button><button type="button" data-join395>Nối</button><button type="button" data-done395>Xong</button></div><div class="rail-edit398" hidden><button type="button" data-handle398="A">A · Giữ đuôi</button><button type="button" data-handle398="C">C · Bo</button><button type="button" data-handle398="B">B · Đầu nối</button></div>`;
       document.body.appendChild(p);
       p.querySelector('[data-advanced398]').onclick=railOpen398;
       for(const b of p.querySelectorAll('[data-handle398]')){
@@ -17110,7 +17123,7 @@
       grip.onpointermove=e=>{
         if(!drag)return;
         p.style.transform='none';p.style.bottom='auto';
-        p.style.left=Math.max(0,Math.min(innerWidth-p.offsetWidth,e.clientX-drag[0]))+'px';
+        p.style.left=Math.max(49,Math.min(innerWidth-p.offsetWidth,e.clientX-drag[0]))+'px';
         p.style.top=Math.max(0,Math.min(innerHeight-p.offsetHeight,e.clientY-drag[1]))+'px';
       };
       grip.onlostpointercapture=()=>{drag=null;};
@@ -17128,15 +17141,32 @@
       p.querySelector('[data-join395]').onclick=()=>{if(end392?.locked)railPlace395();};
       p.querySelector('[data-done395]').onclick=()=>{railReset398(true);anchor390=end392=plan187=null;railZ395=null;railDelta397=0;bend392=0;updateModeBanner('Chạm điểm đầu');};
       for(const ev of ['pointerdown','pointermove','pointerup','touchstart','touchmove','touchend'])p.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
-      p.querySelector('input').oninput=e=>{
+      p.querySelector('#height402').oninput=e=>{
+        const z=Number(e.target.value);
+        if(!anchor390){
+          level392=z;
+          dirty313=true;
+          controls392();
+          return;
+        }
+        railGrade395(z-(railZ395??anchor390.z));
+      };
+      p.querySelector('#bend392').oninput=e=>{
         if(railLock400==='A')return;
         if(railLock400==='B'){if(end392?.locked)return;railTurn400=+e.target.value;railHeading400=railSnap400(railAngle400+railTurn400*Math.PI/100);railKeepMid400();refresh392();return;}
         bend392=Math.abs(+e.target.value)<4?0:+e.target.value;refresh392();
       };
     }
-    panel392.hidden=!(state.tool==='metro_rail'&&skyMode390&&anchor390);
+    panel392.hidden=!(state.tool==='metro_rail'&&skyMode390);
     if(panel392.hidden)return;
-    const z=end392?.z??railZ395??anchor390.z;
+    panel392.dataset.start402=String(!anchor390);
+    const z=end392?.z??railZ395??anchor390?.z??level392;
+    const height=panel392.querySelector('#height402');
+    height.value=z;
+    height.disabled=!!end392?.locked||!!railLock400&&railLock400!=='B';
+    height.setAttribute('aria-valuetext','T'+z);
+    panel392.querySelector('.rail-height402 span').textContent='T'+z;
+    if(!anchor390)return;
     for(const b of panel392.querySelectorAll('[data-step]')){
       const dz=Number(b.dataset.step)*.25;
       b.disabled=!!end392?.locked||!!railLock400&&railLock400!=='B'||z+dz<1||z+dz>10;
@@ -17145,7 +17175,7 @@
     panel392.querySelector('[data-place395]').disabled=!plan187?.sky||!!plan187.error||!!end392?.locked;
     panel392.querySelector('[data-join395]').disabled=!plan187?.sky||!!plan187.error||!end392?.locked;
     panel392.querySelector('output').textContent='T'+anchor390.z+(anchor390.z===z?'':'→'+z);
-    const input400=panel392.querySelector('input');input400.value=railLock400==='B'?railTurn400:bend392;input400.disabled=railLock400==='A'||railLock400==='B'&&!!end392?.locked;
+    const input400=panel392.querySelector('#bend392');input400.value=railLock400==='B'?railTurn400:bend392;input400.disabled=railLock400==='A'||railLock400==='B'&&!!end392?.locked;
     panel392.querySelector('.rail-bend394 label').textContent=railLock400==='B'?'Hướng':'Uốn';
     input400.setAttribute('aria-label',railLock400==='B'?'Chỉnh hướng đầu nối B':'Uốn ray trái hoặc phải');
     panel392.querySelector('[data-advanced398]').setAttribute('aria-expanded',String(railAdvanced398));
