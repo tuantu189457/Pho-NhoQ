@@ -5504,7 +5504,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V478 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V479 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -12869,7 +12869,16 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     function paintPadHandles476(ctx,u){
       const pts=padHandles476();if(!pts[1]||!pts[2])return;
       ctx.save();ctx.globalAlpha=1;ctx.setLineDash([]);
-      pts.forEach((q,i)=>{if(q)dot349(ctx,project(q.p,q.h),i===1?'#ffd36a':'#52ebd6',u,6,true);});
+      pts.forEach((q,i)=>{
+        if(!q)return;
+        const p=project(q.p,q.h);dot349(ctx,p,i===1?'#ffd36a':'#52ebd6',u,6,true);
+        if(i!==1&&activeDraft.drag?.moved&&activeDraft.drag.index===i){
+          const label=fmt(q.h);ctx.font='bold '+10*u+'px system-ui';ctx.textAlign='center';
+          const w=ctx.measureText(label).width+8*u;
+          ctx.fillStyle='#111827';ctx.beginPath();ctx.roundRect(p[0]-w/2,p[1]-25*u,w,15*u,6*u);ctx.fill();
+          ctx.fillStyle='#fff';ctx.fillText(label,p[0],p[1]-14*u);
+        }
+      });
       ctx.restore();
     }
     function clearChoice367(){
@@ -12937,16 +12946,43 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       g.fillStyle='#102235dc';g.beginPath();g.roundRect(c-tw/2,113,tw,13,5);g.fill();
       g.fillStyle='#ebffff';g.fillText(label,c,123);
     }
+    // V479: endpoint height follows the visible deck, not the drag's initial tier.
+    // Keep the original free tier separate so leaving the deck restores it.
+    function deckHeight479(d,w){
+      if(!d.deckLanes479){
+        d.deckLanes479=network().lanes.map(l=>{
+          let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+          for(const q of l.pts){
+            const half=width(l.s)/2;
+            for(const k of [-half,half]){
+              const p=project(section(l,q,k),q.h);
+              x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);
+              y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);
+            }
+          }
+          return {l,x0,y0,x1,y1};
+        });
+      }
+      const candidates=d.deckLanes479.filter(b=>w.x>=b.x0-.65&&w.x<=b.x1+.65&&w.y>=b.y0-.65&&w.y<=b.y1+.65).map(b=>b.l);
+      if(!candidates.length)return null;
+      return pick(w,false,true,false,candidates,true)
+        .filter(q=>q.s&&q.inside&&(lid340||q.h>ROOF340))
+        .sort((a,b)=>b.h-a.h||a.d-b.d)[0]||null;
+    }
     function softPen368(d,w){
-      const free=ground355(w,d.h);
-      if(!d.final||d.index===1)return free;
-      const a=activeDraft;
+      if(d.index===1)return ground355(w,d.h);
+      const base=d.freeH479??d.h,hit=deckHeight479(d,w);
+      const h=hit?hit.h:base;
+      const free={...ground355(w,h),freeH479:base};
+      if(!d.final)return free;
+      // Retain the old narrow, deliberate position snap on release only.
+      // A deck-height hit itself does not create a merge or move the other end.
       d.released366=false;
-      const q=snapPoint355(w,d.h,null);
+      const q=snapPoint355(w,h,null);
       d.released366=true;
-      if(!(q?.s||q?.edge354)||Math.abs(q.h-d.h)>1e-6)return free;
-      const p=project(q.p,d.h);
-      return Math.hypot(p[0]-w.x,p[1]-w.y)*d.zoom<=7?{...q,p:q.p.slice(),h:d.h}:free;
+      if(!(q?.s||q?.edge354)||Math.abs(q.h-h)>1e-6)return free;
+      const p=project(q.p,h);
+      return Math.hypot(p[0]-w.x,p[1]-w.y)*d.zoom<=7?{...q,p:q.p.slice(),h,freeH479:base}:free;
     }
     function dragPoint367(d,w){
       const a=activeDraft;
@@ -12972,7 +13008,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(d.index===0){
         clearAim349();stack=[];cycle353=null;
         pen=q;if(!pen.tangent&&d.heading)pen.tangent=d.heading.slice();
-        if(!a.p2)a.height=d.h;
+        if(!a.p2)a.height=q.h;
       }else if(d.index===1){
         a.p1=q;a.straight=false;a.preferCircle358=false;a.axisOverride358=false;
         if(a.p2){
@@ -12984,7 +13020,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           }
         }
       }else{
-        a.p2=q;a.height=d.h;
+        a.p2=q;a.height=q.h;
       }
       if(d.index!==1&&old0&&old2&&old1&&a.p2&&dist(pen.p,a.p2.p)>.05){
         a.p1={...a.p1,p:mapBend358(old0,old2,pen.p,a.p2.p,old1)};
@@ -12996,6 +13032,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         draft353=true;ghostMemo305=arcMemo281=null;previewUntil305=Infinity;
         if(a.shape)segmentLength309=spanLength246(a.shape.stroke);
         if(d.final||!a.p2)sync();
+        else if(pen&&a.p2){
+          const out=hud.querySelector('output'),label=heightPath333(pen.h,a.p2.h);
+          if(out.textContent!==label)out.textContent=out.title=label;
+        }
       }
     }
     function bindTap355(){
@@ -13039,7 +13079,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         const index=hits[0]?.i??locked,q=points[index];
         try{canvas.setPointerCapture(e.pointerId);}catch{}
         const d=a.drag={id:e.pointerId,index,x,y,cx:x,cy:y,origin:project(q.p,q.h),h:q.h,zoom:state.cam.zoom,heading:pen.tangent?.slice(),
-          indirect:!hits.length,dragDirty:false,nearbySegCache:makeDragCache364()};
+          freeH479:q.freeH479??q.h,indirect:!hits.length,dragDirty:false,nearbySegCache:makeDragCache364()};
         if(hits.some((u,j)=>hits.slice(j+1).some(v=>Math.hypot(u.p.x-v.p.x,u.p.y-v.p.y)<18))){
           d.choices=hits;choices367(hits,x,y);
         }
@@ -43190,7 +43230,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V478 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V479 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
