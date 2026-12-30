@@ -8002,7 +8002,15 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const x=a.a.n[0]+sign*b.a.n[0],y=a.a.n[1]+sign*b.a.n[1],d=Math.hypot(x,y);
       if(group.length===2&&d>1.998){
         a.a.n=[x/d,y/d];b.a.n=[sign*x/d,sign*y/d];b.a.p=a.a.p;
-      }else a.a.joint=true;
+      }else{
+        a.a.joint=true;
+        if(group.every(v=>v.g.sampled)){
+          const arms=group.map(({g,end,a})=>({
+            d:end?[-a.n[1],a.n[0]]:[a.n[1],-a.n[0]],len:g.total
+          })).sort((u,v)=>Math.atan2(u.d[1],u.d[0])-Math.atan2(v.d[1],v.d[0]));
+          (a.g.streetCorners413??=[]).push({p:a.a.p,arms});
+        }
+      }
     }
     townCache={ref:state.lanes237,curves:state.curveRoads,rev:trafficRoadRevision38,paths};
     return paths;
@@ -8018,7 +8026,29 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         out.push([curveOffset215(q,-w),curveOffset215(r,-w),curveOffset215(r,w),curveOffset215(q,w)]);
       }else out.push([curveOffset215(a,-w),curveOffset215(b,-w),curveOffset215(b,w),curveOffset215(a,w)]);
     }
-    for(const a of g.nodes)if(a.joint||g.tight)out.push(Array.from({length:24},(_,i)=>[a.p[0]+w*Math.cos(i*Math.PI/12),a.p[1]+w*Math.sin(i*Math.PI/12)]));
+    for(const a of g.nodes)if(a.joint||g.tight)out.push(Array.from({length:32},(_,i)=>[a.p[0]+w*Math.cos(i*Math.PI/16),a.p[1]+w*Math.sin(i*Math.PI/16)]));
+    // Round the concave corner of the real offset union, bounded by the
+    // available approach length; do not bridge unrelated sharp wedges.
+    for(const {p,arms} of g.streetCorners413||[]){
+      for(let i=0;i<arms.length;i++){
+        const a=arms[i],b=arms[(i+1)%arms.length];
+        let angle=Math.atan2(b.d[1],b.d[0])-Math.atan2(a.d[1],a.d[0]);
+        if(angle<=0)angle+=2*Math.PI;
+        if(angle<Math.PI/5||angle>=Math.PI-.01)continue;
+        const t=w/Math.tan(angle/2);
+        const reach=Math.min(.17,.48*Math.min(a.len,b.len)-t);
+        if(reach<.018)continue;
+        const v=[p[0]+a.d[0]*t-a.d[1]*w,p[1]+a.d[1]*t+a.d[0]*w];
+        const q=[v[0]+a.d[0]*reach,v[1]+a.d[1]*reach];
+        const z=[v[0]+b.d[0]*reach,v[1]+b.d[1]*reach];
+        const face=[v,q];
+        for(let j=1;j<=12;j++){
+          const u=j/12,k=1-u;
+          face.push([k*k*q[0]+2*k*u*v[0]+u*u*z[0],k*k*q[1]+2*k*u*v[1]+u*u*z[1]]);
+        }
+        out.push(face);
+      }
+    }
     return out;
   }
   function curveGeometry215(p0,pi,p2,request,roadType='road'){
@@ -8460,7 +8490,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const twoLaneAsphaltWidth = () => 2 * diagWidths209().asphalt;
     // Unmarked segments in v237 saves were all single-lane.
     const count = s => s?.laneCount===4 ? 4 : s?.laneCount===2 ? 2 : 1;
-    const width = s => twoLaneAsphaltWidth()*count(s)/2;
+    const width = s => townStreet(s)?2*townSection.asphalt:twoLaneAsphaltWidth()*count(s)/2;
     const spacing = (a,b) => (width(a)+width(b))/2;
     const delta = (a,b) => [b[0]-a[0],b[1]-a[1]];
     const add = (a,d,k) => [a[0]+d[0]*k,a[1]+d[1]*k];
@@ -15658,7 +15688,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
             continue;
           }
           if(a.lead339?.[k]!=null||l.s.rampConnector334||l.taper313&&b.d>l.length-l.taper313.reach)continue;
-          const p=paths.shoulder;p.moveTo(...x);p.lineTo(...strip(a,k*r));p.lineTo(...strip(b,k*r));p.lineTo(...y);p.closePath();
+          const p=paths.shoulder;if(!townStreet(l.s)){p.moveTo(...x);p.lineTo(...strip(a,k*r));p.lineTo(...strip(b,k*r));p.lineTo(...y);p.closePath();}
           line(paths.edge,x,y);
         }
       }
@@ -16051,7 +16081,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     function roadSection406(l){
       if(l.section386)return l.section386;
       const r=width(l.s)/2,n=count(l.s),inner=l.inner||l.inside406||0;
-      if(isStreet411(l.s)&&l.s.h0===0&&l.s.h1===0)return l.section386={lo:-r,hi:r,pitch:2*r/n,inner:0,offset:j=>-r+j*2*r/n};
+      if(townStreet(l.s))return l.section386={lo:-townSection.edge,hi:townSection.edge,pitch:2*townSection.edge/n,inner:0,offset:j=>-townSection.edge+j*2*townSection.edge/n};
       const reserve=inner?Math.min(.19,r*.50):Math.min(.16,r*.32);
       const lo=-r+(inner===-1?.018:reserve),hi=r-(inner===1?.018:reserve);
       const pitch=(hi-lo)/n;
@@ -16540,6 +16570,14 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const net=network();
       const medianLevels261=net.dividers276;
       function deckLayer(group,h){
+        if(!group.length)return;
+        // Ground streets use the raised curb union baked by diagPaint204.
+        // Keep route-phase markings; do not overpaint with a highway slab.
+        const streets=h===0?group.filter(l=>townStreet(l.s)):[];
+        if(streets.length){
+          stripes(ctx,streets);
+          group=group.filter(l=>!townStreet(l.s));
+        }
         if(!group.length)return;
         for(const l of group){
           // The underside of a higher span must not paint over the adjoining deck.
@@ -19774,7 +19812,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     return best;
   }
   function diagScope212(){
-    if(junctionScope212?.rev===trafficRoadRevision38&&junctionScope212.grid===state.grid&&junctionScope212.curveRef===state.curveRoads)return junctionScope212;
+    if(junctionScope212?.rev===trafficRoadRevision38&&junctionScope212.grid===state.grid&&junctionScope212.curveRef===state.curveRoads&&junctionScope212.streetRef===state.lanes237)return junctionScope212;
     const cells=new Map(),pairs=new Map(),pairCells=new Set();
     const add=(x,y)=>{if(isInBounds(x,y)&&diagRoad207(diagCell204(x,y)))cells.set(junctionKey212(x,y),{x,y});};
     const seeds=[];
@@ -19828,7 +19866,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         for(const f of [c-1,c])if(diagPairSupported211(h,f,k))put(h,f,k);
       }
     }
-    return junctionScope212={rev:trafficRoadRevision38,grid:state.grid,curveRef:state.curveRoads,cells,pairs,pairCells,surface:null};
+    return junctionScope212={rev:trafficRoadRevision38,grid:state.grid,curveRef:state.curveRoads,streetRef:state.lanes237,cells,pairs,pairCells,surface:null};
   }
   function junctionOwned212(x,y){return isInBounds(x,y)&&diagScope212().cells.has(junctionKey212(x,y));}
   function junctionPair212(h,f,k){return diagScope212().pairs.has(h+':'+f+':'+k);}
@@ -19970,7 +20008,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   }
   function diagPaint204(ctx,cells,get=diagCell204,night=false){
     const live=get===diagCell204,scope=live?diagScope212():null;
-    const curves=live?townPaths().filter(({c})=>!townStreet(c)):[];
+    const curves=live?townPaths():[];
     if(!cells.length&&!curves.length)return;
     const key=junctionKey212,byKey=live?scope.cells:new Map(cells.map(n=>[key(n.x,n.y),n]));
     if(!live)for(const {x,y} of cells)for(const [dx,dy] of diagDirs204)
@@ -20435,7 +20473,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(curves.length){
         const indices=curves.map(({g})=>curveIndex216(g,g.asphalt+.025));
         for(let i=0;i<curves.length;i++){
-          const g=curves[i].g,blocked=p=>junctionContains212(oldAsphalt,p[0],p[1])||indices.some((idx,j)=>j!==i&&junctionContains212(idx,p[0],p[1]));
+          const g=curves[i].g;if(g.sampled)continue; // sampled streets retain route-phase markings in stripes()
+          const blocked=p=>junctionContains212(oldAsphalt,p[0],p[1])||indices.some((idx,j)=>j!==i&&junctionContains212(idx,p[0],p[1]));
           if(g.roadType==='double'){
             curveMedian216(ctx,g,blocked);
             for(const o of [-.42,.42])curveMark215(ctx,g,o,roadPaintColor116('edge'),true,blocked);
