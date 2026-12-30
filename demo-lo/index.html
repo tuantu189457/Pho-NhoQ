@@ -5693,6 +5693,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     dirt_road: { id: 'dirt_road', name: 'Dirt Rd', cost: 8, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: -1, poll: 1, radius: 0, cat: 'roads', speed: 0.7, cap: 0.8, desc: 'Cheap dusty lane. Slow traffic.' },
     alley: { id: 'alley', name: 'Đường bê tông', cost: 10, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 1, poll: 0, radius: 0, cat: 'roads', speed: 0.75, cap: 0.6, desc: 'Cozy narrow pedestrian & scooter alley.' },
     narrow_asphalt: { id: 'narrow_asphalt', name: 'Đường nhựa nhỏ', cost: 12, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 1, poll: 0, radius: 0, cat: 'roads', speed: 0.85, cap: 0.9, desc: 'Narrow internal asphalt street with edge lines.' },
+    street_alley: { id:'street_alley', name:'Đường hẻm', cost:10, maint:0, unlockPop:0, power:0, water:0, popCap:0, jobs:0, income:0, happy:1, poll:0, radius:0, cat:'roads', speed:.75, cap:.7, desc:'Hẻm tự do, lòng đường bằng 2/3 đường hai chiều, vỉa hè nhỏ, xây ở mặt đất.' },
     road: { id: 'road', name: 'Đường 2 chiều', cost: 15, maint: 1, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 0, poll: 0, radius: 0, cat: 'roads', speed: 1.0, cap: 1.4, desc: 'Standard two-lane sketched street.' },
     road_diag204: { id:'road_diag204',name:'Diagonal road 45°',cost:21,maint:1,unlockPop:0,power:0,water:0,popCap:0,jobs:0,income:0,happy:0,poll:0,radius:0,cat:'roads',speed:1,cap:1.4,desc:'Kéo chéo 45° trên đất trống; nối với đường thường ở đầu mút. Chưa hỗ trợ cầu và metro.' },
     avenue: { id: 'avenue', name: 'Avenue', cost: 35, maint: 2, unlockPop: 10, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 2, poll: 0, radius: 1, cat: 'roads', speed: 1.25, cap: 2.6, desc: '4-lane avenue with planted tree median.' },
@@ -7945,7 +7946,11 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // All distances here are in world tiles. Only plain, two-way, ground streets
   // enter the municipal cross section. Elevated and grade-changing decks stay separate.
   const townSection=Object.freeze({outer:.5,curb:.305,gutter:.268,asphalt:.24,edge:.214});
-  const townStreet=s=>s?.roadClass==='street'&&s.h0===0&&s.h1===0&&!s.isTunnel;
+  // V418: independent free-form alley profile; legacy street dimensions are unchanged.
+  const alleySection418=Object.freeze({outer:.27,curb:.195,gutter:.178,asphalt:.16,edge:.142});
+  const municipal418=s=>s?.roadClass==='street'||s?.roadClass==='street_alley';
+  const townProfile418=s=>s?.roadClass==='street_alley'?alleySection418:townSection;
+  const townStreet=s=>municipal418(s)&&s.h0===0&&s.h1===0&&!s.isTunnel;
   function crossPoint(a,t,b){
     const nx=a.n[0]+t*(b.n[0]-a.n[0]),ny=a.n[1]+t*(b.n[1]-a.n[1]),d=Math.hypot(nx,ny)||1;
     return {p:[a.p[0]+t*(b.p[0]-a.p[0]),a.p[1]+t*(b.p[1]-a.p[1])],n:[nx/d,ny/d]};
@@ -7965,12 +7970,12 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(prev){
         const ds=Math.hypot(p[0]-prev.p[0],p[1]-prev.p[1]);
         if(ds<1e-7)continue;
-        if(ds<.53*Math.hypot(normal[0]-prev.n[0],normal[1]-prev.n[1]))tight=true;
+        if(ds<(townProfile418(s).outer+.03)*Math.hypot(normal[0]-prev.n[0],normal[1]-prev.n[1]))tight=true;
         total+=ds;
       }
       nodes.push({p,n:normal,s:total});
     }
-    return {nodes,total,tight,p0:s.from,p2:s.to,sampled:true,roadType:'road',...townSection};
+    return {nodes,total,tight,p0:s.from,p2:s.to,sampled:true,roadType:s.roadClass==='street_alley'?'street_alley':'road',...townProfile418(s)};
   }
   let townCache=null;
   function townPaths(){
@@ -8004,7 +8009,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         a.a.n=[x/d,y/d];b.a.n=[sign*x/d,sign*y/d];b.a.p=a.a.p;
       }else{
         a.a.joint=true;
-        if(group.every(v=>v.g.sampled)){
+        if(group.every(v=>v.g.sampled&&v.g.roadType===a.g.roadType)){
           const arms=group.map(({g,end,a})=>({
             d:end?[-a.n[1],a.n[0]]:[a.n[1],-a.n[0]],len:g.total
           })).sort((u,v)=>Math.atan2(u.d[1],u.d[0])-Math.atan2(v.d[1],v.d[0]));
@@ -8241,7 +8246,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     if(g.roadType==='double'){
       curvePoly215(ctx,curveRibbon215(g,-.11,.11),SIDEWALK_ELEV,state.colorMode?'#a7bd86':'#cccfc5','rgba(80,84,67,.45)');
       for(const o of [-.42,.42])curveMark215(ctx,g,o,roadPaintColor116('edge'));
-    }else curveMark215(ctx,g,0,roadPaintColor116('center'));
+    }else if(g.roadType!=='street_alley')curveMark215(ctx,g,0,roadPaintColor116('center'));
     ctx.restore();
   }
   // V216: curve geometry participates in the same world-space layer union.
@@ -8490,7 +8495,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const twoLaneAsphaltWidth = () => 2 * diagWidths209().asphalt;
     // Unmarked segments in v237 saves were all single-lane.
     const count = s => s?.laneCount===4 ? 4 : s?.laneCount===2 ? 2 : 1;
-    const width = s => townStreet(s)?2*townSection.asphalt:twoLaneAsphaltWidth()*count(s)/2;
+    const width = s => townStreet(s)?2*townProfile418(s).asphalt:twoLaneAsphaltWidth()*count(s)/2;
     const spacing = (a,b) => (width(a)+width(b))/2;
     const delta = (a,b) => [b[0]-a[0],b[1]-a[1]];
     const add = (a,d,k) => [a[0]+d[0]*k,a[1]+d[1]*k];
@@ -8721,7 +8726,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       return Array.isArray(list)?list.filter(s=>s&&point(s.from)&&point(s.to)&&
         [s.h0,s.h1].every(h=>Number.isFinite(h)&&h>=MIN_ELEVATION&&h<=MAX_ELEVATION)&&
         dist(s.from,s.to)>.025&&(s.arc242?validArc(s):dist(s.from,s.to)<=12.000001))
-        .map(s=>({...s,isTunnel:isBore340(s),h0:(s.isOffsetCurve||s.float355)?s.h0:cleanNode355(s.h0),h1:(s.isOffsetCurve||s.float355)?s.h1:cleanNode355(s.h1),roadClass:s.roadClass==='street'?'street':'highway',laneCount:s.roadClass==='street'?2:count(s),oneWay:s.roadClass!=='street'})):[];
+        .map(s=>({...s,isTunnel:isBore340(s),h0:(s.isOffsetCurve||s.float355)?s.h0:cleanNode355(s.h0),h1:(s.isOffsetCurve||s.float355)?s.h1:cleanNode355(s.h1),roadClass:municipal418(s)?s.roadClass:'highway',laneCount:municipal418(s)?2:count(s),oneWay:!municipal418(s)})):[];
     }
 
     const DPAD_NORMAL300=1.5;
@@ -8731,10 +8736,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const dpadLength300=()=>segmentLength309;
     let arcFlip316=1,axisFlip316=1;
     let cache,pen=null,pendingSlope='flat',dir=null,laneCount=2,stack=[],hud,menu,selected;
-    let pairMode370=0,streetMode411=false,streetPrevEdge411=false;
-    const isStreet411=s=>s?.roadClass==='street';
-    function streetTag411(s){return {...s,laneCount:2,oneWay:false,roadClass:'street'};}
-    function streetOpen411(three=true){setTool('lane237');streetPrevEdge411=edgeEnabled354;edgeEnabled354=false;streetMode411=true;laneCount=2;pairMode370=0;if(three)mode355(true);sync();}
+    let pairMode370=0,streetMode411=false,streetPrevEdge411=false,streetClass418='street';
+    const isStreet411=municipal418;
+    function streetTag411(s){return {...s,laneCount:2,oneWay:false,roadClass:streetClass418};}
+    function streetOpen411(three=true,kind='street'){setTool('lane237');streetPrevEdge411=edgeEnabled354;edgeEnabled354=false;streetMode411=true;streetClass418=kind==='street_alley'?'street_alley':'street';laneCount=2;pairMode370=0;if(three)mode355(true);sync();}
     // A level municipal intersection is a real shared graph node, not a highway merge.
     function streetCrossings412(s){
       if(!townStreet(s))return [];
@@ -8770,6 +8775,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     function streetCommit411(s,exit=false){
       if(!s)return;
       s=streetTag411(s);
+      if(s.roadClass==='street_alley'&&(s.h0!==0||s.h1!==0))return toast('Đường hẻm chỉ xây ở mặt đất T0');
       if(townStreet(s)&&streetStrip(s,sourcePoint247,spanLength246(s)).tight){toast('Cua quá gắt cho vỉa hè · Tăng bán kính');return;}
       delete s.rawMerge344;delete s.edgeFrom283;delete s.edgeTo283;
       const hits=streetCrossings412(s),parts=splitPoints247(state.lanes237,[...joinPoints283(s),...hits]);
@@ -8782,7 +8788,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(exit)setTool('select');
     }
     const laneChoice370=()=>pairMode370?pairMode370*11:laneCount;
-    const laneLabel370=()=>streetMode411?'2 chiều':pairMode370?pairMode370+'+'+pairMode370+' làn':laneCount+' làn';
+    const laneLabel370=()=>streetMode411?(streetClass418==='street_alley'?'Hẻm':'2 chiều'):pairMode370?pairMode370+'+'+pairMode370+' làn':laneCount+' làn';
     function selectLane370(choice){if(streetMode411)return;pairMode370=choice===22?2:choice===44?4:0;laneCount=pairMode370||choice;arcMemo281=ghostMemo305=null;}
     // The second carriageway is a real, independently selectable, reverse-flow road.
     // Keep the first centerline unchanged and offset to the driver's left.
@@ -10279,6 +10285,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       ctx.restore();
     }
     function paintArc310(ctx,g,u,active359=false,pairChild370=false){
+      // Municipal previews use their actual curb/asphalt cross section, not highway shoulder guides.
+      if(townStreet(g.stroke)){const shape=streetStrip(g.stroke,sourcePoint247,spanLength246(g.stroke));curvePaint215(ctx,shape,false,true,!shape.tight);return;}
       if(!pairChild370){const mate=pairGhost370(g);if(mate)paintArc310(ctx,mate,u,false,true);}
       const plan=g.merge342?.plan;
       if(plan?.circle354&&!g.feedback.obstacle348){
@@ -10923,7 +10931,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const axis=aimDirection349();
       const key=[...f.p,f.h,...axis,radius301(),dpadLength300(),laneCount,pendingSlope,elevation349?.pen===pen?elevation349.h:'',preTurnDir305,lastTurnDir305,sliderActive305,arcFlip316,axisFlip316,matchTrim314?laneKey250(matchTrim314):'',rejected?laneKey250(rejected):'',...(q?.p||[]),q?.side].join(':');
       if(ghostMemo305?.list===state.lanes237&&ghostMemo305.key===key)return ghostMemo305.geometry;
-      const straight=run=>({grade355:[0,1],from:f.p,to:add(f.p,run,Math.min(12,dpadLength300())),h0:f.h,h1:nextHeight246(f.h,Math.min(12,dpadLength300())),laneCount,oneWay:!streetMode411,roadClass:streetMode411?'street':'highway',axis244:true});
+      const straight=run=>({grade355:[0,1],from:f.p,to:add(f.p,run,Math.min(12,dpadLength300())),h0:f.h,h1:nextHeight246(f.h,Math.min(12,dpadLength300())),laneCount,oneWay:!streetMode411,roadClass:streetMode411?streetClass418:'highway',axis244:true});
       let best=null,score=Infinity;
       const choices=preTurnDir305!==null?[preTurnDir305]:lastTurnDir305!==null?[lastTurnDir305]:[];
       if(!choices.length)best=straight(axis.map(v=>v*axisFlip316));
@@ -11926,7 +11934,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const start=a.straight?null:direction358(pen,false,axis,bend,a.curveSide,a.p0DirSign,a.axisOverride358);
       const end=a.straight?null:direction358(b,true,axis,bend,a.curveSide,a.p2DirSign);
       if(start)a.p0DirSign=start.sign;if(end)a.p2DirSign=end.sign;
-      const s={from,to,h0:pen.h,h1:b.h,laneCount,oneWay:!streetMode411,roadClass:streetMode411?'street':'highway',axis244:true,exactHeight287:true,float355:true};
+      const s={from,to,h0:pen.h,h1:b.h,laneCount,oneWay:!streetMode411,roadClass:streetMode411?streetClass418:'highway',axis244:true,exactHeight287:true,float355:true};
       const score=arc=>{
         if(!arc)return Infinity;
         const test={...s,arc242:arc};
@@ -12685,7 +12693,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     function continue352(){
       if(!edit||!live252(edit)||(!lid340&&edit.h<=ROOF340))return;
       const {s,p,h,end,curve,cell,tangent}=edit;
-      if(isStreet411(s))streetOpen411(false);else setTool('lane237');
+      if(isStreet411(s))streetOpen411(false,s.roadClass);else setTool('lane237');
       anchor352({s,p,h,end,curve,cell,tangent});
     }
     function start(world,chosen=null){
@@ -12830,7 +12838,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const tangent=[axis[0]*c-axis[1]*v,axis[0]*v+axis[1]*c];
       const to=add(center,normal(tangent),-turn*R);
       const h1=nextHeight246(h0,R*angle);
-      const s={from,to,h0,h1,laneCount,oneWay:!streetMode411,roadClass:streetMode411?'street':'highway',axis244:true,
+      const s={from,to,h0,h1,laneCount,oneWay:!streetMode411,roadClass:streetMode411?streetClass418:'highway',axis244:true,
         arc242:{center,turn,span:angle/(Math.PI/2),auto281:true,grade297:[0,1]}};
       arcMemo281={list:state.lanes237,key,s};return s;
     }
@@ -14401,7 +14409,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     // Splitting an existing receiver doesn't add road length. Round once per build.
     function buildPrice354(list){
       const changes=laneDelta250(state.lanes237,list);
-      const value=s=>spanLength246(s)*(isStreet411(s)?BUILDINGS.road.cost:BUILDINGS.highway.cost);
+      const value=s=>spanLength246(s)*(s.roadClass==='street_alley'?BUILDINGS.street_alley.cost:isStreet411(s)?BUILDINGS.road.cost:BUILDINGS.highway.cost);
       const length=changes.added.reduce((n,s)=>n+value(s),0)-changes.removed.reduce((n,q)=>n+value(q.e),0);
       const price=Math.max(0,Math.ceil(length-1e-6));
       if(price>0&&price>state.money){toast('Không đủ tiền xây cao tốc · Cần $'+price);return null;}
@@ -15822,11 +15830,12 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         ctx.stroke(p.edge);
         ctx.save();ctx.lineWidth*=.78;
         for(const [path,len] of [[p.lane,.27],[p.merge,.17]]){
+          if(l.s.roadClass==='street_alley')continue;
           ctx.strokeStyle=isStreet411(l.s)&&path===p.lane?'#E7B851':dashColor366(len);
           ctx.stroke(path);
         }
         ctx.restore();
-        if(l.a.kind365==='AT_GRADE_JUNCTION'||l.b.kind365==='AT_GRADE_JUNCTION'){
+        if(l.s.roadClass!=='street_alley'&&(l.a.kind365==='AT_GRADE_JUNCTION'||l.b.kind365==='AT_GRADE_JUNCTION')){
           ctx.lineWidth=Math.max(.82,.78/z);ctx.stroke(p.zebra);
           ctx.lineWidth=Math.max(2.4,1.35/z);ctx.stroke(p.stop);
         }
@@ -16116,7 +16125,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     function roadSection406(l){
       if(l.section386)return l.section386;
       const r=width(l.s)/2,n=count(l.s),inner=l.inner||l.inside406||0;
-      if(townStreet(l.s))return l.section386={lo:-townSection.edge,hi:townSection.edge,pitch:2*townSection.edge/n,inner:0,offset:j=>-townSection.edge+j*2*townSection.edge/n};
+      if(townStreet(l.s)){const e=townProfile418(l.s).edge;return l.section386={lo:-e,hi:e,pitch:2*e/n,inner:0,offset:j=>-e+j*2*e/n};}
       const reserve=inner?Math.min(.19,r*.50):Math.min(.16,r*.32);
       const lo=-r+(inner===-1?.018:reserve),hi=r-(inner===1?.018:reserve);
       const pitch=(hi-lo)/n;
@@ -17204,7 +17213,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     // Refuse unsupported geometry or any non-exact transformed source.
     function mirrorSource370(s,I){
       const p=q=>[2*I[0]-q[0],2*I[1]-q[1]],v=q=>[-q[0],-q[1]];
-      const z={from:p(s.from),to:p(s.to),h0:s.h0,h1:s.h1,laneCount:count(s),oneWay:!isStreet411(s),roadClass:isStreet411(s)?'street':'highway',float355:true,exactHeight287:true};
+      const z={from:p(s.from),to:p(s.to),h0:s.h0,h1:s.h1,laneCount:count(s),oneWay:!isStreet411(s),roadClass:isStreet411(s)?s.roadClass:'highway',float355:true,exactHeight287:true};
       for(const k of ['follow266','isOffsetCurve','axis244','grade355'])if(s[k]!==undefined)z[k]=s[k];
       if(s.arc242){
         const a=s.arc242;if(a.accel299||a.edgeRows354)return null;
@@ -17731,7 +17740,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       closeInspector();editor(hit);return true;
     }
     function reset(){
-      if(streetMode411){edgeEnabled354=streetPrevEdge411;streetMode411=false;}
+      if(streetMode411){edgeEnabled354=streetPrevEdge411;streetMode411=false;}streetClass418='street';
       if(rangePick380)endRange380();
       ruler365=lock365=null;activeDraft.radiusMatch365=false;
       reshape356=null;mirror370=null;mirrorUI370();if(menu)menu.classList.remove('reshape356');
@@ -19662,7 +19671,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   }
 
   const CATEGORIES = [
-    { id: 'roads', label: 'Roads', items: ['dirt_road', 'road', 'metro_rail', 'metro_station', 'narrow_asphalt', 'alley', 'bridge', ...fixtureIds185] },
+    { id: 'roads', label: 'Roads', items: ['dirt_road', 'road', 'street_alley', 'metro_rail', 'metro_station', 'narrow_asphalt', 'alley', 'bridge', ...fixtureIds185] },
     {id:'terrain201',label:'Terrain',items:[]},
     { id: 'res', label: 'Res', items: ['house', 'tile_house', 'student_motel', 'old_ktt', 'chung_cu', 'luxury_condo'] },
     { id:'com', label:'Com', items:['shop_lv1','shop_lv2',...shops192.map(a=>a[0]),'tycoon_hq'] },
@@ -20260,7 +20269,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(curves.length){
         if(kind==='asphalt'&&record)oldAsphalt=new Map([...surfaces.asphalt].map(([k,v])=>[k,v.slice()]));
         for(const {g} of curves){
-          const w=(g.roadType==='road'?W[kind]:kind==='outer'?g.outer:g.asphalt+(legacy[kind]-legacy.asphalt))+inflate;
+          const w=(g.sampled?g[kind]:g.roadType==='road'?W[kind]:kind==='outer'?g.outer:g.asphalt+(legacy[kind]-legacy.asphalt))+inflate;
           // Keep the subpaths convex in the shared index. A single nonzero
           // fill per material prevents seams between adjacent sections.
           for(const p of [...stripFaces(g,w),...curveCaps219(g,w)]){
@@ -43404,7 +43413,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       let prev,last;
       for(let i=0;i<=n;i++){
         const q=l.sample(i/n),x=q.gx,y=q.gy;
-        if(s.roadClass==='street'&&Math.abs(q.h)<.05){
+        if(municipal418(s)&&Math.abs(q.h)<.05){
           const a=node(x,y,Math.max(.5,r));if(last)edge(last,a);last=a;
         }else last=null;
         if(prev&&Math.max(prev.h,q.h)>-.8){
@@ -47634,6 +47643,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   };
 
   function pastelItemSvg(id) {
+    if(id==='street_alley')return '<svg viewBox="0 0 32 32" width="28" height="28" fill="none"><path d="M5 27L27 5" stroke="#D4CBBE" stroke-width="10"/><path d="M5 27L27 5" stroke="#858C95" stroke-width="6"/></svg>';
     if(id===diagType204)return '<svg viewBox="0 0 32 32" width="28" height="28" fill="none"><path d="M4 28L28 4" stroke="#D4CBBE" stroke-width="12"/><path d="M4 28L28 4" stroke="#858C95" stroke-width="8"/><path d="M4 28L28 4" stroke="#F6DF9F" stroke-width="1" stroke-dasharray="3 3"/></svg>';
     if(cache192.has(id))return '';
     if(isDecor185(id))return icons185[id];
@@ -47894,7 +47904,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
           toast(`${bName(id)} — ${def.unlockPop} ${tr('pop')}`);
           return;
         }
-        if(id==='road'){lanes237.streetOpen411();closeDrawer();return;}
+        if(id==='road'||id==='street_alley'){lanes237.streetOpen411(true,id==='street_alley'?'street_alley':'street');closeDrawer();return;}
         setTool(id);
         closeDrawer();
         if(id==='forest')forestBanner163();else if(!isStreetFixture(id)||!POLE_UX.keepToolAfterPlace)updateModeBanner(`${bName(id)} ($${def.cost})`);
