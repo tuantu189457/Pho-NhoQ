@@ -5201,11 +5201,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     else{
       let h=0;if(delta){h=hi===r?((g-b)/delta+6)%6:hi===g?(b-r)/delta+2:(r-g)/delta+4;h*=60;}
       let i=delta<21?4:h<17||h>=345?0:h<43?(L>195?1:0):h<75?5:h<172?2:h<263?3:1;
-      // Warm sunlight keeps the original material family.
-      const target=themeHex420(t.buildings[i]),tl=(Math.max(...target)+Math.min(...target))/2;
-      const sourceBase=i===0?155:i===1?203:i===2?170:i===3?170:i===4?198:200;
-      const offset=(L-sourceBase)*.83;
-      out=rgba(target.map(x=>x+offset),a);
+      // V426: preserve the authored material hue and light/shadow contrast.
+      // A gentle warm tint is not a replacement palette: white plaster stays white.
+      out=rgba([r*.98+255*.02,g*.98+245*.02,b*.98+225*.02],a);
     }
     if(themePaintMemo420.size<4096)themePaintMemo420.set(key,out);
     return out;
@@ -5321,7 +5319,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V425 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V426 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -6088,6 +6086,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Roof finishing is local to the sprite bake. No screen overlays or clock-dependent cache keys.
   function roofTone193(hex,night=false){
     if(tyMode110||night||!state.colorMode||!/^#[0-9a-f]{6}$/i.test(hex))return hex;
+    if(warmSun424())return hex; // V426: keep white galvanized sheet and red roof paint bright.
     const n=parseInt(hex.slice(1),16),a=[n>>16,(n>>8)&255,n&255],avg=(a[0]+a[1]+a[2])/3;
     return '#'+a.map(v=>Math.max(0,Math.min(255,Math.round(v*.86+(v-avg)*.31))).toString(16).padStart(2,'0')).join('');
   }
@@ -18959,18 +18958,18 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const vnTubePals = [
         { front: '#F0CF78', side: '#CEAC59', top: '#F6E3AF', trim: '#B89444' }, // vàng nắng ấm
         { front: '#F4E3A8', side: '#D3C187', top: '#F9F0CE', trim: '#BDA96E' }, // vàng kem bơ
-        { front: '#E8A682', side: '#C68663', top: '#F2C9B2', trim: '#B0704E' }, // cam đào / cam gạch tươi
-        { front: '#E6B0B2', side: '#C48F91', top: '#F2CFD0', trim: '#AE7A7C' }, // hồng phấn đất
+        { front: '#F6F2E8', side: '#D9D5C9', top: '#FCF9F2', trim: '#C1BAAB' }, // cam đào / cam gạch tươi
+        { front: '#F4E6B9', side: '#D8C797', top: '#FCF2D8', trim: '#C0AA73' }, // hồng phấn đất
         { front: '#DC8E80', side: '#BA6E61', top: '#EBBAB0', trim: '#A35A4E' }, // đỏ gạch dịu
-        { front: '#95CBB9', side: '#75AA98', top: '#BCE0D4', trim: '#5F9382' }, // xanh ngọc mint rõ sắc
-        { front: '#95BCD9', side: '#749BB8', top: '#BCD6E8', trim: '#5E85A3' }, // xanh dương biển dịu
-        { front: '#8CA8D4', side: '#6C87B2', top: '#B6C9E5', trim: '#56709C' }, // xanh coban nhạt
-        { front: '#ABC295', side: '#8AA175', top: '#CBD9BD', trim: '#748B5F' }, // xanh rêu ấm
-        { front: '#C7B2D2', side: '#A690B2', top: '#DFD2E6', trim: '#8F7A9B' }, // tím oải hương / khói nhạt
+        { front: '#F8F5EB', side: '#DDD8CA', top: '#FEFCF6', trim: '#C0BAAB' }, // xanh ngọc mint rõ sắc
+        { front: '#D7E5EA', side: '#B8CBD1', top: '#EBF2F2', trim: '#9FAFB6' }, // xanh dương biển dịu
+        { front: '#F0E6CC', side: '#D4C7AE', top: '#F8F1DF', trim: '#BDAE91' }, // xanh coban nhạt
+        { front: '#D9E4C9', side: '#BBCBA8', top: '#EDF3E3', trim: '#A2B38C' }, // xanh rêu ấm
+        { front: '#F4F0E5', side: '#D7D1C5', top: '#FCF9F1', trim: '#BFB6A7' }, // tím oải hương / khói nhạt
         { front: '#F5EFE2', side: '#D5CFC2', top: '#FAF7F0', trim: '#BEB7A8' }, // trắng sữa
-        { front: '#B4C2C9', side: '#93A1A8', top: '#D2DCE0', trim: '#7E8C93' }, // xám xanh
+        { front: '#E8E4DD', side: '#CDC7BD', top: '#F4F1EB', trim: '#B4AEA2' }, // xám xanh
         { front: '#DFC8AA', side: '#BEA789', top: '#EDE0CD', trim: '#A68F72' }, // be cà phê sữa
-        { front: '#C5D4A0', side: '#A4B37F', top: '#DCE5C5', trim: '#8D9C69' }, // xanh bơ nhạt
+        { front: '#F2D9C4', side: '#D7BDA5', top: '#F9EBDC', trim: '#BEA088' }, // xanh bơ nhạt
       ];
     const mix=i=>Math.abs(Math.imul(((b.seed>>>0)+1)^((i+1)*83492791),2654435761))>>>0;
     const a=mix(0),d=mix(1);
@@ -18993,18 +18992,18 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const vnTubePals = [
         { front: '#F0CF78', side: '#CEAC59', top: '#F6E3AF', trim: '#B89444' }, // vàng nắng ấm
         { front: '#F4E3A8', side: '#D3C187', top: '#F9F0CE', trim: '#BDA96E' }, // vàng kem bơ
-        { front: '#E8A682', side: '#C68663', top: '#F2C9B2', trim: '#B0704E' }, // cam đào / cam gạch tươi
-        { front: '#E6B0B2', side: '#C48F91', top: '#F2CFD0', trim: '#AE7A7C' }, // hồng phấn đất
+        { front: '#F6F2E8', side: '#D9D5C9', top: '#FCF9F2', trim: '#C1BAAB' }, // cam đào / cam gạch tươi
+        { front: '#F4E6B9', side: '#D8C797', top: '#FCF2D8', trim: '#C0AA73' }, // hồng phấn đất
         { front: '#DC8E80', side: '#BA6E61', top: '#EBBAB0', trim: '#A35A4E' }, // đỏ gạch dịu
-        { front: '#95CBB9', side: '#75AA98', top: '#BCE0D4', trim: '#5F9382' }, // xanh ngọc mint rõ sắc
-        { front: '#95BCD9', side: '#749BB8', top: '#BCD6E8', trim: '#5E85A3' }, // xanh dương biển dịu
-        { front: '#8CA8D4', side: '#6C87B2', top: '#B6C9E5', trim: '#56709C' }, // xanh coban nhạt
-        { front: '#ABC295', side: '#8AA175', top: '#CBD9BD', trim: '#748B5F' }, // xanh rêu ấm
-        { front: '#C7B2D2', side: '#A690B2', top: '#DFD2E6', trim: '#8F7A9B' }, // tím oải hương / khói nhạt
+        { front: '#F8F5EB', side: '#DDD8CA', top: '#FEFCF6', trim: '#C0BAAB' }, // xanh ngọc mint rõ sắc
+        { front: '#D7E5EA', side: '#B8CBD1', top: '#EBF2F2', trim: '#9FAFB6' }, // xanh dương biển dịu
+        { front: '#F0E6CC', side: '#D4C7AE', top: '#F8F1DF', trim: '#BDAE91' }, // xanh coban nhạt
+        { front: '#D9E4C9', side: '#BBCBA8', top: '#EDF3E3', trim: '#A2B38C' }, // xanh rêu ấm
+        { front: '#F4F0E5', side: '#D7D1C5', top: '#FCF9F1', trim: '#BFB6A7' }, // tím oải hương / khói nhạt
         { front: '#F5EFE2', side: '#D5CFC2', top: '#FAF7F0', trim: '#BEB7A8' }, // trắng sữa
-        { front: '#B4C2C9', side: '#93A1A8', top: '#D2DCE0', trim: '#7E8C93' }, // xám xanh
+        { front: '#E8E4DD', side: '#CDC7BD', top: '#F4F1EB', trim: '#B4AEA2' }, // xám xanh
         { front: '#DFC8AA', side: '#BEA789', top: '#EDE0CD', trim: '#A68F72' }, // be cà phê sữa
-        { front: '#C5D4A0', side: '#A4B37F', top: '#DCE5C5', trim: '#8D9C69' }, // xanh bơ nhạt
+        { front: '#F2D9C4', side: '#D7BDA5', top: '#F9EBDC', trim: '#BEA088' }, // xanh bơ nhạt
       ];
       // Mái hiên sọc: đỏ-trắng, xanh-trắng, vàng-trắng, cam-kem, rêu đậm
       const awningCols = [
@@ -19023,8 +19022,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         { bg: '#846591', fg: '#F5EEF8' },
       ];
       // Mái ngói / mái Thái: đỏ gạch, xanh rêu đậm, xanh than/xám đá, nâu đất
-      const tileRoofCols = ['#C06E5B', '#688766', '#637380', '#9A725A'];
-      const tumRoofCols = ['#8EA0AA', '#6C8A98', '#BC7A69', '#6C8A6A'];
+      const tileRoofCols = ['#C06E5B', '#B85D4A', '#CD795F', '#9A725A', '#688766', '#637380'];
+      const tumRoofCols = ['#EDEDE5', '#DADDD8', '#BB6050', '#CC725B', '#E8E8E1', '#839A83', '#8EA0AA', '#A6A7A0'];
 
       // Hash độc lập cho từng căn con dựa trên seed đã khóa của công trình (KHÔNG phụ thuộc tọa độ tx, ty)
       const mixSeed = (subIdx) => Math.abs(Math.imul(((seed >>> 0) + 1) ^ ((subIdx + 1) * 83492791), 2654435761)) >>> 0;
@@ -19116,7 +19115,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
 
       const drawGableTileRoof = (p0h, p1h, b0h, b1h, uSeed, isMetal) => {
         const rfCol = tyMode110&&!isMetal ? noirTileRoof133(uSeed) : (state.colorMode
-          ? (roofTone193(isMetal ? (tyMode110||isNight?'#8CA0AA':['#729BB4','#788F79','#7B8994'][bHash(uSeed,71)%3]) : tileRoofCols[bHash(uSeed, 42) % tileRoofCols.length],isNight))
+          ? (roofTone193(isMetal ? (tyMode110||isNight?'#8CA0AA':['#F1F0E9','#DFE2DE','#B85A48','#C96C54','#E9EAE4','#859B84','#7896A8','#A6A6A0'][bHash(uSeed,71)%8]) : tileRoofCols[bHash(uSeed, 42) % tileRoofCols.length],isNight))
           : '#b8b8b0');
         const peakOff = isMetal ? 3.5 : 7.0;
         const rM0 = [p0h[0] + dxD * 0.5, p0h[1] + dyD * 0.5 - peakOff];
@@ -20172,6 +20171,109 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // junction. Work on the real outer-ribbon union, not on the asphalt.
   // The two exposed boundary rays must bound an open exterior wedge.
   // Cache the resulting polygons with the same topology revision as V214.
+
+  // V426: a cached world-space ground layer for enclosed leftover municipal lots.
+  function vnPockets426(mask,N,R){
+  const q=new Int32Array(N*N),res=[];
+  const flood=(start,save)=>{
+    let h=0,t=1,minX=N,minY=N,maxX=-1,maxY=-1;q[0]=start;mask[start]=2;
+    while(h<t){const k=q[h++],x=k%N,y=(k/N)|0;
+      if(save){minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);}
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+        if(!dx&&!dy)continue;const u=x+dx,v=y+dy;if(u<0||v<0||u>=N||v>=N)continue;
+        const j=v*N+u;if(mask[j]===0){mask[j]=2;q[t++]=j;}
+      }
+    }
+    if(!save)return;
+    const w=maxX-minX+1,hg=maxY-minY+1,area=t/(R*R);
+    if(area<.13||area>18||Math.max(w,hg)>12*R||(t/(w*hg)>.80&&Math.min(w,hg)>R*.85))return;
+    res.push({cells:q.slice(0,t),minX,minY,maxX,maxY});
+  };
+  for(let i=0;i<N;i++)for(const k of [i,(N-1)*N+i,i*N,i*N+N-1])if(!mask[k])flood(k,false);
+  for(let k=0;k<mask.length;k++)if(!mask[k])flood(k,true);
+  return res;
+}
+  let vnIslandCache426=null;
+  function vnIslandGeometry426(){
+    const scope=diagScope212(),outer=scope.surface?.outer;
+    if(vnIslandCache426?.rev===trafficRoadRevision38&&vnIslandCache426.grid===state.grid&&vnIslandCache426.outer===outer&&vnIslandCache426.lanes===state.lanes237)return vnIslandCache426;
+    const R=12,N=MAP_SIZE*R,road=new Uint8Array(N*N);
+    function raster(poly,mask){
+      if(!poly||poly.length<3)return;
+      const lo=Math.max(0,Math.floor((Math.min(...poly.map(p=>p[1]))+.5)*R)),hi=Math.min(N-1,Math.ceil((Math.max(...poly.map(p=>p[1]))+.5)*R));
+      for(let y=lo;y<=hi;y++){
+        const v=(y+.5)/R-.5,xs=[];
+        for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+          const a=poly[j],b=poly[i];
+          if((a[1]>v)!==(b[1]>v))xs.push(a[0]+(b[0]-a[0])*(v-a[1])/(b[1]-a[1]));
+        }
+        xs.sort((a,b)=>a-b);
+        for(let i=1;i<xs.length;i+=2){
+          const l=Math.max(0,Math.ceil((xs[i-1]+.5)*R-.5)),r=Math.min(N-1,Math.floor((xs[i]+.5)*R-.5));
+          if(l<=r)mask.fill(1,y*N+l,y*N+r+1);
+        }
+      }
+    }
+    // Use exact sampled outer road ribbons (including curved sidewalks).
+    const seen=new Set();
+    if(outer)for(const polys of outer.values())for(const poly of polys)if(!seen.has(poly)){seen.add(poly);raster(poly,road);}
+    // Fallback for the independent street renderer and for ordinary legacy grid roads.
+    for(const {g} of townPaths())for(const p of [...stripFaces(g,g.outer),...curveCaps219(g,g.outer)])raster(p,road);
+    for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
+      const c=state.grid[y]?.[x];
+      if(!c||!isRoadType(c.type)||c.type==='highway'||c.type==='bridge'||scope.cells.has(junctionKey212(x,y)))continue;
+      for(let j=y*R;j<(y+1)*R;j++)road.fill(1,j*N+x*R,j*N+(x+1)*R);
+    }
+    const pockets=vnPockets426(road.slice(),N,R);
+    return vnIslandCache426={rev:trafficRoadRevision38,grid:state.grid,outer,lanes:state.lanes237,N,R,road,pockets};
+  }
+  function paintVnIslands426(g,night){
+    if(state.undergroundView||!state.colorMode)return;
+    const {N,R,road,pockets}=vnIslandGeometry426();
+    if(!pockets.length)return;
+    // Occupancy is checked on every ground bake, not cached with road topology.
+    const blocked=new Uint8Array(MAP_SIZE*MAP_SIZE);
+    for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
+      const c=state.grid[y]?.[x];
+      blocked[y*MAP_SIZE+x]=Number(!!(c&&!isRoadType(c.type))||c?.type==='highway'||c?.type==='bridge'||isWaterTile(x,y)||isMountainTile379(x,y));
+    }
+    const safe=(x,y)=>{
+      if(x<1||y<1||x>=N-1||y>=N-1)return false;
+      if(blocked[((y/R)|0)*MAP_SIZE+((x/R)|0)])return false;
+      // Erode by one subcell: no decorative pixel crosses the curb.
+      for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)if(road[(y+j)*N+x+i])return false;
+      return true;
+    };
+    function tile(path,x,y,x2,y2){
+      const p=[gridToIso(x/R-.5,y/R-.5),gridToIso(x2/R-.5,y/R-.5),gridToIso(x2/R-.5,y2/R-.5),gridToIso(x/R-.5,y2/R-.5)];
+      path.moveTo(p[0].x,p[0].y);for(let i=1;i<4;i++)path.lineTo(p[i].x,p[i].y);path.closePath();
+    }
+    g.save();try{
+      for(const p of pockets){
+        const rows=new Map(),inside=new Set();
+        for(const k of p.cells){const x=k%N,y=(k/N)|0;if(!safe(x,y))continue;inside.add(k);if(!rows.has(y))rows.set(y,[]);rows.get(y).push(x);}
+        if(inside.size<R*R*.09)continue;
+        const path=new Path2D();
+        for(const [y,xs] of rows){xs.sort((a,b)=>a-b);let l=xs[0],r=l;for(let i=1;i<=xs.length;i++){if(xs[i]===r+1){r=xs[i];continue;}tile(path,l,y,r+1,y+1);l=r=xs[i];}}
+        g.fillStyle=night?'#9B9584':'#D9D0BC';g.fill(path);
+        g.save();g.clip(path);
+        // Vietnamese pocket plaza: muted paving, fine joints and low planters.
+        g.strokeStyle=night?'rgba(78,75,63,.24)':'rgba(128,111,87,.25)';g.lineWidth=.42;
+        g.beginPath();
+        for(let y=p.minY;y<=p.maxY;y+=4){const a=gridToIso(p.minX/R-.5,y/R-.5),b=gridToIso((p.maxX+1)/R-.5,y/R-.5);g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);}
+        for(let x=p.minX;x<=p.maxX;x+=4){const a=gridToIso(x/R-.5,p.minY/R-.5),b=gridToIso(x/R-.5,(p.maxY+1)/R-.5);g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);}
+        g.stroke();
+        const bed=new Path2D();
+        for(let y=p.minY+3;y<p.maxY-2;y+=7)for(let x=p.minX+3;x<p.maxX-2;x+=7){
+          let ok=true;for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)if(!inside.has((y+j)*N+x+i))ok=false;
+          if(ok)tile(bed,x-1.6,y-1.6,x+1.6,y+1.6);
+        }
+        g.fillStyle=night?'#748363':'#91A777';g.fill(bed);g.strokeStyle=night?'#8B8977':'#B5AA93';g.lineWidth=.7;g.stroke(bed);
+        g.restore();
+      }
+    }finally{g.restore();}
+  }
+
   function junctionCornerFill215(index,centers){
     const result=[],seen=new Set();
     const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
@@ -27263,7 +27365,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
 
   function drawResShack(ctx, cx, cy, seed, isNight, pen) {
     const wallPal = ['#F7EAD2', '#F4D8D2', '#DCEAD9', '#F6E8C3', '#EAE3D6'];
-    const roofPal = ['#D88D7C', '#95B78D', '#C49B7A'];
+    const roofPal = ['#C66B54', '#E8E8E0', '#B95B49', '#D8DAD6', '#95B78D', '#C49B7A'];
     const wCol = bPick(seed, 1, wallPal);
     const rCol = roofTone193(tyMode110 ? noirTileRoof133(seed) : bPick(seed, 3, roofPal),isNight);
     const winCol = tyMode110 ? noirHomeGlass133(seed) : (isNight ? '#FFE885' : (state.colorMode ? '#BFE0ED' : '#e6e6de'));
@@ -27679,7 +27781,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       { front: '#D8EAF0', side: '#BDD2DA', trim: '#A6BEC7' }, // xanh lơ nhạt
       { front: '#F2D8D2', side: '#D9BDB6', trim: '#C4A59D' }, // hồng phấn đất
     ];
-    const roofCols = ['#92B4CC', '#8DBFB3', '#D89484']; // xanh dương pastel / xanh ngọc dịu / đỏ gạch nhạt
+    const roofCols = ['#F0F0E9', '#C46B57', '#DDE0DC', '#B95949', '#E9EAE4', '#8DA493', '#91AABD', '#A6A7A0']; // xanh dương pastel / xanh ngọc dịu / đỏ gạch nhạt
     const doorCols = ['#89B0C4', '#8CA893', '#D4D0C4']; // cửa sắt xanh dương nhạt / xanh rêu / xám kem
     const laundryCols = ['#F2B8B5', '#B8D9E8', '#F6E2A2', '#C4DFC2'];
 
@@ -27700,7 +27802,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const trimCol = state.colorMode ? pal.trim : '#cbcbc2';
     const roofMain = roofTone193(state.colorMode ? roofCols[(((typeof colorIdx === 'number' ? colorIdx : bHash(seed, 12)) % roofCols.length) + roofCols.length) % roofCols.length] : '#c4c4bc',isNight);
     const roofShade = state.colorMode ? coolShadeHex(roofMain, 0.14) : '#a8a8a0';
-    const porchCols = ['#ABC6D9', '#A8CFC5', '#E3ACA0'];
+    const porchCols = ['#E3E3DB', '#D38B78', '#D4D8D3', '#C97C6C', '#DFE1DC', '#A8BBA9', '#B4C5D1', '#B9B9B1'];
     const _rIdx = (((typeof colorIdx === 'number' ? colorIdx : bHash(seed, 12)) % roofCols.length) + roofCols.length) % roofCols.length;
     const porchRoofCol = state.colorMode ? porchCols[_rIdx] : '#d4d4cc';
     const baseDoorCol = state.colorMode ? bPick(seed, 4, doorCols) : '#9c9c94';
@@ -28561,7 +28663,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
 
   function drawResBungalow(ctx, cx, cy, seed, isNight, pen) {
     const wallPal = ['#F6E2A3', '#F5E8CE', '#DCEAD9', '#F4D7D8'];
-    const roofPal = ['#D98E82', '#90B28B', '#C39475'];
+    const roofPal = ['#C96D58', '#EEEDE6', '#B95C49', '#DCE0DC', '#90B28B', '#C39475'];
     const wCol = bPick(seed, 1, wallPal);
     const rCol = roofTone193(tyMode110 ? noirTileRoof133(seed) : bPick(seed, 2, roofPal),isNight);
     const winCol = tyMode110 ? noirHomeGlass133(seed) : (isNight ? '#FFE885' : (state.colorMode ? '#BFE0ED' : '#e6e6de'));
@@ -40276,18 +40378,18 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const vnTubePals = [
         { front: '#F0CF78', side: '#CEAC59', top: '#F6E3AF', trim: '#B89444' }, // vàng nắng ấm
         { front: '#F4E3A8', side: '#D3C187', top: '#F9F0CE', trim: '#BDA96E' }, // vàng kem bơ
-        { front: '#E8A682', side: '#C68663', top: '#F2C9B2', trim: '#B0704E' }, // cam đào / cam gạch tươi
-        { front: '#E6B0B2', side: '#C48F91', top: '#F2CFD0', trim: '#AE7A7C' }, // hồng phấn đất
+        { front: '#F6F2E8', side: '#D9D5C9', top: '#FCF9F2', trim: '#C1BAAB' }, // cam đào / cam gạch tươi
+        { front: '#F4E6B9', side: '#D8C797', top: '#FCF2D8', trim: '#C0AA73' }, // hồng phấn đất
         { front: '#DC8E80', side: '#BA6E61', top: '#EBBAB0', trim: '#A35A4E' }, // đỏ gạch dịu
-        { front: '#95CBB9', side: '#75AA98', top: '#BCE0D4', trim: '#5F9382' }, // xanh ngọc mint rõ sắc
-        { front: '#95BCD9', side: '#749BB8', top: '#BCD6E8', trim: '#5E85A3' }, // xanh dương biển dịu
-        { front: '#8CA8D4', side: '#6C87B2', top: '#B6C9E5', trim: '#56709C' }, // xanh coban nhạt
-        { front: '#ABC295', side: '#8AA175', top: '#CBD9BD', trim: '#748B5F' }, // xanh rêu ấm
-        { front: '#C7B2D2', side: '#A690B2', top: '#DFD2E6', trim: '#8F7A9B' }, // tím oải hương / khói nhạt
+        { front: '#F8F5EB', side: '#DDD8CA', top: '#FEFCF6', trim: '#C0BAAB' }, // xanh ngọc mint rõ sắc
+        { front: '#D7E5EA', side: '#B8CBD1', top: '#EBF2F2', trim: '#9FAFB6' }, // xanh dương biển dịu
+        { front: '#F0E6CC', side: '#D4C7AE', top: '#F8F1DF', trim: '#BDAE91' }, // xanh coban nhạt
+        { front: '#D9E4C9', side: '#BBCBA8', top: '#EDF3E3', trim: '#A2B38C' }, // xanh rêu ấm
+        { front: '#F4F0E5', side: '#D7D1C5', top: '#FCF9F1', trim: '#BFB6A7' }, // tím oải hương / khói nhạt
         { front: '#F5EFE2', side: '#D5CFC2', top: '#FAF7F0', trim: '#BEB7A8' }, // trắng sữa
-        { front: '#B4C2C9', side: '#93A1A8', top: '#D2DCE0', trim: '#7E8C93' }, // xám xanh
+        { front: '#E8E4DD', side: '#CDC7BD', top: '#F4F1EB', trim: '#B4AEA2' }, // xám xanh
         { front: '#DFC8AA', side: '#BEA789', top: '#EDE0CD', trim: '#A68F72' }, // be cà phê sữa
-        { front: '#C5D4A0', side: '#A4B37F', top: '#DCE5C5', trim: '#8D9C69' }, // xanh bơ nhạt
+        { front: '#F2D9C4', side: '#D7BDA5', top: '#F9EBDC', trim: '#BEA088' }, // xanh bơ nhạt
       ];
       // Mái hiên sọc: đỏ-trắng, xanh-trắng, vàng-trắng, cam-kem, rêu đậm
       const awningCols = [
@@ -40306,8 +40408,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         { bg: '#846591', fg: '#F5EEF8' },
       ];
       // Mái ngói / mái Thái: đỏ gạch, xanh rêu đậm, xanh than/xám đá, nâu đất
-      const tileRoofCols = ['#C06E5B', '#688766', '#637380', '#9A725A'];
-      const tumRoofCols = ['#8EA0AA', '#6C8A98', '#BC7A69', '#6C8A6A'];
+      const tileRoofCols = ['#C06E5B', '#B85D4A', '#CD795F', '#9A725A', '#688766', '#637380'];
+      const tumRoofCols = ['#EDEDE5', '#DADDD8', '#BB6050', '#CC725B', '#E8E8E1', '#839A83', '#8EA0AA', '#A6A7A0'];
 
       // Hash độc lập cho từng căn con dựa trên seed đã khóa của công trình (KHÔNG phụ thuộc tọa độ tx, ty)
       const mixSeed = (subIdx) => Math.abs(Math.imul(((seed >>> 0) + 1) ^ ((subIdx + 1) * 83492791), 2654435761)) >>> 0;
@@ -40401,7 +40503,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
       const drawGableTileRoof = (p0h, p1h, b0h, b1h, uSeed, isMetal) => {
         const rfCol = tyMode110&&!isMetal ? noirTileRoof133(uSeed) : (state.colorMode
-          ? (roofTone193(isMetal ? (tyMode110||isNight?'#8CA0AA':['#729BB4','#788F79','#7B8994'][bHash(uSeed,71)%3]) : tileRoofCols[bHash(uSeed, 42) % tileRoofCols.length],isNight))
+          ? (roofTone193(isMetal ? (tyMode110||isNight?'#8CA0AA':['#F1F0E9','#DFE2DE','#B85A48','#C96C54','#E9EAE4','#859B84','#7896A8','#A6A6A0'][bHash(uSeed,71)%8]) : tileRoofCols[bHash(uSeed, 42) % tileRoofCols.length],isNight))
           : '#b8b8b0');
         const peakOff = isMetal ? 3.5 : 7.0;
         const rM0 = [p0h[0] + dxD * 0.5, p0h[1] + dyD * 0.5 - peakOff];
@@ -42639,6 +42741,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       // Finish mixed junctions after legacy median and marking passes so no
       // stale curb or zebra fragment can be painted over the union.
       diagPaint204(targetCtx,[...diagScope212().cells.values()],diagCell204,isNight);
+      paintVnIslands426(targetCtx,isNight);
       for(const {x,y} of occupiedCells56()){
         const cell=state.grid[y]?.[x];
         if(cell?.type===MELINH234&&!cell.partOf&&!cell.construction&&!isMovingOriginCell(x,y))drawMeLinhOuter234(targetCtx,cell,x,y,isNight);
