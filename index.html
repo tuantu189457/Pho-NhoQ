@@ -5452,7 +5452,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         const A=at(x,y,h),B=at(x+1,y,b),C=at(x+1,y+1,c),D=at(x,y+1,d);
         facet(A,B,C,2*b-h-c,r);facet(A,C,D,h+c-2*d,r);
         const z=(h+c)/2;
-        const trees=isMountainWorld379?Math.min(1,mountainTrees379/35):1;
+        const trees=isMountainWorld379?(mountainTrees379<=35?mountainTrees379/35:1+.28*(mountainTrees379-35)/65):1;
         if(z>.38&&z<7.8&&r<.77*trees){
           for(let j=0;j<2+Math.floor(r*3);j++){
             const t=.18+j*.19+r*.14,X=A[0],Y=A[1]*(1-t)+C[1]*t,H=8+13*((r*17+j*.37)%1);
