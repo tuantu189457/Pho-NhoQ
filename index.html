@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Phố Nhỏ — Cozy Pastel City Builder</title>
-<script>(function(){var p=new URLSearchParams(location.search);if(p.get('map')!=='skyline'&&!['legacy','32','48','60'].includes(p.get('world'))){window.__phoMenuRedirect378=true;document.documentElement.style.visibility='hidden';location.replace(new URL('menu.html',location.href).href);}})();</script>
+<script>(function(){var p=new URLSearchParams(location.search);if(p.get('map')!=='skyline'&&!['legacy','32','48','60','64','120'].includes(p.get('world'))){window.__phoMenuRedirect378=true;document.documentElement.style.visibility='hidden';location.replace(new URL('menu.html',location.href).href);}})();</script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -5286,7 +5286,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   }
 
   const worldParams378=new URLSearchParams(location.search), worldRequest378=worldParams378.get('world');
-  const customWorld378=worldParams378.get('map')!=='skyline'&&['32','48','60'].includes(worldRequest378);
+  const customWorld378=worldParams378.get('map')!=='skyline'&&['32','48','60','64','120'].includes(worldRequest378);
   const worldSize378=customWorld378?Number(worldRequest378):32;
   const worldTerrain378=customWorld378&&['river','hills','mountain'].includes(worldParams378.get('terrain'))?worldParams378.get('terrain'):'flat';
   const isMountainWorld379=worldTerrain378==='hills'||worldTerrain378==='mountain';
@@ -5492,7 +5492,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       }
     }
   }
-  const worldMinZoom378=worldSize378>32?.2:.45;
+  const worldMinZoom378=worldSize378>60?Math.min(.2,12/worldSize378):worldSize378>32?.2:.45;
   const CLOVER_RADII=[1.5,2,2.5,3,4], BENDS243=[30,45,90,270], EULER_ZONE=.17, PILLAR_SPACING=2.5, ARC_SAMPLES=48;
   const HIGHWAY_ARROW_SPACING=3.2;
   const HIGHWAY_MEDIAN_WIDTH=.048, MERGE_STRAIGHT_LEN=1.4, MERGE_TAPER_LEN=1.1;
@@ -5500,7 +5500,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V467 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V468 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -22499,7 +22499,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
     body.closePath();
     g.save();g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cache.canvas.width,cache.canvas.height);
-    g.setTransform(34,17,-34,17,ox,oy);g.lineJoin='round';g.lineCap='round';
+    const sx=cache.canvas.width/(2*ox),sy=cache.canvas.height/(N*34+8);
+    g.setTransform(34*sx,17*sy,-34*sx,17*sy,ox*sx,oy*sy);g.lineJoin='round';g.lineCap='round';
     const stroke=(w,c)=>{g.lineWidth=w;g.strokeStyle=c;for(const p of sides)g.stroke(p);};
     stroke(.20,cm?'#A9A486':'#B0B1A7');stroke(.14,cm?'#D8C6A0':'#D7D6CC');
     g.fillStyle=cm?themePaint420('water','#8EB9C2'):'#C9D2D4';g.fill(body);
@@ -22522,7 +22523,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     initWater201();
     if(!cache.canvas){
       cache.canvas=document.createElement('canvas');
-      cache.canvas.width=2*ox;cache.canvas.height=N*34+8;
+      const sc=N>60?Math.min(1,3072/(2*ox)):1;
+      cache.canvas.width=Math.ceil(2*ox*sc);cache.canvas.height=Math.ceil((N*34+8)*sc);
       cache.nightCanvas=document.createElement('canvas');
       cache.nightCanvas.width=cache.canvas.width;cache.nightCanvas.height=cache.canvas.height;
     }
@@ -22534,7 +22536,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       dirty.add(y*N+x);
       for(const [dx,dy] of dirs201)if(x+dx>=0&&x+dx<N&&y+dy>=0&&y+dy<N)dirty.add((y+dy)*N+x+dx);
     }
-    g.save();g.translate(ox,oy);g.beginPath();
+    const sx=cache.canvas.width/(2*ox),sy=cache.canvas.height/(N*34+8);
+    g.save();g.setTransform(sx,0,0,sy,ox*sx,oy*sy);g.beginPath();
     for(const key of dirty){
       const x=key%N,y=Math.floor(key/N),p=gridToIso(x,y),s=shape201(x,y);
       let joined=0;
@@ -22553,7 +22556,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       }
     }
     if(!full)g.clip();
-    g.clearRect(-ox,-oy,cache.canvas.width,cache.canvas.height);
+    g.clearRect(-ox,-oy,2*ox,N*34+8);
     const ordered=[...redraw].sort((a,b)=>a-b);
     for(const key of ordered){
       const p=cache.wet.get(key);if(!p)continue;
@@ -22577,9 +22580,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const ng=cache.nightCanvas.getContext('2d');
     ng.save();
     if(!full){
-      ng.beginPath();
+      ng.setTransform(sx,0,0,sy,0,0);ng.beginPath();
       for(const key of dirty){const p=gridToIso(key%N,Math.floor(key/N));ng.rect(ox+p.x-38,oy+p.y-21,76,42);}
-      ng.clip();
+      ng.clip();ng.setTransform(1,0,0,1,0,0);
     }
     ng.clearRect(0,0,cache.canvas.width,cache.canvas.height);
     ng.drawImage(cache.canvas,0,0);
@@ -43062,7 +43065,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V467 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V468 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
@@ -43604,11 +43607,11 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(shore201.ref!==state.terrain||shore201.shoreRef!==state.shore201||shore201.cm!==Number(!!state.colorMode))updateWater201();
     if(shore201.wet.size){
       const img=shore201.canvas,mix=tyMode110||state.undergroundView?0:lighting.night;
-      const night=shore201.nightCanvas;
-      if(mix>=.999)blitWorld48(ctx,night,-img.width/2,-21,img.width,img.height);
+      const night=shore201.nightCanvas,ww=2*(MAP_SIZE*34+4),hh=MAP_SIZE*34+8;
+      if(mix>=.999)blitWorld48(ctx,night,-ww/2,-21,ww,hh);
       else{
-        blitWorld48(ctx,img,-img.width/2,-21,img.width,img.height);
-        if(mix>.001){ctx.save();ctx.globalAlpha=mix;blitWorld48(ctx,night,-img.width/2,-21,img.width,img.height);ctx.restore();}
+        blitWorld48(ctx,img,-ww/2,-21,ww,hh);
+        if(mix>.001){ctx.save();ctx.globalAlpha=mix;blitWorld48(ctx,night,-ww/2,-21,ww,hh);ctx.restore();}
       }
     }
 
