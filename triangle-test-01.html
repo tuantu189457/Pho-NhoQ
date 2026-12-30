@@ -5220,7 +5220,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V419 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V420 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -8724,11 +8724,19 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       return Array.isArray(center)&&center.length===2&&center.every(Number.isFinite)&&
         Math.abs(turn)===1&&dist(center,s.from)>=(s.follow266?width(s)/2+.10:a.auto281?Math.max(count(s)>=2?1.15:.75,width(s)/2+.15)-1e-6:1)&&dist(center,s.from)<=(s.follow266?12:a.auto281?(count(s)>=2?5.000001:4.500001):4)&&dist(circular(s,1).p,s.to)<1e-5;
     }
-    function normalize(list){
+    // V420: municipal straight roads may span the map; retain highway limits.
+    function roadShapeError420(s){
       const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&isInBounds(...p.map(Math.round));
-      return Array.isArray(list)?list.filter(s=>s&&point(s.from)&&point(s.to)&&
-        [s.h0,s.h1].every(h=>Number.isFinite(h)&&h>=MIN_ELEVATION&&h<=MAX_ELEVATION)&&
-        dist(s.from,s.to)>.025&&(s.arc242?validArc(s):dist(s.from,s.to)<=12.000001))
+      if(!s||!point(s.from)||!point(s.to))return 'Ngoài bản đồ';
+      if(![s.h0,s.h1].every(h=>Number.isFinite(h)&&h>=MIN_ELEVATION&&h<=MAX_ELEVATION))return 'Cao độ không hợp lệ';
+      const length=dist(s.from,s.to);
+      if(length<=.025)return 'Đoạn đường quá ngắn';
+      if(s.arc242)return validArc(s)?'':'Hình học cung không hợp lệ';
+      if(!municipal418(s)&&length>12.000001)return 'Đoạn cao tốc quá dài · tối đa 12 ô';
+      return '';
+    }
+    function normalize(list){
+      return Array.isArray(list)?list.filter(s=>!roadShapeError420(s))
         .map(s=>({...s,isTunnel:isBore340(s),h0:(s.isOffsetCurve||s.float355)?s.h0:cleanNode355(s.h0),h1:(s.isOffsetCurve||s.float355)?s.h1:cleanNode355(s.h1),roadClass:municipal418(s)?s.roadClass:'highway',laneCount:municipal418(s)?2:count(s),oneWay:!municipal418(s)})):[];
     }
 
@@ -13672,7 +13680,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
             Math.abs(d-spacing(s,anchor)-SEAM_CLEARANCE)<.003;
         }))exempt.add(anchor);
       }
-      if(!normalize([s]).length)return 'Ngoài bản đồ';
+      const shapeError420=roadShapeError420(s);if(shapeError420)return shapeError420;
       if(s.arc242?.axis&&spiral(s.arc242,0).radius<(s.arc242.fair344?.40:width(s)/2+.10)-1e-8)return 'R quá nhỏ cho bề rộng đường';
       const reverse=reverseParents332(s,parts),start=startDir244(s);
       for(const e of parts){
@@ -17471,7 +17479,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         const dir=(!r.closed&&!m.free)?m.dir:unit(v0);
         corrections.push({pos:delta(ends[k],target),vel:delta(v0,add([0,0],dir,norm(v0))),dir});
       }
-      for(const [s,z] of moves)if(dist(z.from,z.to)<.08||dist(z.from,z.to)>12.000001||
+      for(const [s,z] of moves)if(dist(z.from,z.to)<.08||(!municipal418(z)&&dist(z.from,z.to)>12.000001)||
         dot(heading(s),heading(z))<.99999||!normalize([z]).length)return null;
       const blend=Math.min(.42,Math.max(.20,1.2/Math.max(1,r.total*scale)));
       function point(t,q){
