@@ -72,7 +72,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v404-pair-tail';
+    badge.id='build-version307';badge.textContent='v405-tap-tail';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -7168,6 +7168,7 @@
         if(!d.moved&&Math.hypot(dx,dy)<4){
           if(e.type==='pointerup'){
             stop();
+            if(!d.show367&&tapPair405(screenToWorld(d.cx,d.cy)))return;
             if(d.indirect&&!d.show367)tap(screenToWorld(d.cx,d.cy));
             else if(!d.choices)lock367={i:d.index,pen};
           }
@@ -7226,7 +7227,7 @@
 
     // A divided road continues from the outgoing end. Its reverse lane
     // starts at the other half of the same cross section.
-    function pairTail404(finger,limit,source=null){
+    function pairTail404(finger,limit,source=null,chain=null){
       if(!pairMode370||edgeEnabled354)return null;
       const heads=heads276(),starts=new Map();
       for(const q of heads)if(!q.t&&count(q.s)===pairMode370)starts.set(node(q.p,q.h),q);
@@ -7237,12 +7238,38 @@
         const b=starts.get(node(other,q.h));
         if(!b||b.s===q.s||dist(other,b.p)>.001||Math.abs(b.h-q.h)>.0001||
            dot(q.tangent,b.tangent)<.999||source&&source!==q.s&&source!==b.s)continue;
+        if(chain&&!chain.has(q.s)&&!chain.has(b.s))continue;
         const a=project(q.p,q.h),v=delta(a,project(b.p,b.h));
         const t=clamp247(dot(delta(a,finger),v)/(dot(v,v)||1));
         const miss=dist(add(a,v,t),finger)*state.cam.zoom;
         if(miss<=limit&&miss<score){best={...q,pairTail404:true};score=miss;}
       }
       return best;
+    }
+    // Resolve a tap anywhere on either carriageway to its nearest open
+    // cross section. Stop at branches and keep stacked roads separate.
+    function tapPair405(world){
+      if(!pairMode370||edgeEnabled354||activeDraft.three)return false;
+      const finger=[world.x,world.y];
+      const hit=pick(world,false,false,false,null,true);
+      let tail=pairTail404(finger,26);
+      if(hit&&(hit.inside||hit.score-hit.d<=4)){
+        if(count(hit.s)!==pairMode370)return false;
+        const links=new Map(),chain=new Set([hit.s]);
+        for(const s of state.lanes237)for(const key of [node(s.from,s.h0),node(s.to,s.h1)]){
+          if(!links.has(key))links.set(key,[]);
+          links.get(key).push(s);
+        }
+        for(const s of chain)for(const key of [node(s.from,s.h0),node(s.to,s.h1)]){
+          const arms=links.get(key);
+          if(arms?.length===2)for(const a of arms)if(count(a)===pairMode370)chain.add(a);
+        }
+        tail=pairTail404(finger,Infinity,null,chain);
+      }
+      if(!tail)return false;
+      cycle353=null;clearPicker252();anchor352(tail);
+      draft353=true;
+      return true;
     }
     function chooseAnchor353(world){
       clearHandles355();
@@ -12259,7 +12286,7 @@
           if(!choose252(world,'connect',list))connectTap247(world,list[0]);
           return true;
         }
-        if(!pickPin381(world))chooseAnchor353(world);
+        if(!pickPin381(world)&&!tapPair405(world))chooseAnchor353(world);
         return true;
       }
       if(state.tool!=='select')return false;
