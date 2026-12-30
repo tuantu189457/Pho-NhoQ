@@ -5512,7 +5512,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V469 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V470 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -43077,7 +43077,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V469 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V470 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
@@ -43197,6 +43197,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)hideLayer65();});
   function renderTerrain53(t){
+    if(!terrain53.capture)clampCamera();
     try{status444(performance.now());if(!allowed444()&&cache444.entries.size)clear444()}catch(_){}
     if(layerEligible65()&&drawLayer65(t))return;
     if(layer65.shown)hideLayer65();
@@ -45523,6 +45524,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   const perf449={cost:[],gap:[],prev:0,last:0};
   function perfMark449(cost,ts){const q=perf449;q.cost.push(cost);if(q.prev&&ts-q.prev<1000)q.gap.push(ts-q.prev);q.prev=ts;if(q.cost.length>180)q.cost.shift();if(q.gap.length>180)q.gap.shift();if(ts-q.last<1000)return;q.last=ts;const p=(a,k)=>{const s=a.slice().sort((a,b)=>a-b);return +(s[Math.max(0,Math.ceil(s.length*k)-1)]||0).toFixed(1)};window.Pho449Perf={samples:q.cost.length,cpuP95:p(q.cost,.95),frameP95:p(q.gap,.95),frameP99:p(q.gap,.99),groundBakes:layer65.draws,cacheHits:cache444.hits};const el=document.getElementById('build-version307');if(el&&perf277)el.title+=' · P95 '+window.Pho449Perf.frameP95+' ms';}
   function loop(ts) {
+    clampCamera();
     const loopStart58=performance.now();
     updatePacing60(ts);rafCount459++;
     if(pacing60.menu||!state.speed||document.hidden)gaps462.last=0;
@@ -46969,9 +46971,17 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }, { passive: false });
 
   function clampCamera() {
-    const padX = 240, padTop = 180, padBot = 140;
-    state.cam.x = Math.max(-MAP_SIZE * ISO_HW - padX, Math.min(MAP_SIZE * ISO_HW + padX, state.cam.x));
-    state.cam.y = Math.max(-padTop, Math.min(MAP_SIZE * ISO_HH * 2 + padBot, state.cam.y));
+    // V470: keep the entire viewport inside the opaque valley atlas.
+    // Use the common safe rectangle of both scenic and legacy backgrounds,
+    // so switching themes cannot reveal the sky at the map boundary.
+    const cam=state.cam, w=vw, h=vh;
+    if(!(w>0&&h>0))return;
+    const left=-MAP_SIZE*ISO_HW-658, right=MAP_SIZE*ISO_HW+658;
+    const top=-518, bottom=MAP_SIZE*ISO_HH*2+638;
+    cam.zoom=Math.max(cam.zoom,worldMinZoom378,w/(right-left),h/(bottom-top));
+    const hx=w/(2*cam.zoom),hy=h/(2*cam.zoom);
+    cam.x=Math.max(left+hx,Math.min(right-hx,cam.x));
+    cam.y=Math.max(top+hy,Math.min(bottom-hy,cam.y));
   }
 
   document.getElementById('btn-undo')?.addEventListener('click', (e) => { e.stopPropagation(); ensureAudio(); doUndo(); });
