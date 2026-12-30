@@ -3522,6 +3522,7 @@ html body #lane237.three355 [data-bapply373]:not(:disabled){background:#167568;c
 </style>
 <script src="js/clipper.js"></script>
 <script src="js/islands432.js?v=432"></script>
+<script src="js/landscape433.js?v=433"></script>
 </head>
 <body class="is-loading">
 <div id="boot-error151" hidden role="alert" style="position:fixed;inset:0;z-index:100000;background:#f7f1e4;color:#493e34;display:none;place-items:center;padding:20px;text-align:center;font:600 15px/1.5 system-ui,sans-serif;">
@@ -5321,7 +5322,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V432 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V433 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -20355,10 +20356,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           roads.push(plotBox(x-.5,y-.5,x+.5,y+.5));
       }
       const faces=roads.length?islands432.detect(roads,MAP_SIZE):[];
-      islandCache432={scope,grid:state.grid,lanes:state.lanes237,curves:state.curveRoads,faces,lots:[],sprites:[],memo:old.memo};
+      islandCache432={scope,roads,grid:state.grid,lanes:state.lanes237,curves:state.curveRoads,faces,lots:[],sprites:[],memo:old.memo};
     }
     const cache=islandCache432;
-    if(!cache.faces.length)return;
+
     const occupied=[],rails=metro187().cells;
     for(const {x,y} of occupiedCells56()){
       const c=state.grid[y]?.[x];
@@ -20367,6 +20368,16 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const r=c.pose?buildingPlan(x,y,w,h,{...c.pose,...shift},c.rot||0,c.type).ring:plotBox(x-.5+shift.dx,y-.5+shift.dy,x+w-.5+shift.dx,y+h-.5+shift.dy);
       occupied.push(r);
     }
+    if(state.colorMode&&!tyMode110){
+      const key=JSON.stringify([occupied,shadowCityRevision39]);
+      if(key!==cache.vegKey||cache.terrain!==state.terrain||cache.metro!==state.metro187){
+        cache.vegetation=natural433.layout(MAP_SIZE,cache.roads,cache.faces,occupied,
+          (x,y)=>!isInBounds(x,y)||!!state.grid[y]?.[x]||isWaterTile(x,y)||isMountainTile379(x,y)||rails.has(y*MAP_SIZE+x),gridToIso);
+        cache.vegKey=key;cache.terrain=state.terrain;cache.metro=state.metro187;
+      }
+      natural433.bedding(g,cache.vegetation);
+    }
+    if(!cache.faces.length)return;
     const memo=new Map(),lots=[],sprites=[];
     for(const face of cache.faces){
       const [l,t,r,b]=face.box;
@@ -20377,10 +20388,16 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const key=JSON.stringify([triStyle,face.land,blocks]);
       const lot=cache.memo?.get(key)||islands432.plan(face,blocks,triStyle);
       memo.set(key,lot);lots.push(lot);
-      if(state.colorMode&&!tyMode110)islands432.ground(g,lot,night,triDebug);
+      if(state.colorMode&&!tyMode110){
+        islands432.ground(g,lot,night,triDebug);
+        if(!triDebug&&!night)natural433.garden(g,lot,gridToIso);
+      }
       for(const obj of lot.items){
         const {x,y}=gridToIso(...obj.p);
-        sprites.push({kind:'island432',obj,x,y,sy:y});
+        if(obj.type==='tree'&&(obj.w<.4||obj.seed%3!==0)){
+          const species=obj.w<.4?'shrub':['oak','birch','aspen','gold','oak','pine','red','birch'][obj.seed%8];
+          sprites.push({kind:'natural433',species,variant:obj.seed%4,s:obj.w*.84,x,y,sy:y});
+        }else sprites.push({kind:'island432',obj,x,y,sy:y});
       }
     }
     Object.assign(cache,{memo,lots,sprites});
@@ -42470,7 +42487,9 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     ctx.moveTo(mTop.x, mTop.y); ctx.lineTo(mRight.x, mRight.y);
     ctx.lineTo(mBot.x, mBot.y); ctx.lineTo(mLeft.x, mLeft.y);
     ctx.closePath();
-    ctx.fillStyle = state.colorMode ? themePaint420('grassDark','#75A65A') : '#f7f7f2';
+    const detailed433=(terrain53.capture?terrain53.detailZoom:cam.zoom)>.70&&gfxPreset!=='low';
+    const meadow433=state.colorMode&&!tyMode110?natural433.grassFill(ctx,detailed433):null;
+    ctx.fillStyle = meadow433 || (state.colorMode ? '#788D61' : '#f7f7f2');
     ctx.fill();
     ctx.restore();
 
@@ -42484,7 +42503,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     ctx.moveTo(bT.x, bT.y); ctx.lineTo(bR.x, bR.y);
     ctx.lineTo(bB.x, bB.y); ctx.lineTo(bL.x, bL.y);
     ctx.closePath();
-    ctx.fillStyle = state.colorMode ? themePaint420('grass','#8FBC6D') : '#fdfdf9';
+    ctx.fillStyle = meadow433 || (state.colorMode ? '#909F74' : '#fdfdf9');
     ctx.fill();
     if (state.colorMode) {
       if (!cachedPaperPattern) cachedPaperPattern = ctx.createPattern(paperCanvas, 'repeat');
@@ -42494,125 +42513,6 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       }
     }
     ctx.restore();
-
-    // Watercolor ground washes and meadow props: cosmetic LOD only.
-    if (state.colorMode && effectiveLevel45()<2) {
-      ctx.save();
-      const nearRiver = (gx, gy) => {
-        for (let dy = -2; dy <= 2; dy++) {
-          for (let dx = -2; dx <= 2; dx++) {
-            if (isWaterTile(gx + dx, gy + dy)) return true;
-          }
-        }
-        return false;
-      };
-      for (let i = 0; i < 60; i++) {
-        const px = ((i * 7 + 5) % MAP_SIZE);
-        const py = ((i * 11 + 3) % MAP_SIZE);
-        if (isWaterTile(px, py)) continue;
-        const p = gridToIso(px, py);
-        if (!isVis(p.x, p.y)) continue;
-        const jx = Math.sin(i * 12.7) * 22;
-        const jy = Math.cos(i * 9.3) * 12;
-        const rx = 38 + (i % 5) * 16;
-        const ry = rx * 0.46;
-        const damp = nearRiver(px, py);
-        ctx.fillStyle = damp
-          ? (i % 2 === 0 ? themeOn420()?themeTint420('grassDark',.26):'rgba(154, 192, 138, 0.26)' : themeOn420()?themeTint420('grassLight',.22):'rgba(170, 204, 152, 0.22)')
-          : (i % 3 === 0 ? (themeOn420()?themeTint420('grassLight',.25):'rgba(224, 232, 184, 0.25)')
-            : (i % 3 === 1 ? (themeOn420()?themeTint420('grassDark',.13):'rgba(198, 184, 146, 0.13)')
-            : (themeOn420()?themeTint420('grassLight',.22):'rgba(178, 209, 156, 0.22)')));
-        ctx.beginPath();
-        ctx.ellipse(p.x + jx, p.y + jy, rx, ry, (i % 5) * 0.11 - 0.22, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // Ultra-soft hand-drawn contour arcs (gentle rolling hills feel, flat building plane preserved)
-      ctx.strokeStyle = 'rgba(104, 96, 74, 0.08)';
-      ctx.lineWidth = 0.85;
-      ctx.lineCap = 'round';
-      for (let ci = 0; ci < 18; ci++) {
-        const cx0 = ((ci * 9 + 3) % MAP_SIZE);
-        const cy0 = ((ci * 13 + 5) % MAP_SIZE);
-        if (isWaterTile(cx0, cy0)) continue;
-        const cp = gridToIso(cx0, cy0);
-        if (!isVis(cp.x, cp.y)) continue;
-        const cr = 26 + (ci % 4) * 14;
-        ctx.beginPath();
-        ctx.arc(cp.x, cp.y, cr, 0.15 + (ci % 3) * 0.5, 1.35 + (ci % 3) * 0.5);
-        ctx.stroke();
-      }
-      // Natural props on EMPTY tiles (never overlapping buildings, roads, water, or pending previews!)
-      const isPendingAt = (tx, ty) => {
-        if (state.pendingTile) {
-          const ps = getBuildingSize(state.pendingTile.type || state.tool || 'house');
-          if (tx >= state.pendingTile.tx && tx < state.pendingTile.tx + ps.w &&
-              ty >= state.pendingTile.ty && ty < state.pendingTile.ty + ps.h) return true;
-        }
-        return state.pendingRoads && state.pendingRoads.some(r => r.tx === tx && r.ty === ty);
-      };
-      const isTileClearForDecor = (tx, ty, checkAdj = false) => {
-        if (isMountainTile379(tx,ty) || isWaterTile(tx, ty) || state.grid[ty]?.[tx] || isPendingAt(tx, ty)) return false;
-        if (checkAdj) {
-          for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-            if (state.grid[ty + dy]?.[tx + dx] || isPendingAt(tx + dx, ty + dy)) return false;
-          }
-        }
-        return true;
-      };
-      const flowerPal = ['#F6E2A3', '#FFF9EB', '#E4D4EC'];
-      for (let i = 0; i < 110; i++) {
-        const fx = (i * 5 + 2) % MAP_SIZE;
-        const fy = (i * 13 + 7) % MAP_SIZE;
-        if (!isTileClearForDecor(fx, fy, false)) continue;
-        const p = gridToIso(fx, fy);
-        if (!isVis(p.x, p.y)) continue;
-        const ox = Math.sin(i * 17.3) * 8.5;
-        const oy = Math.cos(i * 11.1) * 4.5;
-        const kind = i % 6;
-        if (kind <= 2) {
-          // Low-contrast 2-3 blade grass tuft
-          ctx.strokeStyle = kind === 0 ? 'rgba(112, 146, 92, 0.48)' : 'rgba(136, 168, 110, 0.44)';
-          ctx.lineWidth = 0.75; ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(p.x + ox, p.y + oy); ctx.lineTo(p.x + ox - 2.0, p.y + oy - 3.6);
-          ctx.moveTo(p.x + ox, p.y + oy); ctx.lineTo(p.x + ox + 0.4, p.y + oy - 4.2);
-          ctx.moveTo(p.x + ox, p.y + oy); ctx.lineTo(p.x + ox + 2.3, p.y + oy - 3.2);
-          ctx.stroke();
-        } else if (kind === 3 && (i % 10 < 4)) {
-          // Sparse mini wildflowers (butter/cream/lilac, ~10% visual density)
-          for (let f = 0; f < 2; f++) {
-            ctx.fillStyle = flowerPal[(i + f) % flowerPal.length];
-            ctx.beginPath();
-            ctx.arc(p.x + ox + f * 3.1, p.y + oy + (f % 2) * 1.4 - 1, 1.35, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        } else if (kind === 4) {
-          // Tiny flat pebbles
-          ctx.fillStyle = 'rgba(213, 210, 199, 0.72)';
-          ctx.strokeStyle = 'rgba(107, 88, 74, 0.28)';
-          ctx.lineWidth = 0.6;
-          ctx.beginPath(); ctx.ellipse(p.x + ox, p.y + oy, 2.6, 1.5, 0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        } else {
-          // Subtle dry earth / fallen pastel leaf patch
-          ctx.fillStyle = 'rgba(204, 188, 156, 0.22)';
-          ctx.beginPath(); ctx.ellipse(p.x + ox, p.y + oy, 4.4, 2.1, -0.1, 0, Math.PI * 2); ctx.fill();
-        }
-      }
-      // Sparse wild trees scattered gently around the outer meadow (never inside starter town or on water/pending)
-      for (let i = 0; i < 20; i++) {
-        const tx = (i * 9 + 4) % MAP_SIZE;
-        const ty = (i * 7 + 1) % MAP_SIZE;
-        const inCore = tx >= b.min + 2 && tx <= b.max - 2 && ty >= b.min + 2 && ty <= b.max - 2;
-        if (inCore || !isTileClearForDecor(tx, ty, true)) continue;
-        const p = gridToIso(tx, ty);
-        if (!isVis(p.x, p.y)) continue;
-        const trx = p.x + Math.sin(i * 5.2) * 3.5, tryY = p.y + Math.cos(i * 3.7) * 2.0;
-        ctx.fillStyle = 'rgba(182, 162, 128, 0.16)';
-        ctx.beginPath(); ctx.ellipse(trx, tryY + 1, 9.5, 4.2, 0, 0, Math.PI * 2); ctx.fill();
-        isoTree(ctx, trx, tryY, 19 + (i % 3) * 3, 6.5, animTime, i * 19 + 7);
-      }
-      ctx.restore();
-    }
 
     // Soft slow-drifting pre-rendered cloud shadows
     if (!tyMode110 && state.colorMode && effectiveLevel45()<2) {
@@ -43409,6 +43309,17 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     add56('queue',queue56);const sort56=mark56();
     if(!state.undergroundView&&state.colorMode&&!tyMode110)
       for(const it of islandCache432.sprites)if(isVis(it.x,it.y)||isVis(it.x,it.y-50))drawList.push(it);
+    const close433=cam.zoom>.70&&gfxPreset!=='low';
+    if(!state.undergroundView&&state.colorMode&&!tyMode110&&islandCache432.vegetation){
+      const pending433=state.pendingTile;
+      const size433=pending433&&BUILDINGS[pending433.tool]?getBuildingFootprint(pending433.tool,state.pendingBuild?.variant??0,state.pendingRot||0):null;
+      for(const it of islandCache432.vegetation.plants){
+        if(!isVis(it.x,it.y)||(!close433&&it.species==='shrub'&&it.s<.49))continue;
+        if(size433&&it.gx>pending433.tx-.8&&it.gy>pending433.ty-.8&&it.gx<pending433.tx+size433.w&&it.gy<pending433.ty+size433.h)continue;
+        if(state.pendingRoads?.length&&state.pendingRoads.some(o=>Math.abs(o.tx-it.gx)<.85&&Math.abs(o.ty-it.gy)<.85))continue;
+        drawList.push(it);
+      }
+    }
     drawList.sort((a, b) => a.sy - b.sy);
 
     // Topological footprint sort for building tiles so multi-tile blocks (e.g. 2x1 old_ktt) never draw over 1x1 buildings in front of them
@@ -43593,6 +43504,13 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         diagAdd148('objects');add56('wires',wire57);continue;
       }
       flushWireBatch41();
+      if(item.kind==='natural433'){
+        flush57();
+        if(state.tool==='lane237'||state.pendingTile||state.pendingRoads?.length){
+          ctx.save();ctx.globalAlpha*=.44;natural433.draw(ctx,item,close433);ctx.restore();
+        }else natural433.draw(ctx,item,close433);
+        continue;
+      }
       if(item.kind==='island432'){
         flush57();
         const d=islands432.sprite(item.obj,isNight);
