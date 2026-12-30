@@ -5343,7 +5343,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V454 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V455 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -42306,9 +42306,117 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   // Zero ctx.shadowBlur, zero backdrop-filter
   // =====================================================================
   let valleyBgCache = null; // { canvas, ox, oy, ww, wh, cm, gfx }
+  // V455: photographic countryside, baked in the same world coordinates as the town.
+  // No simulation entities, no per-frame terrain mesh, no save format changes.
+  function buildScenicValley455(gfx, plan) {
+    const N=MAP_SIZE, lo=-.5, hi=N-.5, margin=920;
+    const ww=Math.ceil(N*ISO_HW*2+2*margin), wh=Math.ceil(N*ISO_HH*2+2*margin);
+    const ox=-Math.floor(ww/2),oy=-margin;
+    const maxDim=gfx==='ultra'?1536:gfx==='low'||gfx==='auto'?2048:2560;
+    const scale=Math.min(1,maxDim/Math.max(ww,wh));
+    const cv=document.createElement('canvas');cv.width=Math.round(ww*scale);cv.height=Math.round(wh*scale);
+    const g=cv.getContext('2d');if(!g)return null;
+    g.scale(scale,scale);g.translate(-ox,-oy);
+    g.fillStyle=natural433.grassFill(g,scale>.48);g.fillRect(ox,oy,ww,wh);
+    const rnd=(i,j=0)=>{const z=Math.sin(i*127.1+j*311.7+455.23)*43758.5453;return z-Math.floor(z);};
+    const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+    const edge=(x,y)=>Math.max(lo-x,x-hi,lo-y,y-hi,0);
+    const reach=Math.ceil(margin/ISO_HH);
+    const hills=[];
+    // Back and side ridges are taller; foreground remains open for a city panorama.
+    for(let side=0;side<4;side++){
+      const count=Math.max(4,Math.ceil(N/8));
+      for(let i=0;i<count+2;i++){
+        const k=side*100+i,t=(i-.5)/(count)*N, d=8+rnd(k,2)*9;
+        let x,y;
+        if(side===0){x=lo-d;y=t;}else if(side===1){x=t;y=lo-d;}
+        else if(side===2){x=hi+d;y=t;}else{x=t;y=hi+d;}
+        hills.push({x,y,rx:6+rnd(k,3)*9,ry:7+rnd(k,4)*10,h:(side<2?5.5:2.7)+rnd(k,5)*(side<2?9:4)});
+        if(side<2)hills.push({x:x-(side===0?10:0),y:y-(side===1?10:0),rx:11+rnd(k,6)*8,ry:10+rnd(k,7)*9,h:10+rnd(k,8)*11});
+      }
+    }
+    const riverClear=(x,y)=>plan&&Math.abs(x-plan.center(y))<3.3;
+    function height(x,y){
+      const d=edge(x,y);if(d<.25)return 0;
+      let h=0;
+      for(const p of hills){
+        const u=(x-p.x)/p.rx,v=(y-p.y)/p.ry,z=u*u+v*v;
+        if(z>=1)continue;
+        h=Math.max(h,p.h*(1-z)*(1-z));
+      }
+      const valley=plan?smooth((Math.abs(x-plan.center(y))-2.4)/5):1;
+      return h*smooth((d-.25)/5)*valley*(.94+.06*Math.sin(x*.7+y*.51));
+    }
+    const project=(x,y,h=0)=>({x:(x-y)*ISO_HW,y:(x+y)*ISO_HH-h*13});
+    const step=2, bound=Math.ceil((N+reach)/step)*step;
+    const start=-Math.ceil(reach/step)*step, stride=Math.round((bound-start)/step)+1;
+    const hs=new Float32Array(stride*stride);
+    for(let j=0;j<stride;j++)for(let i=0;i<stride;i++)hs[j*stride+i]=height(start+i*step,start+j*step);
+    const rgb=(r,b,c)=>'rgb('+Math.round(r)+','+Math.round(b)+','+Math.round(c)+')';
+    function face(a,b,c,h,shade){
+      if(h<.025)return;
+      const high=smooth(h/13),stone=smooth((h-10)/10)*.52;
+      const light=Math.max(-20,Math.min(22,shade*13)),fade=smooth(h/.8);
+      g.globalAlpha=fade;
+      g.fillStyle=rgb(153-21*high+28*stone+light,174-24*high+7*stone+light,108+5*high+32*stone+light*.65);
+      g.strokeStyle=g.fillStyle;g.lineWidth=.45;
+      g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.lineTo(c.x,c.y);g.closePath();g.fill();g.stroke();
+    }
+    for(let sum=0;sum<=2*(stride-2);sum++){
+      for(let j=Math.max(0,sum-stride+2);j<=Math.min(stride-2,sum);j++){
+        const i=sum-j,x=start+i*step,y=start+j*step,k=j*stride+i;
+        const a=hs[k],b=hs[k+1],c=hs[k+stride+1],d=hs[k+stride];
+        if(Math.max(a,b,c,d)<.025)continue;
+        const A=project(x,y,a),B=project(x+step,y,b),C=project(x+step,y+step,c),D=project(x,y+step,d);
+        if(Math.max(A.x,B.x,C.x,D.x)<ox||Math.min(A.x,B.x,C.x,D.x)>ox+ww||Math.max(A.y,B.y,C.y,D.y)<oy||Math.min(A.y,B.y,C.y,D.y)>oy+wh)continue;
+        face(A,B,C,(a+b+c)/3,(b-a)*.65-(c-b)*.32);
+        face(A,C,D,(a+c+d)/3,(c-d)*.65-(d-a)*.32);
+      }
+    }
+    g.globalAlpha=1;
+    // Continue the authoritative generated river, matching its width and tangent at both map edges.
+    if(plan){
+      g.save();g.transform(ISO_HW,ISO_HH,-ISO_HW,ISO_HH,0,0);
+      g.lineCap='round';g.lineJoin='round';
+      for(const [a,b] of [[-reach,lo+.15],[hi-.15,N+reach]]){
+        const p=new Path2D();p.moveTo(plan.center(a),a);
+        for(let y=a;y<b-1e-6;){const z=Math.min(y+1,b),d=(z-y)/3;p.bezierCurveTo(plan.center(y)+plan.slope(y)*d,y+d,plan.center(z)-plan.slope(z)*d,z-d,plan.center(z),z);y=z;}
+        for(const [w,col] of [[2.28,'#A9A486'],[2.16,'#D8C6A0'],[2,themePaint420('water','#8EB9C2')]]){
+          g.lineWidth=w;g.strokeStyle=col;g.stroke(p);
+        }
+      }
+      g.restore();
+    }
+    // Forest pockets, meadows and occasional autumn trees, using existing v433 sprites.
+    const plants=[], spacing=gfx==='low'||gfx==='auto'?2.15:1.65;
+    for(let y=start;y<bound;y+=spacing)for(let x=start;x<bound;x+=spacing){
+      const i=Math.round(x/spacing),j=Math.round(y/spacing);
+      const X=x+(rnd(i,j)-.5)*spacing,Y=y+(rnd(j,i+67)-.5)*spacing;
+      const d=edge(X,Y);if(d<.45||riverClear(X,Y))continue;
+      const h=height(X,Y),p=project(X,Y,h);
+      if(p.x<ox-50||p.x>ox+ww+50||p.y<oy-50||p.y>oy+wh+90)continue;
+      const forest=.48+.25*Math.sin(X*.32+Math.sin(Y*.27)*1.6)+.2*Math.cos(Y*.39-X*.15)+.12*Math.sin((X+Y)*.72);
+      const chance=Math.max(.09,Math.min(.87,forest*.78+(h>1.5?.18:0)-(h>13?.24:0)));
+      if(rnd(i+211,j)>chance)continue;
+      const t=rnd(i+31,j+97),species=h>5?(t<.78?'pine':t<.92?'oak':'birch'):t<.20?'shrub':t<.25?'gold':t<.28?'red':t<.57?'oak':t<.75?'birch':t<.85?'aspen':'pine';
+      const s=(species==='shrub'?.34:.56)+rnd(i+99,j+23)*(species==='shrub'?.30:.44);
+      plants.push({x:p.x,y:p.y,s,species,variant:Math.floor(rnd(i+87,j+17)*4),seed:(i*73856093^j*19349663)>>>0});
+    }
+    plants.sort((a,b)=>a.y-b.y);
+    // Small ground-contact shadows: no shadowBlur or live gradients.
+    for(const p of plants){
+      g.fillStyle='rgba(65,80,40,.13)';g.beginPath();g.ellipse(p.x+4*p.s,p.y,19*p.s,7*p.s,0,0,Math.PI*2);g.fill();
+      natural433.draw(g,p,scale>.56);
+    }
+    return {canvas:cv,ox,oy,ww,wh,cm:true,gfx,scenic:true,terrain:state.terrain,shore:state.shore201,smooth:shore201.smooth448};
+  }
   function buildValleyBgCanvas() {
     const cm = !!state.colorMode;
     const gfx = (typeof gfxPreset === 'string') ? gfxPreset : 'med';
+    if(cm&&!tyMode110&&warmSun424()&&window.natural433){
+      const scenic=buildScenicValley455(gfx,riverPlan448());
+      if(scenic)return valleyBgCache=scenic;
+    }
     const worldW = Math.ceil(MAP_SIZE * ISO_HW * 2 + 1320);
     const worldH = Math.ceil(MAP_SIZE * ISO_HH * 2 + 1160);
     const ox = -Math.floor(worldW / 2);
@@ -42585,7 +42693,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V454 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Cache '+q.hits+'/'+q.bakes);badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V455 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Cache '+q.hits+'/'+q.bakes);badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
@@ -42904,7 +43012,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(!terrain53.use){
     // v106: Single drawImage call for 3-layer cached watercolor valley & mountains
     const _curGfx = (typeof gfxPreset === 'string') ? gfxPreset : 'med';
-    if (!valleyBgCache || valleyBgCache.cm !== !!state.colorMode || valleyBgCache.gfx !== _curGfx) {
+    if (!valleyBgCache || valleyBgCache.cm !== !!state.colorMode || valleyBgCache.gfx !== _curGfx ||
+        !!valleyBgCache.scenic!==!!(state.colorMode&&!tyMode110&&warmSun424()&&window.natural433) ||
+        (valleyBgCache.scenic&&(valleyBgCache.terrain!==state.terrain||valleyBgCache.shore!==state.shore201||valleyBgCache.smooth!==shore201.smooth448))) {
+      if(valleyBgCache?.canvas)valleyBgCache.canvas.width=0;
       buildValleyBgCanvas();
     }
     if (valleyBgCache && valleyBgCache.canvas) {
