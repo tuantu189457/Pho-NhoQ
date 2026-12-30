@@ -5336,7 +5336,12 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         patches.push({x,y,a,b,c,d,r:((x*73856093^y*19349663)>>>0)%997/997});
       }
     }
-    mountainMap379=patches.length?{n,heights,blocked,patches,at,editable:true}:null;
+    const columns=new Map();
+    for(const p of patches)for(const i of [p.x-p.y-1,p.x-p.y,p.x-p.y+1]){
+      if(!columns.has(i))columns.set(i,[]);
+      columns.get(i).push(p);
+    }
+    mountainMap379=patches.length?{n,heights,blocked,patches,at,columns,editable:true}:null;
     if(rock466){rock466.cv.width=rock466.sun.width=0;rock466=null}
   }
   function edit466(mode,cx,cy){
@@ -5397,7 +5402,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     pushUndoSnapshot();install466([...next]);invalidateRoadMaskCache();refresh448();recalcCity();saveGame();wake313();
   }
   function pick466(p){
-    const list=mountainMap379?.patches||[];
+    const list=mountainMap379?.columns?.get(Math.round(p.x/ISO_HW))||[];
     const side=(a,b)=>(b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);
     const hit=(a,b,c)=>{const u=side(a,b),v=side(b,c),w=side(c,a);return Math.min(u,v,w)>=0||Math.max(u,v,w)<=0};
     for(let i=list.length-1;i>=0;i--){
@@ -5495,7 +5500,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V466 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V467 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -20756,6 +20761,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(key!==cache.vegKey||cache.terrain!==state.terrain||cache.metro!==state.metro187){
         cache.vegetation=natural433.layout(MAP_SIZE,cache.roads,cache.faces,occupied,
           (x,y)=>!isInBounds(x,y)||!!state.grid[y]?.[x]||isWaterTile(x,y)||isMountainTile379(x,y)||rails.has(y*MAP_SIZE+x),gridToIso);
+        // Cull hidden roots once when the planting layout changes, never in the frame loop.
+        if(mountainMap379?.editable){
+          cache.vegetation.plants=cache.vegetation.plants.filter(p=>pick466(p).a===undefined);
+        }
         cache.vegKey=key;cache.terrain=state.terrain;cache.metro=state.metro187;
       }
       natural433.bedding(g,cache.vegetation);
@@ -43053,7 +43062,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V466 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V467 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
@@ -43584,6 +43593,12 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
 
     if(state.tool!=='lane237')meadowGrid277(ctx,b,showGrid);
+    if(mountainMap379?.editable&&!state.undergroundView){
+      ctx.save();
+      ctx.strokeStyle='rgba(155,134,114,.68)';ctx.lineWidth=1.7;
+      ctx.beginPath();ctx.moveTo(bT.x,bT.y);ctx.lineTo(bR.x,bR.y);ctx.lineTo(bB.x,bB.y);ctx.lineTo(bL.x,bL.y);ctx.closePath();ctx.stroke();
+      ctx.restore();
+    }
     if(!state.undergroundView)drawMountains379(ctx,isVis,!!state.colorMode,isNight,(terrain53.capture?terrain53.detailZoom:state.cam.zoom)>.4&&effectiveLevel45()<2);
     // V201: the same atlas renders original rivers and player-edited shores.
     if(shore201.ref!==state.terrain||shore201.shoreRef!==state.shore201||shore201.cm!==Number(!!state.colorMode))updateWater201();
@@ -43673,7 +43688,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const pLeft = gridToIso(b.min - 0.5, b.max + 0.5);
     ctx.save();
     ctx.strokeStyle = state.colorMode ? 'rgba(155,134,114,0.68)' : 'rgba(22,22,20,0.55)'; ctx.lineWidth = 1.7;
-    ctx.beginPath(); ctx.moveTo(pTop.x, pTop.y); ctx.lineTo(pRight.x, pRight.y); ctx.lineTo(pBot.x, pBot.y); ctx.lineTo(pLeft.x, pLeft.y); ctx.closePath(); ctx.stroke();
+    if(!mountainMap379?.editable||state.undergroundView){ctx.beginPath(); ctx.moveTo(pTop.x, pTop.y); ctx.lineTo(pRight.x, pRight.y); ctx.lineTo(pBot.x, pBot.y); ctx.lineTo(pLeft.x, pLeft.y); ctx.closePath(); ctx.stroke();}
     ctx.restore();
 
     // Multi-road L-shaped green dashed preview (pendingRoads)
