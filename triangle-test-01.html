@@ -12245,7 +12245,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       }else {a.p2=snapEnd357(world);if(a.p2.s||a.p2.edge354)a.height=a.p2.h;}
       a.radiusMatch365=false;
       if(i===1)ruler365=lock365=null;
-      else if(i===0&&!pen.pairTail404&&!pen.head276)pen=guide365(world,pen);
+      else if(i===0){if(!pen.pairTail404&&!pen.head276)pen=guide365(world,pen);}
       else a.p2=guide365(world,a.p2);
       if(i===0&&!a.p2)a.height=pen.h;else if(i===2&&a.p2.s)a.height=a.p2.h;
       if(i!==1&&old0&&old2&&old1&&a.p2&&dist(pen.p,a.p2.p)>.05){
