@@ -18593,14 +18593,15 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Building placement uses the existing integer owner/partOf records.
   // Only the optional pose and visual offsets travel with the origin cell.
   const freeTypes = new Set(['house','tile_house','townhouse','villa','duplex','bungalow',
-    'low_apt','apartment','res_tower','chung_cu','luxury_condo','shop_lv1','shop_lv2']);
+    'low_apt','apartment','res_tower','chung_cu','luxury_condo','shop_lv1','shop_lv2','old_ktt']);
   function activePose(type){
     const p=state.tool==='move'?state.movingFrom:state.pendingTile?.previewState;
     return p?.type===type && freeTypes.has(type) ? p.pose : null;
   }
-  function buildingPlan(x,y,w,h,pose,rot){
+  function buildingPlan(x,y,w,h,pose,rot,type=null){
     const a=(pose.angle+90*normalizeRot(rot))*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
-    const u=(rot%2?h:w)*.405,v=(rot%2?w:h)*.425;
+    // Old KTT retains the legacy 87% rectangular model footprint.
+    const u=(rot%2?h:w)*(type==='old_ktt'?.435:.405),v=(rot%2?w:h)*(type==='old_ktt'?.435:.425);
     const cx=x+(w-1)/2+pose.dx,cy=y+(h-1)/2+pose.dy;
     const point=(i,j)=>[cx+c*u*i+s*v*j,cy-s*u*i+c*v*j];
     return {point,ring:[point(-1,-1),point(1,-1),point(1,1),point(-1,1)]};
@@ -18616,7 +18617,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   }
   function plotBox(x,y,X,Y){return [[x,y],[X,y],[X,Y],[x,Y]];}
   function buildingFit(x,y,w,h,type,rot,pose,ignore){
-    const plan=buildingPlan(x,y,w,h,pose,rot),ring=plan.ring;
+    const plan=buildingPlan(x,y,w,h,pose,rot,type),ring=plan.ring;
     const road={ok:false,reason:'road'},busy={ok:false,reason:'occupied'};
     const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]);
     const loX=Math.round(Math.min(...xs)),hiX=Math.round(Math.max(...xs));
@@ -18648,7 +18649,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       seen.add(b);
       const shift=curbOffset227(b,o.x,o.y);
       if(b.pose){
-        if(plotOverlap(ring,buildingPlan(o.x,o.y,b.w,b.h,{...b.pose,...shift},b.rot).ring))return busy;
+        if(plotOverlap(ring,buildingPlan(o.x,o.y,b.w,b.h,{...b.pose,...shift},b.rot,b.type).ring))return busy;
       }else for(const [l,t,r,d] of moveRects226(o.x,o.y,b.w||1,b.h||1,b.type,b.rot,true)){
         if(plotOverlap(ring,plotBox(l+shift.dx,t+shift.dy,r+shift.dx,d+shift.dy)))return busy;
       }
@@ -19434,6 +19435,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   }
   function facadeProfile(b){
     const seed=((b.seed>>>0)%16+3*(b.variant||0))%16;
+    if(b.type==='old_ktt')return {seed,tower:false,floors:3,height:46};
     if(b.type==='house'){const floors=Math.max(...tubePairModel(b).map(m=>m.floors));return {seed,tower:false,floors,height:(floors===1?13.5:floors*10.6+2.6)+7};}
     const tower=['apartment','res_tower','chung_cu','luxury_condo'].includes(b.type)||b.type==='shop_lv2'&&b.variant===16;
     const floors=tower?9+seed%7+(b.type==='luxury_condo'?4:0):
@@ -19442,6 +19444,14 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   }
   function drawFreeBuilding(g,x,y,b,sz,night){
     if(b.type==='house'){drawFreeTubePair(g,x,y,b,sz,night);return;}
+    if(b.type==='old_ktt'){
+      // Reproject the original facade, roof, balconies and seeded variants; never use the generic block.
+      const total=normalizeRot(b.rot)*90+(Number(b.pose.angle)||0),quarter=Math.round(total/90),angle=(total-quarter*90)*Math.PI/180;
+      const base=getBuildingSize(b.type,b.variant),w=quarter%2?base.h:base.w,h=quarter%2?base.w:base.h;
+      const mid=gridToIso(x+(sz.w-1)/2,y+(sz.h-1)/2);
+      drawResOldKtt(g,mid.x,mid.y,b.seed,night,state.colorMode?'#5A4A3F':'#161614',normalizeRot(quarter),w,h,b.variant,b.color,angle);
+      return;
+    }
     const {seed,tower,floors,height}=facadeProfile(b);
     const plan=buildingPlan(x,y,sz.w,sz.h,{...b.pose,dx:0,dy:0},b.rot);
     const pt=(i,j,z)=>{const p=gridToIso(...plan.point(i,j));return [p.x,p.y-z];};
@@ -19513,7 +19523,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(!state.grid[j]?.[i])continue;
       const o=getOrigin(i,j),b=o?.cell;
       if(!b?.pose||ignore&&o.x===ignore.x&&o.y===ignore.y)continue;
-      const ring=buildingPlan(o.x,o.y,b.w,b.h,b.pose,b.rot).ring;
+      const ring=buildingPlan(o.x,o.y,b.w,b.h,b.pose,b.rot,b.type).ring;
       if(curveQuadHits215(ring,x+(w-1)/2,y+(h-1)/2,w/2,h/2))return true;
     }
     return false;
@@ -22583,7 +22593,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const fit227 = (state.tool === 'move')
       ? canPlaceFootprint(tx, ty, pSz.w, pSz.h, state.movingFrom.type, { x: state.movingFrom.tx, y: state.movingFrom.ty })
       : canPlaceFootprint(tx, ty, pSz.w, pSz.h, state.tool);
-    const pose=activePose(pType),plan=pose&&buildingPlan(tx,ty,pSz.w,pSz.h,pose,pRot);
+    const pose=activePose(pType),plan=pose&&buildingPlan(tx,ty,pSz.w,pSz.h,pose,pRot,pType);
     const canFit=fit227.ok;
     if(pType===MELINH234){
       const trial=fit227;ctx.save();ctx.globalAlpha=canFit ? .78 : .45;
@@ -28005,7 +28015,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
   }
 
-  function drawResOldKtt(ctx, cx, cy, seed, isNight, pen, rot, fpW = 2, fpH = 1, variantIdx = null, colorIdx = null) {
+  function drawResOldKtt(ctx, cx, cy, seed, isNight, pen, rot, fpW = 2, fpH = 1, variantIdx = null, colorIdx = null, yaw = 0) {
     // NHÀ TẬP THỂ CŨ (2x1 isometric CHÍNH XÁC 1:1 chân đế lưới, cao thoáng 3 tầng, 3 biến thể A/B/C, 5 màu pastel, KHÔNG shadowBlur)
     const pals = [
       { front: '#F5E6B2', side: '#DEC98A', roof: '#EAE0CC', ledge: '#D2BC84' }, // vàng kem úa
@@ -28046,10 +28056,11 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const inset = 0.87;
     const wEff = fpW * inset;
     const hEff = fpH * inset;
-    const pt = (u, v, z = 0) => [
-      cx + ((u - 0.5) * wEff - (v - 0.5) * hEff) * ISO_HW,
-      cy + ((u - 0.5) * wEff + (v - 0.5) * hEff) * ISO_HH - z
-    ];
+    const ca=Math.cos(yaw),sa=Math.sin(yaw);
+    const pt = (u,v,z=0) => {
+      const a=(u-.5)*wEff,b=(v-.5)*hEff,dx=ca*a+sa*b,dy=-sa*a+ca*b;
+      return [cx+(dx-dy)*ISO_HW,cy+(dx+dy)*ISO_HH-z];
+    };
 
     const dQuad = (a, b, c, d, fill, lw = 0.85) => {
       if(tyMode110&&noirHomeTone133(fill))fill=noirHomePane133(seed+Math.round(a[0]*3+a[1]*7));
@@ -39098,7 +39109,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const inset=t==='forest'||t==='tree'?.26:t==='water_tower'?.29:t==='landmark_bitexco'||t==='landmark_vietcombank'?.19:t==='tile_house'?.20:.14;
         const shift227=curbOffset227(cell,x,y),u0=x-.5+inset+shift227.dx,u1=x+sz.w-.5-inset+shift227.dx,v0=y-.5+inset+shift227.dy,v1=y+sz.h-.5-inset+shift227.dy;
         if(cell.pose){
-          const a=buildingPlan(x,y,sz.w,sz.h,cell.pose,cell.rot).ring;
+          const a=buildingPlan(x,y,sz.w,sz.h,cell.pose,cell.rot,cell.type).ring;
           const far=a.map(([p,q],i)=>{const [r,s]=a[(i+1)%4];return (s-q)*u-(r-p)*v>0;});
           a.forEach(([p,q],i)=>{
             const prev=far[(i+3)%4];
@@ -43477,13 +43488,13 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(!q)return false;
     const a=(90*(c.rot||0)+(pose?.angle||0))*Math.PI/180;
     const ux=Math.sin(a),uy=Math.cos(a);
-    const depth=(c.rot%2?w:h)*(pose?.angle!=null?.425:.5);
+    const depth=(c.rot%2?w:h)*(pose?.angle!=null?(c.type==='old_ktt'?.435:.425):.5);
     if(q.dist>depth+q.r+.58||-ux*q.nx-uy*q.ny<.60)return false;
     const fx=cx+depth*ux,fy=cy+depth*uy,ex=q.x+q.nx*q.r,ey=q.y+q.ny*q.r;
     const beam=[[fx-.04*uy,fy+.04*ux],[fx+.04*uy,fy-.04*ux],[ex+.04*uy,ey-.04*ux],[ex-.04*uy,ey+.04*ux]];
     for(let j=Math.floor(fy)-2;j<=Math.ceil(fy)+2;j++)for(let i=Math.floor(fx)-2;i<=Math.ceil(fx)+2;i++){
       const o=getOrigin(i,j);if(!o||o.cell===c||isRoadType(o.cell.type)||canClearNatural95(o.cell))continue;
-      const b=o.cell,other=b.pose?buildingPlan(o.x,o.y,b.w,b.h,b.pose,b.rot).ring:
+      const b=o.cell,other=b.pose?buildingPlan(o.x,o.y,b.w,b.h,b.pose,b.rot,b.type).ring:
         plotBox(o.x-.5,o.y-.5,o.x+(b.w||1)-.5,o.y+(b.h||1)-.5);
       if(plotOverlap(beam,other))return false;
     }
@@ -43556,8 +43567,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function zoneLot(x,y,m,face,offset=null){
     const {type,variant,seed,color}=m,{rot,angle}=face;
     const {w,h}=getBuildingFootprint(type,variant,rot);
-    const pose=freeTypes.has(type)&&(angle||offset)?{angle,dx:offset?.dx||0,dy:offset?.dy||0}:null;
-    const ring=pose?buildingPlan(x,y,w,h,pose,rot).ring:plotBox(x-.5,y-.5,x+w-.5,y+h-.5);
+    const pose=freeTypes.has(type)&&(angle||offset||type==='old_ktt')?{angle,dx:offset?.dx||0,dy:offset?.dy||0}:null;
+    const ring=pose?buildingPlan(x,y,w,h,pose,rot,type).ring:plotBox(x-.5,y-.5,x+w-.5,y+h-.5);
     const cost=type==='shop_lv2'?getShopLv2Meta(variant).cost:BUILDINGS[type].cost;
     return {x,y,w,h,pose,ring,cost,cell:{type,variant,seed,color,rot,playerBuilt:true,...(pose?poseFields(pose):{})}};
   }
@@ -45631,6 +45642,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       : { type: tool, variant: 0, color: 0, rot: _pRot, seed: (((tx * 73856093) ^ (ty * 19349663)) >>> 0) };
     state.previewState = _previewState;
     if(activePose(tool))_previewState.pose=activePose(tool);
+    else if(tool==='old_ktt')_previewState.pose={angle:0,dx:0,dy:0};
     if(freeTypes.has(tool)&&!state.pendingRotManual){
       const sz=getBuildingFootprint(tool,_previewState.variant,_pRot);
       const snap=snapHouse(_previewState,tx+(sz.w-1)/2,ty+(sz.h-1)/2);
