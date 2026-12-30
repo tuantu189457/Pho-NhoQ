@@ -2795,6 +2795,85 @@
   }
 
   // V215 free-curve beta. Independent world-space geometry; no grid road IDs changed.
+  // All distances here are in world tiles. Only plain, two-way, ground streets
+  // enter the municipal cross section. Elevated and grade-changing decks stay separate.
+  const townSection=Object.freeze({outer:.5,curb:.305,gutter:.268,asphalt:.24,edge:.214});
+  const townStreet=s=>s?.roadClass==='street'&&s.h0===0&&s.h1===0&&!s.isTunnel;
+  function crossPoint(a,t,b){
+    const nx=a.n[0]+t*(b.n[0]-a.n[0]),ny=a.n[1]+t*(b.n[1]-a.n[1]),d=Math.hypot(nx,ny)||1;
+    return {p:[a.p[0]+t*(b.p[0]-a.p[0]),a.p[1]+t*(b.p[1]-a.p[1])],n:[nx/d,ny/d]};
+  }
+  function roadSample(g,s){
+    const v=g.nodes;
+    let lo=0,hi=v.length-1;
+    while(hi-lo>1){const m=(lo+hi)>>1;if(v[m].s<s)lo=m;else hi=m;}
+    return crossPoint(v[lo],Math.max(0,Math.min(1,(s-v[lo].s)/(v[hi].s-v[lo].s||1))),v[hi]);
+  }
+  function streetStrip(s,sample,length){
+    const n=Math.max(1,Math.ceil(length/.1)),nodes=[];
+    let tight=false,total=0;
+    for(let i=0;i<=n;i++){
+      const {p,tangent:[u,v]}=sample(s,i/n),d=Math.hypot(u,v)||1;
+      const prev=nodes.at(-1),normal=[-v/d,u/d];
+      if(prev){
+        const ds=Math.hypot(p[0]-prev.p[0],p[1]-prev.p[1]);
+        if(ds<1e-7)continue;
+        if(ds<.53*Math.hypot(normal[0]-prev.n[0],normal[1]-prev.n[1]))tight=true;
+        total+=ds;
+      }
+      nodes.push({p,n:normal,s:total});
+    }
+    return {nodes,total,tight,p0:s.from,p2:s.to,sampled:true,roadType:'road',...townSection};
+  }
+  let townCache=null;
+  function townPaths(){
+    if(townCache?.ref===state.lanes237&&townCache.curves===state.curveRoads&&townCache.rev===trafficRoadRevision38)return townCache.paths;
+    const paths=curveTopology215().items.filter(it=>!it.c.base243).map(({g,c})=>({c,g:{...g,nodes:g.nodes.map(n=>({...n}))}}));
+    for(const c of state.lanes237||[])if(townStreet(c)){
+      const g=lanes237.streetStrip(c);
+      if(g.nodes.length>1)paths.push({c,g});
+    }
+    const ends=new Map();
+    for(const {g} of paths)for(const end of [false,true]){
+      const a=end?g.nodes.at(-1):g.nodes[0];
+      const k=a.p.map(x=>Math.round(x*10000)).join(',');
+      if(!ends.has(k))ends.set(k,[]);
+      ends.get(k).push({g,end,a});
+    }
+    for(const group of ends.values()){
+      if(group.length===1){
+        const {g,end,a}=group[0],[x,y]=a.p;
+        if(Number.isInteger(x)&&Number.isInteger(y)&&isRoadType(state.grid[y]?.[x]?.type)){
+          g[end?'capEnd':'capStart']=false;
+          a.joint=true;
+        }else if(g.sampled)g[end?'capEnd':'capStart']=true;
+        continue;
+      }
+      for(const {g,end} of group)g[end?'capEnd':'capStart']=false;
+      const [a,b]=group;
+      const sign=a.end===b.end?-1:1;
+      const x=a.a.n[0]+sign*b.a.n[0],y=a.a.n[1]+sign*b.a.n[1],d=Math.hypot(x,y);
+      if(group.length===2&&d>1.998){
+        a.a.n=[x/d,y/d];b.a.n=[sign*x/d,sign*y/d];b.a.p=a.a.p;
+      }else a.a.joint=true;
+    }
+    townCache={ref:state.lanes237,curves:state.curveRoads,rev:trafficRoadRevision38,paths};
+    return paths;
+  }
+  function stripFaces(g,w){
+    const out=[];
+    for(let i=1;i<g.nodes.length;i++){
+      const a=g.nodes[i-1],b=g.nodes[i];
+      if(g.tight){
+        // Older sub-minimum radii are the union of swept chords, never a folded ribbon.
+        const dx=b.p[0]-a.p[0],dy=b.p[1]-a.p[1],d=Math.hypot(dx,dy)||1,n=[-dy/d,dx/d];
+        const q={p:a.p,n},r={p:b.p,n};
+        out.push([curveOffset215(q,-w),curveOffset215(r,-w),curveOffset215(r,w),curveOffset215(q,w)]);
+      }else out.push([curveOffset215(a,-w),curveOffset215(b,-w),curveOffset215(b,w),curveOffset215(a,w)]);
+    }
+    for(const a of g.nodes)if(a.joint||g.tight)out.push(Array.from({length:24},(_,i)=>[a.p[0]+w*Math.cos(i*Math.PI/12),a.p[1]+w*Math.sin(i*Math.PI/12)]));
+    return out;
+  }
   function curveGeometry215(p0,pi,p2,request,roadType='road'){
   const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]],add=(a,b,k=1)=>[a[0]+b[0]*k,a[1]+b[1]*k],dot=(a,b)=>a[0]*b[0]+a[1]*b[1],cross=(a,b)=>a[0]*b[1]-a[1]*b[0],mag=a=>Math.hypot(...a),norm=a=>a.map(v=>v/mag(a));
   if(![p0,pi,p2].every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))return null;
@@ -2802,7 +2881,7 @@
   if(Math.min(la,lb)<.8)return null;
   const u=norm(a),v=norm(b),theta=Math.acos(Math.max(-1,Math.min(1,dot(u,v)))),alpha=Math.PI-theta;
   if(alpha<Math.PI/180*3||theta<Math.PI/180*8)return null;
-  const paired=roadType==='double',outer=paired?1:.5,asphalt=paired?.74:.24;
+  const paired=roadType==='double',outer=paired?1:townSection.outer,asphalt=paired?.74:townSection.asphalt;
   const t=Math.tan(alpha/2),sin=Math.sin(theta/2),rMin=paired?3:outer*1.15,rMax=(Math.min(la,lb)-.55)/t;
   if(!Number.isFinite(rMax)||rMax<rMin)return null;
   const R=Math.max(rMin,Math.min(rMax,Number.isFinite(request)?request:3)),bis=norm(add(u,v)),O=add(pi,bis,R/sin),A=add(pi,u,R*t),B=add(pi,v,R*t);
@@ -2945,6 +3024,10 @@
   }
   // Analytic arclength sampler; can also supply a lane-specific radius and tangent.
   function curveAt215(g,s,offset=0){
+    if(g.sampled){
+      const q=roadSample(g,s);
+      return {p:curveOffset215(q,offset),dir:[q.n[1],-q.n[0]],total:g.total};
+    }
     if(g.base){
       const b=g.base,scale=1-Math.sign(b.sweep)*offset/b.R;
       const lane=t=>t+(scale-1)*Math.max(0,Math.min(b.arc,t-b.l0));
@@ -3230,7 +3313,7 @@
     const twoLaneAsphaltWidth = () => 2 * diagWidths209().asphalt;
     // Unmarked segments in v237 saves were all single-lane.
     const count = s => s?.laneCount===4 ? 4 : s?.laneCount===2 ? 2 : 1;
-    const width = s => twoLaneAsphaltWidth()*count(s)/2;
+    const width = s => townStreet(s)?2*townSection.asphalt:twoLaneAsphaltWidth()*count(s)/2;
     const spacing = (a,b) => (width(a)+width(b))/2;
     const delta = (a,b) => [b[0]-a[0],b[1]-a[1]];
     const add = (a,d,k) => [a[0]+d[0]*k,a[1]+d[1]*k];
@@ -3477,7 +3560,9 @@
     function streetOpen411(three=true){setTool('lane237');streetPrevEdge411=edgeEnabled354;edgeEnabled354=false;streetMode411=true;laneCount=2;pairMode370=0;if(three)mode355(true);sync();}
     function streetCommit411(s,exit=false){
       if(!s)return;
-      s=streetTag411(s);delete s.rawMerge344;delete s.edgeFrom283;delete s.edgeTo283;
+      s=streetTag411(s);
+      if(townStreet(s)&&streetStrip(s,sourcePoint247,spanLength246(s)).tight){toast('Cua quá gắt cho vỉa hè · Tăng bán kính');return;}
+      delete s.rawMerge344;delete s.edgeFrom283;delete s.edgeTo283;
       const parts=splitAtEnds(s),err=invalid(s,parts);
       if(err){toast(err);return;}
       const list=[...parts,s],price=buildPrice354(list);if(price==null)return;
@@ -4994,8 +5079,20 @@
         ctx.save();ctx.lineCap='butt';ctx.strokeStyle='#ffbf55';ctx.lineWidth=1.65*u;ctx.stroke(g.solved354);ctx.restore();if(active359)paintDraftEdges359(ctx,g,u);return;
       }
       const rows=g.rows;if(!rows||rows.length<2)return;
+      if(streetMode411&&g.stroke.h0===0&&g.stroke.h1===0){
+        const path=streetStrip(g.stroke,sourcePoint247,spanLength246(g.stroke));
+        ctx.save();ctx.globalAlpha=.72;
+        for(const [w,color] of [[townSection.outer,path.tight?'#bd5959':'#e2d7c4'],[townSection.asphalt,'#485561']]){
+          ctx.beginPath();
+          for(const face of stripFaces(path,w)){
+            face.forEach((p,i)=>i?ctx.lineTo(...project(p,0)):ctx.moveTo(...project(p,0)));ctx.closePath();
+          }
+          ctx.fillStyle=color;ctx.fill();
+        }
+        ctx.restore();
+      }
       if(!g.paint349){
-        const r=width(g.stroke)/2,edge=k=>rows.map(q=>project(add(q.p,normal(unit(q.tangent)),k*r),q.h));
+        const r=streetMode411&&g.stroke.h0===0&&g.stroke.h1===0?townSection.asphalt:width(g.stroke)/2,edge=k=>rows.map(q=>project(add(q.p,normal(unit(q.tangent)),k*r),q.h));
         const left=edge(-1),right=edge(1),center=rows.map(q=>project(q.p,q.h));
         const path=ps=>{const p=new Path2D();ps.forEach((q,i)=>i?p.lineTo(...q):p.moveTo(...q));return p;};
         const outline=path(left.concat(right.slice().reverse()));outline.closePath();
@@ -11335,7 +11432,7 @@
       }
       if(!cars){
         paintTunnel340(ctx,net.view277,belowCars,night);
-        deckLayer(net.view277.ground,0);paintMedian261(ctx,medianLevels261.get(0),night);
+        deckLayer(net.view277.ground.filter(l=>!townStreet(l.s)),0);paintMedian261(ctx,medianLevels261.get(0),night);
         for(const group of net.view277.levels.values())for(const l of group)draw(ctx,l,night,'shadow');
       }else{
         const levels=net.view277.levels,carLevels=new Map();
@@ -13006,7 +13103,7 @@
       }
       return true;
     }
-    return {metroClear390,paintPins381,paintLens367,dragLayer355:()=>!!activeDraft.layer,priority340,halfGrid,buildGridVisible360,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,onHighway,pedestrianBlocked,parallel,drawer,streetOpen411,reset,tap,paint,ghost,rise,normalize,cleanTunnelSave380,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,eraseArea377,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
+    return {streetStrip:s=>streetStrip(s,sourcePoint247,spanLength246(s)),metroClear390,paintPins381,paintLens367,dragLayer355:()=>!!activeDraft.layer,priority340,halfGrid,buildGridVisible360,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,onHighway,pedestrianBlocked,parallel,drawer,streetOpen411,reset,tap,paint,ghost,rise,normalize,cleanTunnelSave380,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,eraseArea377,erasePaint250,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
   })();
 
   function curveDrawer215(grid){
@@ -13293,8 +13390,8 @@
     let base=el.textContent.split(' · ⛔ ')[0];
     const draft=buildingDraft();
     if(draft){
-      base=base.replace(/^(?:\d+° · )?/,'').replace(/ \[(Góc|Angle) .*?\]$/,'');
-      base=((draft.rot*90+(draft.pose?.angle||0))%360)+'° · '+base;
+      base=base.replace(/^(?:\d+(?:\.\d+)?° · )?/,'').replace(/ \[(Góc|Angle) .*?\]$/,'');
+      base=(Math.round((draft.rot*90+(draft.pose?.angle||0))*10)%3600/10)+'° · '+base;
     }
     if(el.textContent!==base)el.textContent=base;
     const c=placementContext225(pt);if(!c)return;
@@ -13341,7 +13438,7 @@
     const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]);
     const loX=Math.round(Math.min(...xs)),hiX=Math.round(Math.max(...xs));
     const loY=Math.round(Math.min(...ys)),hiY=Math.round(Math.max(...ys));
-    const topo=state.curveRoads?.length?curveTopology215():null,diag=diagScope212();
+    const net=zoneNetwork();
     const seen=new Set();
     // Keep grid storage exclusive. Test the actual rotated outline beyond it.
     for(let j=Math.min(y,loY)-3;j<=Math.max(y+h-1,hiY)+3;j++)
@@ -13353,12 +13450,9 @@
         if(!inside)return {ok:false,reason:'bounds'};
         if(isWaterTile(i,j))return {ok:false,reason:'water'};
         if(isMountainTile379(i,j))return {ok:false,reason:'mountain'};
-        if(lanes237.reserved(i,j))return road;
         const k=j*MAP_SIZE+i;
-        for(const index of [topo?.moveOuter226,diag.surface?.outer]){
-          for(const poly of index?.get(k)||[])if(plotOverlap(ring,poly))return road;
-        }
-        if(!diag.surface&&diagReserve204(i,j))return road;
+        if(net.rails.has(k))return road;
+        for(const poly of net.decks.get(k)||[])if(plotOverlap(ring,poly))return road;
       }
       if(!state.grid[j]?.[i])continue;
       const o=getOrigin(i,j);
@@ -13374,14 +13468,6 @@
         if(plotOverlap(ring,buildingPlan(o.x,o.y,b.w,b.h,{...b.pose,...shift},b.rot).ring))return busy;
       }else for(const [l,t,r,d] of moveRects226(o.x,o.y,b.w||1,b.h||1,b.type,b.rot,true)){
         if(plotOverlap(ring,plotBox(l+shift.dx,t+shift.dy,r+shift.dx,d+shift.dy)))return busy;
-      }
-    }
-    // The lane occupancy mask contains centre samples only. Query its existing
-    // pavement test along the perimeter and inside wide plots as well.
-    if(state.lanes237?.length){
-      const n=Math.ceil(Math.max(w,h)*12);
-      for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
-        if(lanes237.onHighway(...plan.point(2*i/n-1,2*j/n-1)))return road;
       }
     }
     return {ok:true,dx:pose.dx,dy:pose.dy};
@@ -13409,6 +13495,8 @@
     const b=buildingDraft();if(!b)return fallback;
     const sz=b.w?b:getBuildingFootprint(b.type,b.variant,b.rot);
     const p=curbManual233(world.x,world.y);
+    const aligned=snapHouse(b,p.dx,p.dy);
+    if(aligned)return aligned;
     const x=p.dx-(sz.w-1)/2,y=p.dy-(sz.h-1)/2,tx=Math.round(x),ty=Math.round(y);
     if(isInBounds(tx,ty)){
       const snap=v=>Math.round(v*32)/32;
@@ -13512,6 +13600,12 @@
       plotTrial={key,fit,grid:state.grid,lanes:state.lanes237,surface:diagScope212().surface,curves:state.curveRoads};
       return fit;
     }
+    if(ZONABLE_TYPES.has(type)&&!curbCompact232(type)){
+      const net=zoneNetwork(),box=plotBox(ox-.5,oy-.5,ox+w-.5,oy+h-.5);
+      for(let j=oy;j<oy+h;j++)for(let i=ox;i<ox+w;i++){
+        if(net.rails.has(j*MAP_SIZE+i)||(net.decks.get(j*MAP_SIZE+i)||[]).some(p=>plotOverlap(box,p)))return {ok:false,reason:'road'};
+      }
+    }
     if(!isRoadType(type)&&!isStreetFixture(type)&&nearFreeBuilding(ox,oy,w,h,ignoreOrigin))return {ok:false,reason:'occupied'};
     if(type===MELINH234)return mlTrial235(ox,oy,normalizeRot(rotation??(ignoreOrigin?state.movingFrom?.rot:state.pendingRot)??0),ignoreOrigin);
     if (isStreetFixture(type)) {
@@ -13570,6 +13664,8 @@
   }
 
   function footprintHasRoadAccess(ox, oy, w, h) {
+    const c=state.grid[oy]?.[ox];
+    if(c&&ZONABLE_TYPES.has(c.type))return frontAccess(ox,oy,w,h,c);
     for (let dy = 0; dy < h; dy++) {
       for (let dx = 0; dx < w; dx++) {
         if (hasRoadAccess(ox + dx, oy + dy)) return true;
@@ -13796,6 +13892,7 @@
     const add=(x,y)=>{if(isInBounds(x,y)&&diagRoad207(diagCell204(x,y)))cells.set(junctionKey212(x,y),{x,y});};
     const seeds=[];
     for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
+      if(diagCell204(x,y)?.type==='road'&&!diagCell204(x,y).base243&&!computeDualRoadInfo(x,y))add(x,y);
       if(!diagAffected209(x,y))continue;
       add(x,y);seeds.push({x,y});
     }
@@ -13986,13 +14083,13 @@
   }
   function diagPaint204(ctx,cells,get=diagCell204,night=false){
     const live=get===diagCell204,scope=live?diagScope212():null;
-    const curves=live&&state.curveRoads?.length?curveTopology215().items.filter(it=>!it.c.base243):[];
+    const curves=live?townPaths():[];
     if(!cells.length&&!curves.length)return;
     const key=junctionKey212,byKey=live?scope.cells:new Map(cells.map(n=>[key(n.x,n.y),n]));
     if(!live)for(const {x,y} of cells)for(const [dx,dy] of diagDirs204)
       if(diagMixed206(x+dx,y+dy,get)&&diagNeighbor204(x,y,x+dx,y+dy,get))byKey.set(key(x+dx,y+dy),{x:x+dx,y:y+dy});
     const pairs=live?scope.pairs:new Map(),pairCells=live?scope.pairCells:new Set();
-    const legacy=diagWidths209(),W={outer:.32,curb:.264,gutter:.232,asphalt:.195,edge:.178};
+    const legacy=diagWidths209(),W=townSection;
     const nodes=[...byKey.values()].map(({x,y})=>{
       const arms=diagDirs204.filter(([dx,dy])=>diagNeighbor204(x,y,x+dx,y+dy,get)).map(([dx,dy])=>{
         const n=Math.hypot(dx,dy),ux=dx/n,uy=dy/n;
@@ -14156,7 +14253,7 @@
       for(const node of nodes){
         const arms=node.arms;
         for(const a of arms){
-          const w=W[kind]+inflate,end=a.n*.5+.012;
+          const w=W[kind]+inflate,end=a.n*.5;
           // Match the old cross-section only at a boundary, not at the core.
           const ew=a.external?legacy[kind]+inflate:w;
           const joint=Math.min(.18,a.n*.5);
@@ -14203,16 +14300,12 @@
       if(curves.length){
         if(kind==='asphalt'&&record)oldAsphalt=new Map([...surfaces.asphalt].map(([k,v])=>[k,v.slice()]));
         for(const {g} of curves){
-          const w=(kind==='outer'?g.outer:g.asphalt+(legacy[kind]-legacy.asphalt))+inflate;
-          const p=curveRibbon215(g,-w,w);
-          draw({x:0,y:0},p,kind==='asphalt');
-          for(const cap of curveCaps219(g,w)){
-            draw({x:0,y:0},cap,kind==='asphalt');
-            if(kind==='asphalt'&&record)junctionInsert212(curveSurface,cap);
-          }
-          if(kind==='asphalt'&&record)for(let i=1;i<g.nodes.length;i++){
-            const a=g.nodes[i-1],b=g.nodes[i];
-            junctionInsert212(curveSurface,[curveOffset215(a,-w),curveOffset215(b,-w),curveOffset215(b,w),curveOffset215(a,w)]);
+          const w=(g.roadType==='road'?W[kind]:kind==='outer'?g.outer:g.asphalt+(legacy[kind]-legacy.asphalt))+inflate;
+          // Keep the subpaths convex in the shared index. A single nonzero
+          // fill per material prevents seams between adjacent sections.
+          for(const p of [...stripFaces(g,w),...curveCaps219(g,w)]){
+            draw({x:0,y:0},p,kind==='asphalt');
+            if(kind==='asphalt'&&record)junctionInsert212(curveSurface,p);
           }
         }
       }
@@ -14254,7 +14347,7 @@
                 for(const side of [1,-1]){
                   let anchor=null;
                   for(const t of [.75,.68,.60,.52,.46]){
-                    for(const w of [.268,.285,.302]){
+                    for(const w of [.35,.39,.42]){
                       const nx=-uy*side,ny=ux*side,gx=x+ux*t+nx*w,gy=y+uy*t+ny*w;
                       if(!junctionSidewalk212(gx,gy))continue;
                       // A sidewalk wedged between two ribbons is not an exterior foot.
@@ -16069,7 +16162,7 @@
         const n=Math.hypot(dx,dy),ux=dx/n,uy=dy/n;
         let anchor=null;
         for(const t of [.37,.46,.55,.64]){
-          for(const w of [.268,.285,.302]){
+          for(const w of [.35,.39,.42]){
             const gx=x+ux*t-uy*w,gy=y+uy*t+ux*w;
             if(!junctionSidewalk212(gx,gy)||used.some(p=>Math.hypot(p.gx-gx,p.gy-gy)<.24))continue;
             anchor={gx,gy};break;
@@ -37265,17 +37358,24 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   };
 
   // Read the existing road geometry once per planning session. No edits to roads.
+  let urbanNet=null;
   function zoneNetwork(){
+    if(urbanNet?.grid===state.grid&&urbanNet.rev===trafficRoadRevision38&&urbanNet.ref===state.lanes237&&urbanNet.curves===state.curveRoads&&urbanNet.metro===state.metro187)return urbanNet;
     const nodes=new Map(),rails=new Set(metro187().cells.keys()),decks=new Map();
     const key=(x,y)=>Math.round(x*1000)+','+Math.round(y*1000);
     function node(x,y,r){
       const k=key(x,y);
-      if(!nodes.has(k))nodes.set(k,{x,y,r,links:[]});
+      if(!nodes.has(k))nodes.set(k,{x,y,r,links:[],id:nodes.size,normals:new Map()});
       return nodes.get(k);
     }
-    function edge(a,b){
-      if(a===b)return;
+    const linkID=(a,b)=>Math.min(a.id,b.id)+':'+Math.max(a.id,b.id);
+    function edge(a,b,n,m){
+      if(a===b||a.links.includes(b))return;
       a.links.push(b);b.links.push(a);
+      if(n&&m){
+        a.normals.set(b,[n,m]);
+        b.normals.set(a,[[-m[0],-m[1]],[-n[0],-n[1]]]);
+      }
     }
     function rail(a,b){
       const n=Math.max(1,Math.ceil(Math.hypot(a.tx-b.tx,a.ty-b.ty)*5));
@@ -37293,22 +37393,33 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const p=node(x,y,.5);
       for(const [u,v] of [[1,0],[0,1],[1,1],[1,-1]]){
         if(!street(x+u,y+v))continue;
-        if(u&&v&&!diagLink204(x,y,x+u,y+v))continue;
-        edge(p,node(x+u,y+v,.5));
+        if(!diagNeighbor204(x,y,x+u,y+v))continue;
+        const q=node(x+u,y+v,.5);
+        edge(p,q);
+        if(u&&v){
+          const len=Math.hypot(u,v),n=[-v/len,u/len];
+          const a={p:[x,y],n},b={p:[x+u,y+v],n};
+          junctionInsert212(decks,[curveOffset215(a,-.5),curveOffset215(b,-.5),curveOffset215(b,.5),curveOffset215(a,.5)]);
+        }
       }
     }
-    for(const {g,c} of curveTopology215().items){
-      if(c.base243)continue;
-      let last;
-      for(const {p} of g.nodes){
-        const q=node(...p,g.outer);if(last)edge(last,q);last=q;
+    for(const {g} of townPaths()){
+      for(const face of [...stripFaces(g,g.outer),...curveCaps219(g,g.outer)])junctionInsert212(decks,face);
+      for(let i=1;i<g.nodes.length;i++){
+        const a=g.nodes[i-1],b=g.nodes[i],count=Math.max(1,Math.ceil((b.s-a.s)*5));
+        let prev=a;
+        for(let j=1;j<=count;j++){
+          const next=j===count?b:crossPoint(a,j/count,b);
+          edge(node(...prev.p,g.outer),node(...next.p,g.outer),prev.n,next.n);
+          prev=next;
+        }
       }
     }
     // Index sampled deck strips by intersecting tiles, including elevated spans.
     const lanes=[],seen=new Set();
-    if(state.lanes237.length)lanes237.extend(lanes);
+    if(state.lanes237.some(s=>!townStreet(s)))lanes237.extend(lanes);
     for(const {deck259:l} of lanes){
-      if(!l||seen.has(l))continue;
+      if(!l||townStreet(l.s)||seen.has(l))continue;
       seen.add(l);
       const n=Math.max(1,Math.ceil(l.length*8)),s=l.s;
       const r=diagWidths209().asphalt*(s.laneCount||1)/2+.055;
@@ -37350,20 +37461,122 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       }
       visit(root);return best;
     }
+    // Extract maximal unbranched runs. T and cross junctions stop a frontage.
+    const runs=[],visited=new Set();
+    function walk(p,q){
+      const run=[p];
+      while(q&&!visited.has(linkID(p,q))){
+        visited.add(linkID(p,q));run.push(q);
+        if(q.links.length!==2)break;
+        const next=q.links[0]===p?q.links[1]:q.links[0];
+        const u=q.x-p.x,v=q.y-p.y,dx=next.x-q.x,dy=next.y-q.y;
+        if(u*dx+v*dy<.85*Math.hypot(u,v)*Math.hypot(dx,dy))break;
+        p=q;q=next;
+      }
+      if(run.length>1)runs.push(run);
+    }
+    for(const p of nodes.values())if(p.links.length!==2)for(const q of p.links)walk(p,q);
+    for(const p of nodes.values())for(const q of p.links)walk(p,q);
+    // Exact nearest point on a centre segment, with interpolated unit normal.
     function frontage(x,y){
       const p=nearest(x,y);if(!p)return null;
-      let best=p,d=(x-p.x)**2+(y-p.y)**2;
+      let best=null,d=Infinity;
       for(const q of p.links){
         const u=q.x-p.x,v=q.y-p.y;
         const t=Math.min(1,Math.max(0,((x-p.x)*u+(y-p.y)*v)/(u*u+v*v)));
         const px=p.x+t*u,py=p.y+t*v,f=(px-x)**2+(py-y)**2;
-        if(f<d){best={x:px,y:py};d=f;}
+        if(f>=d)continue;
+        const [a,b]=edgeNormals(p,q);
+        const nx=a[0]*(1-t)+b[0]*t,ny=a[1]*(1-t)+b[1]*t;
+        const side=((x-px)*nx+(y-py)*ny<0?-1:1)/(Math.hypot(nx,ny)||1);
+        best={x:px,y:py,r:p.r+(q.r-p.r)*t,nx:nx*side,ny:ny*side,dist:Math.sqrt(f)};
+        d=f;
       }
       return best;
     }
-    return {nearest,frontage,fit:new Map(),rails,decks,rev:trafficRoadRevision38,grid:state.grid,ref:state.lanes237};
+    return urbanNet={nearest,frontage,runs,edgeNormals,fit:new Map(),rails,decks,rev:trafficRoadRevision38,grid:state.grid,ref:state.lanes237,curves:state.curveRoads,metro:state.metro187};
   }
-
+  function edgeNormals(a,b){
+    const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;
+    const ns=a.normals.get(b);
+    return ns||[[-dy/len,dx/len],[-dy/len,dx/len]];
+  }
+  const offsetRows=new WeakMap();
+  function rowPath(path,side,depth){
+    let cache=offsetRows.get(path);
+    if(!cache)offsetRows.set(path,cache=new Map());
+    const id=side*depth;
+    if(cache.has(id))return cache.get(id);
+    const segs=[];let length=0;
+    for(let i=1;i<path.length;i++){
+      const p=path[i-1],q=path[i],[a,b]=edgeNormals(p,q);
+      const r=p.r+depth,R=q.r+depth;
+      const dx=q.x-p.x,dy=q.y-p.y;
+      const u=dx+side*(b[0]*R-a[0]*r),v=dy+side*(b[1]*R-a[1]*r);
+      if(dx*u+dy*v<=1e-7)continue; // inside of a bend tighter than this row
+      const d=Math.hypot(u,v);
+      segs.push({p,q,a,b,d,start:length});length+=d;
+    }
+    function at(t){
+      let l=0,h=segs.length-1;
+      while(l<h){const mid=(l+h)>>1;if(segs[mid].start+segs[mid].d<t)l=mid+1;else h=mid;}
+      const {p,q,a,b,d,start}=segs[l],f=(t-start)/d;
+      const k=Math.max(0,Math.min(1,f)),x=a[0]+(b[0]-a[0])*k,y=a[1]+(b[1]-a[1])*k;
+      const scale=side/(Math.hypot(x,y)||1);
+      return {x:p.x+f*(q.x-p.x),y:p.y+f*(q.y-p.y),nx:x*scale,ny:y*scale,r:p.r+k*(q.r-p.r)};
+    }
+    const row={at,length,axis:segs.every(({p,q})=>Number.isInteger(p.x)&&Number.isInteger(p.y)&&
+      Number.isInteger(q.x)&&Number.isInteger(q.y)&&(p.x===q.x||p.y===q.y))};
+    cache.set(id,row);
+    return row;
+  }
+  function curbLot(p,m,pad=0){
+    const face=zoneFacing(-p.nx,-p.ny,m.type),base=getBuildingSize(m.type,m.variant);
+    const {w,h}=getBuildingFootprint(m.type,m.variant,face.rot);
+    const reach=p.r+base.h/2+pad;
+    const cx=p.x+reach*p.nx-(w-1)/2,cy=p.y+reach*p.ny-(h-1)/2;
+    const x=Math.round(cx),y=Math.round(cy);
+    const offset=freeTypes.has(m.type)&&(face.angle||Math.abs(cx-x)+Math.abs(cy-y)>1e-6)?{dx:cx-x,dy:cy-y}:null;
+    return zoneLot(x,y,m,face,offset);
+  }
+  // Road access is a short, unobstructed path between the facade and the pavement.
+  function frontAccess(x,y,w,h,c){
+    const pose=c.pose,shift=curbOffset227(c,x,y);
+    const cx=x+(w-1)/2+shift.dx,cy=y+(h-1)/2+shift.dy;
+    const net=zoneNetwork(),q=net.frontage(cx,cy);
+    if(!q)return false;
+    const a=(90*(c.rot||0)+(pose?.angle||0))*Math.PI/180;
+    const ux=Math.sin(a),uy=Math.cos(a);
+    const depth=(c.rot%2?w:h)*(pose?.angle!=null?.425:.5);
+    if(q.dist>depth+q.r+.58||-ux*q.nx-uy*q.ny<.60)return false;
+    const fx=cx+depth*ux,fy=cy+depth*uy,ex=q.x+q.nx*q.r,ey=q.y+q.ny*q.r;
+    const beam=[[fx-.04*uy,fy+.04*ux],[fx+.04*uy,fy-.04*ux],[ex+.04*uy,ey-.04*ux],[ex-.04*uy,ey+.04*ux]];
+    for(let j=Math.floor(fy)-2;j<=Math.ceil(fy)+2;j++)for(let i=Math.floor(fx)-2;i<=Math.ceil(fx)+2;i++){
+      const o=getOrigin(i,j);if(!o||o.cell===c||isRoadType(o.cell.type)||canClearNatural95(o.cell))continue;
+      const b=o.cell,other=b.pose?buildingPlan(o.x,o.y,b.w,b.h,b.pose,b.rot).ring:
+        plotBox(o.x-.5,o.y-.5,o.x+(b.w||1)-.5,o.y+(b.h||1)-.5);
+      if(plotOverlap(beam,other))return false;
+    }
+    return true;
+  }
+  function snapHouse(b,x,y){
+    const q=zoneNetwork().frontage(x,y),depth=getBuildingSize(b.type,b.variant).h;
+    if(!q||q.dist>q.r+depth/2+.56)return null;
+    const ignore=state.tool==='move'?{x:b.tx,y:b.ty}:null;
+    for(const d of [0,.08,.16,.26,.38]){
+      const lot=curbLot(q,b,d);
+      const pose=lot.pose||{angle:0,dx:0,dy:0};
+      if(!buildingFit(lot.x,lot.y,lot.w,lot.h,b.type,lot.cell.rot,pose,ignore).ok)continue;
+      b.pose=pose;b.rot=lot.cell.rot;
+      if(ignore){b.w=lot.w;b.h=lot.h;}
+      else{
+        state.pendingRot=b.rot;
+        if(state.pendingBuild)state.pendingBuild.rot=b.rot;
+      }
+      return {tx:lot.x,ty:lot.y};
+    }
+    return null;
+  }
   function zoneRoute(a,b){
     const net=zoneState.net,start=net.nearest(a.tx,a.ty),end=net.nearest(b.tx,b.ty);
     if(!start||Math.hypot(start.x-a.tx,start.y-a.ty)>4||Math.hypot(end.x-b.tx,end.y-b.ty)>4)return [];
@@ -37407,7 +37620,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function zoneFacing(dx,dy,type){
     const degrees=(360+Math.atan2(dx,dy)*180/Math.PI)%360;
     const rot=Math.round(degrees/90)%4;
-    const angle=freeTypes.has(type)?(Math.round(degrees/15)*15-rot*90+360)%360:0;
+    const angle=freeTypes.has(type)?(Math.round(degrees*1000)/1000-rot*90+360)%360:0;
     return {rot,angle};
   }
   function zoneLot(x,y,m,face,offset=null){
@@ -37440,6 +37653,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(net.fit.has(id))return net.fit.get(id);
     const ok=pose?buildingFit(x,y,w,h,cell.type,cell.rot,pose,null).ok:
       canPlaceFootprint(x,y,w,h,cell.type,null,cell.rot).ok;
+    if(net.fit.size>12000)net.fit.clear();
     net.fit.set(id,ok);return ok;
   }
   function reserveZoneLot(plan,lot){
@@ -37451,7 +37665,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
     plan.good.push(lot);plan.total+=lot.cost;
   }
-  function zoneArea(r,plan){
+  function gridZone(r,plan){
     const z=zoneState;
     for(let y=r.y0;y<=r.y1;y++)for(let x=r.x0;x<=r.x1;x++){
       if(plan.used.has(y*MAP_SIZE+x))continue;
@@ -37460,9 +37674,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       if(z.mixed&&['tile_house','shop_lv2'].includes(z.type)&&model.variant)choices.push({...model,variant:0});
       let placed=false;
       for(const m of choices){
-        const size=getBuildingSize(m.type,m.variant);
-        const cx=x+(size.w-1)/2,cy=y+(size.h-1)/2,q=z.net.frontage(cx,cy);
-        const f=q?zoneFacing(q.x-cx,q.y-cy,z.type):{rot:m.rot||0,angle:0};
+        const f={rot:m.rot||0,angle:0};
         const lot=zoneLot(x,y,m,f);
         if(x+lot.w-1>r.x1||y+lot.h-1>r.y1)continue;
         if(lot.ring.some(([i,j])=>i<r.x0-.50001||i>r.x1+.50001||j<r.y0-.50001||j>r.y1+.50001))continue;
@@ -37472,47 +37684,78 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       if(!placed)plan.bad.push(plotBox(x-.5,y-.5,x+.5,y+.5));
     }
   }
+  function frontageRow(plan,path,side,rect=null,depth=0){
+    const z=zoneState,base=getBuildingSize(z.type,z.model.variant);
+    const row=rowPath(path,side,depth+base.h/2);
+    if(row.length<.01)return;
+    const inside=(x,y)=>!rect||(x>=rect.x0-.5&&x<=rect.x1+.5&&y>=rect.y0-.5&&y<=rect.y1+.5);
+    const point=(q,d)=>[q.x+q.nx*(q.r+d),q.y+q.ny*(q.r+d)];
+    let t=0,failed=-2;
+    while(t<=row.length+.01){
+      const m=zoneModel(Math.round(t*100)+path[0].x*17,path[0].y*31+depth*13+side);
+      const sz=getBuildingSize(m.type,m.variant),mid=t+(sz.w-1)*.5;
+      if(mid>row.length+.01)break;
+      const p=row.at(mid);
+      if(!inside(...point(p,depth+sz.h/2))){t+=row.axis?1:.25;continue;}
+      let first,placed=false;
+      for(const gap of row.axis?[0]:[0,.06,.14,.26,.40]){
+        const lot=curbLot(p,m,depth+gap);
+        first??=lot;
+        if(rect&&lot.ring.some(([x,y])=>!inside(x,y)))continue;
+        if(!zoneFits(lot,plan))continue;
+        const left=row.at(mid-sz.w/2),right=row.at(mid+sz.w/2);
+        const parcel=[point(left,depth),point(right,depth),point(right,depth+sz.h),point(left,depth+sz.h)];
+        const front=parcel[0],back=parcel[3];
+        // The parcel follows both offsets; the model keeps its own rigid footprint.
+        const span=q=>(q[0]*-p.ny+q[1]*p.nx)*side;
+        if(span(front)-span(parcel[1])<.03||span(back)-span(parcel[2])<.03)continue;
+        if(rect&&parcel.some(([x,y])=>!inside(x,y)))lot.parcel=lot.ring;
+        else lot.parcel=parcel;
+        if(Math.hypot(front[0]-parcel[1][0],front[1]-parcel[1][1])>sz.w*1.9||
+           Math.hypot(back[0]-parcel[2][0],back[1]-parcel[2][1])>sz.w*1.9)continue;
+        const xs=lot.parcel.map(p=>p[0]),ys=lot.parcel.map(p=>p[1]);
+        const x1=Math.round(Math.max(...xs)),y1=Math.round(Math.max(...ys));
+        let conflict=false;
+        for(let j=Math.round(Math.min(...ys));j<=y1&&!conflict;j++)
+          for(let i=Math.round(Math.min(...xs));i<=x1&&!conflict;i++)
+            conflict=plan.parcels.get(junctionKey212(i,j))?.some(other=>plotOverlap(other,lot.parcel));
+        if(conflict)continue;
+        reserveZoneLot(plan,lot);junctionInsert212(plan.parcels,lot.parcel);placed=true;
+        break;
+      }
+      if(!placed&&!rect&&t-failed>=.98){
+        failed=t;plan.rejected.push(first.ring);
+      }
+      t+=placed?sz.w:row.axis?1:.20;
+    }
+  }
   function zoneStreet(plan){
     const z=zoneState,a=z.anchor,path=zoneRoute(a,z.dragEnd);
     plan.path=path;
-    if(!path.length){plan.hint='Kéo sát cùng một tuyến đường';return;}
-    if(path.length===1){plan.hint='Kéo dọc theo tuyến đường';return;}
-    let length=0;
-    const segments=[];
-    for(let i=1;i<path.length;i++){
-      const p=path[i-1],q=path[i],d=Math.hypot(q.x-p.x,q.y-p.y);
-      if(!d)continue;
-      segments.push({p,d,start:length,u:(q.x-p.x)/d,v:(q.y-p.y)/d});
-      length+=d;
+    if(path.length<2){plan.hint='Kéo dọc cùng một tuyến đường';return;}
+    const p=path[0],q=path[1];
+    const side=((a.ty-p.y)*(q.x-p.x)-(a.tx-p.x)*(q.y-p.y))<0?-1:1;
+    frontageRow(plan,path,side);
+    for(const ring of plan.rejected)if(!plan.good.some(l=>plotOverlap(l.parcel||l.ring,ring)))plan.bad.push(ring);
+  }
+  function zoneArea(r,plan){
+    const z=zoneState;
+    const runs=z.net.runs.filter(path=>path.some(p=>p.x>=r.x0-2&&p.x<=r.x1+2&&p.y>=r.y0-2&&p.y<=r.y1+2));
+    if(!runs.length)return gridZone(r,plan);
+    const step=getBuildingSize(z.type,z.model.variant).h;
+    for(let depth=0;depth<Math.hypot(r.x1-r.x0+1,r.y1-r.y0+1)+1;depth+=step){
+      let prior=plan.good.length;
+      for(const path of runs)for(const side of [1,-1])frontageRow(plan,path,side,r,depth);
+      if(depth>=step&&plan.good.length===prior)break;
     }
-    if(!segments.length)return;
-    const first=segments[0],side=((a.ty-first.p.y)*first.u-(a.tx-first.p.x)*first.v)<0?-1:1;
-    let index=0;
-    for(let t=0;t<length+.01;){
-      const m=zoneModel(Math.round(t*32),z.anchor.tx+z.anchor.ty*MAP_SIZE);
-      const base=getBuildingSize(m.type,m.variant);
-      const center=t+(base.w-1)/2;
-      if(center>length+.01){plan.hint=plan.good.length?'':'Đoạn quá ngắn cho mẫu này';break;}
-      while(index+1<segments.length&&segments[index+1].start<=center)index++;
-      const {p,u,v,start}=segments[index],nx=-side*v,ny=side*u;
-      const f=zoneFacing(-nx,-ny,z.type),{w,h}=getBuildingFootprint(m.type,m.variant,f.rot);
-      const px=p.x+(center-start)*u,py=p.y+(center-start)*v;
-      let firstLot,placed=false;
-      for(const pad of [0,.18,.38,.62,.86]){
-        const reach=p.r+base.h/2+pad;
-        const cx=px+reach*nx-(w-1)/2,cy=py+reach*ny-(h-1)/2;
-        const x=Math.round(cx),y=Math.round(cy);
-        const offset=freeTypes.has(z.type)&&(f.angle||Math.abs(cx-x)+Math.abs(cy-y)>.01)?
-          {dx:Math.round((cx-x)*32)/32,dy:Math.round((cy-y)*32)/32}:null;
-        const lot=zoneLot(x,y,m,f,offset);
-        firstLot??=lot;
-        if(zoneFits(lot,plan)){reserveZoneLot(plan,lot);placed=true;break;}
+    for(let y=r.y0;y<=r.y1;y++)for(let x=r.x0;x<=r.x1;x++){
+      if(plan.used.has(y*MAP_SIZE+x))continue;
+      const c=state.grid[y]?.[x];
+      if((c&&!canClearNatural95(c))||isWaterTile(x,y)||isMountainTile379(x,y)||z.net.rails.has(y*MAP_SIZE+x)){
+        plan.bad.push(plotBox(x-.5,y-.5,x+.5,y+.5));
       }
-      if(!placed)plan.bad.push(firstLot.ring);
-      t+=placed?base.w:1;
     }
   }
-
   function zonePaths(plan){
     const valid=new Path2D(),blocked=new Path2D(),arrows=new Path2D(),route=new Path2D();
     function polygon(path,ring){
@@ -37520,7 +37763,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       path.closePath();
     }
     for(const lot of plan.good){
-      polygon(valid,lot.ring);
+      polygon(valid,lot.parcel||lot.ring);
       const {x,y,w,h,pose,cell}=lot,cx=x+(w-1)/2+(pose?.dx||0),cy=y+(h-1)/2+(pose?.dy||0);
       const a=(cell.rot*90+(pose?.angle||0))*Math.PI/180;
       polygon(arrows,[[.26,0],[-.13,.15],[-.13,-.15]].map(([i,j])=>[cx+i*Math.sin(a)+j*Math.cos(a),cy+i*Math.cos(a)-j*Math.sin(a)]));
@@ -37567,12 +37810,12 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const ok=document.getElementById('btn-confirm-pending');
     ok.disabled=!n||!!low;ok.style.opacity=ok.disabled?'.4':'';ok.style.pointerEvents='';
   }
-  function newZonePlan(){return {used:new Set(),byTile:new Map(),good:[],bad:[],total:0};}
+  function newZonePlan(){return {used:new Set(),byTile:new Map(),good:[],bad:[],parcels:new Map(),rejected:[],total:0};}
   function recomputeZonePreview(){
     const z=zoneState;
     if(!z.active)return;
     if(!z.anchor)return refreshZoneBanner();
-    if(!z.net||z.net.rev!==trafficRoadRevision38||z.net.grid!==state.grid||z.net.ref!==state.lanes237)z.net=zoneNetwork();
+    z.net=zoneNetwork();
     const p=newZonePlan(),a=z.anchor,b=z.dragEnd;
     if(z.mode===2)zoneStreet(p);
     else zoneArea({x0:Math.min(a.tx,b.tx),x1:Math.max(a.tx,b.tx),y0:Math.min(a.ty,b.ty),y1:Math.max(a.ty,b.ty)},p);
@@ -37604,7 +37847,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(p.total>state.money){refreshZoneBanner();toast('Không đủ tiền xây cả vùng');return;}
     // Revalidate exactly the shown lots before a single history/money transaction.
     const check=newZonePlan();
-    z.net=zoneNetwork();
+    z.net=zoneNetwork();z.net.fit.clear();
     for(const lot of p.good){
       if(!zoneFits(lot,check)){recomputeZonePreview();toast('Đất đã thay đổi, kiểm tra lại vùng');return;}
       reserveZoneLot(check,lot);
@@ -39458,6 +39701,11 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       : { type: tool, variant: 0, color: 0, rot: _pRot, seed: (((tx * 73856093) ^ (ty * 19349663)) >>> 0) };
     state.previewState = _previewState;
     if(activePose(tool))_previewState.pose=activePose(tool);
+    if(freeTypes.has(tool)&&!state.pendingRotManual){
+      const sz=getBuildingFootprint(tool,_previewState.variant,_pRot);
+      const snap=snapHouse(_previewState,tx+(sz.w-1)/2,ty+(sz.h-1)/2);
+      if(snap){tx=snap.tx;ty=snap.ty;_pRot=_previewState.rot;}
+    }
     state.pendingTile = { tx, ty, tool, previewState: _previewState };
     const name = tool==='park'?parkName181(_previewState.variant):(state.lang === 'vi' && I18N.vi.bnames[tool]) || def.name || tool;
     const cost = def.cost ?? 0;
