@@ -18618,7 +18618,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Building placement uses the existing integer owner/partOf records.
   // Only the optional pose and visual offsets travel with the origin cell.
   const freeTypes = new Set(['house','tile_house','townhouse','villa','duplex','bungalow',
-    'low_apt','apartment','res_tower','chung_cu','luxury_condo','shop_lv1','shop_lv2','old_ktt']);
+    'low_apt','apartment','res_tower','chung_cu','luxury_condo','shop_lv1','shop_lv2','old_ktt','student_motel']);
   // Only these original renderers support continuous yaw. All other buildings use their own original model at the grid rotation, never a placeholder tower.
   const nativeYawTypes = new Set(['house','old_ktt','chung_cu']);
   const modelYaw = (type,angle) => (!type||nativeYawTypes.has(type))?(Number(angle)||0):0;
@@ -22669,6 +22669,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
 
     // Mũi tên chỉ hướng mặt tiền: đặt sát MÉP NGOÀI chính giữa cạnh cửa chính và chĩa thẳng RA NGOÀI
+    const plan=pose?buildingPlan(tx,ty,pSz.w,pSz.h,pose,pRot,pType):null;
     const fCenter = plan?gridToIso(...plan.point(0,1)):(() => {
       if (pRot === 0) return gridToIso(tx + (pSz.w - 1) / 2, ty + pSz.h - 0.5);
       if (pRot === 1) return gridToIso(tx + pSz.w - 0.5, ty + (pSz.h - 1) / 2);
