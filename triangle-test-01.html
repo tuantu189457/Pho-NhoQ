@@ -5220,7 +5220,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V426 · Lấp đảo thực';
+    badge.id='build-version307';badge.textContent='V427 · Hẻm tự do';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -13703,6 +13703,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           const n=normal(heading(s)),d=Math.max(...[e.from,e.to].map(p=>Math.abs(dot(delta(s.from,p),n))));
           return 'Trùng đốt đường · '+label+' · d='+d.toFixed(3)+' ≤ 0.020 ô';
         }
+        // V427: ground municipal streets can overlap pavement; their junctions are split by streetCommit411.
+        // Keep the separate centerline duplicate guard above and all highway / elevated checks.
+        if(townStreet(s)&&townStreet(e))continue;
         const overlap255=parallelSpan255(straightTown419(s),straightTown419(e));
         if(overlap255&&!(spanLength246(s)<=2&&(joint341(s,e,link).origin||joint341(s,e,link).merge))&&!(s.approach293&&link?.receivers?.has(e))&&!(link?.tail&&link.receivers?.has(e)&&joint341(s,e,link).merge)&&overlap255.side<spacing(s,e)-.025&&overlap255.gap<MIN_OVERPASS_CLEARANCE-1e-7)
           return overlap255.gap>.15?clearanceMessage249():'Hai mặt đường chồng nhau · Đặt khít mép đường';
@@ -13745,6 +13748,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         }
         for(const o of all){
           if(exempt.has(o.source)||o.source===s||l.mate===o||o.mate===l)continue;
+          // V427: do not reapply highway ribbon/clearance tests to two ground streets.
+          if(townStreet(l.source)&&townStreet(o.source))continue;
           let lb=laneBounds311.get(l),ob=laneBounds311.get(o);if(!lb){lb=bounds311(l.pts);laneBounds311.set(l,lb);}if(!ob){ob=bounds311(o.pts);laneBounds311.set(o,ob);}
           if(!nearBounds311(lb,ob,spacing(l.s,o.s)+SIDE_GAP248+.05)||dist(l.mid,o.mid)>(l.length+o.length)/2+spacing(l.s,o.s)+.30)continue;
           const joined=l.a===o.a||l.a===o.b||l.b===o.a||l.b===o.b;
