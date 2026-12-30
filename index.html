@@ -5319,7 +5319,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V428 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V429 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -5721,6 +5721,11 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     return {...a,tx,ty,slotType,along,gx,gy,x:p.x,y:p.y-SIDEWALK_ELEV,k186:scale186(id)};
   }
   function fixtureAnchor163(f){
+    if(f.curb429){
+      const {gx,gy,nx,ny}=f.curb429;
+      if(![gx,gy,nx,ny].every(Number.isFinite)||!onCurb429(gx,gy))return null;
+      return townAnchor429(gx,gy,nx,ny,f.kind);
+    }
     if(f.kind==='forest')return curbTreeAnchor163(f);
     const base=computeFixtureAnchor(f.tx,f.ty,f.side||null,null,f.kind);
     if(!base)return null;
@@ -7716,6 +7721,18 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     if(parkingCache43?.key===key)return parkingCache43.items;
     const items=[];if(!(state.streetFixtures||[]).some(f=>f.kind==='sidewalk_parking'))return (parkingCache43={key,items}).items;const lights=streetLights42(),obs=parkingObstacles43(lights);
     for(const f of state.streetFixtures||[])if(f.kind==='sidewalk_parking'){
+      if(f.curb429){
+        const a=fixtureAnchor163(f);if(!a)continue;
+        const {nx,ny}=f.curb429;
+        for(const t of [-.08,.08]){
+          const gx=a.gx+ny*t,gy=a.gy-nx*t,p=gridToIso(gx,gy);
+          const it={kind:'street_life',lifeKind:'moto',parking43:true,gx,gy,x:p.x,y:p.y-SIDEWALK_ELEV,sy:p.y,
+            dir:(Math.atan2(ny,nx)*2/Math.PI+4)%4,scale:.76*trafficK.scale/trafficK.vehicleRatio,
+            paint:parkingPalette43[bHash(f.tx*MAP_SIZE+f.ty,t<0?1:2)%5],tx:f.tx,ty:f.ty,t,car:false};
+          it.sp=parkingSprite43(it);items.push(it);
+        }
+        continue;
+      }
       let along=f.along;
       if(!Number.isFinite(along)){
         const local=curbData185().byTile.get(f.ty*MAP_SIZE+f.tx)||[];
@@ -7918,6 +7935,56 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     return edges[0];
   }
 
+  // Free-form roads have no road tile. Store the world position and outward
+  // normal so a split or a reversal of the centreline keeps the same curb.
+  let curbIndex429;
+  function onCurb429(x,y){
+    const paths=townPaths();
+    if(curbIndex429?.paths!==paths){
+      const outer=new Map(),inner=new Map();
+      for(const {g} of paths)if(g.sampled){
+        for(const face of stripFaces(g,g.outer))junctionInsert212(outer,face);
+        for(const face of stripFaces(g,g.curb))junctionInsert212(inner,face);
+      }
+      curbIndex429={paths,outer,inner};
+    }
+    return junctionContains212(curbIndex429.outer,x,y)&&!junctionContains212(curbIndex429.inner,x,y);
+  }
+  function townAnchor429(gx,gy,nx,ny,kind){
+    const dir=Math.abs(ny)>=Math.abs(nx)?'x':'y';
+    const side=dir==='x'?(ny<0?'NE':'SW'):(nx<0?'NW':'SE');
+    const p=gridToIso(gx,gy),dx=(ny-nx)*ISO_HW,dy=-(nx+ny)*ISO_HH,len=Math.hypot(dx,dy)||1;
+    return {tx:Math.round(gx),ty:Math.round(gy),gx,gy,x:p.x,y:p.y-SIDEWALK_ELEV,
+      ax:dx/len,ay:dy/len,dir,side,k186:scale186(kind),slotType:group186(kind),curb429:{gx,gy,nx,ny}};
+  }
+  function addTownSlots429(kind,slots,byTile){
+    const busy=curbData185().byTile;
+    for(const {g} of townPaths()){
+      if(!g.sampled||g.total<.35)continue;
+      const count=Math.max(1,Math.round(g.total)),step=g.total/count;
+      const phase=kind==='street_lamp'?.77:kind==='utility_pole'?.23:group186(kind)==='B'?.34:.59;
+      for(let i=0;i<count;i++)for(const sign of [-1,1]){
+        const {p,n}=roadSample(g,(i+phase)*step),offset=(g.outer+g.curb)/2;
+        const nx=n[0]*sign,ny=n[1]*sign,gx=p[0]+nx*offset,gy=p[1]+ny*offset;
+        const r=radius186(kind);
+        if(![-r,0,r].every(t=>onCurb429(gx+ny*t,gy-nx*t)))continue;
+        const a=townAnchor429(gx,gy,nx,ny,kind),{tx,ty}=a;
+        if(isWaterTile(tx,ty))continue;
+        a.occupied=false;a.previewLinks=[];
+        let duplicate=false;
+        for(let y=ty-1;y<=ty+1;y++)for(let x=tx-1;x<=tx+1;x++){
+          if(!isInBounds(x,y))continue;
+          const key=y*MAP_SIZE+x;
+          for(const q of busy.get(key)||[])if(Math.hypot(gx-q.gx,gy-q.gy)<r+radius186(q.f.kind)+.02)a.occupied=true;
+          for(const q of byTile.get(key)||[])if(Math.hypot(gx-q.gx,gy-q.gy)<.22)duplicate=true;
+        }
+        if(duplicate)continue;
+        const key=ty*MAP_SIZE+tx;
+        if(!byTile.has(key))byTile.set(key,[]);
+        byTile.get(key).push(a);slots.push(a);
+      }
+    }
+  }
   function getPlacementSlots(kind=isStreetFixture(state.tool)?state.tool:'utility_pole'){
     if(placementSlots?.kind===kind)return placementSlots;
     const slots=[],byTile=new Map();
@@ -7936,7 +8003,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         }if(prev)a.previewLinks.push(prev.n);if(next)a.previewLinks.push(next.n);}
         slots.push(a);
       }if(list.length)byTile.set(y*MAP_SIZE+x,list);
-    }return placementSlots={kind,slots,byTile};
+    }
+    addTownSlots429(kind,slots,byTile);
+    return placementSlots={kind,slots,byTile};
   }
   function findNearestFixtureSlot(tx,ty,worldPt,maxDist=48){
     const pt=worldPt||gridToIso(tx,ty), cache=getPlacementSlots();let best=null;
@@ -44626,7 +44695,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(retiredCommercial161.has(id)||(id===NOIR_BANK144.id&&!tyMode110))return false;
     if (isStreetFixture(id)) {
       const def = BUILDINGS[id];
-      const anc = selectSlot186(tx,ty,id,forcedSide || state.pendingFixtureSide,state.lastTapWorld);
+      const anc = lockedPreview?.curb429 ? lockedPreview : selectSlot186(tx,ty,id,forcedSide || state.pendingFixtureSide,state.lastTapWorld);
       if (!anc) {
         toast(state.lang === 'vi' ? 'Chạm chấm xanh trên vỉa hè.' : 'Place on a road curb or tile next to a road!');
         return false;
@@ -44640,6 +44709,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       pushUndoSnapshot();
       state.money -= def.cost;
       const fixture={tx,ty,kind:id,side:anc.side};
+      if(anc.curb429)fixture.curb429=anc.curb429;
       if(Number.isFinite(anc.along))fixture.along=anc.along;
       if(isDecor185(id))fixture.variant=Math.floor(Math.random()*decor185[id][4]);
       state.streetFixtures.push(fixture);
@@ -45426,7 +45496,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         if (_snap && _snap.occupied) { toast(state.lang==='vi'?'Vị trí này đã có đồ!':'Slot occupied!');return; }
         if (_snap) {
           state.pendingFixtureSide = _snap.side;
-          if(POLE_UX.keepToolAfterPlace){placeAt(_snap.tx,_snap.ty,state.tool,null,_snap.side);state.pendingFixtureSide=null;}
+          if(POLE_UX.keepToolAfterPlace){placeAt(_snap.tx,_snap.ty,state.tool,null,_snap.side,_snap);state.pendingFixtureSide=null;}
           else setPendingTile(_snap.tx, _snap.ty, state.tool);
         } else {
           toast(state.lang === 'vi' ? 'Chạm chấm xanh trên vỉa hè.' : 'Place on a road curb!');
