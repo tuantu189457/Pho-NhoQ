@@ -13290,12 +13290,18 @@
       confirm.before(button);
     }
     button.style.display='none';button.classList.remove('show');placementHint223=null;
-    const base=el.textContent.split(' · ⛔ ')[0];if(el.textContent!==base)el.textContent=base;
+    let base=el.textContent.split(' · ⛔ ')[0];
+    const draft=buildingDraft();
+    if(draft){
+      base=base.replace(/^(?:\d+° · )?/,'').replace(/ \[(Góc|Angle) .*?\]$/,'');
+      base=((draft.rot*90+(draft.pose?.angle||0))%360)+'° · '+base;
+    }
+    if(el.textContent!==base)el.textContent=base;
     const c=placementContext225(pt);if(!c)return;
     const {type,sz,ignore}=c;
     const check=canPlaceFootprint(pt.tx,pt.ty,sz.w,sz.h,type,ignore);if(check.ok)return;
     el.textContent=base+' · ⛔ '+placementReason223(check.reason);
-    if(type===MELINH234)return; // Never suggest a rectangular footprint.
+    if(type===MELINH234||draft?.pose)return; // Never suggest a rectangular footprint.
     let best=null;
     for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
       if(!dx&&!dy)continue;const tx=pt.tx+dx,ty=pt.ty+dy,d=dx*dx+dy*dy;
@@ -13304,7 +13310,209 @@
     }
     if(best){placementHint223=best;button.title=state.lang==='vi'?'Chuyển tới ô xanh gợi ý':'Move to suggested green tile';button.setAttribute('aria-label',button.title);button.style.display='inline-flex';button.classList.add('show');}
   }
+  // Building placement uses the existing integer owner/partOf records.
+  // Only the optional pose and visual offsets travel with the origin cell.
+  const freeTypes = new Set(['house','tile_house','townhouse','villa','duplex','bungalow',
+    'low_apt','apartment','res_tower','chung_cu','luxury_condo','shop_lv1','shop_lv2']);
+  function activePose(type){
+    const p=state.tool==='move'?state.movingFrom:state.pendingTile?.previewState;
+    return p?.type===type && freeTypes.has(type) ? p.pose : null;
+  }
+  function buildingPlan(x,y,w,h,pose,rot){
+    const a=(pose.angle+90*normalizeRot(rot))*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const u=(rot%2?h:w)*.405,v=(rot%2?w:h)*.425;
+    const cx=x+(w-1)/2+pose.dx,cy=y+(h-1)/2+pose.dy;
+    const point=(i,j)=>[cx+c*u*i+s*v*j,cy-s*u*i+c*v*j];
+    return {point,ring:[point(-1,-1),point(1,-1),point(1,1),point(-1,1)]};
+  }
+  function plotOverlap(a,b){
+    for(const poly of [a,b])for(let i=0;i<poly.length;i++){
+      const p=poly[i],q=poly[(i+1)%poly.length],nx=q[1]-p[1],ny=p[0]-q[0];
+      if(Math.abs(nx)+Math.abs(ny)<1e-8)continue;
+      const dot=r=>nx*r[0]+ny*r[1],A=a.map(dot),B=b.map(dot);
+      if(Math.max(...A)<=Math.min(...B)+1e-7||Math.max(...B)<=Math.min(...A)+1e-7)return false;
+    }
+    return true;
+  }
+  function plotBox(x,y,X,Y){return [[x,y],[X,y],[X,Y],[x,Y]];}
+  function buildingFit(x,y,w,h,type,rot,pose,ignore){
+    const plan=buildingPlan(x,y,w,h,pose,rot),ring=plan.ring;
+    const road={ok:false,reason:'road'},busy={ok:false,reason:'occupied'};
+    const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]);
+    const loX=Math.round(Math.min(...xs)),hiX=Math.round(Math.max(...xs));
+    const loY=Math.round(Math.min(...ys)),hiY=Math.round(Math.max(...ys));
+    const topo=state.curveRoads?.length?curveTopology215():null,diag=diagScope212();
+    const seen=new Set();
+    // Keep grid storage exclusive. Test the actual rotated outline beyond it.
+    for(let j=Math.min(y,loY)-3;j<=Math.max(y+h-1,hiY)+3;j++)
+    for(let i=Math.min(x,loX)-3;i<=Math.max(x+w-1,hiX)+3;i++){
+      const owned=i>=x&&i<x+w&&j>=y&&j<y+h;
+      const hit=i>=loX&&i<=hiX&&j>=loY&&j<=hiY&&curveQuadHits215(ring,i,j);
+      const inside=isInBounds(i,j);
+      if(owned||hit){
+        if(!inside)return {ok:false,reason:'bounds'};
+        if(isWaterTile(i,j))return {ok:false,reason:'water'};
+        if(isMountainTile379(i,j))return {ok:false,reason:'mountain'};
+        if(lanes237.reserved(i,j))return road;
+        const k=j*MAP_SIZE+i;
+        for(const index of [topo?.moveOuter226,diag.surface?.outer]){
+          for(const poly of index?.get(k)||[])if(plotOverlap(ring,poly))return road;
+        }
+        if(!diag.surface&&diagReserve204(i,j))return road;
+      }
+      if(!state.grid[j]?.[i])continue;
+      const o=getOrigin(i,j);
+      if(!o||(ignore&&ignore.x===o.x&&ignore.y===o.y))continue;
+      const b=o.cell;
+      if(canClearNatural95(b)&&owned)continue;
+      if(owned)return isRoadType(b.type)?road:busy;
+      if(isRoadType(b.type)){if(hit)return road;continue;}
+      if(seen.has(b))continue;
+      seen.add(b);
+      const shift=curbOffset227(b,o.x,o.y);
+      if(b.pose){
+        if(plotOverlap(ring,buildingPlan(o.x,o.y,b.w,b.h,{...b.pose,...shift},b.rot).ring))return busy;
+      }else for(const [l,t,r,d] of moveRects226(o.x,o.y,b.w||1,b.h||1,b.type,b.rot,true)){
+        if(plotOverlap(ring,plotBox(l+shift.dx,t+shift.dy,r+shift.dx,d+shift.dy)))return busy;
+      }
+    }
+    // The lane occupancy mask contains centre samples only. Query its existing
+    // pavement test along the perimeter and inside wide plots as well.
+    if(state.lanes237?.length){
+      const n=Math.ceil(Math.max(w,h)*12);
+      for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
+        if(lanes237.onHighway(...plan.point(2*i/n-1,2*j/n-1)))return road;
+      }
+    }
+    return {ok:true,dx:pose.dx,dy:pose.dy};
+  }
+  function poseFields(pose){
+    const p=gridToIso(pose.dx,pose.dy);
+    return {pose:{...pose},visualOffsetX:p.x,visualOffsetY:p.y};
+  }
+  function buildingDraft(){
+    const pt=state.pendingTile;
+    const draft=pt?.tool==='move'?state.movingFrom:pt?.previewState;
+    return freeTypes.has(draft?.type)?draft:null;
+  }
+  function turnDraft(){
+    const b=buildingDraft();if(!b)return false;
+    const p=b.pose||{dx:0,dy:0,angle:0};
+    b.pose={...p,angle:(p.angle+15)%360};
+    if(!b.pose.angle&&!p.dx&&!p.dy&&state.tool!=='move')b.pose=null;
+    state.pendingRotManual=true;
+    const t=state.pendingTile;
+    syncConfirmBtnState(t.tx,t.ty,t.tool,b.rot);
+    playSfx('click');return true;
+  }
+  function dragPlot(world,fallback){
+    const b=buildingDraft();if(!b)return fallback;
+    const sz=b.w?b:getBuildingFootprint(b.type,b.variant,b.rot);
+    const p=curbManual233(world.x,world.y);
+    const x=p.dx-(sz.w-1)/2,y=p.dy-(sz.h-1)/2,tx=Math.round(x),ty=Math.round(y);
+    if(isInBounds(tx,ty)){
+      const snap=v=>Math.round(v*32)/32;
+      b.pose={angle:b.pose?.angle||0,dx:snap(x-tx),dy:snap(y-ty)};
+    }
+    return {tx,ty};
+  }
+  function facadeProfile(b){
+    const seed=((b.seed>>>0)%16+3*(b.variant||0))%16;
+    const tower=['apartment','res_tower','chung_cu','luxury_condo'].includes(b.type)||b.type==='shop_lv2'&&b.variant===16;
+    const floors=tower?9+seed%7+(b.type==='luxury_condo'?4:0):
+      b.type==='low_apt'?5:b.type==='bungalow'?1:b.type==='shop_lv1'?1:2+seed%3;
+    return {seed,tower,floors,height:12+floors*8};
+  }
+  function drawFreeBuilding(g,x,y,b,sz,night){
+    const {seed,tower,floors,height}=facadeProfile(b);
+    const plan=buildingPlan(x,y,sz.w,sz.h,{...b.pose,dx:0,dy:0},b.rot);
+    const pt=(i,j,z)=>{const p=gridToIso(...plan.point(i,j));return [p.x,p.y-z];};
+    const pen='#614f49',wall=['#efd6b4','#c6d6ce','#ecc0ac','#e5dfca','#c3d0db','#dfba98'][seed%6];
+    const glass=['#719da7','#7994aa','#689b95','#9ca6b3'][seed%4];
+    function poly(points,color,stroke=pen){
+      g.beginPath();points.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath();
+      g.fillStyle=color;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=.48;g.stroke();}
+    }
+    function block(a,d,z,Z,color,rows=0,ox=0,oy=0){
+      const corners=[[-a,-d],[a,-d],[a,d],[-a,d]];
+      const roof=corners.map(([i,j])=>pt(i+ox,j+oy,Z));
+      for(let k=0;k<4;k++){
+        const l=(k+1)%4,A=corners[k],B=corners[l],span=roof[k][0]-roof[l][0];
+        if(span<=.001)continue;
+        const at=(t,h)=>pt(ox+A[0]+(B[0]-A[0])*t,oy+A[1]+(B[1]-A[1])*t,h);
+        const strip=(u,v,h,H,col,edge=null)=>poly([at(u,h),at(v,h),at(v,H),at(u,H)],col,edge);
+        const light=(roof[l][1]-roof[k][1])>0;
+        strip(0,1,z,Z,hexShade(color,light?5:-33),pen);
+        if(!rows)continue;
+        const cols=Math.max(2,Math.round(span/(tower?6:8))),step=(Z-z)/rows;
+        for(let f=0;f<rows;f++){
+          const h=z+f*step;
+          for(let i=0;i<cols;i++){
+            const u=(i+.09)/cols,v=(i+.91)/cols;
+            const lit=night&&((Math.imul(2654435761,seed*479+k*97+f*31+i*7)>>>24)<94);
+            const tint=lit?['#ffe1a2','#f9c58e','#fff0c6'][(i+f)%3]:night?'#364761':hexShade(glass,light?12:-21);
+            strip(u,v,h+1,h+step-1,tint,pen);
+            strip(u,v,h+step-2,h+step-1,'rgba(255,255,255,.36)');
+          }
+          if(k===2&&z>0&&(!tower||seed%2===0)){
+            strip(.04,.96,h+.4,h+2.5,'#b1c4be',pen);
+            strip(.02,.98,h,h+.9,'#fff0dc');
+          }else if(k!==2&&!tower&&span>13&&z>0){
+            strip(.72,.94,h+.4,h+3.5,'#ece6db',pen);
+            strip(.75,.88,h+1,h+2.8,'#909797');
+          }
+        }
+        if(!z&&k===2)strip(.04,.96,Z-3,Z-1,seed%2?'#a65d48':'#47887e',pen);
+      }
+      poly(roof,hexShade(color,16));
+    }
+    block(1,1,0,12,'#cfbda7',1);
+    const a=.78+.045*(seed%4),d=.87-(seed%3)*.05;
+    const cut=tower&&seed%3?floors-3:floors;
+    block(a,d,12,12+8*cut,wall,cut);
+    if(cut<floors)block(a*.78,d*.84,height-24,height,wall,3,-.08,.08);
+    if(['tile_house','villa','bungalow'].includes(b.type)){
+      const ridge=(i,j)=>pt(i*a,j*d,height+9*(1-Math.abs(j)));
+      const clay=['#c87755','#a95949','#647b89'][seed%3];
+      for(const side of [-1,1]){
+        poly([ridge(side,-1),ridge(side,1),ridge(side,0)],wall);
+      }
+      for(const side of [-1,1]){
+        poly([ridge(-1,0),ridge(1,0),ridge(1,side),ridge(-1,side)],hexShade(clay,side*12));
+        for(let i=-.9;i<1;i+=.14)
+          poly([ridge(i,0),ridge(i+.035,0),ridge(i+.035,side),ridge(i,side)],'rgba(255,237,199,.25)',null);
+      }
+      return;
+    }
+    block(.44,.41,height,height+1,'#95a5a0');
+    block(.23,.27,height+1,height+6,'#e3dacd',0,-.15,.05);
+    block(.12,.17,height+1,height+3,'#adb6bb',0,.23,-.1);
+  }
+
+  let plotTrial=null;
+  function nearFreeBuilding(x,y,w,h,ignore){
+    for(let j=y-3;j<y+h+3;j++)for(let i=x-3;i<x+w+3;i++){
+      if(!state.grid[j]?.[i])continue;
+      const o=getOrigin(i,j),b=o?.cell;
+      if(!b?.pose||ignore&&o.x===ignore.x&&o.y===ignore.y)continue;
+      const ring=buildingPlan(o.x,o.y,b.w,b.h,b.pose,b.rot).ring;
+      if(curveQuadHits215(ring,x+(w-1)/2,y+(h-1)/2,w/2,h/2))return true;
+    }
+    return false;
+  }
   function canPlaceFootprint(ox, oy, w, h, type, ignoreOrigin = null, rotation = null) {
+    const pose=activePose(type);
+    if(pose){
+      const rot=rotation??buildingDraft()?.rot??0;
+      const key=[ox,oy,w,h,type,rot,pose.angle,pose.dx,pose.dy,ignoreOrigin?.x,ignoreOrigin?.y,
+        shadowCityRevision39,trafficRoadRevision38].join('|');
+      if(plotTrial?.key===key&&plotTrial.grid===state.grid&&plotTrial.lanes===state.lanes237&&
+          plotTrial.surface===diagScope212().surface&&plotTrial.curves===state.curveRoads)return plotTrial.fit;
+      const fit=buildingFit(ox,oy,w,h,type,rot,pose,ignoreOrigin);
+      plotTrial={key,fit,grid:state.grid,lanes:state.lanes237,surface:diagScope212().surface,curves:state.curveRoads};
+      return fit;
+    }
+    if(!isRoadType(type)&&!isStreetFixture(type)&&nearFreeBuilding(ox,oy,w,h,ignoreOrigin))return {ok:false,reason:'occupied'};
     if(type===MELINH234)return mlTrial235(ox,oy,normalizeRot(rotation??(ignoreOrigin?state.movingFrom?.rot:state.pendingRot)??0),ignoreOrigin);
     if (isStreetFixture(type)) {
       if (!isInBounds(ox, oy)) return { ok: false, reason: 'bounds' };
@@ -13333,7 +13541,7 @@
     state.underground[y][x] = { ...(state.underground[y][x] || {}), power: true, water: true };
   }
 
-  function writeFootprint(ox, oy, w, h, cellData) {
+  function writeFootprint(ox, oy, w, h, cellData, batch=false) {
     state.grid[oy][ox] = { ...cellData, w, h };
     ensureUndergroundTile(ox, oy);
     for (let dy = 0; dy < h; dy++) {
@@ -13343,7 +13551,7 @@
         state.grid[oy + dy][ox + dx] = { partOf: { x: ox, y: oy }, type: cellData.type };
       }
     }
-    invalidateRoadMaskCache();
+    if(!batch)invalidateRoadMaskCache();
   }
 
   function clearFootprint(ox, oy, w, h) {
@@ -13402,6 +13610,7 @@
     {id:'terrain201',label:'Terrain',items:[]},
     { id: 'res', label: 'Res', items: ['house', 'tile_house', 'student_motel', 'old_ktt', 'chung_cu', 'luxury_condo'] },
     { id:'com', label:'Com', items:['shop_lv1','shop_lv2',...shops192.map(a=>a[0]),'tycoon_hq'] },
+    { id:'ind', label:'Ind', items:['factory'] },
     { id:'places', label:'Landmarks', items:LANDMARK_IDS },
     { id: 'util', label: 'Util', items: ['wind_turbine', 'solar_panel', 'power_plant', 'substation', 'water_tower', 'water_pump'] },
     { id: 'service', label: 'Serv', items: ['fire_post', 'fire_station', 'fire_district', 'fire_rescue', 'fire_hq', 'police_post', 'police_station', 'police_district', 'police_city', 'police_hq', 'health_station', 'health_center', 'hospital', 'specialty_hospital', 'central_hospital', 'kindergarten', 'primary_school', 'secondary_school', 'school', 'university', 'recycling', 'waste_center'] },
@@ -16351,6 +16560,7 @@
     const fit227 = (state.tool === 'move')
       ? canPlaceFootprint(tx, ty, pSz.w, pSz.h, state.movingFrom.type, { x: state.movingFrom.tx, y: state.movingFrom.ty })
       : canPlaceFootprint(tx, ty, pSz.w, pSz.h, state.tool);
+    const pose=activePose(pType),plan=pose&&buildingPlan(tx,ty,pSz.w,pSz.h,pose,pRot);
     const canFit=fit227.ok;
     if(pType===MELINH234){
       const trial=fit227;ctx.save();ctx.globalAlpha=canFit ? .78 : .45;
@@ -16360,7 +16570,9 @@
 
     // Viền mảnh đè nhẹ lên trên để không mất ranh ô khi bị nhà cao che
     ctx.save();
-    isoFootprintPath(ctx, tx, ty, pSz.w, pSz.h, 0);
+    if(plan){
+      ctx.beginPath();plan.ring.forEach(([x,y],i)=>{const p=gridToIso(x,y);if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);});ctx.closePath();
+    }else isoFootprintPath(ctx, tx, ty, pSz.w, pSz.h, 0);
     ctx.strokeStyle = canFit ? 'rgba(79, 122, 70, 0.7)' : 'rgba(184, 88, 96, 0.85)';
     ctx.lineWidth = state.pendingTile ? 2 : 1.5;
     if (state.pendingTile) ctx.setLineDash([5, 4]);
@@ -16384,7 +16596,7 @@
     const pCol = (state.tool === 'move' && state.movingFrom && typeof state.movingFrom.color === 'number')
       ? state.movingFrom.color
       : (_pb && typeof _pb.color === 'number' ? _pb.color : ((pSeed >>> 3) % 14));
-    const ghostCell = { type: pType, w: pSz.w, h: pSz.h, rot: pRot, seed: pSeed, variant: pVar, color: pCol };
+    const ghostCell = { pose, type: pType, w: pSz.w, h: pSz.h, rot: pRot, seed: pSeed, variant: pVar, color: pCol };
     if (isStreetFixture(pType)) {
       // Hiển thị chấm tròn pastel nhẹ tại các slot mép vỉa hè hợp lệ quanh vùng đang chạm
       ctx.save();
@@ -16421,14 +16633,14 @@
       }
       return;
     }
-    const deferGhost58=cameraMoving48()||performance.now()-lastInput56<100&&isDraggingBuilding;
+    const deferGhost58=!pose&&(cameraMoving48()||performance.now()-lastInput56<100&&isDraggingBuilding);
     const gSp = getOrCreateBuildingSprite(tx, ty, ghostCell, pSz, isNight,deferGhost58);
     if(!gSp&&deferGhost58)stutter58.ghostDeferred++;
     if (gSp) {
-      const _gOrig = gridToIso(tx+(fit227.dx||0),ty+(fit227.dy||0));
+      const _gOrig = gridToIso(tx+(pose?.dx??fit227.dx??0),ty+(pose?.dy??fit227.dy??0));
       const _midOffX = ((pSz.w - pSz.h) * ISO_HW) / 2;
       const _midOffY = ((pSz.w + pSz.h - 2) * ISO_HH) / 2;
-      const curbSnap227=curbCompact232(pType)&&fit227.curb;
+      const curbSnap227=pose||curbCompact232(pType)&&fit227.curb;
       const _drawX = (isDraggingBuilding && dragBuildWorld&&!curbSnap227) ? (dragBuildWorld.x - _midOffX) : _gOrig.x;
       const _drawY = (isDraggingBuilding && dragBuildWorld&&!curbSnap227) ? (dragBuildWorld.y - _midOffY) : _gOrig.y;
       ctx.save();
@@ -16440,14 +16652,14 @@
     }
 
     // Mũi tên chỉ hướng mặt tiền: đặt sát MÉP NGOÀI chính giữa cạnh cửa chính và chĩa thẳng RA NGOÀI
-    const fCenter = (() => {
+    const fCenter = plan?gridToIso(...plan.point(0,1)):(() => {
       if (pRot === 0) return gridToIso(tx + (pSz.w - 1) / 2, ty + pSz.h - 0.5);
       if (pRot === 1) return gridToIso(tx + pSz.w - 0.5, ty + (pSz.h - 1) / 2);
       if (pRot === 2) return gridToIso(tx + (pSz.w - 1) / 2, ty - 0.5);
       return gridToIso(tx - 0.5, ty + (pSz.h - 1) / 2);
     })();
-    const pA = gridToIso(tx, ty);
-    const pB = [
+    const pA = plan?gridToIso(...plan.point(0,0)):gridToIso(tx, ty);
+    const pB = plan?fCenter:[
       gridToIso(tx, ty + 1), // 0: SW (+y outward)
       gridToIso(tx + 1, ty), // 1: SE (+x outward)
       gridToIso(tx, ty - 1), // 2: NE (-y outward)
@@ -16459,7 +16671,7 @@
     const baseOff = (pRot >= 2) ? 8.5 : 5.5;
     const tipOff = (pRot >= 2) ? 18.5 : 15.5;
     const arrowElev = (pRot >= 2) ? (SIDEWALK_ELEV + 18) : SIDEWALK_ELEV;
-    const shiftX=((fit227.dx||0)-(fit227.dy||0))*ISO_HW,shiftY=((fit227.dx||0)+(fit227.dy||0))*ISO_HH;
+    const shiftX=plan?0:((fit227.dx||0)-(fit227.dy||0))*ISO_HW,shiftY=plan?0:((fit227.dx||0)+(fit227.dy||0))*ISO_HH;
     const bx = fCenter.x + shiftX + ux * baseOff, by = fCenter.y + shiftY + uy * baseOff - arrowElev;
     const tipX = fCenter.x + shiftX + ux * tipOff, tipY = fCenter.y + shiftY + uy * tipOff - arrowElev;
     const b1X = bx + px * 4.6, b1Y = by + py * 4.6;
@@ -16611,7 +16823,7 @@
     const scale138=tyMode110?Math.min(1,SPRITE_SCALE):SPRITE_SCALE;
     // Memoize only the key, not the canvas: existing LRU owns the memory.
     const m57=spriteKeys57.get(cell);
-    if(m57&&m57.rev===shadowCityRevision39&&m57.road===trafficRoadRevision38&&m57.x===tx&&m57.y===ty&&m57.w===sz.w&&m57.h===sz.h&&m57.type===cell.type&&m57.rot===cell.rot&&m57.seed===cell.seed&&m57.variant===cell.variant&&m57.color===cell.color&&m57.structure===cell.structureOnly&&m57.night===isNight&&m57.cm===state.colorMode&&m57.motion70===motion70&&m57.hqMode===(tyMode110)){
+    if(m57&&m57.angle===cell.pose?.angle&&m57.rev===shadowCityRevision39&&m57.road===trafficRoadRevision38&&m57.x===tx&&m57.y===ty&&m57.w===sz.w&&m57.h===sz.h&&m57.type===cell.type&&m57.rot===cell.rot&&m57.seed===cell.seed&&m57.variant===cell.variant&&m57.color===cell.color&&m57.structure===cell.structureOnly&&m57.night===isNight&&m57.cm===state.colorMode&&m57.motion70===motion70&&m57.hqMode===(tyMode110)){
       const hit=cache138.get(m57.key);if(hit){cache138.delete(m57.key);cache138.set(m57.key,hit);if(tyMode110)noirTouch149(hit);return hit;}
     }
     const _rot = normalizeRot(cell.rot || 0);
@@ -16627,8 +16839,8 @@
     const _sTypeTag = (cell.type === 'water_tower') ? 'water_tower_v6' : (cell.type === 'chung_cu' ? 'chung_cu_v9' : cell.type);
     const _mergeMask = computeCampusMergeMask(tx, ty, sz, cell.type);
     const _mergeKey = _mergeMask ? _mergeMask.key : '0';
-    const _sKey = `v${SPRITE_CACHE_VERSION}|${_sTypeTag}_${_var}_${_col}_${_rot}|wh${sz.w}x${sz.h}|s${_ySeed >>> 0}|c${state.colorMode ? 1 : 0}|n${isNight ? 1 : 0}|a${_hasAdjE | _hasAdjW}|nb${_resNbMask}|mg${_mergeKey}|struct${cell.structureOnly?1:0}|motion${motion70?1:0}${tyMode110?`|noir138:${scale138}`:(crimsonBuilding129(cell.type,_var)?'|crimson129:0':'')}`;
-    spriteKeys57.set(cell,{rev:shadowCityRevision39,road:trafficRoadRevision38,x:tx,y:ty,w:sz.w,h:sz.h,type:cell.type,rot:cell.rot,seed:cell.seed,variant:cell.variant,color:cell.color,structure:cell.structureOnly,night:isNight,cm:state.colorMode,motion70,hqMode:tyMode110,key:_sKey});
+    const _sKey = cell.pose ? ["free",cell.type,sz.w,sz.h,cell.pose.angle,_rot,facadeProfile(cell).seed,_var,isNight,state.colorMode,scale138].join("|") : `v${SPRITE_CACHE_VERSION}|${_sTypeTag}_${_var}_${_col}_${_rot}|wh${sz.w}x${sz.h}|s${_ySeed >>> 0}|c${state.colorMode ? 1 : 0}|n${isNight ? 1 : 0}|a${_hasAdjE | _hasAdjW}|nb${_resNbMask}|mg${_mergeKey}|struct${cell.structureOnly?1:0}|motion${motion70?1:0}${tyMode110?`|noir138:${scale138}`:(crimsonBuilding129(cell.type,_var)?'|crimson129:0':'')}`;
+    spriteKeys57.set(cell,{angle:cell.pose?.angle,rev:shadowCityRevision39,road:trafficRoadRevision38,x:tx,y:ty,w:sz.w,h:sz.h,type:cell.type,rot:cell.rot,seed:cell.seed,variant:cell.variant,color:cell.color,structure:cell.structureOnly,night:isNight,cm:state.colorMode,motion70,hqMode:tyMode110,key:_sKey});
     let _sp = cache138.get(_sKey);
     if (_sp) {
       cache138.delete(_sKey);
@@ -16642,9 +16854,9 @@
     const sprite56=mark56();
     const _origIso = gridToIso(tx, ty);
     const _dim = Math.max(sz.w, sz.h);
-    const _halfW = Math.round(74 + (_dim - 1) * 44);
-    const _topH = cell.type==='tycoon_hq'?300:Math.round(((cell.type === 'fb_complex' || cell.type === 'stadium') ? 260 : ((cell.type === 'fb_7v7' || cell.type === 'bm_hall' || cell.type === 'pb_club') ? 205 : (cell.type === 'waste_center' ? 265 : (cell.type === 'recycling' ? 220 : (cell.type === 'fire_hq' ? 328 : (cell.type === 'fire_rescue' ? 275 : (cell.type === 'fire_district' ? 235 : (cell.type === 'fire_station' ? 200 : (cell.type === 'fire_post' ? 180 : (cell.type === 'police_hq' ? 270 : (cell.type === 'police_city' ? 265 : (cell.type === 'police_district' ? 205 : (cell.type === 'police_station' ? 165 : (cell.type === 'police_post' ? 145 : (cell.type === 'central_hospital' ? 315 : (cell.type === 'specialty_hospital' ? 260 : (cell.type === 'hospital' ? 210 : (cell.type === 'health_center' ? 170 : (cell.type === 'health_station' ? 150 : (cell.type === 'secondary_school' ? 235 : (cell.type === 'landmark_vietcombank' ? 195 : (cell.type === 'shop_lv2' ? 230 : (cell.type === 'shop_lv1' ? 150 : (cell.type === 'landmark_bitexco' ? 185 : (cell.type === 'luxury_condo' ? 260 : (cell.type === 'chung_cu' ? 220 : (cell.type === 'house' ? 200 : (cell.type === 'primary_school' ? 190 : (cell.type === 'kindergarten' ? 170 : (cell.type === 'school_thcs' ? 130 : 145)))))))))))))))))))))))))))) + (_dim - 1) * 42)));
-    const _botH = cell.type === 'police_hq' ? 54 : Math.round(52 + (_dim - 1) * 28);
+    const _halfW = cell.pose?Math.ceil(ISO_HW*(.65*Math.hypot(sz.w,sz.h)+Math.abs(sz.w-sz.h)/2)+5):Math.round(74 + (_dim - 1) * 44);
+    const _topH = cell.pose?facadeProfile(cell).height+48:cell.type==='tycoon_hq'?300:Math.round(((cell.type === 'fb_complex' || cell.type === 'stadium') ? 260 : ((cell.type === 'fb_7v7' || cell.type === 'bm_hall' || cell.type === 'pb_club') ? 205 : (cell.type === 'waste_center' ? 265 : (cell.type === 'recycling' ? 220 : (cell.type === 'fire_hq' ? 328 : (cell.type === 'fire_rescue' ? 275 : (cell.type === 'fire_district' ? 235 : (cell.type === 'fire_station' ? 200 : (cell.type === 'fire_post' ? 180 : (cell.type === 'police_hq' ? 270 : (cell.type === 'police_city' ? 265 : (cell.type === 'police_district' ? 205 : (cell.type === 'police_station' ? 165 : (cell.type === 'police_post' ? 145 : (cell.type === 'central_hospital' ? 315 : (cell.type === 'specialty_hospital' ? 260 : (cell.type === 'hospital' ? 210 : (cell.type === 'health_center' ? 170 : (cell.type === 'health_station' ? 150 : (cell.type === 'secondary_school' ? 235 : (cell.type === 'landmark_vietcombank' ? 195 : (cell.type === 'shop_lv2' ? 230 : (cell.type === 'shop_lv1' ? 150 : (cell.type === 'landmark_bitexco' ? 185 : (cell.type === 'luxury_condo' ? 260 : (cell.type === 'chung_cu' ? 220 : (cell.type === 'house' ? 200 : (cell.type === 'primary_school' ? 190 : (cell.type === 'kindergarten' ? 170 : (cell.type === 'school_thcs' ? 130 : 145)))))))))))))))))))))))))))) + (_dim - 1) * 42)));
+    const _botH = cell.pose?Math.ceil(ISO_HH*((sz.w+sz.h-2)/2+.65*Math.hypot(sz.w,sz.h))+5):cell.type === 'police_hq' ? 54 : Math.round(52 + (_dim - 1) * 28);
     const _w = _halfW * 2, _h = _topH + _botH;
     const _oc = document.createElement('canvas');
     _oc.width = _w * scale138;
@@ -16659,7 +16871,8 @@
     const _priorStructure = constructionStructureOnly;
     constructionStructureOnly = !!cell.structureOnly;
     try {
-    if(cell.type==='tycoon_hq'){const mid=gridToIso(tx+(sz.w-1)/2,ty+(sz.h-1)/2);drawTycoonHQ118(_octx,mid.x,mid.y,sz.w,sz.h,_rot,isNight,tyMode110);}
+    if(cell.pose)drawFreeBuilding(_octx,tx,ty,_cellCopy,sz,isNight);
+    else if(cell.type==='tycoon_hq'){const mid=gridToIso(tx+(sz.w-1)/2,ty+(sz.h-1)/2);drawTycoonHQ118(_octx,mid.x,mid.y,sz.w,sz.h,_rot,isNight,tyMode110);}
     else if(cell.type==='park'){const mid=gridToIso(tx+(sz.w-1)/2,ty+(sz.h-1)/2);drawPark181(_octx,mid.x,mid.y,_var,_rot,sz.w,sz.h,isNight);}
     else if(cell.type==='tile_house'){const mid=gridToIso(tx+(sz.w-1)/2,ty+(sz.h-1)/2);drawResTileHouse(_octx,mid.x,mid.y,_ySeed,isNight,'#5A4A3F',_rot,_var,sz.w,sz.h);}
     else if (cell.type === 'old_ktt') {
@@ -32757,6 +32970,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     fb_7v7:17,fb_complex:28,bm_outdoor:0,bm_covered:18,bm_hall:28,pb_single:0,pb_double:15,pb_club:24,train_station:24,bus_stop:12,subway:14});
   const shadowSmooth68=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
   function buildingHeight68(cell,x=0,y=0){
+    if(cell.pose)return facadeProfile(cell).height+6;
     const t=cell.type,seed=typeof cell.seed==='number'?cell.seed:(((x*73856093)^(y*19349663))>>>0);
     const v=Number.isFinite(cell.variant)?cell.variant:seed%3;
     if(t==='forest')return treeKinds162[treeVariant162(cell,x,y)][2]*treeScale163;
@@ -32860,6 +33074,16 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         const len=Math.min(height,52)+.43*Math.max(0,height-52),u=du*len,v=dv*len,t=cell.type;
         const inset=t==='forest'||t==='tree'?.26:t==='water_tower'?.29:t==='landmark_bitexco'||t==='landmark_vietcombank'?.19:t==='tile_house'?.20:.14;
         const shift227=curbOffset227(cell,x,y),u0=x-.5+inset+shift227.dx,u1=x+sz.w-.5-inset+shift227.dx,v0=y-.5+inset+shift227.dy,v1=y+sz.h-.5-inset+shift227.dy;
+        if(cell.pose){
+          const a=buildingPlan(x,y,sz.w,sz.h,cell.pose,cell.rot).ring;
+          const far=a.map(([p,q],i)=>{const [r,s]=a[(i+1)%4];return (s-q)*u-(r-p)*v>0;});
+          a.forEach(([p,q],i)=>{
+            const prev=far[(i+3)%4];
+            append(p+(prev?u:0),q+(prev?v:0),!i);
+            if(prev!==far[i])append(p+(far[i]?u:0),q+(far[i]?v:0));
+          });
+          g.closePath();continue;
+        }
         append(u0,v0,true);append(u0+u,v0+v);append(u1+u,v0+v);append(u1+u,v1+v);append(u1,v1);append(u0,v1);g.closePath();
       }
       for(const f of state.streetFixtures||[]){
@@ -35368,7 +35592,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function syncLayer65(){const h=layer65,b=document.getElementById('set-layer65-btn'),q=document.getElementById('set-layer65-status');if(b)b.textContent=h.failed?'DỰ PHÒNG':h.enabled?'BẬT':'TẮT';if(q)q.textContent=h.failed?'Canvas gốc · lỗi lớp nền':!h.enabled?'Canvas gốc · một lớp':h.shown?'Nền riêng · 20 Hz khi đứng yên · nhà/xe/dây chung lớp':'Nền riêng · tự dùng Canvas gốc khi xây dựng';}
   function hideLayer65(free=false){const h=layer65;if(h.shown){h.cv.style.display='none';canvas.style.position=h.oldPos;canvas.style.zIndex=h.oldZ;h.shown=false;}h.key='';h.lastT=-Infinity;if(free&&h.cv){h.cv.remove();h.cv=null;h.g=null;} }
   function setLayer65(on,persist=true){const h=layer65;hideLayer65(!on);h.enabled=!!on;h.failed=false;h.draws=h.hits=h.peak=0;if(persist){try{localStorage.setItem('phonho_layer65',on?'on':'off');}catch(_){}resetProfileWindow60();resetPerfSample51();}syncLayer65();syncPan66();}
-  function layerEligible65(){return (layer65.enabled||tyMode110)&&!layer65.failed&&!roadYardFailed&&canvas.width>0&&canvas.height>0&&canvas.width*canvas.height*4<=12*1024*1024&&(state.tool==='select'||state.tool==='lane237')&&!state.pendingTile&&!state.pendingRoads?.length&&(!state.selectedTile||tyMode110)&&!state.undergroundView&&(state.overlay==='none'||tyMode110)&&!zoneState.active&&!zoneState.queue.length&&!document.body.classList.contains('is-loading');}
+  function layerEligible65(){return (layer65.enabled||tyMode110)&&!layer65.failed&&!roadYardFailed&&canvas.width>0&&canvas.height>0&&canvas.width*canvas.height*4<=12*1024*1024&&(state.tool==='select'||state.tool==='lane237')&&!state.pendingTile&&!state.pendingRoads?.length&&(!state.selectedTile||tyMode110)&&!state.undergroundView&&(state.overlay==='none'||tyMode110)&&!zoneState.queue.length&&!document.body.classList.contains('is-loading');}
   function layerKey65(padded=false){const c=state.cam,b=getActiveBounds();return [state.tool,padded?'pan':c.x,padded?'pan':c.y,c.zoom,vw,vh,dpr,shadowCityRevision39,trafficRoadRevision38,roadBake53,b.min,b.max,Number(state.colorMode),Number(tyMode110),tyMode110?state.overlay:'none',tyMode110&&state.overlay!=='none'?state.day:0,Number(cozyLight(state.timeOfDay).night>.38),shore201.revision,gfxPreset,effectiveLevel45(),SPRITE_SCALE].join('|');}
   function drawLayer65(t){const h=layer65,layer149=mark56();
     try{
@@ -35521,7 +35745,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     ctx.globalAlpha=alpha;ctx.drawImage(cv,l.x-4,l.y-4,8,8);lod63.signalHits++;return true;
   }
   function updateLOD62(){const h=lod62,z=state.cam.zoom;
-    const eligible=h.enabled&&state.tool==='select'&&!state.undergroundView&&!utilityXray()&&!state.pendingTile&&!state.pendingRoads?.length&&state.overlay==='none'&&!zoneState.active;
+    const eligible=h.enabled&&state.tool==='select'&&!state.undergroundView&&!utilityXray()&&!state.pendingTile&&!state.pendingRoads?.length&&state.overlay==='none';
     h.far=!!(eligible&&(h.far?z<.70:z<=.60));h.hidden=0;lod63.deep=!!(lod63.enabled&&h.far&&(lod63.deep?z<.57:z<=.48));lod63.simplified=0;lod63.signalHits=0;
   }
   function keepNPC62(c){if(!lod62.far)return true;let id=lod62.ids.get(c);if(id===undefined){id=lod62.next++;lod62.ids.set(c,id);}if(id%(lod63.deep?4:2)===0)return true;lod62.hidden++;return false;}
@@ -35942,8 +36166,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     // Hover / pendingTile multi-tile footprint preview
     const previewTile = (state.tool==='forest'||movingTree165()||(state.pendingRoads && state.pendingRoads.length > 0)) ? null : (state.pendingTile || state.hoverTile);
 
-    // v119: Zone painting overlay + staked pendingQueue plots
-    if (typeof renderZoneOverlay === 'function') renderZoneOverlay(ctx);
+
 
     // v105: Pending erase preview highlights (awaiting ✓ confirm)
     if (state.tool === 'erase' && pendingEraseTiles.length > 0) {
@@ -36200,8 +36423,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
             if (!isMovingOriginCell(x, y)) {
               const _yMid = gridToIso(x + (sz.w - 1) * 0.5, y + (sz.h - 1) * 0.5);
               if (visFn(_yMid.x, _yMid.y)) {
-                drawMoveCurbBase226(targetCtx,x,y,sz.w,sz.h,cell,isNight);
-                if(BUILDINGS[cell.type]?.cat!=='special'){
+                if(!cell.pose)drawMoveCurbBase226(targetCtx,x,y,sz.w,sz.h,cell,isNight);
+                if(!cell.pose&&BUILDINGS[cell.type]?.cat!=='special'){
                   targetCtx.save();targetCtx.translate(Number(cell.visualOffsetX)||0,Number(cell.visualOffsetY)||0);
                   drawFootprintYardBase(targetCtx,x,y,sz.w,sz.h,cell.type,_ySeed,normalizeRot(cell.rot||0));targetCtx.restore();
                 }
@@ -36938,6 +37161,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(stroke201)previewWater201(ctx);
     drawUtilitySlots(ctx,isVis);
     drawPreviewOverlay(ctx, isNight);
+    if(zoneState.active&&!terrain53.capture)renderZoneOverlay();
     curvePreview215(ctx,isNight);lanes237.ghost(ctx,isNight);lanes237.paintPins381(ctx);paintErase250(ctx);paintEraseArea377(ctx);
 
     ctx.restore(); // end world transform
@@ -37009,403 +37233,418 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if (finishedAny) { recalcCity(); queueAutosave56(); }
   }
 
-  // ===== v119: ZONE PAINTING & AUTO-BUILD (Frustum-Culled, Atomic Undo, ZERO shadowBlur) =====
-  const ZONABLE_TYPES = new Set(['shop_lv1', 'shop_lv2', 'house', 'tile_house']);
-  const zoneState = {
-    active: false,
-    type: null,
-    anchor: null,
-    dragEnd: null,
-    dragging: false,
-    pointerId: null,
-    selectedRect: null,
-    previewZones: [],
-    autoTimer: 0,
-    pausedNoMoney: false,
-    warnedNoMoney: false,
-    queue: [] // [{ tx, ty, type }] kept outside state.grid so legacy localStorage save is 100% untouched
+  // Construction plans are transient. Only completed grid cells enter saves.
+  const ZONABLE_TYPES=new Set([...freeTypes,...shops192.map(row=>row[0]),'old_ktt','student_motel','factory']);
+  const zoneState={active:false,queue:[],dragging:false,mode:0,mixed:true};
+  const modeChip=document.createElement('button'),mixChip=document.createElement('button');
+  for(const b of [modeChip,mixChip]){
+    b.type='button';b.className='hud-btn';
+    b.style.cssText='display:none;min-height:34px;padding:3px 7px!important;white-space:nowrap;font-size:12px!important;touch-action:manipulation';
+    document.querySelector('.banner-actions').insertBefore(b,document.getElementById('btn-shuffle-pending'));
+  }
+  function zoneButtons(visible){
+    const z=zoneState;
+    modeChip.style.display=visible&&(z.active||ZONABLE_TYPES.has(state.tool))?'inline-flex':'none';
+    mixChip.style.display=visible&&z.active?'inline-flex':'none';
+    modeChip.textContent=['Đơn','Vùng','Dọc đường'][z.mode]+' ›';
+    modeChip.title='Đổi chế độ xây';
+    mixChip.textContent=z.mixed?'Trộn':'1 mẫu';
+    mixChip.title='Đổi giữa một mẫu và trộn mẫu';
+  }
+  modeChip.onclick=e=>{
+    e.stopPropagation();const z=zoneState;
+    if(!z.active)return enterZoneMode(state.tool);
+    if(z.mode===1){z.mode=2;resetZoneDrag();refreshZoneBanner();return;}
+    const {type,model}=z;exitZoneMode();setTool(type);
+    state.pendingBuild={...model};state.pendingRot=model.rot||0;
+    updateModeBanner(bName(type)+' · Chạm để đặt');
+  };
+  mixChip.onclick=e=>{
+    e.stopPropagation();zoneState.mixed=!zoneState.mixed;
+    recomputeZonePreview();
   };
 
-  function isTileBuildableForZone(tx, ty) {
-    if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) return false;
-    if (!vacant95(tx,ty)) return false;
-    if (typeof window.isRiverTile === 'function' && window.isRiverTile(tx, ty)) return false;
-    const t = state.terrain?.[ty]?.[tx];
-    if (t === 'water' || t === 'river') return false;
-    if (zoneState.queue.some(q => q.tx === tx && q.ty === ty)) return false;
-    return true;
-  }
-
-  function refreshZoneBanner() {
-    if (!zoneState.active) return;
-    const nm = bName(zoneState.type || 'shop_lv1');
-    const cb = document.getElementById('btn-confirm-pending');
-    if (zoneState.selectedRect) {
-      const r = zoneState.selectedRect;
-      const w = r.x1 - r.x0 + 1, h = r.y1 - r.y0 + 1;
-      const nZ = zoneState.previewZones.length;
-      const bCost = zoneState.type === 'shop_lv2' ? 120 : (BUILDINGS[zoneState.type]?.cost || 70);
-      const total = nZ * bCost;
-      if (cb) cb.disabled = (nZ === 0);
-      updateModeBanner(`Quy hoạch: ${nm} · ${w}×${h} (${nZ} ô) · ~$${total}`, true);
-    } else {
-      if (cb) cb.disabled = true;
-      updateModeBanner(`Quy hoạch: ${nm} — kéo tối đa 2×5 ô`, true);
+  // Read the existing road geometry once per planning session. No edits to roads.
+  function zoneNetwork(){
+    const nodes=new Map(),rails=new Set(metro187().cells.keys()),decks=new Map();
+    const key=(x,y)=>Math.round(x*1000)+','+Math.round(y*1000);
+    function node(x,y,r){
+      const k=key(x,y);
+      if(!nodes.has(k))nodes.set(k,{x,y,r,links:[]});
+      return nodes.get(k);
     }
-  }
-
-  function recomputeZonePreview() {
-    zoneState.previewZones = [];
-    const r = zoneState.selectedRect;
-    if (!r) return;
-    const x0 = Math.max(0, Math.min(r.x0, r.x1));
-    const x1 = Math.min(MAP_SIZE - 1, Math.max(r.x0, r.x1));
-    const y0 = Math.max(0, Math.min(r.y0, r.y1));
-    const y1 = Math.min(MAP_SIZE - 1, Math.max(r.y0, r.y1));
-
-    // Only buildable empty land tiles — NEVER create, edit, or overwrite roads or rivers!
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
-        if (isTileBuildableForZone(x, y)) zoneState.previewZones.push({ tx: x, ty: y });
+    function edge(a,b){
+      if(a===b)return;
+      a.links.push(b);b.links.push(a);
+    }
+    function rail(a,b){
+      const n=Math.max(1,Math.ceil(Math.hypot(a.tx-b.tx,a.ty-b.ty)*5));
+      for(let i=0;i<=n;i++)rails.add(Math.round(a.ty+(b.ty-a.ty)*i/n)*MAP_SIZE+Math.round(a.tx+(b.tx-a.tx)*i/n));
+    }
+    for(const a of metro187().built.values())if(a.sky){
+      if(a.curve392)a.curve392.slice(1).forEach((b,i)=>rail(a.curve392[i],b));
+      else rail(a,a);
+    }
+    const street=(x,y)=>{
+      const c=state.grid[y]?.[x];
+      return isRoadType(c?.type)&&!['highway','bridge'].includes(c.type)&&!c.base243;
+    };
+    for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++)if(street(x,y)){
+      const p=node(x,y,.5);
+      for(const [u,v] of [[1,0],[0,1],[1,1],[1,-1]]){
+        if(!street(x+u,y+v))continue;
+        if(u&&v&&!diagLink204(x,y,x+u,y+v))continue;
+        edge(p,node(x+u,y+v,.5));
       }
     }
-    refreshZoneBanner();
-  }
-
-  function enterZoneMode(type) {
-    if (!ZONABLE_TYPES.has(type)) return;
-    setTool('select');
-    state.pendingTile = null;
-    state.previewState = null;
-    zoneState.active = true;
-    zoneState.type = type;
-    zoneState.anchor = null;
-    zoneState.dragEnd = null;
-    zoneState.dragging = false;
-    zoneState.selectedRect = null;
-    zoneState.previewZones = [];
-    zoneState.warnedNoMoney = false;
-    refreshZoneBanner();
-  }
-
-  function exitZoneMode() {
-    zoneState.active = false;
-    zoneState.type = null;
-    zoneState.anchor = null;
-    zoneState.dragEnd = null;
-    zoneState.dragging = false;
-    zoneState.selectedRect = null;
-    zoneState.previewZones = [];
-    const cb = document.getElementById('btn-confirm-pending');
-    if (cb) cb.disabled = false;
-    updateModeBanner(null, false);
-  }
-
-  function confirmZonePlan() {
-    if (!zoneState.active) return;
-    const nZ = zoneState.previewZones.length;
-    if (nZ === 0) { exitZoneMode(); return; }
-
-    // Atomic Undo/Redo: 1 snapshot covers entire zone batch + money spent!
-    pushUndoSnapshot();
-
-    const bType = zoneState.type;
-    for (let i = 0; i < nZ; i++) {
-      const zp = zoneState.previewZones[i];
-      if (!isTileBuildableForZone(zp.tx, zp.ty)) continue;
-      zoneState.queue.push({ tx: zp.tx, ty: zp.ty, type: bType });
-    }
-    zoneState.autoTimer = 0.12;
-    zoneState.pausedNoMoney = false;
-    zoneState.warnedNoMoney = false;
-    if (typeof roadYardDirty !== 'undefined') roadYardDirty = true;
-
-    recalcCity();
-    saveGame();
-    playSfx('pop');
-    toast(`Đã quy hoạch ${nZ} ô — đang tự xây dần!`);
-    exitZoneMode();
-  }
-
-  function findNearestRoadRot(tx, ty) {
-    // Faces nearest adjacent road: S(+y)->0, W(-x)->1, N(-y)->2, E(+x)->3
-    const dirs = [
-      { dx: 0, dy: 1, rot: 0 },
-      { dx: -1, dy: 0, rot: 1 },
-      { dx: 0, dy: -1, rot: 2 },
-      { dx: 1, dy: 0, rot: 3 }
-    ];
-    for (let i = 0; i < dirs.length; i++) {
-      const c = state.grid[ty + dirs[i].dy]?.[tx + dirs[i].dx];
-      if (c && isRoadType(c.type)) return dirs[i].rot;
-    }
-    // Check radius 2 fallback
-    for (let r = 2; r <= 3; r++) {
-      for (let i = 0; i < dirs.length; i++) {
-        const c = state.grid[ty + dirs[i].dy * r]?.[tx + dirs[i].dx * r];
-        if (c && isRoadType(c.type)) return dirs[i].rot;
+    for(const {g,c} of curveTopology215().items){
+      if(c.base243)continue;
+      let last;
+      for(const {p} of g.nodes){
+        const q=node(...p,g.outer);if(last)edge(last,q);last=q;
       }
     }
-    return Math.floor(Math.random() * 4);
-  }
-
-  function pickNonDuplicateVariant(tx, ty, type) {
-    const maxVar = type==='tile_house'?8:(type === 'shop_lv1' || type === 'shop_lv2') ? 20 : 3;
-    const used = new Set();
-    const nbs = [[1,0],[-1,0],[0,1],[0,-1]];
-    for (let i = 0; i < nbs.length; i++) {
-      const c = state.grid[ty + nbs[i][1]]?.[tx + nbs[i][0]];
-      if (c && c.type === type && typeof c.variant === 'number') used.add(c.variant);
-    }
-    for (let tries = 0; tries < 6; tries++) {
-      const v = Math.floor(Math.random() * maxVar);
-      if (!used.has(v)) return v;
-    }
-    return Math.floor(Math.random() * maxVar);
-  }
-
-  function stepPendingZones(dt) {
-    if (!zoneState.queue.length || zoneState.pausedNoMoney) return;
-    zoneState.autoTimer -= dt;
-    if (zoneState.autoTimer > 0) return;
-    zoneState.autoTimer = 0.30; // Smooth 1 building per ~0.3s — zero frame spikes!
-
-    while (zoneState.queue.length > 0) {
-      const item = zoneState.queue[0];
-      if (!vacant95(item.tx,item.ty) || isWaterTile(item.tx,item.ty)) {
-        zoneState.queue.shift();
-        continue;
-      }
-      if(item.type==='tile_house'){
-        const x=item.tx,y=item.ty,has=(a,b)=>vacant95(a,b)&&!isWaterTile(a,b)&&zoneState.queue.some(q=>q.tx===a&&q.ty===b&&q.type==='tile_house');
-        const hor=x+1<MAP_SIZE&&has(x+1,y),ver=y+1<MAP_SIZE&&has(x,y+1);
-        let rot=findNearestRoadRot(x,y),variant=pickNonDuplicateVariant(x,y,'tile_house');
-        if((hor||ver)&&Math.random()<.45){variant=8+Math.floor(Math.random()*7);if(rot%2&&!ver)rot=0;else if(!(rot%2)&&!hor)rot=1;}
-        const sz=getBuildingFootprint('tile_house',variant,rot),cost=BUILDINGS.tile_house.cost;
-        if(state.money<cost){zoneState.pausedNoMoney=true;if(!zoneState.warnedNoMoney){zoneState.warnedNoMoney=true;toast('Tạm dừng tự xây: không đủ tiền.');}return;}
-        state.money-=cost;
-        writeFootprint(x,y,sz.w,sz.h,{type:'tile_house',rot,variant,color:variant%6,seed:((x*73856093)^(y*19349663)^(variant*83492791))>>>0,builtAt:state.day,playerBuilt:true});
-        zoneState.queue=zoneState.queue.filter(q=>!(q.tx>=x&&q.tx<x+sz.w&&q.ty>=y&&q.ty<y+sz.h));
-      }else if (item.type === 'shop_lv2') {
-        const hasQ = (x, y) => vacant95(x,y) && !isWaterTile(x,y) && zoneState.queue.some(q => q.tx === x && q.ty === y && q.type === 'shop_lv2');
-        const fitRect = (rw, rh) => {
-          for (let dy = 0; dy < rh; dy++) for (let dx = 0; dx < rw; dx++) if (!hasQ(item.tx + dx, item.ty + dy)) return false;
-          return true;
-        };
-        const fit3x2 = fitRect(3, 2);
-        const fit2x3 = fitRect(2, 3);
-        const fit2x1 = fitRect(2, 1);
-        const fit1x2 = fitRect(1, 2);
-        let pickedV = Math.floor(Math.random() * 7); // 1×1 default (v=0..6)
-        let pickedRot = findNearestRoadRot(item.tx, item.ty);
-        const rPick = Math.random();
-        if ((fit3x2 || fit2x3) && state.money >= 520 && rPick < 0.45) {
-          pickedV = 14 + Math.floor(Math.random() * 6); // 2×3 (v=14..19)
-          pickedRot = fit3x2 ? (Math.random() < 0.5 ? 0 : 2) : (Math.random() < 0.5 ? 1 : 3);
-        } else if ((fit2x1 || fit1x2) && state.money >= 230 && rPick < 0.78) {
-          pickedV = 7 + Math.floor(Math.random() * 7); // 2×1 (v=7..13)
-          if (fit2x1 && !fit1x2) pickedRot = Math.random() < 0.5 ? 0 : 2;
-          else if (fit1x2 && !fit2x1) pickedRot = Math.random() < 0.5 ? 1 : 3;
-        }
-        const meta2 = getShopLv2Meta(pickedV);
-        const fp2 = getBuildingFootprint('shop_lv2', pickedV, pickedRot);
-        if (state.money < meta2.cost) {
-          zoneState.pausedNoMoney = true;
-          if (!zoneState.warnedNoMoney) {
-            zoneState.warnedNoMoney = true;
-            toast(`Tạm dừng tự xây: không đủ $${meta2.cost} (còn ${zoneState.queue.length} ô chờ)`);
-          }
-          return;
-        }
-        state.money -= meta2.cost;
-        const occ = [];
-        for (let dy = 0; dy < fp2.h; dy++) for (let dx = 0; dx < fp2.w; dx++) occ.push(`${item.tx + dx},${item.ty + dy}`);
-        const occSet = new Set(occ);
-        zoneState.queue = zoneState.queue.filter(q => !occSet.has(`${q.tx},${q.ty}`));
-        state.grid[item.ty][item.tx] = {
-          type: 'shop_lv2', variant: pickedV, color: pickedV % 6, rot: pickedRot, w: fp2.w, h: fp2.h,
-          seed: ((item.tx * 73856093) ^ (item.ty * 19349663) ^ (pickedV * 83492791)) >>> 0
-        };
-        for (let dy = 0; dy < fp2.h; dy++) {
-          for (let dx = 0; dx < fp2.w; dx++) {
-            if (dx === 0 && dy === 0) continue;
-            state.grid[item.ty + dy][item.tx + dx] = { partOf: { x: item.tx, y: item.ty } };
+    // Index sampled deck strips by intersecting tiles, including elevated spans.
+    const lanes=[],seen=new Set();
+    if(state.lanes237.length)lanes237.extend(lanes);
+    for(const {deck259:l} of lanes){
+      if(!l||seen.has(l))continue;
+      seen.add(l);
+      const n=Math.max(1,Math.ceil(l.length*8)),s=l.s;
+      const r=diagWidths209().asphalt*(s.laneCount||1)/2+.055;
+      let prev,last;
+      for(let i=0;i<=n;i++){
+        const q=l.sample(i/n),x=q.gx,y=q.gy;
+        if(s.roadClass==='street'&&Math.abs(q.h)<.05){
+          const a=node(x,y,Math.max(.5,r));if(last)edge(last,a);last=a;
+        }else last=null;
+        if(prev&&Math.max(prev.h,q.h)>-.8){
+          const dx=x-prev.gx,dy=y-prev.gy,d=Math.hypot(dx,dy)||1,u=-dy*r/d,v=dx*r/d;
+          const poly=[[prev.gx+u,prev.gy+v],[x+u,y+v],[x-u,y-v],[prev.gx-u,prev.gy-v]];
+          for(let j=Math.round(Math.min(y,prev.gy)-r);j<=Math.round(Math.max(y,prev.gy)+r);j++)
+          for(let k=Math.round(Math.min(x,prev.gx)-r);k<=Math.round(Math.max(x,prev.gx)+r);k++){
+            if(!isInBounds(k,j))continue;
+            const id=j*MAP_SIZE+k;if(!decks.has(id))decks.set(id,[]);
+            decks.get(id).push(poly);
           }
         }
-      } else {
-        const def = BUILDINGS[item.type];
-        const cost = def?.cost || 70;
-        if (state.money < cost) {
-          zoneState.pausedNoMoney = true;
-          if (!zoneState.warnedNoMoney) {
-            zoneState.warnedNoMoney = true;
-            toast(`Tạm dừng tự xây: không đủ $${cost} (còn ${zoneState.queue.length} ô chờ)`);
-          }
-          return;
-        }
-        zoneState.queue.shift();
-        state.money -= cost;
-        const v = pickNonDuplicateVariant(item.tx, item.ty, item.type);
-        const rot = findNearestRoadRot(item.tx, item.ty);
-        state.grid[item.ty][item.tx] = {
-          type: item.type, variant: v, color: v % 6, rot,
-          seed: ((item.tx * 73856093) ^ (item.ty * 19349663) ^ (v * 83492791)) >>> 0
-        };
+        prev=q;
       }
-      const iso = gridToIso(item.tx, item.ty);
-      if (typeof spawnDust === 'function') spawnDust(iso.x, iso.y, 7);
-      playSfx('pop');
-      if (typeof roadYardDirty !== 'undefined') roadYardDirty = true;
-      recalcCity();
-      if (zoneState.queue.length === 0) saveGame();
-      break;
+    }
+    // Median-split tree supports nearest frontage queries without scanning the city.
+    function tree(items,axis='x'){
+      if(!items.length)return null;
+      items.sort((a,b)=>a[axis]-b[axis]);
+      const i=items.length>>1,next=axis==='x'?'y':'x';
+      return {p:items[i],axis,left:tree(items.slice(0,i),next),right:tree(items.slice(i+1),next)};
+    }
+    const root=tree([...nodes.values()]);
+    function nearest(x,y){
+      let best=null,d=Infinity;
+      function visit(t){
+        if(!t)return;
+        const p=t.p,f=(p.x-x)**2+(p.y-y)**2,delta=t.axis==='x'?x-p.x:y-p.y;
+        if(f<d){best=p;d=f;}
+        visit(delta<0?t.left:t.right);
+        if(delta*delta<=d)visit(delta<0?t.right:t.left);
+      }
+      visit(root);return best;
+    }
+    function frontage(x,y){
+      const p=nearest(x,y);if(!p)return null;
+      let best=p,d=(x-p.x)**2+(y-p.y)**2;
+      for(const q of p.links){
+        const u=q.x-p.x,v=q.y-p.y;
+        const t=Math.min(1,Math.max(0,((x-p.x)*u+(y-p.y)*v)/(u*u+v*v)));
+        const px=p.x+t*u,py=p.y+t*v,f=(px-x)**2+(py-y)**2;
+        if(f<d){best={x:px,y:py};d=f;}
+      }
+      return best;
+    }
+    return {nearest,frontage,fit:new Map(),rails,decks,rev:trafficRoadRevision38,grid:state.grid,ref:state.lanes237};
+  }
+
+  function zoneRoute(a,b){
+    const net=zoneState.net,start=net.nearest(a.tx,a.ty),end=net.nearest(b.tx,b.ty);
+    if(!start||Math.hypot(start.x-a.tx,start.y-a.ty)>4||Math.hypot(end.x-b.tx,end.y-b.ty)>4)return [];
+    // Cache the shortest-path tree while the end of the drag moves.
+    if(net.start!==start){
+      net.start=start;net.prev=new Map([[start,null]]);
+      const dist=new Map([[start,0]]),open=[start];
+      while(open.length){
+        const p=open.pop();
+        for(const q of p.links){
+          const d=dist.get(p)+Math.hypot(q.x-p.x,q.y-p.y);
+          if(d>=(dist.get(q)??Infinity))continue;
+          net.prev.set(q,p);dist.set(q,d);
+          let lo=0,hi=open.length;
+          while(lo<hi){const mid=(lo+hi)>>1;if(dist.get(open[mid])>d)lo=mid+1;else hi=mid;}
+          open.splice(lo,0,q);
+        }
+      }
+    }
+    if(!net.prev.has(end))return [];
+    const path=[];
+    for(let p=end;p;p=net.prev.get(p))path.push(p);
+    return path.reverse();
+  }
+
+  function zoneModel(x,y){
+    const z=zoneState,type=z.type;
+    if(!z.mixed)return z.model;
+    let n=(z.seed^Math.imul(x+1,73856093)^Math.imul(y+1,19349663))>>>0;
+    n=Math.imul(n^(n>>>16),0x45d9f3b)>>>0;
+    n=Math.imul(n^(n>>>16),0x45d9f3b)>>>0;
+    n=(n^(n>>>16))>>>0;
+    if(type.startsWith('com3_')){
+      const towers=['com3_glass','com3_hotel','com3_tech','com3_mix'];
+      const ids=shops192.map(a=>a[0]).filter(id=>towers.includes(id)===towers.includes(type)&&state.unlocked.includes(id));
+      return {type:ids[n%ids.length]||type,variant:0,seed:n%16,color:n%14};
+    }
+    const count=({shop_lv1:20,shop_lv2:20,tile_house:15,luxury_condo:10})[type]||3;
+    return {type,variant:n%count,seed:(n>>>9)%16,color:(n>>>18)%(type==='luxury_condo'?4:14)};
+  }
+  function zoneFacing(dx,dy,type){
+    const degrees=(360+Math.atan2(dx,dy)*180/Math.PI)%360;
+    const rot=Math.round(degrees/90)%4;
+    const angle=freeTypes.has(type)?(Math.round(degrees/15)*15-rot*90+360)%360:0;
+    return {rot,angle};
+  }
+  function zoneLot(x,y,m,face,offset=null){
+    const {type,variant,seed,color}=m,{rot,angle}=face;
+    const {w,h}=getBuildingFootprint(type,variant,rot);
+    const pose=freeTypes.has(type)&&(angle||offset)?{angle,dx:offset?.dx||0,dy:offset?.dy||0}:null;
+    const ring=pose?buildingPlan(x,y,w,h,pose,rot).ring:plotBox(x-.5,y-.5,x+w-.5,y+h-.5);
+    const cost=type==='shop_lv2'?getShopLv2Meta(variant).cost:BUILDINGS[type].cost;
+    return {x,y,w,h,pose,ring,cost,cell:{type,variant,seed,color,rot,playerBuilt:true,...(pose?poseFields(pose):{})}};
+  }
+  function zoneFits(lot,plan){
+    const {x,y,w,h,ring,pose,cell}=lot,{net}=zoneState;
+    if(!isInBounds(x,y)||!isInBounds(x+w-1,y+h-1))return false;
+    for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++){
+      if(plan.used.has(j*MAP_SIZE+i)||net.rails.has(j*MAP_SIZE+i))return false;
+    }
+    const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]);
+    const lo=Math.floor(Math.min(...xs)+.500001),hi=Math.floor(Math.max(...xs)+.499999);
+    const top=Math.floor(Math.min(...ys)+.500001),bottom=Math.floor(Math.max(...ys)+.499999);
+    lot.keys=[];
+    for(let j=top;j<=bottom;j++)for(let i=lo;i<=hi;i++){
+      if(!isInBounds(i,j))return false;
+      const k=j*MAP_SIZE+i;
+      if(net.rails.has(k))return false;
+      for(const poly of net.decks.get(k)||[])if(plotOverlap(ring,poly))return false;
+      for(const other of plan.byTile.get(k)||[])if(plotOverlap(ring,other))return false;
+      lot.keys.push(k);
+    }
+    const id=[x,y,w,h,cell.type,cell.rot,pose?.angle,pose?.dx,pose?.dy].join(':');
+    if(net.fit.has(id))return net.fit.get(id);
+    const ok=pose?buildingFit(x,y,w,h,cell.type,cell.rot,pose,null).ok:
+      canPlaceFootprint(x,y,w,h,cell.type,null,cell.rot).ok;
+    net.fit.set(id,ok);return ok;
+  }
+  function reserveZoneLot(plan,lot){
+    const {x,y,w,h,ring}=lot;
+    for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)plan.used.add(j*MAP_SIZE+i);
+    for(const k of lot.keys){
+      if(!plan.byTile.has(k))plan.byTile.set(k,[]);
+      plan.byTile.get(k).push(ring);
+    }
+    plan.good.push(lot);plan.total+=lot.cost;
+  }
+  function zoneArea(r,plan){
+    const z=zoneState;
+    for(let y=r.y0;y<=r.y1;y++)for(let x=r.x0;x<=r.x1;x++){
+      if(plan.used.has(y*MAP_SIZE+x))continue;
+      const model=zoneModel(x,y);
+      const choices=[model];
+      if(z.mixed&&['tile_house','shop_lv2'].includes(z.type)&&model.variant)choices.push({...model,variant:0});
+      let placed=false;
+      for(const m of choices){
+        const size=getBuildingSize(m.type,m.variant);
+        const cx=x+(size.w-1)/2,cy=y+(size.h-1)/2,q=z.net.frontage(cx,cy);
+        const f=q?zoneFacing(q.x-cx,q.y-cy,z.type):{rot:m.rot||0,angle:0};
+        const lot=zoneLot(x,y,m,f);
+        if(x+lot.w-1>r.x1||y+lot.h-1>r.y1)continue;
+        if(lot.ring.some(([i,j])=>i<r.x0-.50001||i>r.x1+.50001||j<r.y0-.50001||j>r.y1+.50001))continue;
+        if(!zoneFits(lot,plan))continue;
+        reserveZoneLot(plan,lot);placed=true;break;
+      }
+      if(!placed)plan.bad.push(plotBox(x-.5,y-.5,x+.5,y+.5));
+    }
+  }
+  function zoneStreet(plan){
+    const z=zoneState,a=z.anchor,path=zoneRoute(a,z.dragEnd);
+    plan.path=path;
+    if(!path.length){plan.hint='Kéo sát cùng một tuyến đường';return;}
+    if(path.length===1){plan.hint='Kéo dọc theo tuyến đường';return;}
+    let length=0;
+    const segments=[];
+    for(let i=1;i<path.length;i++){
+      const p=path[i-1],q=path[i],d=Math.hypot(q.x-p.x,q.y-p.y);
+      if(!d)continue;
+      segments.push({p,d,start:length,u:(q.x-p.x)/d,v:(q.y-p.y)/d});
+      length+=d;
+    }
+    if(!segments.length)return;
+    const first=segments[0],side=((a.ty-first.p.y)*first.u-(a.tx-first.p.x)*first.v)<0?-1:1;
+    let index=0;
+    for(let t=0;t<length+.01;){
+      const m=zoneModel(Math.round(t*32),z.anchor.tx+z.anchor.ty*MAP_SIZE);
+      const base=getBuildingSize(m.type,m.variant);
+      const center=t+(base.w-1)/2;
+      if(center>length+.01){plan.hint=plan.good.length?'':'Đoạn quá ngắn cho mẫu này';break;}
+      while(index+1<segments.length&&segments[index+1].start<=center)index++;
+      const {p,u,v,start}=segments[index],nx=-side*v,ny=side*u;
+      const f=zoneFacing(-nx,-ny,z.type),{w,h}=getBuildingFootprint(m.type,m.variant,f.rot);
+      const px=p.x+(center-start)*u,py=p.y+(center-start)*v;
+      let firstLot,placed=false;
+      for(const pad of [0,.18,.38,.62,.86]){
+        const reach=p.r+base.h/2+pad;
+        const cx=px+reach*nx-(w-1)/2,cy=py+reach*ny-(h-1)/2;
+        const x=Math.round(cx),y=Math.round(cy);
+        const offset=freeTypes.has(z.type)&&(f.angle||Math.abs(cx-x)+Math.abs(cy-y)>.01)?
+          {dx:Math.round((cx-x)*32)/32,dy:Math.round((cy-y)*32)/32}:null;
+        const lot=zoneLot(x,y,m,f,offset);
+        firstLot??=lot;
+        if(zoneFits(lot,plan)){reserveZoneLot(plan,lot);placed=true;break;}
+      }
+      if(!placed)plan.bad.push(firstLot.ring);
+      t+=placed?base.w:1;
     }
   }
 
-  function renderZoneOverlay(ctx) {
-    // 1. Staked pendingQueue plots waiting for auto-build
-    if (zoneState.queue.length > 0) {
-      ctx.save();
-      for (let i = 0; i < zoneState.queue.length; i++) {
-        const q = zoneState.queue[i];
-        isoFootprintPath(ctx, q.tx, q.ty, 1, 1, 0);
-        ctx.fillStyle = q.type === 'shop_lv1' ? 'rgba(123,163,194,0.22)' : 'rgba(148,194,148,0.22)';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(74,114,148,0.52)';
-        ctx.lineWidth = 0.85;
-        ctx.stroke();
-        // Tiny corner wooden stakes
-        const p = gridToIso(q.tx, q.ty);
-        ctx.fillStyle = '#8F6A4A';
-        ctx.fillRect(p.x - 1, p.y - 3, 2, 4);
-      }
-      ctx.restore();
+  function zonePaths(plan){
+    const valid=new Path2D(),blocked=new Path2D(),arrows=new Path2D(),route=new Path2D();
+    function polygon(path,ring){
+      ring.forEach(([x,y],i)=>{const p=gridToIso(x,y);if(i)path.lineTo(p.x,p.y);else path.moveTo(p.x,p.y);});
+      path.closePath();
     }
-
-    if (!zoneState.active) return;
-
-    // 2. Strict Frustum Culling using 4 viewport corners
-    const wCss = canvas.clientWidth || window.innerWidth;
-    const hCss = canvas.clientHeight || window.innerHeight;
-    const c1 = screenToTile(0, 0), c2 = screenToTile(wCss, 0);
-    const c3 = screenToTile(0, hCss), c4 = screenToTile(wCss, hCss);
-    const minX = Math.max(0, Math.min(c1.tx, c2.tx, c3.tx, c4.tx) - 2);
-    const maxX = Math.min(MAP_SIZE - 1, Math.max(c1.tx, c2.tx, c3.tx, c4.tx) + 2);
-    const minY = Math.max(0, Math.min(c1.ty, c2.ty, c3.ty, c4.ty) - 2);
-    const maxY = Math.min(MAP_SIZE - 1, Math.max(c1.ty, c2.ty, c3.ty, c4.ty) + 2);
-
-    ctx.save();
-    const isCom = zoneState.type === 'shop_lv1';
-    const baseFill = isCom ? 'rgba(123, 163, 194, 0.24)' : 'rgba(144, 192, 148, 0.24)';
-    const baseStroke = isCom ? 'rgba(74, 114, 148, 0.48)' : 'rgba(76, 128, 84, 0.48)';
-
-    // Draw buildable tiles inside frustum ONLY
-    ctx.lineWidth = 0.72;
-    ctx.fillStyle = baseFill;
-    ctx.strokeStyle = baseStroke;
-    for (let y = minY; y <= maxY; y++) {
-      for (let x = minX; x <= maxX; x++) {
-        if (!isTileBuildableForZone(x, y)) continue;
-        isoFootprintPath(ctx, x, y, 1, 1, 0);
-        ctx.fill();
-        ctx.stroke();
-      }
+    for(const lot of plan.good){
+      polygon(valid,lot.ring);
+      const {x,y,w,h,pose,cell}=lot,cx=x+(w-1)/2+(pose?.dx||0),cy=y+(h-1)/2+(pose?.dy||0);
+      const a=(cell.rot*90+(pose?.angle||0))*Math.PI/180;
+      polygon(arrows,[[.26,0],[-.13,.15],[-.13,-.15]].map(([i,j])=>[cx+i*Math.sin(a)+j*Math.cos(a),cy+i*Math.cos(a)-j*Math.sin(a)]));
     }
-
-    // Highlight selected clamped rectangle (max 2×5 or 5×2)
-    if (zoneState.previewZones.length > 0) {
-      ctx.fillStyle = isCom ? 'rgba(102, 148, 186, 0.46)' : 'rgba(116, 178, 124, 0.46)';
-      ctx.strokeStyle = isCom ? '#365E7E' : '#3A7243';
-      ctx.lineWidth = 1.3;
-      for (let i = 0; i < zoneState.previewZones.length; i++) {
-        const zp = zoneState.previewZones[i];
-        isoFootprintPath(ctx, zp.tx, zp.ty, 1, 1, 0);
-        ctx.fill();
-        ctx.stroke();
-      }
+    for(const ring of plan.bad)polygon(blocked,ring);
+    plan.path?.forEach(({x,y},i)=>{const p=gridToIso(x,y);if(i)route.lineTo(p.x,p.y);else route.moveTo(p.x,p.y);});
+    return {valid,blocked,arrows,route};
+  }
+  // Separate transparent layer, rebuilt only on selection or view changes.
+  function renderZoneOverlay(){
+    const paths=zoneState.plan?.paths;
+    if(!zoneState.active||!paths)return;
+    const z=zoneState,{x,y,zoom}=state.cam;
+    const key=[x,y,zoom,canvas.width,canvas.height,vw,vh].join('|');
+    if(z.rendered===paths&&z.view===key)return;
+    if(!z.overlay){
+      z.overlay=document.createElement('canvas');
+      z.overlay.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2';
+      z.overlay.setAttribute('aria-hidden','true');canvas.after(z.overlay);
     }
-
-    // Origin crosshair & even distance markers (2, 4, 6, 8, 10, 12, 14...) along both grid axes
-    const orig = zoneState.anchor || state.hoverTile;
-    if (orig && orig.tx >= 0 && orig.ty >= 0 && orig.tx < MAP_SIZE && orig.ty < MAP_SIZE) {
-      const op = gridToIso(orig.tx, orig.ty);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.strokeStyle = '#1C1C1A';
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.moveTo(op.x, op.y - 6); ctx.lineTo(op.x + 10, op.y); ctx.lineTo(op.x, op.y + 6); ctx.lineTo(op.x - 10, op.y); ctx.closePath();
-      ctx.fill(); ctx.stroke();
-
-      ctx.font = 'bold 10px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineWidth = 2.6;
-      ctx.strokeStyle = '#1C1C1A';
-      ctx.fillStyle = '#FFFFFF';
-
-      for (let d = 2; d <= 16; d += 2) {
-        const pts = [
-          { tx: orig.tx + d, ty: orig.ty },
-          { tx: orig.tx - d, ty: orig.ty },
-          { tx: orig.tx, ty: orig.ty + d },
-          { tx: orig.tx, ty: orig.ty - d }
-        ];
-        for (let i = 0; i < pts.length; i++) {
-          const p = pts[i];
-          if (p.tx < minX || p.tx > maxX || p.ty < minY || p.ty > maxY) continue;
-          const ip = gridToIso(p.tx, p.ty);
-          ctx.strokeText(String(d), ip.x, ip.y);
-          ctx.fillText(String(d), ip.x, ip.y);
-        }
-      }
+    const cv=z.overlay,r=Math.min(1.5,dpr);
+    const W=Math.round(vw*r),H=Math.round(vh*r);
+    if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+    const ctx=cv.getContext('2d');
+    ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,H);
+    ctx.save();ctx.setTransform(zoom*r,0,0,zoom*r,W/2-x*zoom*r,H/2-y*zoom*r);
+    ctx.lineWidth=1.4/zoom;
+    z.rendered=paths;z.view=key;
+    for(const [p,fill,stroke] of [[paths.blocked,'rgba(215,54,51,.53)','#9e3033'],[paths.valid,'rgba(52,192,112,.62)','#176940']]){
+      ctx.fillStyle=fill;ctx.strokeStyle=stroke;ctx.fill(p);ctx.stroke(p);
     }
+    ctx.fillStyle='#fffce7';ctx.fill(paths.arrows);
+    ctx.strokeStyle='#ffdc83';ctx.lineWidth=2.5/state.cam.zoom;ctx.stroke(paths.route);
     ctx.restore();
   }
-
-  // Window-level pointer listeners for unbreakable Android Chrome zone dragging
-  function updateZoneDragTo(clientX, clientY) {
-    if (!zoneState.active || !zoneState.dragging || !zoneState.anchor) return;
-    const zt = screenToTile(clientX, clientY);
-    const tx = Math.max(0, Math.min(MAP_SIZE - 1, zt.tx));
-    const ty = Math.max(0, Math.min(MAP_SIZE - 1, zt.ty));
-    const ax = zoneState.anchor.tx, ay = zoneState.anchor.ty;
-    const sx = tx >= ax ? 1 : -1;
-    const sy = ty >= ay ? 1 : -1;
-    let dxLen = Math.abs(tx - ax) + 1;
-    let dyLen = Math.abs(ty - ay) + 1;
-    if (dxLen >= dyLen) { dxLen = Math.min(dxLen, 5); dyLen = Math.min(dyLen, 2); }
-    else { dyLen = Math.min(dyLen, 5); dxLen = Math.min(dxLen, 2); }
-    const cx2 = Math.max(0, Math.min(MAP_SIZE - 1, ax + sx * (dxLen - 1)));
-    const cy2 = Math.max(0, Math.min(MAP_SIZE - 1, ay + sy * (dyLen - 1)));
-    if (!zoneState.dragEnd || zoneState.dragEnd.tx !== cx2 || zoneState.dragEnd.ty !== cy2) {
-      zoneState.dragEnd = { tx: cx2, ty: cy2 };
-      zoneState.selectedRect = { x0: Math.min(ax, cx2), y0: Math.min(ay, cy2), x1: Math.max(ax, cx2), y1: Math.max(ay, cy2) };
-      recomputeZonePreview();
+  function refreshZoneBanner(){
+    const z=zoneState,p=z.plan;
+    if(!z.active)return;
+    const n=p?.good.length||0,low=p&&p.total>state.money;
+    if(p)p.low=low;
+    const hint=z.mode===1?'Kéo từ A đến B':'Kéo bên muốn xây, dọc theo đường';
+    const text=p?(p.hint||((low?'Thiếu tiền · ':'')+n+' nhà · $'+p.total.toLocaleString('en-US')+(p.bad.length?' · '+p.bad.length+' chặn':''))):bName(z.type)+' · '+hint;
+    updateModeBanner(text,true);
+    const ok=document.getElementById('btn-confirm-pending');
+    ok.disabled=!n||!!low;ok.style.opacity=ok.disabled?'.4':'';ok.style.pointerEvents='';
+  }
+  function newZonePlan(){return {used:new Set(),byTile:new Map(),good:[],bad:[],total:0};}
+  function recomputeZonePreview(){
+    const z=zoneState;
+    if(!z.active)return;
+    if(!z.anchor)return refreshZoneBanner();
+    if(!z.net||z.net.rev!==trafficRoadRevision38||z.net.grid!==state.grid||z.net.ref!==state.lanes237)z.net=zoneNetwork();
+    const p=newZonePlan(),a=z.anchor,b=z.dragEnd;
+    if(z.mode===2)zoneStreet(p);
+    else zoneArea({x0:Math.min(a.tx,b.tx),x1:Math.max(a.tx,b.tx),y0:Math.min(a.ty,b.ty),y1:Math.max(a.ty,b.ty)},p);
+    p.paths=zonePaths(p);z.plan=p;renderZoneOverlay();refreshZoneBanner();
+  }
+  function resetZoneDrag(){
+    const z=zoneState;
+    if(z.frame)cancelAnimationFrame(z.frame);
+    z.overlay?.remove();z.overlay=null;z.rendered=null;
+    Object.assign(z,{frame:0,anchor:null,dragEnd:null,dragging:false,pointerId:null,plan:null});
+  }
+  function enterZoneMode(type){
+    if(!ZONABLE_TYPES.has(type)||!state.unlocked.includes(type))return;
+    const model={...(state.pendingTile?.previewState?.type===type?state.pendingTile.previewState:
+      state.pendingBuild?.type===type?state.pendingBuild:rollPendingBuild(type))};
+    setTool('select');closeInspector();resetZoneDrag();
+    Object.assign(zoneState,{active:true,mode:1,type,model,net:null,seed:Math.random()*0xffffffff>>>0});
+    refreshZoneBanner();
+  }
+  function exitZoneMode(){
+    resetZoneDrag();
+    Object.assign(zoneState,{active:false,mode:0,net:null,type:null,model:null});
+    updateModeBanner(null,false);
+  }
+  function confirmZonePlan(){
+    const z=zoneState,p=z.plan;
+    if(!z.active||z.dragging||!p?.good.length||!state.unlocked.includes(z.type))return;
+    if(p.good.some(l=>!state.unlocked.includes(l.cell.type)))return;
+    if(p.total>state.money){refreshZoneBanner();toast('Không đủ tiền xây cả vùng');return;}
+    // Revalidate exactly the shown lots before a single history/money transaction.
+    const check=newZonePlan();
+    z.net=zoneNetwork();
+    for(const lot of p.good){
+      if(!zoneFits(lot,check)){recomputeZonePreview();toast('Đất đã thay đổi, kiểm tra lại vùng');return;}
+      reserveZoneLot(check,lot);
+    }
+    pushUndoSnapshot(true);
+    state.money-=p.total;
+    for(const {x,y,w,h,cell} of p.good){
+      writeFootprint(x,y,w,h,{...cell,builtAt:state.day},true);
+    }
+    invalidateRoadMaskCache();
+    state.stats.totalBuilt+=p.good.length;
+    exitZoneMode();roadYardDirty=true;layer65.key='';
+    recalcCity();updateHUD();saveGame();playSfx('pop');
+    toast('Đã xây '+p.good.length+' công trình · $'+p.total.toLocaleString('en-US'));
+  }
+  function zoneTile(e){
+    const p=screenToTile(e.clientX,e.clientY);
+    const clamp=t=>Math.max(0,Math.min(MAP_SIZE-1,t));
+    return {tx:clamp(p.tx),ty:clamp(p.ty)};
+  }
+  function updateZoneDragTo(e,finish=false){
+    const z=zoneState;
+    if(!z.dragging||z.pointerId!==e.pointerId)return;
+    const b=zoneTile(e),changed=b.tx!==z.dragEnd.tx||b.ty!==z.dragEnd.ty;
+    z.dragEnd=b;
+    if(finish){
+      z.dragging=false;z.pointerId=null;
+      if(z.frame)cancelAnimationFrame(z.frame);
+      if(changed||z.frame)recomputeZonePreview();
+      z.frame=0;
+    }else if(changed&&!z.frame){
+      z.frame=requestAnimationFrame(()=>{z.frame=0;recomputeZonePreview();});
     }
   }
-  window.addEventListener('pointermove', (e) => {
-    if (zoneState.active && zoneState.dragging && e.pointerId === zoneState.pointerId) {
-      updateZoneDragTo(e.clientX, e.clientY);
-    }
+  window.addEventListener('pointercancel',e=>{
+    if(zoneState.active&&zoneState.pointerId===e.pointerId){resetZoneDrag();refreshZoneBanner();}
   });
-  window.addEventListener('pointerup', (e) => {
-    if (zoneState.active && zoneState.dragging && e.pointerId === zoneState.pointerId) {
-      zoneState.dragging = false;
-      zoneState.pointerId = null;
-      recomputeZonePreview();
-    }
-  });
-  window.addEventListener('pointercancel', (e) => {
-    // Keep selected preview region intact on OS pointercancel so user can still tap ✓ or re-drag!
-    if (zoneState.active && e.pointerId === zoneState.pointerId) {
-      zoneState.dragging = false;
-      zoneState.pointerId = null;
-      recomputeZonePreview();
-    }
-  });
-  canvas.addEventListener('touchmove', (e) => {
-    if (zoneState.active && zoneState.dragging) e.preventDefault();
-  }, { passive: false });
+  canvas.addEventListener('touchmove',e=>{
+    if(zoneState.active&&zoneState.dragging)e.preventDefault();
+  },{passive:false});
 
   // Deadline pacing: at most one present per RAF, skip missed deadlines,
   // keep fractional phase (45 on 60 Hz alternates intervals).
@@ -37516,7 +37755,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     roadSignalTime += Math.max(0,simDt);
 
     // Chu kỳ ngày/đêm & cập nhật kinh tế
-    if (typeof stepPendingZones === 'function') stepPendingZones(simDt > 0 ? simDt : rawDt * 0.6);
+    if(zoneState.active&&zoneState.plan&&zoneState.plan.low!==(state.money<zoneState.plan.total))refreshZoneBanner();
     if (simDt > 0) {
       state.timeOfDay += simDt * CONFIG.sim.dayLengthHoursRate;
       if (state.timeOfDay >= 24) state.timeOfDay -= 24;
@@ -37726,7 +37965,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         tycoonState: state.tycoonState,
       metro187: state.metro187, streetFixtures: state.streetFixtures || [],
       money: state.money,
-      ...(withPopulation135?{stockPop135:state.pop}:{})
+      ...(withPopulation135?{stockPop135:state.pop,builtCount:state.stats.totalBuilt}:{})
     });
   }
   function pushRoadUndo278(before,after,pen,price=0){
@@ -37774,6 +38013,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       state.streetFixtures = normalizeFixtures46(snap.streetFixtures);
       migrateCurbTrees167();
       if (typeof snap.money === 'number') state.money = snap.money;
+      if(Number.isFinite(snap.builtCount))state.stats.totalBuilt=snap.builtCount;
       if (Number.isFinite(snap.stockPop135)) state.pop=Math.max(0,snap.stockPop135);
       if (state.selectedTile) closeInspector();
       roadYardDirty = true;
@@ -37784,6 +38024,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     } catch (e) { /* ignore bad snapshot */ }
   }
   function doUndo() {
+    if(zoneState.active)exitZoneMode();
     if (!undoStack.length) return;
     if(swapRoadHistory278(undoStack,redoStack))return;
     redoStack.push(makeHistorySnapshot(Object.hasOwn(JSON.parse(undoStack[undoStack.length-1]),'stockPop135')));
@@ -37792,6 +38033,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     playSfx('click');
   }
   function doRedo() {
+    if(zoneState.active)exitZoneMode();
     if (!redoStack.length) return;
     if(swapRoadHistory278(redoStack,undoStack))return;
     undoStack.push(makeHistorySnapshot(Object.hasOwn(JSON.parse(redoStack[redoStack.length-1]),'stockPop135')));
@@ -37837,7 +38079,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(utility69(actualId))_placeVar=utilVariant69(_placeVar);
     if(actualId===NOIR_BANK144.id)_placeVar=Math.max(0,bankMeta145(_placeVar).id);
     const sz = getBuildingFootprint(actualId, _placeVar, rot);
-    const chk = canPlaceFootprint(tx, ty, sz.w, sz.h, actualId,null,rot);
+    const chk = lockedPreview?.pose ? buildingFit(tx,ty,sz.w,sz.h,actualId,rot,lockedPreview.pose,null) : canPlaceFootprint(tx, ty, sz.w, sz.h, actualId,null,rot);
     if (!chk.ok) {
       if (chk.reason === 'bounds') toast(state.lang === 'vi' ? 'Ngoài ranh giới! Bấm Mở rộng.' : 'Outside town border! Tap Expand.');
       else if (chk.reason === 'water') toast(state.lang === 'vi' ? 'Không thể xây đè lên mặt sông!' : 'Cannot build on the river!');
@@ -37877,6 +38119,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       : ((pSeed >>> 3) % 14);
     const dur = calcBuildDuration(actualId, pVar);
     const newCell = { type: actualId, playerBuilt: true, builtAt: state.day, w: sz.w, h: sz.h, rot, seed: pSeed, variant: pVar, color: pCol };
+    if(lockedPreview?.pose)Object.assign(newCell,poseFields(lockedPreview.pose));
     if(actualId===MELINH234)Object.assign(newCell,{anchorX:chk.anchorX,anchorY:chk.anchorY});
     if(curbCompact232(actualId))Object.assign(newCell,{curbMove226:chk.curb===true,curbDiag226:chk.diagKeys||[],curbDX227:chk.dx||0,curbDY227:chk.dy||0,curbSnap233:1});
     if(actualId===NOIR_BANK144.id)newCell.variantId=pVar;
@@ -38320,7 +38563,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const { x: ox, y: oy, cell } = orig;
     const sz = (cell.w && cell.h) ? { w: cell.w, h: cell.h } : getBuildingSize(cell.type);
     const mSeed = (typeof cell.seed === 'number') ? cell.seed : (((ox * 73856093) ^ (oy * 19349663)) >>> 0);
-    state.movingFrom = { tx: ox, ty: oy, type: cell.type, builtAt: cell.builtAt, w: sz.w, h: sz.h, rot: normalizeRot(cell.rot || 0), seed: mSeed, variant: (typeof cell.variant === 'number' ? cell.variant : undefined), color: (typeof cell.color === 'number' ? cell.color : undefined) };
+    state.movingFrom = { pose:cell.pose, tx: ox, ty: oy, type: cell.type, builtAt: cell.builtAt, w: sz.w, h: sz.h, rot: normalizeRot(cell.rot || 0), seed: mSeed, variant: (typeof cell.variant === 'number' ? cell.variant : undefined), color: (typeof cell.color === 'number' ? cell.color : undefined) };
     setTool('move');
     closeInspector();
     const nm = bName(cell.type);
@@ -38370,7 +38613,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(type===MELINH234){tx=chk.keyX;ty=chk.keyY;}
     writeFootprint(tx, ty, type===MELINH234?1:w, type===MELINH234?1:h, { ...oldCell, type, builtAt, rot: mRot, seed: mSeed, ...movedExtra,
       ...(type===MELINH234?{anchorX:chk.anchorX,anchorY:chk.anchorY}:{}),
-      curbMove226:chk.curb===true,curbDiag226:chk.diagKeys||[],curbDX227:chk.dx||0,curbDY227:chk.dy||0,curbSnap233:1,visualOffsetX:0,visualOffsetY:0 });
+      curbMove226:chk.curb===true,curbDiag226:chk.diagKeys||[],curbDX227:chk.dx||0,curbDY227:chk.dy||0,curbSnap233:1,visualOffsetX:0,visualOffsetY:0,...(state.movingFrom.pose?poseFields(state.movingFrom.pose):{pose:undefined}) });
     roadYardDirty=true;
     state.movingFrom = null;
     updateModeBanner(null, false);
@@ -38695,18 +38938,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         return;
       }
       if(tool201(state.tool)){stroke201={cells:new Map()};dragWater201(e);return;}
-      if (zoneState.active) {
-        const zt = screenToTile(e.clientX, e.clientY);
-        const ax = Math.max(0, Math.min(MAP_SIZE - 1, zt.tx));
-        const ay = Math.max(0, Math.min(MAP_SIZE - 1, zt.ty));
-        zoneState.pointerId = e.pointerId;
-        zoneState.anchor = { tx: ax, ty: ay };
-        zoneState.dragEnd = { tx: ax, ty: ay };
-        zoneState.dragging = true;
-        zoneState.selectedRect = { x0: ax, y0: ay, x1: ax, y1: ay };
-        try { canvas.setPointerCapture?.(e.pointerId); } catch (_) {}
-        recomputeZonePreview();
-        return;
+      if(zoneState.active){
+        const anchor=zoneTile(e);
+        Object.assign(zoneState,{anchor,dragEnd:anchor,dragging:true,pointerId:e.pointerId});
+        recomputeZonePreview();return;
       }
       if (isPointInPendingBuildingHitbox(e.clientX, e.clientY)) {
         isDraggingBuilding = true;
@@ -38730,6 +38965,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       if(drag187&&roadDragging){plan187=null;updateModeBanner(bName(state.tool),false);}
       stroke201=null;
       drag187=null;
+      if(zoneState.active&&zoneState.dragging){resetZoneDrag();refreshZoneBanner();}
       anchorPinch61();
       roadDragging = false;
       isDraggingBuilding = false;
@@ -38753,37 +38989,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if(stroke201&&activePointers.size===1){dragWater201(e);return;}
 
-    if (zoneState.active && zoneState.dragging && activePointers.size === 1) {
-      const zt = screenToTile(e.clientX, e.clientY);
-      const tx = Math.max(0, Math.min(MAP_SIZE - 1, zt.tx));
-      const ty = Math.max(0, Math.min(MAP_SIZE - 1, zt.ty));
-      // Strict 2×5 / 5×2 clamp preserving drag sign direction from anchor
-      const ax = zoneState.anchor.tx, ay = zoneState.anchor.ty;
-      const sx = tx >= ax ? 1 : -1;
-      const sy = ty >= ay ? 1 : -1;
-      let dxLen = Math.abs(tx - ax) + 1;
-      let dyLen = Math.abs(ty - ay) + 1;
-      if (dxLen >= dyLen) {
-        dxLen = Math.min(dxLen, 5);
-        dyLen = Math.min(dyLen, 2);
-      } else {
-        dyLen = Math.min(dyLen, 5);
-        dxLen = Math.min(dxLen, 2);
-      }
-      const cx2 = Math.max(0, Math.min(MAP_SIZE - 1, ax + sx * (dxLen - 1)));
-      const cy2 = Math.max(0, Math.min(MAP_SIZE - 1, ay + sy * (dyLen - 1)));
-      if (!zoneState.dragEnd || zoneState.dragEnd.tx !== cx2 || zoneState.dragEnd.ty !== cy2) {
-        zoneState.dragEnd = { tx: cx2, ty: cy2 };
-        zoneState.selectedRect = {
-          x0: Math.min(ax, cx2),
-          y0: Math.min(ay, cy2),
-          x1: Math.max(ax, cx2),
-          y1: Math.max(ay, cy2)
-        };
-        recomputeZonePreview();
-      }
-      return;
-    }
+    if(zoneState.active&&activePointers.size===1){updateZoneDragTo(e);return;}
 
     if (activePointers.size === 2) {
       const pts = Array.from(activePointers.values());
@@ -38831,10 +39037,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       isPanning = false;
       const liftY = e.clientY - (e.pointerType === 'touch' ? 34 : 0);
       dragBuildWorld = screenToWorld(e.clientX, liftY);
-      const { tx, ty } = mlActive235()?mlInput235(dragBuildWorld):screenToTile(e.clientX, liftY);
+      const { tx, ty } = mlActive235()?mlInput235(dragBuildWorld):dragPlot(dragBuildWorld,screenToTile(e.clientX,liftY));
       if (tx >= 0 && ty >= 0 && tx < MAP_SIZE && ty < MAP_SIZE) {
         const k = `${tx},${ty}`;
-        if (k !== dragBuildLastTile) {
+        if (k !== dragBuildLastTile || buildingDraft()) {
           dragBuildLastTile = k;
           state.pendingTile.tx = tx;
           state.pendingTile.ty = ty;
@@ -38915,14 +39121,10 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if(wasPinch61||isDragging)lanes237.clearPicker252();
     if(wasPinch61&&resumePan61())return;
     if(tool201(state.tool)&&wasSingle){if(stroke201){dragWater201(e);commitWater201();}return;}
-    if (zoneState.active && zoneState.dragging) {
-      zoneState.dragging = false;
-      recomputeZonePreview();
-      return;
-    }
+    if(zoneState.active){updateZoneDragTo(e,true);return;}
     if (isDraggingBuilding) {
       const liftY = e.clientY - (e.pointerType === 'touch' ? 34 : 0);
-      const { tx, ty } = screenToTile(e.clientX, liftY);
+      const { tx, ty } = dragPlot(screenToWorld(e.clientX,liftY),screenToTile(e.clientX,liftY));
       isDraggingBuilding = false;
       isPanning = false;
       isDragging = false;
@@ -39164,6 +39366,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   });
 
   function updateModeBanner(text, showConfirm = false) {
+    zoneButtons(!!text);
     skyButton390();
     if(state.tool==='metro_rail'&&text&&!showConfirm)text=skyMode390?(!anchor390?'1/3 Chấm đầu':railMid399||end392?'3/3 Chấm cuối':'2/3 Chấm uốn'):'Ray dải giữa';
     const b = document.getElementById('mode-banner');
@@ -39254,6 +39457,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       ? { type: _pb.type, variant: _pb.variant, color: _pb.color, rot: _pRot, seed: _pb.seed }
       : { type: tool, variant: 0, color: 0, rot: _pRot, seed: (((tx * 73856093) ^ (ty * 19349663)) >>> 0) };
     state.previewState = _previewState;
+    if(activePose(tool))_previewState.pose=activePose(tool);
     state.pendingTile = { tx, ty, tool, previewState: _previewState };
     const name = tool==='park'?parkName181(_previewState.variant):(state.lang === 'vi' && I18N.vi.bnames[tool]) || def.name || tool;
     const cost = def.cost ?? 0;
@@ -39344,7 +39548,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     state.pendingBuild = null;
     state.pendingRoads = [];
     state.roadAnchor = null;
-    if (typeof zoneState !== 'undefined' && zoneState.active && state.tool !== 'select') exitZoneMode();
+
     updateModeBanner(null, false);
     if (tool === 'move' && state.movingFrom) {
       if (!completeMove(tx, ty)) {
@@ -39384,6 +39588,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
 
   function setTool(t) {
+    if(zoneState.active)exitZoneMode();
     stroke201=null;
     railReset398(true);plan187=null;drag187=null;anchor390=end392=null;railZ395=null;railDelta397=0;skyMode390=t==='metro_rail';
     if(retiredCommercial161.has(t)||(t===NOIR_BANK144.id&&!tyMode110))t='select';
@@ -39501,7 +39706,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       });
     }
 
-    if (activeCategory === 'ind') activeCategory = 'com';
+
     const activeCatObj = CATEGORIES.find(c => c.id === activeCategory) || CATEGORIES[0];
     activeCatObj.items.forEach(id => {
       const def = BUILDINGS[id];
@@ -40445,7 +40650,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
           const oldX=Number(c.visualOffsetX)||0,oldY=Number(c.visualOffsetY)||0;
           const px=name==='Reset'?0:oldX+dx*VISUAL_NUDGE_PX,py=name==='Reset'?0:oldY+dy*VISUAL_NUDGE_PX;
           if(px===oldX&&py===oldY)return;
-          if(Math.abs(px)>VISUAL_NUDGE_LIMIT||Math.abs(py)>VISUAL_NUDGE_LIMIT){toast(state.lang==='vi'?'Đã hết khoảng vi chỉnh':'Nudge limit reached');return;}
+          if(!c.pose&&(Math.abs(px)>VISUAL_NUDGE_LIMIT||Math.abs(py)>VISUAL_NUDGE_LIMIT)){toast(state.lang==='vi'?'Đã hết khoảng vi chỉnh':'Nudge limit reached');return;}
           if(c.type===MELINH234){
             const trial={...c,visualOffsetX:px,visualOffsetY:py,mlIgnore235:{x:o.x,y:o.y}};
             const fit=mlCoreFit235(mlGeometry234(trial,o.x,o.y));
@@ -40454,10 +40659,11 @@ function trafficDrawNPC(ctx,item,ownedState=false){
             shadowCityRevision39++;roadYardDirty=true;saveGame();visualNudgeActions233();return;
           }
           const a=curbAutoOffset233(c,o.x,o.y),m=curbManual233(px,py),shift={dx:a.dx+m.dx,dy:a.dy+m.dy};
-          if(Math.hypot(shift.dx,shift.dy)>CORNER_AUTO_SHIFT_MAX+1e-6){toast(state.lang==='vi'?'Đã hết khoảng vi chỉnh':'Nudge limit reached');return;}
-          const chk=curbFit227(o.x,o.y,c.rot,{x:o.x,y:o.y},c.type,shift,sz.w,sz.h);
+          if(c.pose?Math.max(Math.abs(shift.dx),Math.abs(shift.dy))>.5:Math.hypot(shift.dx,shift.dy)>CORNER_AUTO_SHIFT_MAX+1e-6){toast(state.lang==='vi'?'Đã hết khoảng vi chỉnh':'Nudge limit reached');return;}
+          const chk=c.pose?buildingFit(o.x,o.y,sz.w,sz.h,c.type,c.rot,{...c.pose,...shift},o):curbFit227(o.x,o.y,c.rot,{x:o.x,y:o.y},c.type,shift,sz.w,sz.h);
           if(!chk.ok){toast(state.lang==='vi'?'Vướng đường hoặc công trình':'Road or building overlap');return;}
           pushUndoSnapshot();c.visualOffsetX=px;c.visualOffsetY=py;
+          if(c.pose)c.pose={...c.pose,...shift};
           curbTrial227=null;shadowCityRevision39++;roadYardDirty=true;
           saveGame();visualNudgeActions233();
         };
@@ -40760,6 +40966,14 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     if (!orig) return false;
     const { x: ox, y: oy, cell } = orig;
     if (isRoadType(cell.type)) return false;
+    if(freeTypes.has(cell.type)){
+      const p=cell.pose||{angle:0,...curbOffset227(cell,ox,oy)};
+      const pose={...p,angle:(p.angle+15)%360};
+      const fit=buildingFit(ox,oy,cell.w||1,cell.h||1,cell.type,cell.rot||0,pose,orig);
+      if(!fit.ok){toast(placementReason223(fit.reason));return false;}
+      pushUndoSnapshot();Object.assign(cell,poseFields(pose));
+      trussSites.delete(cell);invalidateRoadMaskCache();roadYardDirty=true;shadowCityRevision39++;saveGame();return true;
+    }
     const oldRot = normalizeRot(cell.rot || 0);
     const newRot = (oldRot + 1) % 4;
     const oldSz = (cell.w && cell.h) ? { w: cell.w, h: cell.h } : getBuildingFootprint(cell.type, cell.type === 'power_plant' ? null : cell.variant, oldRot);
@@ -40792,6 +41006,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
 
   function rotateActiveTarget() {
+    if(turnDraft())return;
     if(movingTree165())return;
     if (state.tool === 'move' && state.movingFrom && !isRoadType(state.movingFrom.type)) {
       const nextRot = (normalizeRot(state.movingFrom.rot || 0) + 1) % 4;
@@ -41275,7 +41490,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
 
     if (titleEl) titleEl.style.display = 'none';
     if (!drawerViewCat) drawerViewCat = 'roads';
-    if (drawerViewCat === 'ind') drawerViewCat = 'com';
+
 
     CATEGORIES.forEach(c => {
       const st = CAT_PASTEL_STYLE[c.id] || CAT_PASTEL_STYLE.roads;
