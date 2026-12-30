@@ -72,7 +72,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v405-tap-tail';
+    badge.id='build-version307';badge.textContent='v406-shoulders';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -4101,6 +4101,16 @@
         a.outs.push(lane);b.ins.push(lane);
         return lane;
       });
+      // Offset arcs have no straight-road mate. Match both reversed ends
+      // without changing routing, saved coordinates or collision widths.
+      for(const l of lanes)if(l.s.arc242&&!l.inner&&!l.s.isOffsetCurve){
+        const s=l.s,w=width(s)+.04;
+        const a=add(s.from,normal(unit(startDir244(s))),-w);
+        const b=add(s.to,normal(unit(endDir244(s))),-w);
+        const mate=nodes.get(node(b,s.h1))?.outs.find(m=>m.s.isOffsetCurve&&
+          count(m.s)===count(s)&&m.s.h1===s.h0&&dist(m.s.to,a)<.001);
+        if(mate)l.inside406=mate.inside406=-1;
+      }
       for(const n of nodes.values()){
         if(n.ins.length!==1||n.outs.length!==1)continue;
         // Shared endpoint derivatives give the full chain a common tangent.
@@ -10288,11 +10298,11 @@
         if(!l.smooth339&&!l.s.flare337)gore276(ctx,l,night);
         return;
       }
-      const lanes=count(l.s),halfLane=r/lanes;
+      const lanes=count(l.s),profile=roadSection406(l),halfLane=profile.pitch/2;
       if(!l.arrows||l.smooth339||l.approach339||l.s.rampConnector334||l.s.flare337||l.s.taper293||l.taper313)return;
       // Follow the same centerline and height interpolation on ramps and curves.
       for(const [a,q,b] of l.junction364?.arrows??l.arrows)for(let i=0;i<lanes;i++){
-        const offset=(2*i+1-lanes)*halfLane;
+        const offset=profile.offset(i+.5);
         const arrow=([x,y])=>{
           const n=normal(unit([q.hx,q.hy]));
           const p=add([q.gx,q.gy],[q.hx,q.hy],x);
@@ -10314,7 +10324,7 @@
     // The isometric projection preserves orientation. In y-down grid coordinates
     // the driver's left is minus the normal. Trace each uninterrupted stripe once.
     function roadMarks365(l){
-      const paths={},r=width(l.s)/2;
+      const paths={},r=width(l.s)/2,profile=roadSection406(l);
       for(const k of ['shoulder','edge','lane','merge','zebra','stop','gore','hatch'])paths[k]=new Path2D();
       function line(path,a,b){path.moveTo(...a);path.lineTo(...b);}
       function dash(path,a,b,d,len,on,period){
@@ -10328,11 +10338,12 @@
         const strip=(q,x)=>project(section(l,q,x),q.h);
         if(count(l.s)>1&&!a.grade365&&!b.grade365&&!l.s.rampConnector334&&!l.taper313&&
           (!(a.clear364||b.clear364)||a.main365&&b.main365))
-          for(let j=1;j<count(l.s);j++){const k=r*(2*j/count(l.s)-1);dash(paths.lane,strip(a,k),strip(b,k),d,len,.27,1.24);}
+          for(let j=1;j<count(l.s);j++){const k=profile.offset(j);dash(paths.lane,strip(a,k),strip(b,k),d,len,.27,.72);}
         for(const k of [-1,1]){
           if(l.hidden.has(k)||a.contact259?.[k]||b.contact259?.[k]||a.grade365||b.grade365)continue;
           const open=a.edge364?.[k]||b.edge364?.[k]||a.edgeOpen283?.[k]||b.edgeOpen283?.[k];
-          const x=strip(a,k*r*.82),y=strip(b,k*r*.82);
+          if(k===profile.inner)continue;
+          const boundary=k<0?profile.lo:profile.hi,x=strip(a,boundary),y=strip(b,boundary);
           if(open){
             if(a.main365&&b.main365&&a.rampSide365?.has(k))dash(paths.merge,x,y,d,len,.17,.54);
             continue;
@@ -10432,7 +10443,7 @@
       const z=state.cam.zoom,fade=clamp247((z-.44)/.45);
       for(const l of lanes){
         const p=l.marks365??=roadMarks365(l);
-        ctx.fillStyle='#747B80';ctx.fill(p.shoulder);ctx.strokeStyle='#EDE9DF';
+        ctx.fillStyle=shoulder406();ctx.fill(p.shoulder);ctx.strokeStyle='#EDE9DF';
         ctx.lineWidth=Math.max(.95,1/z);
         ctx.stroke(p.edge);
         ctx.save();ctx.lineWidth*=.78;
@@ -10728,17 +10739,18 @@
     }
     // Reserve shoulders inside the saved footprint. Opposing carriageways
     // share a median, so only the outside of each gets a stopping strip.
-    function tunnelSection386(l){
+    function roadSection406(l){
       if(l.section386)return l.section386;
-      const r=width(l.s)/2,n=count(l.s),inner=l.mate?l.inner:0;
-      const reserve=Math.min(.16,r*(inner?.54:.32));
+      const r=width(l.s)/2,n=count(l.s),inner=l.inner||l.inside406||0;
+      const reserve=inner?Math.min(.19,r*.50):Math.min(.16,r*.32);
       const lo=-r+(inner===-1?.018:reserve),hi=r-(inner===1?.018:reserve);
       const pitch=(hi-lo)/n;
       return l.section386={lo,hi,pitch,inner,offset:j=>lo+j*pitch};
     }
+    function shoulder406(){return tyMode110?'#53575a':state.colorMode?'#444f5a':'#b0b3b2';}
     function tunnelPalette386(night){
-      return night?{road:'#202938',wall:'#58636e',shoulder:'#303c4d'}:
-        {road:'#364451',wall:'#ccc5a9',shoulder:'#52606a'};
+      return {road:tyMode110?noirRoadFill116('road'):state.colorMode?'#626970':'#e0e0d8',
+        wall:night?'#58636e':'#ccc5a9',shoulder:shoulder406()};
     }
     // Cache only the palettes used in this city.
     const inks388=[
@@ -10830,7 +10842,7 @@
       const key=Number(lid340);
       if(cache[key])return cache[key];
       const shape=cache[key]={},r=width(l.s)/2;
-      const {lo,hi,pitch,inner,offset}=tunnelSection386(l);
+      const {lo,hi,pitch,inner,offset}=roadSection406(l);
       const runs=visibleTunnelRuns380(l);shape.partial=!lid340&&(l.ramp382||openRanges380(l).length>0);
       const path=(name,points,close=false)=>{
         const p=shape[name]??=new Path2D();
@@ -10889,12 +10901,24 @@
         path('opening383',rail388(-1,0).concat(b,rail388(1,0).reverse(),a),true);
       }
       if(lid340)path('mask',rows.map(q=>pt(q,-r-.10)).concat(rows.map(q=>pt(q,r+.10)).reverse()),true);
-      for(let j=1;j<count(l.s);j++)path('divider',edge(offset(j)));
+      for(let j=1;j<count(l.s);j++){
+        const k=offset(j);
+        for(let i=1;i<rows.length;i++){
+          const a=rows[i-1],b=rows[i],d=(l.phase365||0)+a.d,len=b.d-a.d;
+          if(len<=1e-8)continue;
+          const x=pt(a,k),y=pt(b,k);
+          for(let u=Math.floor(d/.72)*.72;u<d+len;u+=.72)if(u+.27>d)
+            path('divider',[mix(x,y,Math.max(0,(u-d)/len)),mix(x,y,Math.min(1,(u+.27-d)/len))]);
+        }
+      }
       for(const sign of [-1,1]){
         const k=sign*r,outer=sign*(r+.055);
         const boundary=sign<0?lo:hi;
         if(sign===inner){
-          path('median',edge(k));path('line',edge(boundary));continue;
+          const divider=edge(k);
+          for(const [i,j] of [[0,1],[rows.length-1,rows.length-2]])
+            if(Math.abs(rows[i].h)<1e-7)divider[i]=add(divider[i],unit(delta(divider[j],divider[i])),3);
+          path('median',divider);continue;
         }
         path('shoulder386',edge(k).concat(edge(boundary).reverse()),true);
         path('white386',edge(boundary));
@@ -10933,17 +10957,19 @@
         }
         path('coping',lid340?top:rail388(sign,.035));
       }
+      for(const [a,q,b] of l.arrows||[]){
+        if(q.h>=0||!rows.some(v=>dist(v.p,[q.gx,q.gy])<.18))continue;
+        const v=unit([q.hx,q.hy]);
+        for(let j=0;j<count(l.s);j++){
+          const k=offset(j+.5);
+          path('arrow',[[.18,0],[.028,.62],[.028,.205],[-.15,.16],[-.15,-.16],[.028,-.205],[.028,-.62]].map(([x,y])=>
+            project(add(add([q.gx,q.gy],v,x),normal(v),k+y*pitch/2),q.h+x*(b.h-a.h)/.38)),true);
+        }
+      }
       let next=rows[0].d+.74;
       for(const q of rows){
         if(q.d<next||rows.at(-1).d-q.d<.46)continue;
         next=q.d+2.3;
-        const v=unit(q.dir),p=q.p;
-        for(let j=0;j<count(l.s);j++){
-          const k=offset(j+.5),a=pitch*.22;
-          const at=(x,y)=>project(add(add(p,v,x),normal(v),k+y),q.h);
-          path('arrow',[at(-.012,-a),at(.05,0),at(-.012,a)]);
-          path('arrow',[at(-.08,0),at(.045,0)]);
-        }
         path('rib',[pt(q,-r),pt(q,r)]);
       }
       for(const [q,inside] of [[rows[0],rows[1]],[rows.at(-1),rows.at(-2)]]){
@@ -11132,8 +11158,9 @@
       ctx.globalAlpha=1;
       ctx.fillStyle=colors.shoulder;
       for(const s of shapes)paintShape(s,'shoulder386');
-      stroke('white386','#f4f5f1',.9);stroke('line','#f8ce69',.55);
-      stroke('divider','#f6f8fc',.65,[3,3]);stroke('arrow','#fff',.64);
+      stroke('white386',HIGHWAY_LANE_LINE_COLOR,Math.max(.95,1/state.cam.zoom));
+      stroke('divider',dashColor366(.27),.78*Math.max(.95,1/state.cam.zoom));
+      ctx.fillStyle=HIGHWAY_LANE_LINE_COLOR;for(const s of shapes)paintShape(s,'arrow');
       ctx.fillStyle=lid340?'#98a5ab':colors.wall;
       for(const s of shapes)paintShape(s,'wall');
       if(!lid340)for(const s of shapes)if(s.river385){
@@ -11150,7 +11177,10 @@
         }
         ctx.restore();
       }
-      stroke('base','#665f50',1.15);stroke('median','#acb09e',1.8);
+      stroke('base','#665f50',1.15);ctx.save();ctx.translate(0,-.5);
+      stroke('median','#E2BD75',Math.max(5.2,3.4/state.cam.zoom));
+      stroke('median','#4D5150',Math.max(3.55,1.9/state.cam.zoom));
+      stroke('median','#DCD6C9',Math.max(2.7,1.3/state.cam.zoom));ctx.restore();
       if(lid340){
         stroke('rib','#baf5ff66',.45);
         stroke('road','#acf3ff',.55,[3,3]);
@@ -12681,10 +12711,10 @@
             const p=add([q.gx,q.gy],normal(unit([q.hx,q.hy])),(lo+hi)/2);
             return {...q,gx:p[0],gy:p[1]};
           }
-          if(isBore340(s)&&!l.merge&&!l.edgeTravel283&&q.h<0){
-            const {offset,inner}=tunnelSection386(l);
+          if(!l.merge&&!l.edgeTravel283&&!l.taper313&&(l.inner||l.inside406||isBore340(s)&&q.h<0)){
+            const {offset,inner}=roadSection406(l);
             const j=Math.floor((count(s)-(inner===1?1:0))/2);
-            const shift=offset(j+.5)*clamp247(-q.h/.25);
+            const shift=offset(j+.5)*(inner?1:clamp247(-q.h/.25));
             const p=add([q.gx,q.gy],normal(unit([q.hx,q.hy])),shift);
             return {...q,gx:p[0],gy:p[1]};
           }
