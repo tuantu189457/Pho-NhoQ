@@ -200,7 +200,8 @@ window.createIslands432 = function(C, iso, treeSprite, metrics) {
       const shop=['coffee','kiosk','shop'].includes(type), tile=type==='tile';
       const floors=tile||w<.8?1:type==='tube'?3:2,H=floors*17;
       const [light,dark]=[['#f2dfb8','#ccad85'],['#f7eddb','#d2c5ae'],['#eeb398','#c88f79'],['#afcfc2','#84aa9e'],['#f5d488','#c59d69']][seed%5];
-      const glass=night?'#ffda88':'#709397';
+      // Match regular residential sprites: retain material colors and let the shared scene night grade darken them once.
+      const glass=night?'#FFE5A2':'#709397';
       // Recess the shopfront. The striped canopy reaches the parcel
       // boundary while its posts and the wall remain inside.
       const facade=shop?ring.map(([x,y])=>[p[0]+(x-p[0])*.87,p[1]+(y-p[1])*.87]):ring;
@@ -230,6 +231,7 @@ window.createIslands432 = function(C, iso, treeSprite, metrics) {
           }else for(let j=0;j<cols;j++){
             const l=(j+.2)/cols,r=(j+.8)/cols,door=!f&&!j;
             wall(a,b,z+(door?0:5),z+12,door?'#986952':glass,l,r);
+            if(door&&night)wall(a,b,z+8,z+11,glass,l+(r-l)*.18,r-(r-l)*.18);
             if(!door){
               wall(a,b,z+4,z+5,'#f6e8cb',l-.06,r+.06);
               wall(a,b,z+5,z+12,'#d8c5a3',(l+r)/2-.012,(l+r)/2+.012);
@@ -260,7 +262,8 @@ window.createIslands432 = function(C, iso, treeSprite, metrics) {
         if(floors>1){oval(0,-H-2,4,'#798e91');oval(0,-H-5,4,'#bacbce');}
       }
     }
-    if(night&&type!=='tree'){g.globalCompositeOperation='source-atop';g.fillStyle='rgba(41,43,69,.28)';g.fillRect(-X,-Y,X*2,Y+32);}
+    // Furniture retains its previous night treatment; buildings use the same scene grade as player-built houses.
+    if(night&&(type==='bench'||type==='flowers')){g.globalCompositeOperation='source-atop';g.fillStyle='rgba(41,43,69,.28)';g.fillRect(-X,-Y,X*2,Y+32);g.globalCompositeOperation='source-over';}
     return it.cached={night,image:canvas,x:center.x-X,y:center.y-Y,w:X*2,h:Y+32};
   }
   return {detect,plan,ground,sprite};
