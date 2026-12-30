@@ -72,7 +72,7 @@
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v400-metro-lock-tangent';
+    badge.id='build-version307';badge.textContent='v401-tunnel-erase';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -12767,18 +12767,31 @@
       }
       return false;
     }
+    let tunnelEraseContext401;
     function erasePick250(world,all=false){
       if(!world||state.undergroundView||eraseMode==='decor')return all?[]:null;
       let best=null;const candidates=new Map(),pad=all?HIT_RADIUS_PX/state.cam.zoom:Math.min(8,5/state.cam.zoom);
       for(const l of network().lanes){
         const r=width(l.s)/2+.045;
+        // Closed-lid cuts show the walls and portal within a hole at ground height.
+        // Use that same silhouette even when the roadway is occluded.
+        const opening=!lid340&&isBore340(l.s)?tunnelShape340(l).opening383:null;
+        const insideOpening=opening&&(tunnelEraseContext401??=document.createElement('canvas').getContext('2d'))
+          .isPointInPath(opening,world.x,world.y);
         for(let i=1;i<l.pts.length;i++){
           const a=l.pts[i-1],b=l.pts[i],p=project(a.p,a.h),q=project(b.p,b.h);
           const poly=[project(section(l,a,-r),a.h),project(section(l,b,-r),b.h),project(section(l,b,r),b.h),project(section(l,a,r),a.h)];
-          const hit=stripHit250(world,poly,p,q,pad,Math.min(3.2,Math.max(0,a.h,b.h)*rise));
+          let hit=stripHit250(world,poly,p,q,pad,Math.min(3.2,Math.max(0,a.h,b.h)*rise));
+          if(insideOpening&&Math.min(a.h,b.h)<0){
+            const groundA=project(a.p,0),groundB=project(b.p,0);
+            const groundPoly=[project(section(l,a,-r),0),project(section(l,b,-r),0),
+              project(section(l,b,r),0),project(section(l,a,r),0)];
+            const openingHit=stripHit250(world,groundPoly,groundA,groundB,pad);
+            if(openingHit?.inside)hit={...openingHit,opening:true};
+          }
           if(!hit)continue;
           const t=hit.t,h=a.h+(b.h-a.h)*t,candidate={kind:'lane',s:l.source,h,d:hit.d,inside:hit.inside,p:mix(a.p,b.p,t)};
-          if(!lid340&&h<=ROOF340)continue;
+          if(!lid340&&!hit.opening&&h<=ROOF340)continue;
           if(betterErase250(candidate,best))best=candidate;
           if(all&&(!candidates.has(candidate.s)||rank252(candidate,candidates.get(candidate.s))<0))candidates.set(candidate.s,candidate);
         }
