@@ -50427,6 +50427,16 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     _qClose.addEventListener('click', () => { ensureAudio(); playSfx('click'); _qBack.style.display = 'none'; });
     _qBack.addEventListener('click', (e) => { if (e.target === _qBack) _qBack.style.display = 'none'; });
   }
+
+  // Ckeem mayor selection: enter existing Noir mode after the loading splash.
+  if(new URLSearchParams(location.search).get('mayor')==='corrupted'){
+    const enterChosenMayor=()=>{
+      const splash=document.getElementById('pho-splash');
+      if(splash && splash.style.display!=='none'){setTimeout(enterChosenMayor,120);return;}
+      if(!tyMode110 && !tyTransitionBusy112)tyToggle110();
+    };
+    setTimeout(enterChosenMayor,150);
+  }
   // --- [HẾT 6. UI & INPUT] ---
 
 })();
@@ -50458,7 +50468,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       setTimeout(() => {
         el.style.display = 'none';
         try {
-          if (localStorage.getItem('phoNho_seenIntro') !== '1' && typeof window.showNpcIntro === 'function') {
+          if (new URLSearchParams(location.search).get('mayor')!=='corrupted' && localStorage.getItem('phoNho_seenIntro') !== '1' && typeof window.showNpcIntro === 'function') {
             window.showNpcIntro();
           }
         } catch (e) {
