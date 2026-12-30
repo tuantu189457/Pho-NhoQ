@@ -5219,7 +5219,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='Demo · Mép đường';
+    badge.id='build-version307';badge.textContent='Demo · Ô xoay';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -18591,10 +18591,22 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   function buildingPlan(x,y,w,h,pose,rot,type=null){
     const a=(modelYaw(type,pose.angle)+90*normalizeRot(rot))*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     // Old KTT retains the legacy 87% rectangular model footprint.
-    const u=(rot%2?h:w)*(type==='old_ktt'?.435:.405),v=(rot%2?w:h)*(type==='old_ktt'?.435:.425);
+    const u=(rot%2?h:w)*(type==='old_ktt'?.435:type==='chung_cu'?.445:.405),v=(rot%2?w:h)*(type==='old_ktt'?.435:type==='chung_cu'?.445:.425);
     const cx=x+(w-1)/2+pose.dx,cy=y+(h-1)/2+pose.dy;
     const point=(i,j)=>[cx+c*u*i+s*v*j,cy-s*u*i+c*v*j];
     return {point,ring:[point(-1,-1),point(1,-1),point(1,1),point(-1,1)]};
+  }
+  // One geometry for the placement fill, outline, and saved-building selection.
+  function poseFootprintPath(ctx,x,y,w,h,pose,rot,type){
+    if(!pose){isoFootprintPath(ctx,x,y,w,h,0);return;}
+    const {ring}=buildingPlan(x,y,w,h,pose,rot,type);
+    ctx.beginPath();
+    ring.forEach(([i,j],k)=>{const p=gridToIso(i,j);if(k)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);});
+    ctx.closePath();
+  }
+  function savedFootprintPath(ctx,x,y,w,h,cell){
+    const pose=cell?.pose;
+    poseFootprintPath(ctx,x,y,w,h,pose?{...pose,...curbOffset227(cell,x,y)}:null,cell?.rot||0,cell?.type);
   }
   function plotOverlap(a,b){
     for(const poly of [a,b])for(let i=0;i<poly.length;i++){
@@ -18669,7 +18681,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const b=buildingDraft();if(!b)return fallback;
     const sz=b.w?b:getBuildingFootprint(b.type,b.variant,b.rot);
     const p=curbManual233(world.x,world.y);
-    const aligned=snapHouse(b,p.dx,p.dy);
+    const aligned=state.pendingRotManual?null:snapHouse(b,p.dx,p.dy);
     if(aligned)return aligned;
     const x=p.dx-(sz.w-1)/2,y=p.dy-(sz.h-1)/2,tx=Math.round(x),ty=Math.round(y);
     if(isInBounds(tx,ty)){
@@ -22518,7 +22530,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
 
     const pRot = (state.tool === 'move' && state.movingFrom)
       ? normalizeRot(state.movingFrom.rot || 0)
-      : normalizeRot(state.pendingRot || 0);
+      : normalizeRot(state.pendingTile?.previewState?.rot ?? state.pendingRot ?? 0);
     const pVarOutline = (state.tool === 'move' && state.movingFrom)
       ? state.movingFrom.variant
       : (state.pendingTile?.previewState?.variant ?? state.pendingBuild?.variant ?? null);
@@ -22528,7 +22540,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const fit227 = (state.tool === 'move')
       ? canPlaceFootprint(tx, ty, pSz.w, pSz.h, state.movingFrom.type, { x: state.movingFrom.tx, y: state.movingFrom.ty })
       : canPlaceFootprint(tx, ty, pSz.w, pSz.h, state.tool);
-    const pose=activePose(pType),plan=pose&&buildingPlan(tx,ty,pSz.w,pSz.h,pose,pRot,pType);
+    const pose=activePose(pType);
     const canFit=fit227.ok;
     if(pType===MELINH234){
       const trial=fit227;ctx.save();ctx.globalAlpha=canFit ? .78 : .45;
@@ -22538,9 +22550,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
 
     // Viền mảnh đè nhẹ lên trên để không mất ranh ô khi bị nhà cao che
     ctx.save();
-    if(plan){
-      ctx.beginPath();plan.ring.forEach(([x,y],i)=>{const p=gridToIso(x,y);if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);});ctx.closePath();
-    }else isoFootprintPath(ctx, tx, ty, pSz.w, pSz.h, 0);
+    poseFootprintPath(ctx,tx,ty,pSz.w,pSz.h,pose,pRot,pType);
     ctx.strokeStyle = canFit ? 'rgba(79, 122, 70, 0.7)' : 'rgba(184, 88, 96, 0.85)';
     ctx.lineWidth = state.pendingTile ? 2 : 1.5;
     if (state.pendingTile) ctx.setLineDash([5, 4]);
@@ -42182,7 +42192,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
           return canPlaceFootprint(tx, ty, pSz.w, pSz.h, state.tool).ok;
         })();
         ctx.save();
-        isoFootprintPath(ctx, tx, ty, pSz.w, pSz.h, 0);
+        const plotPose=activePose(pType);
+        poseFootprintPath(ctx,tx,ty,pSz.w,pSz.h,plotPose,pRot,pType);
         if (state.tool === 'erase') {
           const _canDel = canEraseTile(tx, ty, eraseMode);
           ctx.fillStyle = _canDel ? 'rgba(240,120,120,0.38)' : 'rgba(159,179,196,0.20)';
@@ -42198,14 +42209,14 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         ctx.fill();
         ctx.lineWidth = isPending ? 2.6 : 1.9;
         ctx.stroke();
-        if(isPending&&!canFit&&BUILDINGS[pType]&&!isRoadType(pType)&&!isStreetFixture(pType)){
+        if(!plotPose&&isPending&&!canFit&&BUILDINGS[pType]&&!isRoadType(pType)&&!isStreetFixture(pType)){
           for(let dy=0;dy<pSz.h;dy++)for(let dx=0;dx<pSz.w;dx++){
             const m=state.tool==='move'?state.movingFrom:null,ignore=m?{x:m.tx,y:m.ty}:null;
             const ok=canPlaceFootprint(tx+dx,ty+dy,1,1,pType,ignore,pRot).ok;
             isoFootprintPath(ctx,tx+dx,ty+dy,1,1,.025);ctx.fillStyle=ok?'rgba(116,179,108,.42)':'rgba(214,118,124,.42)';ctx.strokeStyle=ok?'#568451':'#B85860';ctx.lineWidth=1.3;ctx.fill();ctx.stroke();
           }
         }
-        if (pSz.w > 1 || pSz.h > 1) {
+        if (!plotPose && (pSz.w > 1 || pSz.h > 1)) {
           ctx.strokeStyle = canFit ? 'rgba(255,255,255,0.65)' : 'rgba(255,235,235,0.65)';
           ctx.lineWidth = 1.0;
           for (let dx = 1; dx < pSz.w; dx++) {
@@ -42500,7 +42511,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       if(o){
         const sz=o.cell.w&&o.cell.h?{w:o.cell.w,h:o.cell.h}:getBuildingFootprint(o.cell.type,o.cell.variant,o.cell.rot||0);
         if(o.cell.type===MELINH234)mlOutline235(ctx,mlGeometry234(o.cell,o.x,o.y),'#ef4444');
-        else{ctx.save();isoFootprintPath(ctx,o.x,o.y,sz.w,sz.h,0);
+        else{ctx.save();savedFootprintPath(ctx,o.x,o.y,sz.w,sz.h,o.cell);
         ctx.fillStyle='rgba(220,38,38,0.25)';ctx.strokeStyle='#ef4444';ctx.lineWidth=2/state.cam.zoom;
         ctx.fill();ctx.stroke();ctx.restore();}
       }
@@ -43094,7 +43105,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       if (selOrig) {
         const sSz = (selOrig.cell.w && selOrig.cell.h) ? { w: selOrig.cell.w, h: selOrig.cell.h } : getBuildingSize(selOrig.cell.type);
         if(selOrig.cell.type===MELINH234)mlOutline235(ctx,mlGeometry234(selOrig.cell,selOrig.x,selOrig.y),'rgba(122,99,81,.85)');
-        else{ctx.save(); isoFootprintPath(ctx, selOrig.x, selOrig.y, sSz.w, sSz.h, 0);
+        else{ctx.save(); savedFootprintPath(ctx,selOrig.x,selOrig.y,sSz.w,sSz.h,selOrig.cell);
         ctx.strokeStyle = 'rgba(122, 99, 81, 0.85)'; ctx.lineWidth = 1.85; ctx.stroke(); ctx.restore();}
       }
     }
@@ -43106,7 +43117,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       if(mc?.type===MELINH234)mlOutline235(ctx,mlGeometry234(mc,mx,my),'rgba(90,74,63,.45)',true);
       else{
       ctx.save();
-      isoFootprintPath(ctx, mx, my, mw, mh, 0);
+      savedFootprintPath(ctx,mx,my,mw,mh,mc);
       ctx.fillStyle = 'rgba(139, 114, 92, 0.10)';
       ctx.strokeStyle = 'rgba(90, 74, 63, 0.45)';
       ctx.lineWidth = 1.5;
