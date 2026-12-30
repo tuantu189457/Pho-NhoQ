@@ -13573,7 +13573,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       return null;
     }
     function roadObstacle348(s,rows=null){
-      if(!s)return null;
+      // V414: free-placement municipal streets may overlap existing buildings.
+      // Keep the building intact and retain highway/terrain/network checks.
+      if(!s||isStreet411(s))return null;
       const memo=new Map(),N=Math.max(12,Math.min(160,Math.ceil(spanLength246(s)/.10)));
       const pts=rows||Array.from({length:N+1},(_,i)=>sourcePoint247(s,i/N));
       for(const q of pts){const hit=obstacleAt348(q.p,q.h,width(s)/2,memo);if(hit)return hit;}
