@@ -74,6 +74,14 @@ body[data-screen="home"] #home{position:fixed!important;inset:0!important;width:
 .mayor-card:disabled .mayor-status{color:#665c4d;background:#fffaf2ad;border:1px dashed var(--accent)}
 @media(orientation:landscape) and (max-height:440px){#mayorPanel{padding:7px 9px}.mayor-card{gap:3px!important}.mayor-art{height:34dvh}.mayor-desc{display:none}.mayor-status{padding:4px 2px}}
 @media(orientation:portrait){.mayor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mayor-art{height:20dvh}.mayor-card strong{font-size:14px}}
+</style><style id="ckeem-menu-motion-v05">
+#ckeemSceneFade{position:fixed;inset:0;z-index:9999;opacity:0;pointer-events:none;background:#faf5ea;transition:opacity 260ms ease-in}
+#ckeemSceneFade.active{opacity:1;pointer-events:auto}
+#ckeemSceneFade.noir{background:#201b22}
+#menuSettings .volume{margin:12px 0}
+#menuSettings output{min-width:3.2em;text-align:right}
+#mayorPanel .mayor-card:not(:disabled):active{transform:translateY(2px) scale(.98)}
+@media(prefers-reduced-motion:reduce){#ckeemSceneFade{transition:none}#mayorPanel .mayor-card:not(:disabled):active{transform:none}}
 </style></head><body data-screen="home"><div id="cheemsIntro" role="dialog" aria-modal="true" aria-label="Ckeem City intro"><canvas aria-hidden="true"></canvas><button type="button">Skip ›</button></div><div id="menuShell"><section id="home" aria-label="Ckeem City main menu"><svg class="scene" data-scene="grounded-v03" viewBox="0 0 1400 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
 <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#bedbe4"/><stop offset="1" stop-color="#f5e8ce"/></linearGradient></defs>
 <rect width="1400" height="720" fill="url(#sky)"/><circle cx="1255" cy="107" r="49" fill="#f4d78e"/>
@@ -101,7 +109,7 @@ body[data-screen="home"] #home{position:fixed!important;inset:0!important;width:
 <label class="slider">Gồ ghề<input id="rough" type="range" min="0" max="100" value="45"><output id="roughV"></output></label>
 <label class="slider">Cây trên núi<input id="trees" type="range" min="0" max="100" value="35"><output id="treesV"></output></label>
 </div><p id="info"></p></section><aside class="preview"><strong>BẢN ĐỒ XEM TRƯỚC</strong><canvas id="preview" width="48" height="48" aria-label="Xem trước địa hình bản đồ"></canvas><div class="legend"><span style="--c:#8fbc6d">Đất phẳng</span><span style="--c:#859482">Đồi núi</span><span style="--c:#d4dccb">Đỉnh cao</span><span style="--c:#719fb5">Nước</span></div><small id="area" style="color:#b9c8bc"></small></aside></div>
-<footer><span id="note" aria-live="polite"></span><button type="button" id="start" class="primary">Tạo thành phố →</button></footer><details id="savedPanel"><summary>Thành phố đã lưu</summary><div id="saved"></div></details></main><section id="extraPanel" hidden><header><h1 id="extraTitle"></h1><button class="back-home" type="button">‹ Back</button></header><div id="loadList"></div><div id="menuSettings" hidden><label class="volume" for="menuMusic">Music volume <input id="menuMusic" type="range" min="0" max="100" value="70"><output id="menuMusicValue">70%</output></label><p>More settings are available in the city.</p><p>Ckeem City · Alpha v0.1</p></div></section></div>
+<footer><span id="note" aria-live="polite"></span><button type="button" id="start" class="primary">Tạo thành phố →</button></footer><details id="savedPanel"><summary>Thành phố đã lưu</summary><div id="saved"></div></details></main><section id="extraPanel" hidden><header><h1 id="extraTitle"></h1><button class="back-home" type="button">‹ Back</button></header><div id="loadList"></div><div id="menuSettings" hidden><label class="volume" for="menuMusic">Music volume <input id="menuMusic" type="range" min="0" max="100" value="70"><output id="menuMusicValue">70%</output></label><label class="volume" for="menuSfx">Menu sound effects <input id="menuSfx" type="range" min="0" max="100" value="55"><output id="menuSfxValue">55%</output></label><p>More settings are available in the city.</p><p>Ckeem City · Alpha v0.1</p></div></section></div>
 <script>
 (()=>{'use strict';
 function mountainField379(n,seed,density,maxHeight,rough){
@@ -156,7 +164,65 @@ const bounded=(v,d,lo,hi)=>v!==''&&Number.isFinite(Number(v))?Math.max(lo,Math.m
 function options(){return {size:Number($('size').value),terrain:$('terrain').value,seed:bounded($('seed').value,1484793828,0,4294967295),density:Number($('density').value),height:Number($('height').value),rough:Number($('rough').value),trees:Number($('trees').value)};}
 function key(o){return base+'_world378_'+o.size+'_'+o.terrain+(mountain(o.terrain)?'_ridge472_'+[o.seed,o.density,o.height,o.rough,o.trees].join('_'):'');}
 function has(k){try{return !!localStorage.getItem(k)}catch(_){return false}}
-let selectedMayor='honest';function go(o,mayor=o.mayor||'honest'){mayor=mayor==='corrupted'?'corrupted':'honest';try{localStorage.setItem('ckeem_last_city',JSON.stringify({...o,mayor}))}catch(_){}const u=new URL('index.html',location.href);u.searchParams.set('v','472');u.searchParams.set('world',String(o.size));u.searchParams.set('mayor',mayor);if(o.terrain){u.searchParams.set('terrain',o.terrain);if(mountain(o.terrain))for(const k of ['seed','density','height','rough','trees'])u.searchParams.set(k,String(o[k]));}location.assign(u.href);}
+const reducedMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+let menuAudio=null, menuVolume=55, sceneBusy=false, sceneTimer=0, panelAnimation=null;
+try{const v=localStorage.getItem('ckeem_menu_sfx_v05');if(v!==null&&Number.isFinite(+v))menuVolume=Math.max(0,Math.min(100,+v));}catch(_){}
+const fade=document.createElement('div');fade.id='ckeemSceneFade';fade.setAttribute('aria-hidden','true');document.body.append(fade);
+function menuSound(kind){
+  if(!menuVolume||document.hidden)return;
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+    if(!menuAudio||menuAudio.state==='closed')menuAudio=new AC();
+    const a=menuAudio;if(a.state==='suspended')a.resume().catch(()=>{});
+    const t=a.currentTime,vol=menuVolume/100;
+    function tone(f,end,delay,duration,amp,type='sine'){
+      const o=a.createOscillator(),g=a.createGain(),at=t+delay;
+      o.type=type;o.frequency.setValueAtTime(f,at);o.frequency.exponentialRampToValueAtTime(end,at+duration);
+      g.gain.setValueAtTime(.0001,at);g.gain.exponentialRampToValueAtTime(Math.max(.0002,amp*vol),at+.009);g.gain.exponentialRampToValueAtTime(.0001,at+duration);
+      o.connect(g);g.connect(a.destination);o.start(at);o.stop(at+duration+.012);o.onended=()=>{o.disconnect();g.disconnect()};
+    }
+    switch(kind){
+      case 'honest':tone(523,523,0,.13,.065,'triangle');tone(659,659,.07,.15,.05);tone(784,784,.14,.19,.045);break;
+      case 'corrupted':tone(145,75,0,.24,.09,'triangle');tone(220,110,.045,.22,.035);break;
+      case 'enter':tone(330,330,0,.15,.06,'triangle');tone(440,440,.065,.18,.055);tone(660,660,.13,.22,.045);break;
+      case 'enterNoir':tone(120,52,0,.27,.10,'triangle');tone(180,90,.05,.24,.035);break;
+      case 'back':tone(475,320,0,.11,.055,'triangle');break;
+      case 'open':tone(360,520,0,.11,.06,'triangle');tone(650,720,.065,.08,.03);break;
+      case 'skip':tone(620,410,0,.13,.045);break;
+      default:tone(510,390,0,.065,.05,'triangle');
+    }
+  }catch(_){}
+}
+function animateScreen(name,previous){
+  if(panelAnimation){panelAnimation.cancel();panelAnimation=null;}
+  if(reducedMotion()||previous===name)return;
+  const panel=$(name==='home'?'home':name==='mayors'?'mayorPanel':name==='new'?'worldSetup':'extraPanel');
+  if(!panel||!panel.animate)return;
+  const from=name==='home'?{opacity:.25}:{opacity:0,transform:'translateY(9px) scale(.992)'};
+  const to=name==='home'?{opacity:1}:{opacity:1,transform:'translateY(0) scale(1)'};
+  panelAnimation=panel.animate([from,to],{duration:220,easing:'cubic-bezier(.2,.75,.25,1)'});
+}
+function navigateCity(u,mayor){
+  if(sceneBusy)return;sceneBusy=true;
+  menuSound(mayor==='corrupted'?'enterNoir':'enter');
+  if(reducedMotion()){location.assign(u.href);return;}
+  fade.classList.toggle('noir',mayor==='corrupted');fade.classList.add('active');
+  $('menuShell').inert=true;
+  sceneTimer=setTimeout(()=>location.assign(u.href),275);
+}
+window.addEventListener('pageshow',e=>{if(e.persisted){clearTimeout(sceneTimer);sceneBusy=false;fade.classList.remove('active','noir');if(!$('cheemsIntro'))$('menuShell').inert=false;}});
+document.addEventListener('click',e=>{
+  const b=e.target.closest?.('button');if(!b||b.disabled||sceneBusy)return;
+  if(b.closest('#cheemsIntro')){menuSound('skip');return;}
+  if(b.id==='start'||b.id==='legacy'||b.id==='homeContinue'||b.closest('#saved,#loadList'))return;
+  if(b.dataset.mayor){menuSound(b.dataset.mayor);return;}
+  menuSound(b.classList.contains('back-home')?'back':/^home(New|Load|Settings)$/.test(b.id)?'open':'click');
+},true);
+document.addEventListener('change',e=>{if(e.target.matches('#worldSetup select'))menuSound('click');});
+$('menuSfx').value=String(menuVolume);$('menuSfxValue').value=menuVolume+'%';
+$('menuSfx').oninput=()=>{menuVolume=+$('menuSfx').value;$('menuSfxValue').value=menuVolume+'%';try{localStorage.setItem('ckeem_menu_sfx_v05',String(menuVolume))}catch(_){}};
+$('menuSfx').onchange=()=>menuSound('click');
+let selectedMayor='honest';function go(o,mayor=o.mayor||'honest'){mayor=mayor==='corrupted'?'corrupted':'honest';try{localStorage.setItem('ckeem_last_city',JSON.stringify({...o,mayor}))}catch(_){}const u=new URL('index.html',location.href);u.searchParams.set('v','472');u.searchParams.set('world',String(o.size));u.searchParams.set('mayor',mayor);if(o.terrain){u.searchParams.set('terrain',o.terrain);if(mountain(o.terrain))for(const k of ['seed','density','height','rough','trees'])u.searchParams.set(k,String(o[k]));}navigateCity(u,mayor);}
 function draw(o){const n=o.size,c=$('preview');c.width=c.height=n;const g=c.getContext('2d'),img=g.createImageData(n,n),mount=mountain(o.terrain)?mountainField379(n,o.seed,o.density,o.height,o.rough):null;let blocked=0;
 for(let y=0;y<n;y++)for(let x=0;x<n;x++){let rgb=[143,188,109];if(o.terrain==='river'){const cx=Math.round(n*11/32+Math.sin(y*.24)*2.2+Math.cos(y*.11)*1.1);if(x===cx||x===cx+1)rgb=[113,159,181];}if(mount&&mount.blocked[y*n+x]){blocked++;const a=mount.at(x,y),b=mount.at(x+1,y),d=mount.at(x,y+1),h=(a+b+d+mount.at(x+1,y+1))/4,r=Math.max(0,Math.min(1,(h-5)/9)),s=Math.max(0,Math.min(1,(h-13)/4)),shade=Math.max(.75,Math.min(1.15,1+(b-a-(d-a))*.065));rgb=[117+r*34+s*73,165-r*29+s*90,92+r*36+s*96].map(v=>v*shade);}img.data.set([...rgb,255],(y*n+x)*4);}
 g.putImageData(img,0,0);$('area').textContent=n*n+' ô'+(mount?' · '+Math.round((n*n-blocked)/(n*n)*100)+'% đất phẳng':'');}
@@ -164,7 +230,7 @@ let frame=0;
 function sync(){const o=options();$('mountains').hidden=!mountain(o.terrain);$('seed').disabled=$('dice').disabled=!mountain(o.terrain);for(const k of ['density','rough','trees','height'])$(k+'V').value=o[k]+(k==='height'?'':'%');const exists=has(key(o));$('start').textContent=exists?'Tiếp tục →':'Tạo thành phố →';$('info').textContent=mountain(o.terrain)?'Dãy núi nối liền ven bản đồ, chừa đất phẳng ở giữa. Núi chưa xây đường trực tiếp được.':'Bản đồ phẳng hoặc sông theo mẫu hiện tại.';$('note').textContent=exists?'Đã có thành phố ở cấu hình này. Tiến độ được giữ nguyên.':'Mỗi cấu hình có save riêng · Vốn $999.999.';cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>draw(o));}
 let availableCities=[];function saved(){const root=$('saved');root.replaceChildren();let list=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!k||!k.startsWith(base+'_world378_'))continue;const a=k.slice((base+'_world378_').length).split('_'),size=Number(a[0]),terrain=a[1];if(!sizes.includes(size)||!Object.hasOwn(labels,terrain))continue;const o={size,terrain};if(mountain(terrain)){if(a.length!==8||a[2]!=='ridge472'||a.slice(3).some(v=>!/^\d+$/.test(v)))continue;[o.seed,o.density,o.height,o.rough,o.trees]=a.slice(3).map(Number);}else if(a.length!==2)continue;if(key(o)===k)list.push(o);}}catch(_){}availableCities=list.slice();if(has(base))availableCities.unshift({size:'legacy'});for(const o of list){const b=document.createElement('button');b.type='button';b.textContent=o.size+'×'+o.size+' · '+labels[o.terrain]+(mountain(o.terrain)?' · '+o.seed+' · H'+o.height:'');b.onclick=()=>go(o);root.append(b);}if(!list.length)root.textContent='Chưa có thành phố mới được lưu.';}
 $('legacy').onclick=()=>go({size:'legacy'},selectedMayor);$('legacy').textContent=has(base)?'Tiếp tục map cũ':'Map cổ điển';$('start').onclick=()=>go(options(),selectedMayor);$('dice').onclick=()=>{$('seed').value=String(Math.floor(Math.random()*4294967296));sync()};$('terrain').onchange=()=>{$('height').value=$('terrain').value==='hills'?6:16;sync()};for(const k of ['seed','size','density','height','rough','trees'])$(k).addEventListener('input',sync);$('seed').addEventListener('change',()=>{$('seed').value=options().seed;sync()});saved();sync();
-function screen(name){document.body.dataset.screen=name;$('home').hidden=name!=='home';$('worldSetup').hidden=name!=='new';$('mayorPanel').hidden=name!=='mayors';$('extraPanel').hidden=name!=='load'&&name!=='settings';$('loadList').hidden=name!=='load';$('menuSettings').hidden=name!=='settings';$('extraTitle').textContent=name==='load'?'Load City':'Settings';if(name==='new')sync();window.scrollTo(0,0)}
+function screen(name){if(sceneBusy)return;const previous=document.body.dataset.screen;document.body.dataset.screen=name;$('home').hidden=name!=='home';$('worldSetup').hidden=name!=='new';$('mayorPanel').hidden=name!=='mayors';$('extraPanel').hidden=name!=='load'&&name!=='settings';$('loadList').hidden=name!=='load';$('menuSettings').hidden=name!=='settings';$('extraTitle').textContent=name==='load'?'Load City':'Settings';if(name==='new')sync();window.scrollTo(0,0);animateScreen(name,previous)}
 function lastCity(){try{const last=JSON.parse(localStorage.getItem('ckeem_last_city'));if(last&&availableCities.some(o=>o.size===last.size&&(o.size==='legacy'||key(o)===key(last))))return last}catch(_){}return availableCities[0]||null}
 $('homeContinue').disabled=!lastCity();
 $('homeContinue').onclick=()=>{const o=lastCity();if(o)go(o)};
@@ -174,14 +240,14 @@ $('homeLoad').onclick=()=>{saved();const root=$('loadList');root.replaceChildren
 $('homeSettings').onclick=()=>{try{const v=localStorage.getItem('pho_bgm79');if(v!==null&&Number.isFinite(+v))$('menuMusic').value=Math.max(0,Math.min(100,+v))}catch(_){}$('menuMusicValue').value=$('menuMusic').value+'%';screen('settings')};
 $('menuMusic').oninput=()=>{$('menuMusicValue').value=$('menuMusic').value+'%';try{localStorage.setItem('pho_bgm79',$('menuMusic').value)}catch(_){}};
 document.querySelectorAll('.back-home').forEach(b=>b.onclick=()=>screen(b.id==='backMayors'?'mayors':'home'));
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('cheemsIntro'))screen('home')});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('cheemsIntro')&&!sceneBusy){if(document.body.dataset.screen!=='home')menuSound('back');screen('home')}});
 })();
 </script><script id="cheems-intro-js">
 (()=>{'use strict';
 const layer=document.getElementById('cheemsIntro'),menu=document.getElementById('menuShell'),canvas=layer.querySelector('canvas'),g=canvas.getContext('2d'),skip=layer.querySelector('button'),dog=new Image();
 let raf=0,watchdog=0,done=false,w=0,h=0,dpr=1,start=null;
 const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
-function finish(){if(done)return;done=true;cancelAnimationFrame(raf);clearTimeout(watchdog);window.removeEventListener('resize',resize);document.removeEventListener('keydown',key);layer.remove();menu.inert=false;}
+function finish(){if(done)return;done=true;cancelAnimationFrame(raf);clearTimeout(watchdog);window.removeEventListener('resize',resize);document.removeEventListener('keydown',key);layer.remove();menu.inert=false;if(!matchMedia('(prefers-reduced-motion: reduce)').matches){const home=document.getElementById('home');if(home?.animate)home.animate([{opacity:.7},{opacity:1}],{duration:240,easing:'ease-out'});}}
 function key(e){if(e.key==='Escape')finish();}
 function resize(){const rect=layer.getBoundingClientRect();w=rect.width;h=rect.height;dpr=Math.min(1.5,window.devicePixelRatio||1);canvas.width=Math.max(1,Math.round(w*dpr));canvas.height=Math.max(1,Math.round(h*dpr));}
 if(!g||matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return;}
