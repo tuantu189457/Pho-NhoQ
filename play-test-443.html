@@ -1,6 +1,7 @@
 <!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Phố Nhỏ V443 · thử tối ưu</title><style>body{font:16px system-ui;background:#f8f3e4;color:#385849;display:grid;place-items:center;min-height:90vh;text-align:center;padding:20px}a{color:#385849}</style><main id="load443">Đang tải game chính · V443…<p><a href="index.html?world=legacy">Về bản chính</a></p></main><script>
 function patch443(html,engine){
  function one(a,b){const i=html.indexOf(a);if(i<0||html.indexOf(a,i+a.length)>=0)throw Error("Không khớp mã gốc: "+a.slice(0,90));html=html.slice(0,i)+b+html.slice(i+a.length)}
+ one("js/islands432.js?v=432","js/islands432.js?v=443-nightfix-436b94c");
  one("badge.textContent='V433 · Phố Nhỏ'","badge.textContent='V443 · Thử cache'");
  one("const SAVE_KEY=CONFIG.saveKey+(hnTest430?'_sidewalk430':skylineShowcase175?'_skyline175':customWorld378?'_world378_'+worldSize378+'_'+worldTerrain378+mountainKey379:'');","const SAVE_BASE443=CONFIG.saveKey+(hnTest430?'_sidewalk430':skylineShowcase175?'_skyline175':customWorld378?'_world378_'+worldSize378+'_'+worldTerrain378+mountainKey379:'');\n  const SAVE_KEY=SAVE_BASE443+'_test443';\n  try{if(!localStorage.getItem(SAVE_KEY)){const original=localStorage.getItem(SAVE_BASE443);if(original)localStorage.setItem(SAVE_KEY,original)}}catch(_){}");
  one("  function drawLayer65(t){const h=layer65,layer149=mark56();",engine+"\n  function drawLayer65(t){const h=layer65,layer149=mark56();");
