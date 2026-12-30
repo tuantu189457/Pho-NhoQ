@@ -5220,7 +5220,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V425 · Phố Việt test';
+    badge.id='build-version307';badge.textContent='V426 · Lấp đảo thực';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -43835,7 +43835,154 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   function triPath(g,ring){g.beginPath();ring.forEach((q,i)=>{const p=gridToIso(...q);if(i)g.lineTo(p.x,p.y);else g.moveTo(p.x,p.y);});g.closePath();}
   function triFill(g,ring,color){triPath(g,ring);g.fillStyle=color;g.fill();}
   function triStroke(g,ring,color,width){triPath(g,ring);g.strokeStyle=color;g.lineWidth=width;g.stroke();}
+  // V426: actual road-union fallback. Closed land is detected independently
+  // of centreline connectivity and corner counting, on a cached world mask.
+  let triGroundMask426=null;
+  function triMaskIslands426(net){
+    if(triGroundMask426?.net===net)return triGroundMask426.items;
+    const R=20,N=MAP_SIZE*R,cv=document.createElement('canvas');cv.width=cv.height=N;
+    const c=cv.getContext('2d',{willReadFrequently:true});
+    c.setTransform(R,0,0,R,R*.5,R*.5);
+    c.fillStyle='#000';c.strokeStyle='#000';c.lineWidth=.036;c.lineJoin='round';
+    function poly(p){
+      if(p.length<3)return;
+      c.beginPath();c.moveTo(...p[0]);for(let i=1;i<p.length;i++)c.lineTo(...p[i]);c.closePath();c.fill();c.stroke();
+    }
+    for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
+      const cell=state.grid[y]?.[x];
+      if(!isRoadType(cell?.type)||['highway','bridge'].includes(cell.type)||cell.base243)continue;
+      c.fillRect(x-.5,y-.5,1,1);
+      for(const [dx,dy] of [[1,1],[1,-1]])if(diagNeighbor204(x,y,x+dx,y+dy)){
+        const b=state.grid[y+dy]?.[x+dx];
+        if(!isRoadType(b?.type)||['highway','bridge'].includes(b.type)||b.base243)continue;
+        const u=-dy*Math.SQRT1_2*.5,v=dx*Math.SQRT1_2*.5;
+        poly([[x+u,y+v],[x+dx+u,y+dy+v],[x+dx-u,y+dy-v],[x-u,y-v]]);
+      }
+    }
+    for(const {g} of townPaths()){
+      for(const p of stripFaces(g,g.outer))poly(p);
+      for(const p of curveCaps219(g,g.outer))poly(p);
+    }
+    const rgba=c.getImageData(0,0,N,N).data,mask=new Uint8Array(N*N),queue=new Int32Array(N*N);
+    for(let i=0;i<mask.length;i++)if(rgba[i*4+3]>35)mask[i]=1;
+    cv.width=cv.height=1;
+    const items=[],known=triNetFaces(net);
+    const at=(x,y)=>[(x+.5)/R-.5,(y+.5)/R-.5];
+    for(let start=0;start<mask.length;start++){
+      if(mask[start])continue;
+      let head=0,tail=1,x0=N,y0=N,x1=0,y1=0,outside=false;
+      mask[start]=2;queue[0]=start;
+      while(head<tail){
+        const k=queue[head++],x=k%N,y=(k/N)|0;
+        if(!x||!y||x===N-1||y===N-1)outside=true;
+        x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+        // Eight-connected land: an open corner must not become an island.
+        for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+          if(!dx&&!dy)continue;
+          const a=x+dx,b=y+dy;if(a<0||b<0||a>=N||b>=N)continue;
+          const id=b*N+a;if(!mask[id]){mask[id]=2;queue[tail++]=id;}
+        }
+      }
+      const w=x1-x0+1,h=y1-y0+1,area=tail/(R*R);
+      if(outside||area<.10||area>48||Math.max(w,h)>R*14)continue;
+      // Reject ordinary rectangular blocks, including rotated rectangles,
+      // using the tightest sampled oriented bounding rectangle.
+      let bestBox=Infinity;
+      for(let angle=0;angle<Math.PI/2;angle+=Math.PI/36){
+        const u=Math.cos(angle),v=Math.sin(angle);
+        let a=Infinity,b=-Infinity,d=Infinity,e=-Infinity;
+        for(let i=0;i<tail;i++){
+          const k=queue[i],x=k%N,y=(k/N)|0,p=x*u+y*v,q=-x*v+y*u;
+          a=Math.min(a,p);b=Math.max(b,p);d=Math.min(d,q);e=Math.max(e,q);
+        }
+        bestBox=Math.min(bestBox,(b-a+1)*(e-d+1));
+      }
+      if(tail/bestBox>.82)continue;
+      let wet=false,covered=0;
+      const rows=new Map(),cells=new Set();
+      for(let i=0;i<tail;i++){
+        const k=queue[i],x=k%N,y=(k/N)|0,p=at(x,y),tx=Math.round(p[0]),ty=Math.round(p[1]);
+        if(isWaterTile(tx,ty)||isMountainTile379(tx,ty)||net.rails.has(ty*MAP_SIZE+tx)){wet=true;break;}
+        if(known.some(f=>triInside(p,f.edge)))covered++;
+        if(!rows.has(y))rows.set(y,[]);rows.get(y).push(x);cells.add(k);
+      }
+      if(wet||covered>tail*.65)continue;
+      const runs=[];
+      for(const [y,xs] of rows){
+        xs.sort((a,b)=>a-b);let a=xs[0],b=a;
+        const emit=()=>runs.push([a/R-.5,y/R-.5,(b+1)/R-.5,(y+1)/R-.5]);
+        for(let i=1;i<xs.length;i++){if(xs[i]===b+1)b=xs[i];else{emit();a=b=xs[i];}}emit();
+      }
+      const props=[],box=[x0/R-.5,y0/R-.5,(x1+1)/R-.5,(y1+1)/R-.5];
+      // Interior candidates only; building clearance is checked at paint time.
+      for(let y=y0+3;y<=y1-3;y+=4)for(let x=x0+3;x<=x1-3;x+=4){
+        if(!cells.has(y*N+x))continue;
+        let d=0;
+        for(let r=1;r<=8;r++){
+          let ok=true;
+          for(let j=-r;j<=r&&ok;j++)for(let i=-r;i<=r;i++)if(!cells.has((y+j)*N+x+i)){ok=false;break;}
+          if(!ok)break;d=r;
+        }
+        if(d>=3)props.push({p:at(x,y),d:d/R,seed:(Math.imul(x,73856093)^Math.imul(y,19349663))>>>0});
+      }
+      props.sort((a,b)=>b.d-a.d||a.seed-b.seed);
+      items.push({runs,box,props,area});
+    }
+    triGroundMask426={net,items};return items;
+  }
+  function triMaskPath426(g,runs,pad=0){
+    g.beginPath();
+    for(const [a,b,c,d] of runs){
+      const p=gridToIso(a-pad,b-pad),q=gridToIso(c+pad,b-pad),r=gridToIso(c+pad,d+pad),s=gridToIso(a-pad,d+pad);
+      g.moveTo(p.x,p.y);g.lineTo(q.x,q.y);g.lineTo(r.x,r.y);g.lineTo(s.x,s.y);g.closePath();
+    }
+  }
+  function triDrawMask426(g,night,debug=false){
+    const net=zoneNetwork(),items=triMaskIslands426(net);
+    if(!items.length)return;
+    const homes=[];
+    for(const {x,y} of occupiedCells56()){
+      const c=state.grid[y]?.[x];if(!c||c.partOf||isRoadType(c.type)||canClearNatural95(c)||!BUILDINGS[c.type])continue;
+      const w=c.w||1,h=c.h||1,shift=curbOffset227(c,x,y);
+      const ring=c.pose?buildingPlan(x,y,w,h,{...c.pose,...shift},c.rot||0,c.type).ring:plotBox(x-.5+shift.dx,y-.5+shift.dy,x+w-.5+shift.dx,y+h-.5+shift.dy);
+      homes.push({ring,box:triBox(ring)});
+    }
+    for(const item of items){
+      const {runs,box,props}=item,[x0,y0,x1,y1]=box;
+      g.save();
+      if(debug){
+        triMaskPath426(g,runs);g.fillStyle='rgba(39,185,232,.30)';g.fill();
+        const p=gridToIso((x0+x1)/2,(y0+y1)/2);
+        g.fillStyle='#fff';g.strokeStyle='#174858';g.lineWidth=2;g.font='bold 10px sans-serif';g.strokeText('MASK',p.x,p.y);g.fillText('MASK',p.x,p.y);
+        g.restore();continue;
+      }
+      // Slight overlap removes pixel seams; real road ribbons paint afterward.
+      triMaskPath426(g,runs,.027);
+      g.fillStyle=triStyle==='park'?(night?'#748369':'#ACCA92'):triStyle==='plaza'?(night?'#817F77':'#C9C7BD'):(night?'#937D70':'#D1A48C');
+      g.fill();g.clip();
+      g.beginPath();g.strokeStyle=night?'rgba(56,46,42,.45)':'rgba(118,77,61,.38)';g.lineWidth=.55;
+      const step=.24;
+      for(let j=Math.floor(y0/step);j<=Math.ceil(y1/step);j++){
+        const y=j*step,a=gridToIso(x0,y),b=gridToIso(x1,y);g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);
+        for(let i=Math.floor(x0/(step*1.8))-1;i<=Math.ceil(x1/(step*1.8));i++){
+          const x=(i+(j%2?.5:0))*step*1.8,p=gridToIso(x,y),q=gridToIso(x,y+step);g.moveTo(p.x,p.y);g.lineTo(q.x,q.y);
+        }
+      }
+      g.stroke();g.restore();
+      const used=[],near=homes.filter(h=>triBoxHit(h.box,box));
+      for(const p of props){
+        if(used.length>=Math.min(5,Math.max(1,Math.floor(item.area/1.15))))break;
+        const r=p.d>.28?.19:.075,ring=triPropRing(p.p,r);
+        if(near.some(h=>triOverlap(ring,h.ring)||triBoundaryDist(p.p,h.ring)<r+.12))continue;
+        if(used.some(q=>Math.hypot(q.p[0]-p.p[0],q.p[1]-p.p[1])<.65))continue;
+        if((net.decks.get(Math.round(p.p[1])*MAP_SIZE+Math.round(p.p[0]))||[]).some(h=>triOverlap(ring,h)))continue;
+        const kind=r>.1?(triStyle==='vn'?(used.length?'treeVN':'teaVN'):'treeVN'):'potVN';
+        triVNProp(g,{...p,r,kind},night,'#565747');used.push(p);
+      }
+    }
+  }
   function triDrawGround(g,night){
+    triDrawMask426(g,night);
     const pen=state.colorMode?'#565747':'#565650';
     for(const {face,props,paths,beds,vnKind} of triLayout()){
       const {edge,innerPolygon:ring}=face;
@@ -43889,6 +44036,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     }
   }
   function triDrawDebug(g){
+    triDrawMask426(g,false,true);
     g.save();g.lineJoin='round';g.setLineDash([3,2]);
     for(const {face,homes,props} of triLayout()){
       triStroke(g,face.edge,'#27b9e8',1.3);
