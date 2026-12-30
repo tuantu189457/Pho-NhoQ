@@ -5504,7 +5504,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V482 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V483 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -9161,6 +9161,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const dpadLength300=()=>segmentLength309;
     let arcFlip316=1,axisFlip316=1;
     let cache,pen=null,pendingSlope='flat',dir=null,laneCount=2,stack=[],hud,menu,selected;
+    let padGrade483=null; // a slope anchor belongs only to its current P0
     let pairMode370=0,streetMode411=false,streetPrevEdge411=false,streetClass418='street';
     const isStreet411=municipal418;
     function streetTag411(s){return {...s,laneCount:2,oneWay:false,roadClass:streetClass418};}
@@ -12442,6 +12443,12 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       s.arc242=arc;
       const profile=arc.loop278?loopProfile278(arc):null;
       if(profile&&!profile.valid)return;
+      // P2 dragging uses the real solved span length, except when a deck supplies its own tier.
+      if(!a.three&&a.drag?.index===2&&b.gradeFree483&&!b.s&&!b.edge354&&pendingSlope!=='flat'){
+        const anchor=padGrade483?.pen===pen&&padGrade483.mode===pendingSlope?padGrade483:null;
+        s.h1=b.h=a.height=b.freeH479=padSlopeHeight483(pen.h,spanLength246(s),pendingSlope,anchor);
+        if(a.straight&&a.p1)a.p1.h=sourcePoint247(s,.5).h;
+      }
       const body=q=>q.s&&!q.head276&&q.t>1e-5&&q.t<.99999;
       if(!streetMode411&&(body(pen)||body(b))){
         s.rawMerge344=true;
@@ -12973,7 +12980,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(d.index===1)return ground355(w,d.h);
       const base=d.freeH479??d.h,hit=deckHeight479(d,w);
       const h=hit?hit.h:base;
-      const free={...ground355(w,h),freeH479:base};
+      const free={...ground355(w,h),freeH479:base,gradeFree483:!hit};
       if(!d.final)return free;
       // Retain the old narrow, deliberate position snap on release only.
       // A deck-height hit itself does not create a merge or move the other end.
@@ -12982,7 +12989,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       d.released366=true;
       if(!(q?.s||q?.edge354)||Math.abs(q.h-h)>1e-6)return free;
       const p=project(q.p,h);
-      return Math.hypot(p[0]-w.x,p[1]-w.y)*d.zoom<=7?{...q,p:q.p.slice(),h,freeH479:base}:free;
+      return Math.hypot(p[0]-w.x,p[1]-w.y)*d.zoom<=7?{...q,p:q.p.slice(),h,freeH479:base,gradeFree483:false}:free;
     }
     function dragPoint367(d,w){
       const a=activeDraft;
@@ -13054,10 +13061,11 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       for(const b of hud.querySelectorAll('[data-tap]'))b.onclick=()=>tapAction355(b.dataset.tap);
       const release=e=>{
         if(!a.three&&e.target.closest('[data-dir],[data-count],[data-loop355],[data-flip316],[data-edge354],[data-apply349],input[type=range]')){
-          // Slider regeneration must retain the live endpoint tier rather than recalculate rise from length.
+          // Keep the endpoint tier only in flat mode. A grade is a length-dependent slope.
           if(pen&&e.target.closest('input[type=range],[data-loop355]')){
             const h=a.p2?.h??a.shape?.stroke?.h1;
-            if(Number.isFinite(h))elevation349={pen,h,manual482:true};
+            if(pendingSlope==='flat'&&Number.isFinite(h))elevation349={pen,h,manual483:true};
+            else if(pendingSlope!=='flat'&&padGrade483?.pen===pen)elevation349=null;
           }
           clearHandles355();
         }
@@ -13314,7 +13322,15 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       return lane?canonical244(lane.dir):null;
     }
     const slope246=mode=>mode==='up'?1:mode==='down'?-1:0;
+    // V483: slope modes respond to actual span length; only flat is a fixed endpoint tier.
+    function padSlopeHeight483(h,len,mode,anchor=null){
+      const sign=mode==='up'?1:mode==='down'?-1:0;
+      if(!sign)return anchor?.h??h;
+      const raw=anchor?anchor.h+sign*(Math.max(0,len)-anchor.L)/8:h+sign*Math.max(0,len)/8;
+      return quant248(raw);
+    }
     const nextHeight246=(h,len,mode=pendingSlope)=>{
+      if(padGrade483?.pen===pen&&pen&&padGrade483.mode===mode&&mode!=='flat'&&Math.abs(h-pen.h)<1e-8)return padSlopeHeight483(h,len,mode,padGrade483);
       if(elevation349?.pen===pen&&pen&&Math.abs(h-pen.h)<1e-8&&mode===pendingSlope)return elevation349.h;
       const sign=slope246(mode);
       if(!sign)return h;
@@ -18620,7 +18636,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(!sliderActive305){r.value=String(Math.round(roundSlider301*1000));l.max=String(Math.ceil(maxLength315()));l.value=String(dpadLength300());}
       setText('[data-radiuslabel301]','R='+radius301().toFixed(2)+' ô');setText('[data-lengthlabel309]','L='+dpadLength300().toFixed(2)+' ô');
       for(const b of hud.querySelectorAll('[data-count]'))b.setAttribute('aria-pressed',String(Number(b.dataset.count)===laneChoice370()));
-      for(const b of hud.querySelectorAll('[data-grade]')){const v=b.dataset.grade;b.setAttribute('aria-pressed',String(v===pendingSlope));const h=measured?.h1??pen?.h;b.disabled=!pen||(v==='up'&&h>=3)||(v==='down'&&h<=-1);}
+      for(const b of hud.querySelectorAll('[data-grade]')){const v=b.dataset.grade;b.setAttribute('aria-pressed',String(v===pendingSlope));const h=measured?.h1??pen?.h;b.disabled=!pen||(v==='up'&&h>=MAX_ELEVATION)||(v==='down'&&h<=MIN_ELEVATION);}
       flipButtons316();
       for(const b of hud.querySelectorAll('[data-dir]')){b.disabled=!pen||connectMode247;b.setAttribute('aria-pressed',String(Number(b.dataset.dir)===dir));}
       dirty313=true;
@@ -18822,15 +18838,21 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         const a=activeDraft,g=a.shape||cleanGhost348,mode=b.dataset.grade;
         if(g?.stroke?.arc242?.accel299)return toast('Đoạn nhập làn khóa cao độ · chỉnh điểm nối trước');
         elevation349=null;
-        // V480: the live endpoint owns its elevation; flat must never rewind to P0.
-        // V482: manual grade clicks are absolute quarter-tier steps, independent of span length.
-        const targetHeight480=stroke=>{const h=stroke.h1;return mode==='flat'?h:mode==='up'?Math.max(h,Math.min(3,quant248(h+.25))):Math.min(h,Math.max(-1,quant248(h-.25)));};
-        if(g?.stroke&&!a.three)gradeDraft477(g,targetHeight480(g.stroke));
-        else if(!a.three&&pen){const [,mid,end]=padHandles476();if(mid&&end){const stroke={from:pen.p.slice(),to:end.p.slice(),h0:pen.h,h1:end.h,laneCount,oneWay:!streetMode411,roadClass:streetMode411?streetClass418:'highway',axis244:true};gradeDraft477({stroke},targetHeight480(stroke));}}
+        // V483: first grade click follows the current span; further clicks adjust the grade anchor.
+        const targetHeight483=stroke=>{
+          const h=stroke.h1,L=spanLength246(stroke),sign=slope246(mode);
+          if(!sign){padGrade483=null;return h;}
+          const continuing=padGrade483?.pen===pen&&padGrade483.mode===mode;
+          const nominal=padSlopeHeight483(stroke.h0,L,mode);
+          const target=quant248(continuing?h+sign*.25:mode==='up'?Math.max(h+.25,nominal):Math.min(h-.25,nominal));
+          padGrade483={pen,mode,h:target,L};return target;
+        };
+        if(g?.stroke&&!a.three)gradeDraft477(g,targetHeight483(g.stroke));
+        else if(!a.three&&pen){const [,mid,end]=padHandles476();if(mid&&end){const stroke={from:pen.p.slice(),to:end.p.slice(),h0:pen.h,h1:end.h,laneCount,oneWay:!streetMode411,roadClass:streetMode411?streetClass418:'highway',axis244:true};gradeDraft477({stroke},targetHeight483(stroke));}}
         draft353=true;dir=null;ghostTurn=0;
         arcMemo281=ghostMemo305=feedbackMemo311=null;rejectedArc310=null;
         pendingSlope=mode;matchTrim314=null;pendingMergeTarget=null;previewUntil305=Infinity;
-        if(a.shape?.stroke)elevation349={pen,h:a.shape.stroke.h1,manual482:true};
+        if(a.shape?.stroke&&mode==='flat')elevation349={pen,h:a.shape.stroke.h1,manual483:true};
         queueSync348();
       };
       hud.querySelector('[data-connect247]').onclick=()=>{if(!pairMode370)return connectAction342();if(!pen?.pairTail404)return toast('Chạm đầu đường đôi còn trống');draft353=true;previewUntil305=Infinity;sync();finish353();};
@@ -43266,7 +43288,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V482 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V483 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
