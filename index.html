@@ -5292,32 +5292,40 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   const isMountainWorld379=worldTerrain378==='hills'||worldTerrain378==='mountain';
   const param379=(k,d,lo,hi)=>{const t=worldParams378.get(k),v=t===null?d:Number(t);return Number.isFinite(v)?Math.max(lo,Math.min(hi,Math.round(v))):d;};
   const mountainSeed379=param379('seed',1484793828,0,4294967295),mountainDensity379=param379('density',60,0,100),mountainHeight379=param379('height',worldTerrain378==='hills'?6:16,1,18),mountainRough379=param379('rough',45,0,100),mountainTrees379=param379('trees',35,0,100);
-  // V471: use V467's compact ridge geometry, not the old continuous noise mountains.
+  // V472: connected, asymmetric mountain chains; a single shared heightfield.
   function mountainField379(n,seed,density,maxHeight,rough){
     const w=n+1,heights=new Float32Array(w*w),blocked=new Uint8Array(n*n),patches=[],columns=new Map();
     const hash=(x,y,salt=0)=>{let h=(Math.imul(x+127,374761393)^Math.imul(y+913,668265263)^Math.imul((seed+salt)|0,1274126177))|0;h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967295;};
-    const ridge=(x,y,X,Y,rx,ry,h)=>{
-      const u=x-X,v=y-Y+.36*u+.52*Math.sin(x*.77);
-      return h*Math.pow(Math.max(0,1-(u/rx)**2-(v/ry)**2),1.45);
-    };
-    // Same tile-scale peaks as the editable V467 range, distributed along the outer world.
     if(density>0&&maxHeight>0){
-      const count=Math.max(1,Math.round(n/32)),step=n/count;
-      for(let row=0;row<count;row++)for(let col=0;col<count;col++){
-        if(row>0&&col>0&&row<count-1&&col<count-1)continue;
-        if(hash(col,row,71)>density/100&&!(row===0&&col===0))continue;
-        const flip=hash(col,row,19)>.5,turn=hash(col,row,91)>.5;
-        const ox=col*step,oy=row*step,k=step/32;
-        for(let y=Math.max(1,Math.floor(oy));y<=Math.min(n-1,Math.ceil(oy+step));y++)
-          for(let x=Math.max(1,Math.floor(ox));x<=Math.min(n-1,Math.ceil(ox+step));x++){
-            let X=(x-ox)/k,Y=(y-oy)/k;
-            if(flip)X=32-X;
-            if(turn){const t=X;X=Y;Y=t;}
-            const h=Math.max(ridge(X,Y,5,5,4.8,3.8,16.8),ridge(Y,X,9,3.7,4.2,2.5,8),
-              ridge(X,Y,21,4.8,5.6,3.3,17.6),ridge(X,Y,26,5,4.2,3.1,10),ridge(Y,X,23,3.2,5,2.5,6));
-            const z=Math.min(18,h*maxHeight/17.6*(.94+(.04+.11*rough/100)*Math.sin(x*4.2+y*2.3)+.05*Math.cos(y*3.3-x)));
-            if(z>=1)heights[y*w+x]=Math.max(heights[y*w+x],z);
-          }
+      const d=density/100, r=rough/100;
+      const side=Math.floor(hash(n,0,71)*4);
+      const chains=[{side,start:.12,end:.86,depth:.15,scale:1}];
+      if(d>.72&&n>=48)chains.push({side:(side+2)%4,start:.22,end:.78,depth:.12,scale:.68});
+      const peaks=[];
+      for(const chain of chains){
+        const length=n*(chain.end-chain.start)*(.70+.30*d),start=n*chain.start+(n*(chain.end-chain.start)-length)*.5;
+        const count=Math.max(4,Math.round(length/Math.max(3.5,n*.085)));
+        const spacing=length/(count-1);
+        for(let i=0;i<count;i++){
+          const u=start+i*spacing, v=n*chain.depth+Math.sin(i*.87+side)*n*.025+(hash(i,chain.side,12)-.5)*n*.018;
+          const h=maxHeight*chain.scale*(.58+.42*hash(i,chain.side,41))*(.8+.2*Math.sin(Math.PI*i/(count-1)));
+          peaks.push({side:chain.side,u,v,rx:spacing*(1.32+.24*hash(i,chain.side,82)),ry:Math.max(2.8,n*(.075+.028*d))*(.8+.45*hash(i,chain.side,19)),h});
+          if(i>0&&i<count-1&&i%2===1)peaks.push({side:chain.side,u:u-spacing*.35,v:v+n*.055,rx:spacing*1.08,ry:Math.max(2.5,n*.066),h:h*.42});
+        }
+      }
+      for(let y=1;y<n;y++)for(let x=1;x<n;x++){
+        let z=0;
+        for(const p of peaks){
+          const u=p.side===0?x:p.side===1?y:p.side===2?n-x:n-y;
+          const v=p.side===0?y:p.side===1?n-x:p.side===2?n-y:x;
+          const du=(u-p.u)/p.rx, dv=(v-p.v)/p.ry;
+          const q=1-du*du-dv*dv;
+          if(q>0)z=Math.max(z,p.h*Math.pow(q,1.25));
+        }
+        const noise=1+r*(.085*Math.sin(x*1.3+y*.73)+.05*Math.cos(y*1.51-x*.82));
+        const taper=Math.min(1,x/2,y/2,(n-x)/2,(n-y)/2);
+        z=Math.min(18,z*noise*taper);
+        if(z>.35)heights[y*w+x]=z;
       }
     }
     const at=(x,y)=>heights[y*w+x]||0;
@@ -5482,7 +5490,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   }
   let mountainMap379=isMountainWorld379?mountainField379(worldSize378,mountainSeed379,mountainDensity379,mountainHeight379,mountainRough379):null;
   function isMountainTile379(x,y){return !!(mountainMap379&&Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<worldSize378&&y<worldSize378&&mountainMap379.blocked[y*worldSize378+x]);}
-  const mountainKey379=isMountainWorld379?'_ridge471_'+[mountainSeed379,mountainDensity379,mountainHeight379,mountainRough379,mountainTrees379].join('_'):'';
+  const mountainKey379=isMountainWorld379?'_ridge472_'+[mountainSeed379,mountainDensity379,mountainHeight379,mountainRough379,mountainTrees379].join('_'):'';
   // V471: one cached mountain renderer for all map sizes and palettes.
   function drawMountains379(g,visible,color,night,detail){
     if(!mountainMap379)return;
@@ -5496,7 +5504,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V471 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V472 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -9210,7 +9218,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(townStreet(s)&&streetStrip(s,sourcePoint247,spanLength246(s)).tight){toast('Cua quá gắt cho vỉa hè · Tăng bán kính');return;}
       delete s.rawMerge344;delete s.edgeFrom283;delete s.edgeTo283;
       const hits=streetCrossings412(s),parts=splitPoints247(state.lanes237,[...joinPoints283(s),...hits]);
-      const pieces=hits.length?splitPoints247([s],hits):[s];
+      // V472: split long straight municipal roads at exact stations, preserving a single undo.
+      const cuts=hits.slice();
+      if(!s.arc242){const N=Math.ceil(spanLength246(s)/10);for(let i=1;i<N;i++){const q=sourcePoint247(s,i/N);cuts.push({p:q.p,h:q.h,exact287:true});}}
+      const pieces=cuts.length?splitPoints247([s],cuts):[s];
       const list=[...parts,...pieces];
       for(const piece of pieces){const err=invalid(piece,list.filter(e=>e!==piece));if(err){toast(err);return;}}
       const price=buildPrice354(list);if(price==null)return;
@@ -14102,7 +14113,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
             Math.abs(d-spacing(s,anchor)-SEAM_CLEARANCE)<.003;
         }))exempt.add(anchor);
       }
-      if(!normalize([s]).length)return 'Ngoài bản đồ';
+      if(!normalize([s]).length){
+        if([s.from,s.to].some(p=>!Array.isArray(p)||!p.every(Number.isFinite)||!isInBounds(...p.map(Math.round))))return 'Ngoài bản đồ';
+        return !s.arc242&&dist(s.from,s.to)>12.000001?'Đoạn đường quá dài · chia đoạn':'Hình học hoặc cao độ đường không hợp lệ';
+      }
       if(s.arc242?.axis&&spiral(s.arc242,0).radius<(s.arc242.fair344?.40:width(s)/2+.10)-1e-8)return 'R quá nhỏ cho bề rộng đường';
       const reverse=reverseParents332(s,parts),start=startDir244(s);
       for(const e of parts){
@@ -14298,7 +14312,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       }
       const obstacle348=roadObstacle348(s);
       if(obstacle348){lastObstacle348=obstacle348;if(diagnostic)diagnostic.obstacle348=obstacle348;return report(obstacleText348(obstacle348),{p:obstacle348.p,h:obstacle348.h},0);}
-      for(const lane of segments)for(let i=0,N=Math.max(ARC_SAMPLES,lane.pts.length);i<=N;i++){
+      for(const lane of segments)for(let i=0,N=Math.max(ARC_SAMPLES,lane.pts.length,Math.ceil(spanLength246(s)/.20));i<=N;i++){
         const q=lane.sample(i/N),n=normal(unit([q.hx,q.hy]));
         const p=[q.gx,q.gy];let blocked248=false;
         const radius248=width(s)/2+diagWidths209().asphalt;
@@ -22802,7 +22816,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   }
 
   function isInBounds(tx, ty) {
-    if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) return false;
+    if (!Number.isFinite(tx)||!Number.isFinite(ty)||tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) return false;
     const b = getActiveBounds();
     return tx >= b.min && tx <= b.max && ty >= b.min && ty <= b.max;
   }
@@ -43061,7 +43075,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V471 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V472 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
