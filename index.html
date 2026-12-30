@@ -5323,7 +5323,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V422 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V423 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -10323,6 +10323,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       return a.x0<=b.x1+pad&&a.x1>=b.x0-pad&&a.y0<=b.y1+pad&&a.y1>=b.y0-pad;
     }
     function arcFeedback310(s,rows,lanes,excluded,diagnostic){
+      const strictOverlap423=!municipal418(s)&&!streetMode411;
       const half=width(s)/2,n=rows.length-1,touch=.045,span=spanLength246(s),bad=new Set(),arcBox=bounds311(rows);
       let endGap=null,hit=null,over=null,overshoot=0;
       const valid=q=>q&&validPoint307(q.p)&&Number.isFinite(q.h);
@@ -10350,6 +10351,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           const v={a,edge,p:best.p,h:best.h,dh,gap,i,s:l.source,lane:l};
           if(i===n&&gap>touch&&dot(delta(a.p,edge),a.tangent)>-.05&&(!endGap||gap<endGap.gap))endGap=v;
           if(gap<=touch){
+            if(!strictOverlap423&&Math.abs(dh)<=.15+1e-7)continue;
             if(Math.abs(dh)>=MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)continue;
             if(!hit||i>hit.i||i===hit.i&&Math.abs(gap)<Math.abs(hit.gap))hit=v;
             if(gap<-.035&&clearanceGap252(a.h,best.h)<MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249){
@@ -10370,7 +10372,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(!over||diagnostic.overlap)over={a:rows[nearest],i:nearest,dh:diagnostic.dh??0,gap:0};
       }
       const deltaText=d=>delta355(d);
-      if(over&&Math.abs(over.dh)<=.15000001)
+      if(strictOverlap423&&over&&Math.abs(over.dh)<=.15000001)
         return {kind:'overlap',color:'#ff525d',text:overshoot>.12?'Lố '+overshoot.toFixed(1)+' ô':'Chồng mặt đường',mark:over.a,bad};
       if(hit){
         const ok=Math.abs(hit.dh)<=.10000001;
@@ -11797,6 +11799,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       return {stroke,rows:dense,end:dense.at(-1),mid:{p:mid.p,h:mid.h},parallel356:true,refChain:chain,edge354:{path,start,h:h0},warn,feedback:{text:'Mép '+fmt(h0)+(fmt(h1)===fmt(h0)?'':'→'+fmt(h1)),color:'#22d3ee'}};
     }
     function overlap356(g){
+      if(municipal418(g.stroke)||streetMode411)return null;
       const skip=dockPlans354.get(g.stroke)?.seen;
       for(const e of dragCache364()?.sources||localSources278(g.stroke)){
         if(skip?.has(e))continue;
@@ -12395,7 +12398,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(!lid340&&points.some(q=>q.h<=ROOF340))return toast('Mở nắp hầm để nối');
       if(points.some(q=>!state.lanes237.includes(q.s)))return toast('Đường đã thay đổi');
       if([s.from,s.to].some(p=>!isInBounds(...p.map(Math.round))))return toast('Ngoài bản đồ');
-      if(state.lanes237.some(e=>dist(e.from,s.from)<.01&&dist(e.to,s.to)<.01&&Math.abs(e.h0-s.h0)<.03&&dist(sourcePoint247(e,.5).p,sourcePoint247(s,.5).p)<.01))return toast('Đoạn đường đã có');
+      if(!municipal418(s)&&state.lanes237.some(e=>dist(e.from,s.from)<.01&&dist(e.to,s.to)<.01&&Math.abs(e.h0-s.h0)<.03&&dist(sourcePoint247(e,.5).p,sourcePoint247(s,.5).p)<.01))return toast('Đoạn đường đã có');
       lastObstacle348=null;
       const cuts=points.map(q=>({p:q.p,h:q.h,exact287:true,receiver352:q.s}));
       const plan=mergeParts344(state.lanes237,{end:a.p2,lane:{source:a.p2.s},cuts},{},[s]);
@@ -13759,6 +13762,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
     function obstacleText348(hit){return 'Vướng '+(hit?.name||'công trình')+' — giảm R hoặc chỉnh cao độ';}
     function invalid(s,parts=splitAtEnds(s),built248=null,link=null,diagnostic=null){
+      // V423: only highway placement rejects same-level road overlap. Municipal
+      // streets and alleys retain terrain, grade-clearance and geometry checks.
+      const strictOverlap423=!municipal418(s);
       const report=(message,point,dh,overlap=false)=>{if(diagnostic&&point)Object.assign(diagnostic,{point,dh,overlap});return message;};
       // Only the exact traversed span can be a mate here. Other arms,
       // crossings and older pieces of the stroke still undergo all checks.
@@ -13801,15 +13807,15 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       }
       for(const e of parts){
         if(exempt.has(e))continue;
-        if(duplicate249(straightTown419(s),straightTown419(e))){
+        if(strictOverlap423&&duplicate249(straightTown419(s),straightTown419(e))){
           const id=state.lanes237.indexOf(e),label=id>=0?'#'+(id+1):'mới #'+(parts.indexOf(e)+1);
           const n=normal(heading(s)),d=Math.max(...[e.from,e.to].map(p=>Math.abs(dot(delta(s.from,p),n))));
           return 'Trùng đốt đường · '+label+' · d='+d.toFixed(3)+' ≤ 0.020 ô';
         }
         const overlap255=parallelSpan255(straightTown419(s),straightTown419(e));
-        if(overlap255&&!(spanLength246(s)<=2&&(joint341(s,e,link).origin||joint341(s,e,link).merge))&&!(s.approach293&&link?.receivers?.has(e))&&!(link?.tail&&link.receivers?.has(e)&&joint341(s,e,link).merge)&&overlap255.side<spacing(s,e)-.025&&overlap255.gap<MIN_OVERPASS_CLEARANCE-1e-7)
+        if(overlap255&&(strictOverlap423||overlap255.gap>.15)&&!(spanLength246(s)<=2&&(joint341(s,e,link).origin||joint341(s,e,link).merge))&&!(s.approach293&&link?.receivers?.has(e))&&!(link?.tail&&link.receivers?.has(e)&&joint341(s,e,link).merge)&&overlap255.side<spacing(s,e)-.025&&overlap255.gap<MIN_OVERPASS_CLEARANCE-1e-7)
           return overlap255.gap>.15?clearanceMessage249():'Hai mặt đường chồng nhau · Đặt khít mép đường';
-        if(!s.arc242&&!e.arc242&&e.h1===s.h0&&dist(e.to,s.from)<.001&&dot(heading(e),heading(s))<-.98)return 'Không thể quay đầu';
+        if(strictOverlap423&&!s.arc242&&!e.arc242&&e.h1===s.h0&&dist(e.to,s.from)<.001&&dot(heading(e),heading(s))<-.98)return 'Không thể quay đầu';
       }
       // At a simple joint both outgoing rays must enclose at least 120°.
       // Multi-arm Y junctions retain their dedicated ramp geometry.
@@ -13898,6 +13904,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
                 l.b===o.a?l.length-ld+od:Infinity,l.b===o.b?l.length-ld+o.length-od:Infinity);
               if(ends||localJoin<limit+.32){crossings.push(mix(a.p,b.p,t));continue;}
             }
+            if(!strictOverlap423&&gap<.025){crossings.push(mix(a.p,b.p,t));continue;}
             if(gap<.025&&s.h0===s.h1&&o.source.h0===o.source.h1)return report('Cùng cao độ · Nối vào nút giao',{p:mix(a.p,b.p,t),h},z-h,true);
             if(clearanceGap252(h,z)<MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)return report(clearanceMessage249(),{p:mix(a.p,b.p,t),h},z-h);
              crossings.push(mix(a.p,b.p,t));
@@ -13945,6 +13952,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           // Center-line intersections have already gone through clearance checks.
           for(const [a,b] of contacts282()){
             const d=dist(a.p,b.p),gap=Math.abs(a.h-b.h);
+            if(!strictOverlap423&&gap<=.15+1e-7)continue;
             if(gap>=MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)continue;
             if(mouth341(a.d,gap)||d>limit+SIDE_GAP248||localApproach(a,b))continue;
             if(gap<=.25&&!crossings.length&&l.s.arc242&&!o.s.arc242&&
@@ -13983,6 +13991,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         const radius248=width(s)/2+diagWidths209().asphalt;
         legacy(p,radius248,(c,d,g,t,h)=>{
           const gap=Math.abs(q.h-h);
+          if(!strictOverlap423&&gap<=.15+1e-7)return;
           if(dist(c,p)>=radius248-.035||clearanceGap252(q.h,h)>=MIN_OVERPASS_CLEARANCE-1e-7)return;
           // A same-height endpoint may merge onto a legacy road; keep its immediate approach open.
           if([[s.from,s.h0],[s.to,s.h1]].some(([end,z])=>Math.abs(z-h)<.025&&dist(p,end)<radius248+.12&&dist(c,end)<radius248+.12))return;
