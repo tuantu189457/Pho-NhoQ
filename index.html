@@ -5504,7 +5504,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='V476 · Phố Nhỏ';
+    badge.id='build-version307';badge.textContent='V477 · Phố Nhỏ';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -17797,6 +17797,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
     function applyAimHeight349(){
       const hit=selectedAim349();if(!hit||!pen)return;
+      const g=activeDraft.shape||(draft353?cleanGhost348:null);
+      if(g?.stroke?.arc242?.accel299)return toast('Đoạn nhập làn khóa cao độ · chỉnh điểm nối trước');
+      if(g?.stroke&&!activeDraft.three)gradeDraft477(g,hit.h);
       draft353=true;elevation349={pen,h:hit.h,source:hit.source};
       pendingSlope=hit.h>pen.h+.005?'up':hit.h<pen.h-.005?'down':'flat';
       arcMemo281=ghostMemo305=feedbackMemo311=null;rejectedArc310=null;matchTrim314=null;
@@ -18474,6 +18477,29 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(!sliderActive305)feedbackMemo311=null;sync();
       return true;
     }
+    // V477: grade is a vertical edit, never a new horizontal draft.
+    function gradeDraft477(g,h1){
+      const a=activeDraft,old=g.stroke,L=spanLength246(old);
+      if(old.arc242?.accel299)return false; // this specialized merge owns its height profile
+      const stroke={...old,h1,exactHeight287:true,float355:true};
+      if(Math.abs(old.h1-h1)>1e-8)delete stroke.edgeTo283;
+      const n=Math.max(48,Math.min(800,Math.ceil(L/.15)));
+      const rows=Array.from({length:n+1},(_,i)=>sourcePoint247(stroke,i/n));
+      const mid=sourcePoint247(stroke,.5);
+      const prev=a.p1;
+      a.p1={p:(prev?.p||mid.p).slice(),h:prev?closest247(stroke,prev.p).h:mid.h};
+      a.p2=Math.abs(old.h1-h1)<=1e-8?{...a.p2,p:old.to.slice(),h:h1}:{p:old.to.slice(),h:h1};
+      if(!a.p2.edge354&&g.parallel356){const dock=dockPlans354.get(old);if(dock?.last){a.p2.edge354=dock.last;a.p2.lift366=h1-edgePoint356(dock.last).h;}}
+      a.height=h1;a.straight=!stroke.arc242;
+      a.shape={stroke,rows,end:rows.at(-1),warn:grade246(stroke)>GRADE_WARN246,feedback:{text:'Giữ hình đường',color:'#8bffb0'}};
+      if(g.parallel356){
+        Object.assign(a.shape,{parallel356:true,refChain:g.refChain,edge354:g.edge354});
+        const dock=dockPlans354.get(old);if(dock)dockPlans354.set(stroke,dock);
+      }
+      const obstacle=roadObstacle348(stroke,rows);
+      if(obstacle)a.shape.feedback={obstacle348:obstacle,color:'#ff7869',text:obstacleText348(obstacle)};
+      a.imported=null;segmentLength309=L;refreshCircular358();return true;
+    }
     function sync(){
       preview=null;cleanGhost348=null;if(!hud)return;
       const wasHidden=hud.hidden;hud.hidden=state.tool!=='lane237';
@@ -18486,7 +18512,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(activeDraft.three){tapUI355();return;}
       if(!activeDraft.drag&&!activeDraft.shape&&(preTurnDir305!==null||draft353)&&!sliderDirty311)acquireEdge354(preTurnDir305??lastTurnDir305);
       if(pen?.edge354&&!state.lanes237.includes(pen.edge354.s))delete pen.edge354;
-      if(!activeDraft.drag&&edgeEnabled354&&pen?.edge354&&!pen.step251){
+      if(!activeDraft.drag&&!activeDraft.shape&&edgeEnabled354&&pen?.edge354&&!pen.step251){
         const {s,t,side}=pen.edge354;pen.p=edgeAt354(s,t,side).center;
       }
       const output=hud.querySelector('output'),next=pen&&(dir!==null?draft():ghostTurn?arcDraft(ghostTurn):null),nominalLen=dpadLength300();
@@ -18710,30 +18736,16 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         hud.querySelector('.compass').append(b);
       });
       for(const b of hud.querySelectorAll('[data-count]'))b.onclick=()=>{selectLane370(Number(b.dataset.count));if(pen?.head276&&pairMode370){const tail=pairTail404(project(pen.p,pen.h),.1,pen.s);if(tail)anchor352(tail);}autoRadius245=radius301();arcMemo281=ghostMemo305=null;if(pen?.anchor){const p=pen.anchor,q=snap(p,0,.25);pen.p=q===p?p.map(v=>Math.round(v*4)/4):q;}queueSync348();};
-      // V475: grade changes must not discard the dragged P0/P1/P2 geometry.
+      // V477: preserve the current draft even with Mép H enabled.
       for(const b of hud.querySelectorAll('[data-grade]'))b.onclick=()=>{
         if(!pen)return;
+        const a=activeDraft,g=a.shape||(draft353?cleanGhost348:null),mode=b.dataset.grade;
+        if(g?.stroke?.arc242?.accel299)return toast('Đoạn nhập làn khóa cao độ · chỉnh điểm nối trước');
+        elevation349=null;
+        if(g?.stroke&&!a.three)gradeDraft477(g,nextHeight246(g.stroke.h0,spanLength246(g.stroke),mode));
         draft353=true;dir=null;ghostTurn=0;
         arcMemo281=ghostMemo305=feedbackMemo311=null;rejectedArc310=null;
-        elevation349=null;pendingSlope=b.dataset.grade;matchTrim314=null;pendingMergeTarget=null;previewUntil305=Infinity;
-        const a=activeDraft,g=a.shape;
-        if(g?.stroke&&a.p2&&!a.three&&!edgeEnabled354&&!g.stroke.arc242?.accel299&&!g.parallel356){
-          const old=g.stroke,L=spanLength246(old),h1=nextHeight246(old.h0,L);
-          // Keep the original XY curve and both carriageways' cross-sections.
-          const stroke={...old,h1,exactHeight287:true,float355:true};
-          if(Math.abs(old.h1-h1)>1e-8){delete stroke.edgeTo283;a.p2={p:old.to.slice(),h:h1};}
-          else a.p2={...a.p2,p:old.to.slice(),h:h1};
-          a.height=h1;
-          const n=Math.max(48,Math.min(256,Math.ceil(L/.25)));
-          const rows=Array.from({length:n+1},(_,i)=>sourcePoint247(stroke,i/n));
-          const mid=sourcePoint247(stroke,.5);
-          if(a.p1)a.p1={p:mid.p.slice(),h:mid.h};
-          a.shape={stroke,rows,end:rows.at(-1),warn:grade246(stroke)>GRADE_WARN246,feedback:{text:'',color:'#8bffb0'}};
-          a.imported=null;segmentLength309=L;
-          refreshCircular358();
-        }else if(g){
-          clearHandles355();
-        }
+        pendingSlope=mode;matchTrim314=null;pendingMergeTarget=null;previewUntil305=Infinity;
         queueSync348();
       };
       hud.querySelector('[data-connect247]').onclick=()=>{if(!pairMode370)return connectAction342();if(!pen?.pairTail404)return toast('Chạm đầu đường đôi còn trống');draft353=true;previewUntil305=Infinity;sync();finish353();};
@@ -43169,7 +43181,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V476 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='V477 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
