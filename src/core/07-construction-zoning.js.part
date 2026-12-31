@@ -317,7 +317,7 @@
       const ids=shops192.map(a=>a[0]).filter(id=>towers.includes(id)===towers.includes(type)&&state.unlocked.includes(id));
       return {type:ids[n%ids.length]||type,variant:0,seed:n%16,color:n%14};
     }
-    const count=({house:23,shop_lv1:20,shop_lv2:20,tile_house:15,luxury_condo:10})[type]||3;
+    const count=({house:23,shop_lv1:20,shop_lv2:20,tile_house:15,luxury_condo:10,old_ktt:13,chung_cu:13})[type]||3;
     return {type,variant:n%count,seed:(n>>>9)%16,color:(n>>>18)%(type==='luxury_condo'?4:14)};
   }
   function zoneFacing(dx,dy,type){

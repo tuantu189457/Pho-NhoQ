@@ -203,7 +203,7 @@
     const pSeed = (lockedPreview && typeof lockedPreview.seed === 'number') ? lockedPreview.seed >>> 0 : (state.pendingBuild?.type===actualId ? state.pendingBuild.seed >>> 0 : (((tx*73856093)^(ty*19349663))>>>0));
     let _placeVar = (lockedPreview && typeof lockedPreview.variant === 'number')
       ? lockedPreview.variant
-      : (state.pendingBuild && state.pendingBuild.type === actualId ? state.pendingBuild.variant : utility69(actualId)?Math.floor(Math.random()*5):pSeed % 3);
+      : (state.pendingBuild && state.pendingBuild.type === actualId ? state.pendingBuild.variant : utility69(actualId)?Math.floor(Math.random()*5):isKtt530(actualId)?pSeed%13:pSeed % 3);
     if(utility69(actualId))_placeVar=utilVariant69(_placeVar);
     if(actualId===NOIR_BANK144.id)_placeVar=Math.max(0,bankMeta145(_placeVar).id);
     const sz = getBuildingFootprint(actualId, _placeVar, rot);

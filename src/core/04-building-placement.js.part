@@ -1375,8 +1375,7 @@
   function facadeProfile(b){
     if(b.type==='house'&&tube526Model(b.variant)){const floors=tube526Model(b.variant)[2];return {seed:0,tower:false,floors,height:floors*10.6+10};}
     const seed=((b.seed>>>0)%16+3*(b.variant||0))%16;
-    if(b.type==='old_ktt')return {seed,tower:false,floors:3,height:46};
-    if(b.type==='chung_cu'){const v=Number.isFinite(b.variant)?b.variant:(b.seed>>>0)%3;const floors=((v%3+3)%3===1)?6:5;return {seed,tower:false,floors,height:12.6+(floors-1)*9+8.2};}
+    if(isKtt530(b.type)){const floors=Math.max(...modelKtt530(b.type,b.variant,b.seed).map(m=>m[1]));return {seed,tower:false,floors,height:heightKtt530(b.type,b.variant,b.seed)};}
     if(b.type==='house'){const floors=Math.max(...tubePairModel(b).map(m=>m.floors));return {seed,tower:false,floors,height:(floors===1?13.5:floors*10.6+2.6)+7};}
     const tower=['apartment','res_tower','chung_cu','luxury_condo'].includes(b.type)||b.type==='shop_lv2'&&b.variant===16;
     const floors=tower?9+seed%7+(b.type==='luxury_condo'?4:0):

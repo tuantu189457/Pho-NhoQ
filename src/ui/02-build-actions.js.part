@@ -61,7 +61,7 @@
 
   function rollPendingBuild(type, prev = null) {
     if(type==='forest'){const variant=prev?nextUrbanTree170(urbanTreeId170(prev.variant)):treeSelected166;return {type,variant,color:0,rot:0,seed:variant};}
-    const maxVar = type==='house'?23:type==='park'?5:type==='tile_house'?15:type===NOIR_BANK144.id?5:utility69(type) ? 5 : type === 'shop_lv1' ? 20 : ((type === 'luxury_condo' || type === 'primary_school') ? 10 : ((type === 'kindergarten' || type === 'secondary_school' || type === 'health_station' || type === 'health_center' || type === 'hospital' || type === 'specialty_hospital' || type === 'central_hospital' || type === 'police_post' || type === 'police_station' || type === 'police_district' || type === 'police_city' || type === 'police_hq' || type === 'fire_post' || type === 'fire_station' || type === 'fire_district' || type === 'fire_rescue' || type === 'fire_hq' || type === 'recycling' || type === 'waste_center' || type === 'power_plant' || FOOTBALL_TYPES.has(type)) ? 5 : 3));
+    const maxVar = isKtt530(type)?13:type==='house'?23:type==='park'?5:type==='tile_house'?15:type===NOIR_BANK144.id?5:utility69(type) ? 5 : type === 'shop_lv1' ? 20 : ((type === 'luxury_condo' || type === 'primary_school') ? 10 : ((type === 'kindergarten' || type === 'secondary_school' || type === 'health_station' || type === 'health_center' || type === 'hospital' || type === 'specialty_hospital' || type === 'central_hospital' || type === 'police_post' || type === 'police_station' || type === 'police_district' || type === 'police_city' || type === 'police_hq' || type === 'fire_post' || type === 'fire_station' || type === 'fire_district' || type === 'fire_rescue' || type === 'fire_hq' || type === 'recycling' || type === 'waste_center' || type === 'power_plant' || FOOTBALL_TYPES.has(type)) ? 5 : 3));
     const maxCol = (type === 'luxury_condo' || type === 'kindergarten' || type === 'primary_school') ? 4 : ((type === 'secondary_school' || type === 'school_thcs' || type === 'health_station' || type === 'health_center' || type === 'hospital' || type === 'specialty_hospital' || type === 'central_hospital' || type === 'police_post' || type === 'police_station' || type === 'police_district' || type === 'police_city' || type === 'police_hq' || type === 'fire_post' || type === 'fire_station' || type === 'fire_district' || type === 'fire_rescue' || type === 'fire_hq' || type === 'recycling' || type === 'waste_center' || type === 'power_plant' || FOOTBALL_TYPES.has(type)) ? 3 : 14);
     let variant = Math.floor(Math.random() * maxVar);
     let color = Math.floor(Math.random() * maxCol);
@@ -81,7 +81,10 @@
     if (!MULTI_VARIANT_BUILDINGS.has(tool)) return;
 
     let next;
-    if(tool==='house'){
+    if(isKtt530(tool)){
+      const cur=state.pendingBuild||state.pendingTile?.previewState||{};const v=((cur.variant??12)+1)%13;
+      next={type:tool,variant:v,color:cur.color||0,rot:cur.rot??state.pendingRot??0,seed:(cur.seed||0)+1};
+    } else if(tool==='house'){
       const cur=state.pendingBuild||state.pendingTile?.previewState||{};const v=((cur.variant??2)+1)%23;
       next={type:tool,variant:v,color:cur.color||0,rot:cur.rot??state.pendingRot??0,seed:(cur.seed||0)+1};
     } else if (utility69(tool)) {
@@ -121,13 +124,13 @@
         state.pendingTile.previewState.color = next.color;
         state.pendingTile.previewState.seed = next.seed;
       }
-      if (tool === 'house' || tool === 'park' || tool === 'tile_house' || tool === 'shop_lv1' || tool === 'shop_lv2' || utility69(tool) || FOOTBALL_TYPES.has(tool)) {
+      if (isKtt530(tool) || tool === 'house' || tool === 'park' || tool === 'tile_house' || tool === 'shop_lv1' || tool === 'shop_lv2' || utility69(tool) || FOOTBALL_TYPES.has(tool)) {
         const _pRotSh = normalizeRot(next.rot || 0);
         const _pSzSh = getBuildingFootprint(tool, next.variant, _pRotSh);
         const _defSh = BUILDINGS[tool];
         const _nmSh = tool==='park'?parkName181(next.variant):(state.lang === 'vi' && I18N.vi.bnames[tool]) || (_defSh && _defSh.name) || tool;
         const _costSh = tool === 'shop_lv2' ? getShopLv2Meta(next.variant).cost : ((_defSh && _defSh.cost) ?? 0);
-        const _vTotSh = tool==='house'?23:tool==='park'?5:tool==='tile_house'?15:utility69(tool)?5:(tool === 'shop_lv1' || tool === 'shop_lv2') ? 20 : 5;
+        const _vTotSh = isKtt530(tool)?13:tool==='house'?23:tool==='park'?5:tool==='tile_house'?15:utility69(tool)?5:(tool === 'shop_lv1' || tool === 'shop_lv2') ? 20 : 5;
         const _lblSh = state.lang === 'vi'
           ? `Xây ${_nmSh} (${_pSzSh.w}×${_pSzSh.h} · $${_costSh}) [Mẫu ${next.variant + 1}/${_vTotSh}]`
           : `Build ${_nmSh} (${_pSzSh.w}×${_pSzSh.h} · $${_costSh}) [Var ${next.variant + 1}/${_vTotSh}]`;

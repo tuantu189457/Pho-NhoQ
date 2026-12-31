@@ -557,7 +557,7 @@
       const _isBackCC = (_rCC === 2 || _rCC === 3);
       const _flipCC = (_rCC === 1 || _rCC === 3);
       const _ccCell = state.grid[oy]?.[ox];
-      const _isLCC = (((typeof _ccCell?.variant === 'number' && Number.isFinite(_ccCell.variant)) ? (((_ccCell.variant % 3) + 3) % 3) : (bHash(seed, 11) % 3)) === 2);
+      const _isLCC = false; // M530: street-facing row, no legacy L-shaped courtyard.
       const m = 0.055;
       const u0 = ox - 0.5 + m, v0 = oy - 0.5 + m;
       const u1 = ox + w - 0.5 - m, v1 = oy + h - 0.5 - m;

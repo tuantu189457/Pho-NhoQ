@@ -262,7 +262,7 @@
       : (_pb && typeof _pb.seed === 'number' ? (_pb.seed >>> 0) : (((tx * 73856093) ^ (ty * 19349663)) >>> 0));
     const pVar = (state.tool === 'move' && state.movingFrom && typeof state.movingFrom.variant === 'number')
       ? state.movingFrom.variant
-      : (_pb && typeof _pb.variant === 'number' ? _pb.variant : (pType === 'secondary_school' ? (pSeed % 5) : (pSeed % 3)));
+      : (_pb && typeof _pb.variant === 'number' ? _pb.variant : (isKtt530(pType)?pSeed%13:(pType === 'secondary_school' ? (pSeed % 5) : (pSeed % 3))));
     const pCol = (state.tool === 'move' && state.movingFrom && typeof state.movingFrom.color === 'number')
       ? state.movingFrom.color
       : (_pb && typeof _pb.color === 'number' ? _pb.color : ((pSeed >>> 3) % 14));
@@ -505,13 +505,13 @@
     const _resNbMask = (cell.type === 'house')
       ? ((_isResNbK(tx, ty - 1) ? 1 : 0) | (_isResNbK(tx + 1, ty) ? 2 : 0) | (_isResNbK(tx, ty + 1) ? 4 : 0) | (_isResNbK(tx - 1, ty) ? 8 : 0))
       : 0;
-    const _var = utility69(cell.type)?utilVariant69(cell.variant):(typeof cell.variant === 'number') ? cell.variant : ((cell.type === 'shop_lv1' || cell.type === 'shop_lv2') ? (_ySeed % 20) : (FOOTBALL_TYPES.has(cell.type) ? 0 : ((cell.type === 'secondary_school' || cell.type === 'health_station' || cell.type === 'health_center' || cell.type === 'hospital' || cell.type === 'specialty_hospital' || cell.type === 'central_hospital' || cell.type === 'police_post' || cell.type === 'police_station' || cell.type === 'police_district' || cell.type === 'police_city' || cell.type === 'police_hq' || cell.type === 'fire_post' || cell.type === 'fire_station' || cell.type === 'fire_district' || cell.type === 'fire_rescue' || cell.type === 'fire_hq' || cell.type === 'recycling' || cell.type === 'waste_center' || cell.type === 'power_plant') ? (_ySeed % 5) : (_ySeed % 3))));
+    const _var = utility69(cell.type)?utilVariant69(cell.variant):(typeof cell.variant === 'number') ? cell.variant : ((cell.type === 'shop_lv1' || cell.type === 'shop_lv2') ? (_ySeed % 20) : (FOOTBALL_TYPES.has(cell.type) ? 0 : ((cell.type === 'secondary_school' || cell.type === 'health_station' || cell.type === 'health_center' || cell.type === 'hospital' || cell.type === 'specialty_hospital' || cell.type === 'central_hospital' || cell.type === 'police_post' || cell.type === 'police_station' || cell.type === 'police_district' || cell.type === 'police_city' || cell.type === 'police_hq' || cell.type === 'fire_post' || cell.type === 'fire_station' || cell.type === 'fire_district' || cell.type === 'fire_rescue' || cell.type === 'fire_hq' || cell.type === 'recycling' || cell.type === 'waste_center' || cell.type === 'power_plant') ? (_ySeed % 5) : (isKtt530(cell.type)?_ySeed%13:_ySeed%3))));
     const _col = (typeof cell.color === 'number') ? cell.color : ((_ySeed >>> 3) % 14);
     const useNativeYaw = !!cell.pose && nativeYawTypes.has(cell.type);
-    const _sTypeTag = (cell.type === 'water_tower') ? 'water_tower_v6' : (cell.type === 'chung_cu' ? 'chung_cu_v9' : cell.type);
+    const _sTypeTag = isKtt530(cell.type)?cell.type+'_m530':(cell.type === 'water_tower' ? 'water_tower_v6' : cell.type);
     const _mergeMask = computeCampusMergeMask(tx, ty, sz, cell.type);
     const _mergeKey = _mergeMask ? _mergeMask.key : '0';
-    const _sKey = useNativeYaw ? ["free-original-v3",cell.type,sz.w,sz.h,cell.pose.angle,_rot,_ySeed,_var,_col,isNight,state.colorMode,scale138,tyMode110,cell.structureOnly?1:0].join("|") : `v${SPRITE_CACHE_VERSION}|${_sTypeTag}_${_var}_${_col}_${_rot}|wh${sz.w}x${sz.h}|s${_ySeed >>> 0}|c${state.colorMode ? 1 : 0}|n${isNight ? 1 : 0}|a${_hasAdjE | _hasAdjW}|nb${_resNbMask}|mg${_mergeKey}|struct${cell.structureOnly?1:0}|motion${motion70?1:0}${tyMode110?`|noir138:${scale138}`:(crimsonBuilding129(cell.type,_var)?'|crimson129:0':'')}`;
+    const _sKey = useNativeYaw ? ["free-original-v4",cell.type,sz.w,sz.h,cell.pose.angle,_rot,_ySeed,_var,_col,isNight,state.colorMode,scale138,tyMode110,cell.structureOnly?1:0].join("|") : `v${SPRITE_CACHE_VERSION}|${_sTypeTag}_${_var}_${_col}_${_rot}|wh${sz.w}x${sz.h}|s${_ySeed >>> 0}|c${state.colorMode ? 1 : 0}|n${isNight ? 1 : 0}|a${_hasAdjE | _hasAdjW}|nb${_resNbMask}|mg${_mergeKey}|struct${cell.structureOnly?1:0}|motion${motion70?1:0}${tyMode110?`|noir138:${scale138}`:(crimsonBuilding129(cell.type,_var)?'|crimson129:0':'')}`;
     spriteKeys57.set(cell,{angle:cell.pose?.angle,rev:shadowCityRevision39,road:trafficRoadRevision38,x:tx,y:ty,w:sz.w,h:sz.h,type:cell.type,rot:cell.rot,seed:cell.seed,variant:cell.variant,color:cell.color,structure:cell.structureOnly,night:isNight,cm:state.colorMode,motion70,hqMode:tyMode110,key:_sKey});
     let _sp = cache138.get(_sKey);
     if (_sp) {

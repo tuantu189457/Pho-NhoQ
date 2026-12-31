@@ -354,7 +354,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       const floors=i=>{const sd=Math.abs(Math.imul(((seed>>>0)+1)^((i+1)*83492791),2654435761))>>>0,r=bHash(sd,7)%100;return r<15?1:r<35?2:r<55?3:r<80?4:5;};
       const a=floors(0),b=floors(1),n=Math.max(a,b===a?(a>=4?a-1:a+1):b);return n*10.6+7;
     }
-    if(t==='chung_cu')return 12.6+((((v%3)+3)%3===1)?5:4)*9+4;
+    if(isKtt530(t))return heightKtt530(t,cell.variant,seed);
     if(t==='luxury_condo')return [125.5,115.5,110.6,112.6,115.5,111.5,121.5,113.5,98.6,105.5][(v%10+10)%10];
     if(t==='student_motel')return ((v%3+3)%3===2?29.6:16.4)+5;
     if(t==='low_apt'||t==='apartment'||t==='res_tower')return shadowHeights68[t]+((bHash(seed,23)%3)-1)*6.5+5;
