@@ -333,22 +333,37 @@
     function pairEndCount509(q){
       return q.s.widen509&&widenFactor509(q.s.widen509,q.p)<1e-6?2:count(q.s);
     }
+    // M531: find real reciprocal open ends by physical cross-section, not a rounded node key.
+    // A small legacy median gap is allowed only with aligned, same-tier ends.
     function pairTail404(finger,limit,source=null,chain=null,accept514=null){
       if(!pairMode370||edgeEnabled354)return null;
-      const heads=heads276(),starts=new Map();
-      for(const q of heads)if(!q.t&&[2,4].includes(pairEndCount509(q)))starts.set(node(q.p,q.h),q);
+      const heads=heads276(),starts=new Map(),cell=.16;
+      const key=(x,y)=>x+','+y;
+      for(const q of heads)if(!q.t&&[2,4].includes(pairEndCount509(q))&&!townStreet(q.s)){
+        const k=key(Math.floor(q.p[0]/cell),Math.floor(q.p[1]/cell));
+        if(!starts.has(k))starts.set(k,[]);
+        starts.get(k).push(q);
+      }
       let best=null,score=Infinity;
       for(const q of heads){
-        if(!q.t||![2,4].includes(pairEndCount509(q))||(!lid340&&q.h<=ROOF340))continue;
-        const other=add(q.p,normal(unit(q.tangent)),-widthAt509(q.s,q.p)-.04);
-        const b=starts.get(node(other,q.h));
-        if(!b||b.s===q.s||pairEndCount509(b)!==pairEndCount509(q)||dist(other,b.p)>.001||Math.abs(b.h-q.h)>.0001||
-           dot(q.tangent,b.tangent)<.999||source&&source!==q.s&&source!==b.s)continue;
-        if(chain&&!chain.has(q.s)&&!chain.has(b.s))continue;
-        const a=project(q.p,q.h),v=delta(a,project(b.p,b.h));
-        const t=clamp247(dot(delta(a,finger),v)/(dot(v,v)||1));
-        const miss=dist(add(a,v,t),finger)*state.cam.zoom;
-        if(miss<=limit&&miss<score&&(!accept514||accept514(q,b))){best={...q,pairTail404:true,mateHead514:b};score=miss;}
+        if(!q.t||![2,4].includes(pairEndCount509(q))||townStreet(q.s)||(!lid340&&q.h<=ROOF340))continue;
+        const d=unit(q.tangent),n=normal(d),w=widthAt509(q.s,q.p);
+        const other=add(q.p,n,-w-.04),ix=Math.floor(other[0]/cell),iy=Math.floor(other[1]/cell);
+        const candidates=[];
+        for(let x=ix-1;x<=ix+1;x++)for(let y=iy-1;y<=iy+1;y++)for(const b of starts.get(key(x,y))||[]){
+          if(b.s===q.s||pairEndCount509(b)!==pairEndCount509(q)||b.h!==q.h||
+             dot(d,unit(b.tangent))<.999||source&&source!==q.s&&source!==b.s||
+             chain&&!chain.has(q.s)&&!chain.has(b.s))continue;
+          const v=delta(q.p,b.p),bw=widthAt509(b.s,b.p),gap=-dot(v,n)-(w+bw)/2;
+          if(Math.abs(w-bw)>.001||Math.abs(dot(v,d))>.001||gap<-.000001||gap>.120001)continue;
+          if(dist(other,b.p)>.001&&dot(d,unit(b.tangent))<.99999999)continue;
+          if(accept514&&!accept514(q,b))continue;
+          candidates.push(b);
+        }
+        if(candidates.length!==1)continue;
+        const b=candidates[0],a=project(q.p,q.h),v=delta(a,project(b.p,b.h));
+        const t=clamp247(dot(delta(a,finger),v)/(dot(v,v)||1)),miss=dist(add(a,v,t),finger)*state.cam.zoom;
+        if(miss<=limit&&miss<score){best={...q,pairTail404:true,mateHead514:b};score=miss;}
       }
       return best;
     }

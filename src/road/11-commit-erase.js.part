@@ -50,9 +50,13 @@
       }
       // If the old single-lane draft was picked on the opposite half, translate its
       // unlocked straight tip with the recovered outgoing head. Do not move a locked destination.
-      if(pairMode370&&a.straight&&pen?.pairTail404&&oldPen?.s&&pen.s!==oldPen.s&&
+      if(pairMode370&&pen?.pairTail404&&oldPen?.s&&pen.s!==oldPen.s&&
          a.p2&&!a.p2.s&&!a.p2.edge354&&!old?.widen509?.transition516){
-        a.p2={...a.p2,p:add(a.p2.p,delta(oldPen.p,pen.p),1)};
+        const d=unit(pen.tangent),v=delta(oldPen.p,a.p2.p);
+        if(a.straight||Math.abs(dot(v,normal(d)))<.035&&(!a.p1||Math.abs(dot(delta(oldPen.p,a.p1.p),normal(d)))<.035)){
+          a.p2={...a.p2,p:add(a.p2.p,delta(oldPen.p,pen.p),1)};
+          a.straight=true;
+        }
       }
       // Recenter only an unlocked taper end on the unchanged median when selecting another pair width.
       if(pairMode370&&old?.widen509?.transition516&&!old.widen509.transition516.single517&&
@@ -71,8 +75,7 @@
       cleanGhost348=null;ordinaryPreview278=null;preview=null;
       if(pen&&a.p2){
         const missingPair=pairMode370&&!edgeEnabled354&&
-          (atHead(pen)&&!pen.pairTail404&&pairEndCount509(pen)!==pairMode370||
-           atHead(a.p2)&&!a.p2.pairEnd514&&pairEndCount509(a.p2)!==pairMode370);
+          (atHead(pen)&&!pen.pairTail404||atHead(a.p2)&&!a.p2.pairEnd514);
         const rebuild=!old||edgeEnabled354||pen.pairTail404||a.p2.pairEnd514||
           old.widen509||old.rawMerge344||old.edgeFrom283||old.edgeTo283||
           !samePoint(oldPen,pen)||!samePoint(prevEnd,a.p2);
