@@ -42,7 +42,7 @@ Chỉ cần gửi: "Phố Nhỏ ROAD", "Phố Nhỏ ART", "Phố Nhỏ MAP", "Ph
 ## Bàn giao hiện tại
 | Nhóm | Mốc | Trạng thái / việc tiếp |
 | --- | --- | --- |
-| ROAD | M499 (59e21bcd) | Thêm 10 kiểu xe retro theo concept Việt Nam; Canvas cache, không đổi đường hay giới hạn xe. Kiểm tra cú pháp 4 script và 104 trường hợp sprite bằng Canvas giả lập; chưa test hình thực tế/FPS Android. |
+| ROAD | M507 (c38facd5) | Xóa theo khoảng station, giữ hai phần còn lại; dải phân cách cặp dùng mép chung ổn định; khóa tiếp tuyến bo nắn và chặn cua quá gắt. Kiểm tra cú pháp 4 script và 6 ca logic xóa với stub đường thẳng; chưa test hình thực tế, Android, cầu/hầm hoặc lưu tải. |
 | ART | V474 | Chi tiết mái/công viên đã commit; kiểm tra hình thực tế. |
 | MAP | V472 | Kiểm thử tất cả kích thước, rìa map, núi và save. |
 | PERF | Chưa có xác nhận mới | Đo zoom min-max, chuyển ngày/đêm trên 765G và 888. |
