@@ -894,6 +894,18 @@
       return true;
     }
     return {islandDeck432:s=>{
+      // The saved control curve may cross a receiver before fitting. Derive
+      // the island boundary from the live branch so it cannot leave a ghost lot.
+      if(s.fair523){
+        const spans=network().bySource296.get(s);
+        if(spans?.some(l=>l.shoulder521))return spans.flatMap(l=>{
+          const g=streetStrip(l.s,(_,t)=>{
+            const q=l.sample(t);
+            return {p:[q.gx,q.gy],tangent:[q.hx,q.hy]};
+          },l.length);
+          return stripFaces(g,width(l.s)/2+.12);
+        });
+      }
       const g=streetStrip(s,sourcePoint247,spanLength246(s)),w=width(s)/2+.12;
       return [...stripFaces(g,w),...curveCaps219(g,w)];
     },streetStrip:s=>streetStrip(s,sourcePoint247,spanLength246(s)),metroClear390,paintPins381,paintLens367,dragLayer355:()=>!!activeDraft.layer,priority340,halfGrid,buildGridVisible360,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,onHighway,pedestrianBlocked,walkRoutes453,parallel,drawer,streetOpen411,reset,tap,paint,ghost,rise,normalize,cleanTunnelSave380,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,eraseArea377,erasePaint250,erasePlan507,restoreMerge519,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
