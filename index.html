@@ -10373,6 +10373,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
             cache.free296.add(l.source);
         }
         ramps382(cache.lanes);
+        taperShoulders498(cache.lanes);
         mouths292(cache.lanes);
         committedRelane312(cache.lanes);
         if(cache.lanes.some(l=>l.s.rampConnector334||l.s.flare337||l.s.overlapMain334))markOverlap334(cache.lanes);
@@ -15347,6 +15348,56 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       }
       ramp.deck352={union,gore,reach};
     }
+    // M498: for an explicit edge join, carry only the excess outer shoulder
+    // onto the receiving carriageway and taper it to zero in world space.
+    // The ramp, traffic centerline, grade and opposite edge are untouched.
+    function taperShoulders498(lanes){
+      for(const ramp of lanes)for(const end of [false,true]){
+        const edge=end?ramp.s.edgeTo283:ramp.s.edgeFrom283;
+        if(!edge||ramp.smooth339||townStreet(ramp.s)||isBore340(ramp.s)||
+           ramp.s.arc242?.accel299||ramp.s.rampConnector334||!Array.isArray(edge.p))continue;
+        const node=end?ramp.b:ramp.a,tip=end?ramp.pts.at(-1):ramp.pts[0];
+        const candidates=(end?node.outs:node.ins).filter(l=>l!==ramp&&!l.s.arc242&&
+          !l.merge&&!l.smooth339&&!l.flare&&!townStreet(l.s)&&!isBore340(l.s)&&
+          dist(end?l.s.from:l.s.to,edge.p)<1e-5);
+        const main=candidates.find(l=>{
+          const q=end?l.pts[0]:l.pts.at(-1);
+          return Math.abs(q.h-tip.h)<.015&&dot(q.dir,tip.dir)>.985&&l.inner!==edge.side;
+        });
+        if(!main)continue;
+        const at=end?main.pts[0]:main.pts.at(-1),axis=unit(at.dir),side=edge.side;
+        if(side!==1&&side!==-1)continue;
+        const outward=normal(axis).map(v=>v*side),r=width(main.s)/2;
+        // Existing profiles own their shoulder. Never apply a second taper.
+        if(at.lead339?.[side]!=null)continue;
+        const outer=section(ramp,tip,side*width(ramp.s)/2);
+        const base=section(main,at,side*r);
+        const extra=dot(delta(base,outer),outward);
+        if(extra<.025||extra>width(ramp.s)+.05)continue;
+        const want=Math.max(2.4,extra*7),rows=[],seen=new Set();
+        let l=main,total=0;
+        while(l&&!seen.has(l)&&total<want){
+          if(l.s.arc242||l.merge||l.smooth339||l.flare||l.inner===side||
+             Math.abs(width(l.s)/2-r)>.001||l.pts.some(q=>Math.abs(q.h-tip.h)>.015||
+             dot(q.dir,axis)<.995||q.lead339?.[side]!=null))break;
+          seen.add(l);rows.push({l,start:total});total+=l.length;
+          const next=end?l.b:l.a;
+          if(next.ins.length!==1||next.outs.length!==1)break;
+          l=end?next.outs[0]:next.ins[0];
+        }
+        const reach=Math.min(want,total);
+        if(reach<Math.max(.65,extra*3))continue;
+        for(const {l,start} of rows){
+          for(const q of l.pts){
+            const d=start+(end?q.d:l.length-q.d),u=clamp247(1-d/reach);
+            if(d>reach+1e-6)continue;
+            (q.lead339??={})[side]=extra*u*u*u*(10+u*(-15+6*u));
+          }
+          l.approach339=true;
+        }
+        (ramp.shoulder498??=new Set()).add(end);
+      }
+    }
     function mouths292(lanes){
       const seen=new Set();
       for(const lane of lanes)for(const node of [lane.a,lane.b]){
@@ -16417,7 +16468,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           if(n.ins.length+n.outs.length<2)continue;
           // A repaired merge already owns its mouth; avoid the generic square apron.
           const q=i===0?l.pts[0]:l.pts.at(-1);
-          const reach=l.fit496?.some(c=>c.end===(i!==0))||l.s.rampConnector334||l.s.flare337||l.s.overlapMain334||l.smooth339||l.approach339||q.openMerge490?.[-1]||q.openMerge490?.[1]?0:.85;
+          const explicit498=n.edgeJoin283?.related?.has(l)||n.loopJoin278?.ramp===l||n.loopJoin278?.through===l||n.loopJoin278?.forward===l;
+          const reach=explicit498||l.fit496?.some(c=>c.end===(i!==0))||l.s.rampConnector334||l.s.flare337||l.s.overlapMain334||l.smooth339||l.approach339||q.openMerge490?.[-1]||q.openMerge490?.[1]?0:.85;
           if(reach)for(const ps of [a,b])ps[i]=add(ps[i],unit(delta(ps[j],ps[i])),reach);
         }
         band(a,b,color);
@@ -16713,7 +16765,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           if(max<.15)continue;
           const side=Math.sign(dot(normal(main.q.dir),delta(main.q.p,along(arm,max*.7).p)))||1;
           for(const a of v.main)for(const q of a.l.pts)if(q.main365)(q.rampSide365??=new Set()).add(side);
-          if(arm.l.fit496?.some(c=>c.end===arm.end))continue;
+          // A continuous taper already has real deck edges and rail cuts.
+          // Do not put the old square apron / rounded transverse patch back on it.
+          if(arm.l.fit496?.some(c=>c.end===arm.end)||arm.l.shoulder498?.has(arm.end)||
+             (arm.l.nose339?.levelMouth&&arm.l.s.rampConnector334?.mouth===(arm.end?1:0)))continue;
           let nose=null;
           if(v.kind!=="RAMP_MERGE"||!finishMouth495(main,arm,side,back))for(let t=0;t<max;t+=.05){
             const b=along(arm,t),u=dot(delta(main.q.p,b.p),main.q.dir)*sign;
@@ -43573,7 +43628,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M497 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M498 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
