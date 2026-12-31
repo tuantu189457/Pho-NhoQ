@@ -4,20 +4,22 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Phố Nhỏ · Chuyển save</title>
 <style>
-*{box-sizing:border-box}body{margin:0;padding:20px;background:#f7f1e4;color:#51463a;font:15px/1.5 system-ui,sans-serif}main{max-width:480px;margin:auto;padding:18px;background:#fff9ed;border:1px solid #85786a;border-radius:10px}h1{font-size:23px;margin:0 0 8px}button,input{font:inherit}button,a{color:#51463a}button{display:block;width:100%;margin:10px 0;padding:12px;border:1px solid #85786a;border-radius:5px;background:#d6e0c9;font-weight:700}button:disabled{opacity:.45}input{max-width:100%}#info,#status{overflow-wrap:anywhere}#status{min-height:24px}small{display:block}hr{border:0;border-top:1px solid #d6c7b5;margin:16px 0}
+*{box-sizing:border-box}body{margin:0;padding:20px;background:#f7f1e4;color:#51463a;font:15px/1.5 system-ui,sans-serif}main{max-width:480px;margin:auto;padding:18px;background:#fff9ed;border:1px solid #85786a;border-radius:10px}h1{font-size:23px;margin:0 0 8px}button,input{font:inherit}button,a{color:#51463a}button{display:block;width:100%;margin:10px 0;padding:12px;border:1px solid #85786a;border-radius:5px;background:#d6e0c9;font-weight:700}[hidden]{display:none!important}button:disabled{opacity:.45}input{max-width:100%}#info,#status{overflow-wrap:anywhere}#status{min-height:24px}small{display:block}hr{border:0;border-top:1px solid #d6c7b5;margin:16px 0}
 </style>
 <main>
 <h1>Chuyển tiến trình Phố Nhỏ</h1>
 <p>Đóng các tab game khác trước khi nhập để tránh autosave ghi đè.</p>
 <p id="info">Đang đọc save…</p>
 <button id="export" type="button" disabled>Xuất save JSON</button>
+<section id="classic">
 <hr>
 <label for="file">Chọn file save JSON từ máy cũ</label>
 <input id="file" type="file" accept=".json,application/json">
 <p id="preview"></p>
 <button id="import" type="button" disabled>Nhập save vào máy này</button>
+</section>
 <p id="status" role="status"></p>
-<a href="./?v=154">Quay về game V154</a>
+<a href="./menu.html">Quay về game</a>
 <hr>
 <small>Save được xử lý ngay trên thiết bị, không gửi dữ liệu lên GitHub. Nếu đang dùng file HTML cục bộ thay vì GitHub Pages, trang này không đọc được bộ nhớ riêng của file đó.</small>
 </main>
@@ -45,6 +47,52 @@ $('import').onclick=()=>{
  if(!incoming)return;
  try{const old=localStorage.getItem(key);if(old&&!confirm('Thay thế tiến trình hiện tại bằng save đã chọn? Bản cũ sẽ được giữ trong bộ nhớ dự phòng.'))return;if(old)localStorage.setItem(backupKey,old);localStorage.setItem(key,incoming);$('status').textContent='Đã nhập save. Mở lại game để chơi.';incoming=null;$('file').value='';$('import').disabled=true;$('preview').textContent='';refresh();}catch(e){$('status').textContent='Không nhập được save: '+e.message;}
 };
-refresh();
+function exportWorld(size){
+ $('classic').hidden=true;$('export').hidden=true;
+ document.querySelector('h1').textContent='Xuất map '+size+' × '+size;
+ document.querySelector('main p').textContent='Chọn thành phố để tải bản sao JSON. Dữ liệu trong game được giữ nguyên.';
+ const root=$('info'),prefix=key+'_world378_'+size+'_',copies=new Map();
+ function add(id,raw){
+  if(typeof id!=='string'||!id.startsWith(prefix)||id.includes('::')||!raw)return;
+  try{
+   const d=JSON.parse(raw);
+   if(d.mapSize!==size||d.grid?.length!==size||d.cityId513&&d.cityId513!==id)return;
+   const roads=(d.lanes237?.length||0)+(d.curveRoads?.length||0);
+   if(!roads)return;
+   const stamp=Number(d.savedAt505)||0;
+   if((copies.get(id)?.stamp??-1)>=stamp)return;
+   copies.set(id,{raw,stamp,roads,day:d.day});
+  }catch{}
+ }
+ function show(){
+  root.replaceChildren();
+  if(!copies.size)root.textContent='Chưa tìm thấy map có đường. Mở bằng đúng trình duyệt đang chơi.';
+  for(const [id,d] of copies){
+   const button=document.createElement('button');
+   button.textContent='Xuất '+size+' × '+size+' · '+id.slice(prefix.length).split('_')[0]+' · Ngày '+d.day+' · '+d.roads+' đoạn đường';
+   button.onclick=()=>{
+    const a=document.createElement('a'),url=URL.createObjectURL(new Blob([d.raw],{type:'application/json'}));
+    a.href=url;a.download='Pho-Nho-'+size+'-'+d.roads+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+   };
+   root.append(button);
+  }
+ }
+ try{for(const id of Object.keys(localStorage))if(id.startsWith(prefix))add(id,localStorage.getItem(id));}catch{}
+ const timer=setTimeout(show,3000);
+ try{
+  const req=indexedDB.open('phonho_city_storage');
+  req.onupgradeneeded=()=>req.transaction.abort();
+  req.onerror=req.onblocked=show;
+  req.onsuccess=()=>{
+   const db=req.result;
+   if(!db.objectStoreNames.contains('cities')){db.close();show();return;}
+   const tx=db.transaction('cities','readonly'),cur=tx.objectStore('cities').openCursor(IDBKeyRange.bound(prefix,prefix+'\uffff'));
+   cur.onsuccess=()=>{const c=cur.result;if(c){add(c.key,c.value.raw);c.continue();}};
+   tx.oncomplete=tx.onabort=()=>{clearTimeout(timer);db.close();show();};
+  };
+ }catch{show();}
+}
+const size=Number(new URLSearchParams(location.search).get('world'));
+if([32,48,60,64,120].includes(size))exportWorld(size);else refresh();
 </script>
 </html>
