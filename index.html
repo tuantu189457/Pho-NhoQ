@@ -12815,8 +12815,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         // A connected pair owns a fixed cross-section, not a floating handle.
         if(pairMode370&&pen?.pairTail404)return;
         clearAim349();stack=[];cycle353=null;
-        const pair=pairMode370?pairTail404([world.x,world.y],28):null;
-        pen=pair?{...pair,p:pair.p.slice(),tangent:pair.tangent.slice()}:heightSnap501()?endpoint501(0,world,pen?.freeH479??pen?.h??a.height,{}):snapPoint355(world,pen?.h??a.height,pen?.edge354||a.p2?.edge354);
+        const pair=magnetStart508(world,pen?.freeH479??pen?.h??a.height);
+        pen=pair|| (heightSnap501()?endpoint501(0,world,pen?.freeH479??pen?.h??a.height,{}):snapPoint355(world,pen?.h??a.height,pen?.edge354||a.p2?.edge354));
         if(!a.p2)a.height=pen.h;
       }else if(i===1){
         if(edgeEnabled354&&a.refChain&&a.shape?.parallel356){
@@ -12837,7 +12837,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
             if(i===0)pen=next;else a.p2=next;
           }
         }else ruler365=lock365=null;
-      }else if(i===0)pen=guide365(world,pen);
+      }else if(i===0){if(!pen.pairTail404)pen=guide365(world,pen);}
       else a.p2=guide365(world,a.p2);
       if(i===0&&!a.p2)a.height=pen.h;else if(i===2)a.height=a.p2.h;
       if(i!==1&&old0&&old2&&old1&&a.p2&&dist(pen.p,a.p2.p)>.05){
@@ -13203,9 +13203,18 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       return {...ground355(w,base),freeH479:base,gradeFree483:true};
     }
     // Keep the unsnapped tier separately so moving away restores the manual grade.
+    // M508: live magnetic P0 capture of the complete open cross-section.
+    // The old tail supplies the world position, exact height and outgoing tangent.
+    function magnetStart508(w,base){
+      if(!pairMode370||edgeEnabled354||streetMode411)return null;
+      const q=pairTail404([w.x,w.y],30);
+      if(!q)return null;
+      return {...q,p:q.p.slice(),tangent:unit(q.tangent),source251:laneKey250(q.s),freeH479:base,gradeFree483:false};
+    }
     function softPen368(d,w){
       if(d.index===1)return ground355(w,d.h);
       const base=d.freeH479??d.h;
+      if(d.index===0){const q=magnetStart508(w,base);if(q)return q;}
       if(heightSnap501())return endpoint501(d.index,w,base,d);
       const hit=deckHeight479(d,w);
       const h=hit?hit.h:base;
@@ -13424,7 +13433,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(!pairMode370||edgeEnabled354||activeDraft.three)return false;
       const finger=[world.x,world.y];
       const hit=pick(world,false,false,false,null,true);
-      let tail=pairTail404(finger,26);
+      let tail=pairTail404(finger,30);
       if(hit&&(hit.inside||hit.score-hit.d<=4)){
         if(count(hit.s)!==pairMode370)return false;
         const links=new Map(),chain=new Set([hit.s]);
@@ -13473,7 +13482,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         const edge=pickEdge354(finger);
         if(edge){clearPicker252();anchor352(edge);return;}
       }
-      const tail=pairTail404(finger,Math.min(22,(heads[0]?.px??22)+2));
+      const tail=pairTail404(finger,30);
       const seen=new Set(heads.map(q=>q.s)),hits=tail?[tail,...heads.filter(q=>q.s!==tail.s&&dist(project(q.p,q.h),finger)*z>2)]:heads.slice();
       const centers=[],edges=[];
       for(const q of pick(world,false,true,true)){
@@ -13554,7 +13563,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     function exitDirection(){
       if(!pen)return null;
       const previous=stack.at(-1)?.s||state.lanes237.find(s=>s.h1===pen.h&&dist(s.to,pen.p)<1e-5);
-      if(pen.tangent)return canonical244(pen.tangent);
+      if(pen.tangent)return pairMode370&&pen.pairTail404?unit(pen.tangent):canonical244(pen.tangent);
       if(previous)return canonical244(endDir244(previous));
       const lane=network().lanes.find(l=>!l.s.arc242&&l.s.h0===pen.h&&dist(closestOn(l.s,pen.p),pen.p)<.01);
       return lane?canonical244(lane.dir):null;
@@ -15367,6 +15376,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(!s||count(s)!==pairMode370)return;
       const mate=pairMate370(s);if(!mate)return toast('R quá nhỏ cho đường đôi · Tăng R');
       if(pen?.pairTail404&&pen.tangent){
+        if(dot(unit(sourcePoint247(s,0).tangent),unit(pen.tangent))<.99999999)return toast('Đầu nối đôi phải cùng hướng · chỉnh P1/P2');
         const expected=add(pen.p,normal(unit(pen.tangent)),-width(s)-.04);
         if(dist(s.from,pen.p)>1e-6||Math.abs(s.h0-pen.h)>1e-6||dist(mate.to,expected)>.001||Math.abs(mate.h1-pen.h)>1e-6)return toast('Đầu nối đôi phải khớp cả hai làn · chỉnh P1/P2');
       }
@@ -44188,7 +44198,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M507 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M508 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
