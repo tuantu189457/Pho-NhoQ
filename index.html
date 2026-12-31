@@ -13420,14 +13420,17 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
 
     // A divided road continues from the outgoing end. Its reverse lane
     // starts at the other half of the same cross section.
+    function pairEndCount509(q){
+      return q.s.widen509&&widenFactor509(q.s.widen509,q.p)<1e-6?2:count(q.s);
+    }
     function pairTail404(finger,limit,source=null,chain=null){
       if(!pairMode370||edgeEnabled354)return null;
       const heads=heads276(),starts=new Map();
-      for(const q of heads)if(!q.t&&count(q.s)===pairMode370)starts.set(node(q.p,q.h),q);
+      for(const q of heads)if(!q.t&&pairEndCount509(q)===pairMode370)starts.set(node(q.p,q.h),q);
       let best=null,score=Infinity;
       for(const q of heads){
-        if(!q.t||count(q.s)!==pairMode370||(!lid340&&q.h<=ROOF340))continue;
-        const other=add(q.p,normal(unit(q.tangent)),-width(q.s)-.04);
+        if(!q.t||pairEndCount509(q)!==pairMode370||(!lid340&&q.h<=ROOF340))continue;
+        const other=add(q.p,normal(unit(q.tangent)),-widthAt509(q.s,q.p)-.04);
         const b=starts.get(node(other,q.h));
         if(!b||b.s===q.s||dist(other,b.p)>.001||Math.abs(b.h-q.h)>.0001||
            dot(q.tangent,b.tangent)<.999||source&&source!==q.s&&source!==b.s)continue;
@@ -13447,7 +13450,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const hit=pick(world,false,false,false,null,true);
       let tail=pairTail404(finger,30);
       if(hit&&(hit.inside||hit.score-hit.d<=4)){
-        if(count(hit.s)!==pairMode370)return false;
+        if(count(hit.s)!==pairMode370){
+          if(!hit.s.widen509||!tail||tail.s.widen509?.id!==hit.s.widen509.id)return false;
+          cycle353=null;clearPicker252();anchor352(tail);draft353=true;return true;
+        }
         const links=new Map(),chain=new Set([hit.s]);
         for(const s of state.lanes237)for(const key of [node(s.from,s.h0),node(s.to,s.h1)]){
           if(!links.has(key))links.set(key,[]);
@@ -13528,6 +13534,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         laneCount=streetMode411?2:count(s);
       }
       if(q.head276&&!q.pairTail404)q=pairTail404(project(q.p,q.h),.1,q.s)||q;
+      if(q.pairTail404&&q.s?.widen509)laneCount=pairEndCount509(q);
       if(q.s&&!q.edge354&&!q.pairTail404)q=guide365(null,q);
       pen={...q,h:q.h,p:q.p.slice(),tangent:q.tangent?.slice(),source251:q.s?laneKey250(q.s):undefined};
       pendingSlope='flat';dir=null;ghostTurn=0;stack=[];
