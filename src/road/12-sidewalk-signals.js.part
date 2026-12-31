@@ -1,0 +1,552 @@
+  // =========================================================================
+  // === [4. SIMULATION / LOGIC] ===
+  // Kinh tế, cấp điện nước BFS, dân cư, xe cộ và hiệu ứng hạt
+  // =========================================================================
+  /* =====================================================================
+     5. SIMULATION LOGIC
+     ===================================================================== */
+  function hasRoadAccess(tx, ty, w = null, h = null) {
+    const cell = state.grid[ty]?.[tx];
+    const sz = (cell && cell.type) ? getBuildingFootprint(cell.type, typeof cell.variant === 'number' ? cell.variant : null, cell.rot || 0) : { w: 1, h: 1 };
+    const fw = w || (cell && cell.w) || sz.w || 1;
+    const fh = h || (cell && cell.h) || sz.h || 1;
+    if(lanes237.nearRoad(tx,ty,fw,fh))return true;
+    for (let dx = 0; dx < fw; dx++) {
+      for (const ny of [ty - 1, ty + fh]) {
+        const nx = tx + dx;
+        if (nx >= 0 && ny >= 0 && nx < MAP_SIZE && ny < MAP_SIZE) {
+          const c = state.grid[ny]?.[nx];
+          if (c && isRoadType(c.type)) return true;
+        }
+      }
+    }
+    for (let dy = 0; dy < fh; dy++) {
+      for (const nx of [tx - 1, tx + fw]) {
+        const ny = ty + dy;
+        if (nx >= 0 && ny >= 0 && nx < MAP_SIZE && ny < MAP_SIZE) {
+          const c = state.grid[ny]?.[nx];
+          if (c && isRoadType(c.type)) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  // SIDEWALK V15 — static pits, stone curb and cached upright trees.
+  const SIDEWALK_TREES = {
+    curbStyle: 'stone_gray', enableCornerWarningCurb: false,
+    showWhiteEdgeLine: true, tileJointAlpha: .20, enableFlushDrainCovers: true,
+    enableWhitewashedTrees: true, treeSpacing: 4,
+    enableCurbRail: false, curbRailOnlyOnAvenue: true
+  };
+  const swTreeSprites = [null,null,null];
+  const swTreeItems = new Map(), swRailItems = new Map();
+  function swTreeSprite(variant) {
+    if(swTreeSprites[variant])return swTreeSprites[variant];
+    diagAdd148('missOther');
+    const cv=document.createElement('canvas');cv.width=64;cv.height=88;
+    const c=cv.getContext('2d');if(!c)return null;
+    c.scale(4,4);c.translate(8,20);c.lineJoin='round';
+    const oval=(x,y,rx,ry,col,outline=true)=>{
+      c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fillStyle=col;c.fill();
+      if(outline){c.strokeStyle='#857968';c.lineWidth=.38;c.stroke();}
+    };
+    oval(.6,.3,3.7,1.35,'rgba(91,80,66,.13)',false);
+    c.fillStyle='#94775e';c.strokeStyle='#796858';c.lineWidth=.38;
+    c.beginPath();c.moveTo(-.85,0);c.lineTo(.85,0);c.lineTo(.52,-9);c.lineTo(-.52,-9);c.closePath();c.fill();c.stroke();
+    c.fillStyle='#f5eddf';c.fillRect(-.65,-3.2,1.3,3.05);
+    const yellow=variant===2;
+    oval(1.5,-9.8,3.25,3.4,yellow?'#c6b47e':'#91ad88');
+    oval(-1.65,-10.5,3.25,3.5,yellow?'#d8c48d':'#a8c19a');
+    oval(0,-12,3.4,3.5,yellow?'#e2d3a0':'#b9cea7');
+    oval(-1.15,-13.1,1.65,1.05,yellow?'#eee0b7':'#d3dfbd',false);
+    swTreeSprites[variant]=cv;return cv;
+  }
+  function swStraightAxis(x,y,m){
+    if(junctionOwned212(x,y))return 0;
+    const d=getDualRoadInfo(x,y);
+    if(d){if(d.isCross||d.isGap||d.gapBefore||d.gapAfter)return 0;return d.axis==='u'?10:5;}
+    return m===5||m===10?m:0;
+  }
+  function swTreeCandidate(x,y,mask){
+    if(!BOULEVARD.enableSidewalkTrees||!SIDEWALK_TREES.enableWhitewashedTrees||!state.colorMode||state.grid[y]?.[x]?.type!=='road')return null;
+    const axis=swStraightAxis(x,y,mask);if(!axis)return null;
+    const vertical=axis===5, along=vertical?y:x, line=vertical?x:y;
+    const spacing=Math.max(3,Math.round(SIDEWALK_TREES.treeSpacing)||4);
+    const offset=bHash(line>>>0,axis+331)%spacing;
+    if((along+offset)%spacing!==0)return null;
+    // Reject bends, dead ends and junction approaches, including paired roads.
+    for(let d=-1;d<=1;d+=2){const nx=x+(vertical?0:d),ny=y+(vertical?d:0);if(!isInBounds(nx,ny)||!isRoadType(state.grid[ny]?.[nx]?.type)||swStraightAxis(nx,ny,roadMask(nx,ny))!==axis)return null;}
+    if(rcGetProps(x,y).length)return null;
+    const fixtures=state.streetFixtures;
+    if(Array.isArray(fixtures))for(let i=0;i<fixtures.length;i++){const f=fixtures[i];if(f.kind!=='sidewalk_parking'&&f.tx===x&&f.ty===y)return null;}
+    const dual=getDualRoadInfo(x,y), seed=((x*73856093)^(y*19349663))>>>0;
+    let sign=dual?((dual.side==='S'||dual.side==='E')?-1:1):((Math.floor((along+offset)/spacing)+bHash(line>>>0,91))%2?1:-1);
+    const free=s=>{const nx=x+(vertical?s:0),ny=y+(vertical?0:s);return isInBounds(nx,ny)&&!state.grid[ny]?.[nx]&&!isWaterTile(nx,ny);};
+    if(!free(sign)){if(dual||!free(-sign))return null;sign=-sign;}
+    const px=(x-y)*ISO_HW+(vertical?sign:-sign)*ISO_HW*.38;
+    const foot=(x+y)*ISO_HH+sign*ISO_HH*.38;
+    return {kind:'sw_tree',x:px,y:foot-SIDEWALK_ELEV,sy:foot,variant:bHash(seed,502)%5===0?2:0,scale:sign>0?.77:.94};
+  }
+  function swTreeDraw(ctx,item){const sprite=swTreeSprite(item.variant);if(!sprite)return;const k=item.scale;ctx.drawImage(tyMode110?tyTintSprite111(sprite,'gray'):sprite,item.x-8*k,item.y-20*k,16*k,22*k);}
+  function swFlatDetails(ctx,x,y,m){
+    if(!state.colorMode)return;
+    const key=y*MAP_SIZE+x, axis=swStraightAxis(x,y,m);
+    const item=swTreeCandidate(x,y,m);
+    if(item)swTreeItems.set(key,item);else swTreeItems.delete(key);
+    swRailItems.delete(key);
+    if(!axis)return;
+    const vertical=axis===5, dual=getDualRoadInfo(x,y);
+    const baseX=(x-y)*ISO_HW,baseY=(x+y)*ISO_HH;
+    const pt=(u,v)=>[baseX+(u-v)*ISO_HW,baseY+(u+v-1)*ISO_HH-SIDEWALK_ELEV];
+    const quad=(u,v,w,h,col,stroke)=>{const a=pt(u,v),b=pt(u+w,v),c=pt(u+w,v+h),d=pt(u,v+h);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.lineTo(...c);ctx.lineTo(...d);ctx.closePath();ctx.fillStyle=col;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=.45;ctx.stroke();}};
+    if(item){const sign=item.sy>baseY?1:-1, pos=sign>0?.88:.12;const u=vertical?pos:.5,v=vertical?.5:pos;
+      quad(u-.075,v-.075,.15,.15,'#c9c2b6','#a39a8c');quad(u-.058,v-.058,.116,.116,'#ae947a');}
+    else if(SIDEWALK_TREES.enableFlushDrainCovers&&bHash((x*73856093^y*19349663)>>>0,381)%7===0){
+      const sign=dual?((dual.side==='S'||dual.side==='E')?-1:1):-1;
+      const pos=sign>0?.84:.16,u=vertical?pos:.55,v=vertical?.55:pos;
+      const nx=x+(vertical?sign:0),ny=y+(vertical?0:sign);
+      if(!isRoadType(state.grid[ny]?.[nx]?.type)){
+        quad(u-.045,v-.055,.09,.11,'#c0b9ad','#9e9588');
+        ctx.beginPath();for(let i=-1;i<=1;i+=2){const a=pt(u+i*.018,v-.028),b=pt(u+i*.018,v+.028);ctx.moveTo(...a);ctx.lineTo(...b);}ctx.strokeStyle='#8c8276';ctx.lineWidth=.45;ctx.stroke();}}
+    if(SIDEWALK_TREES.enableCurbRail&&(!SIDEWALK_TREES.curbRailOnlyOnAvenue||dual)){
+      const items=[];
+      for(let sign=-1;sign<=1;sign+=2){
+        if(dual&&sign!==((dual.side==='S'||dual.side==='E')?-1:1))continue;
+        const nx=x+(vertical?sign:0),ny=y+(vertical?0:sign);if(isRoadType(state.grid[ny]?.[nx]?.type))continue;
+        const pos=sign>0?.755:.245;
+        for(let half=0;half<2;half++){
+          const a=pt(vertical?pos:half*.5,vertical?half*.5:pos),b=pt(vertical?pos:(half+1)*.5,vertical?(half+1)*.5:pos);
+          items.push({kind:'sw_curb_rail',x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,sy:(a[1]+b[1])/2+SIDEWALK_ELEV,ax:a[0],ay:a[1],bx:b[0],by:b[1],first:half===0});
+        }
+      }swRailItems.set(key,items);
+    }
+  }
+  function swDrawRail(ctx,r){
+    ctx.save();ctx.lineCap='butt';ctx.lineJoin='round';ctx.beginPath();
+    ctx.moveTo(r.ax,r.ay-2.5);ctx.lineTo(r.bx,r.by-2.5);
+    if(r.first){ctx.moveTo(r.ax,r.ay);ctx.lineTo(r.ax,r.ay-2.5);}
+    ctx.moveTo(r.x,r.y);ctx.lineTo(r.x,r.y-2.5);
+    ctx.strokeStyle='#91877a';ctx.lineWidth=1.15;ctx.stroke();ctx.strokeStyle='#dedbd2';ctx.lineWidth=.65;ctx.stroke();ctx.restore();
+  }
+
+  // ROAD CONTROL V8 — static markings + depth-sorted signals
+  const ROAD_CONTROL = {
+    enableLaneArrows: true, enableTrafficLights: true,
+    enableTrafficLightsAtT: false, enableSigns: true,
+    enableVehicleStopAtRed: false,
+    enableCantilever: true, enableCountdown: false,
+    enablePedestrianSignals: true, enableFlashingYellowAtT: true,
+    enableGantryOnWideRoads: false, blinkAmberOnNoPower: false,
+    countdownMinZoom: .95, signalTimings: {green: 12, yellow: 3, allRed: 1},
+    opacity: .72, arrowZoom: .85
+  };
+  let roadSignalTime = 0;
+  const rcDX = [0,1,0,-1], rcDY = [-1,0,1,0];
+  const rcProps = new Map(), rcSprites = new Map();
+  function rcWide(x,y) {
+    const t=state.grid[y]?.[x]?.type;
+    return !!t && isRoadType(t) && t!==diagType204 && !isAlleyLike(t) && t!=='bridge' && t!=='highway' && t!=='dirt_road' && t!=='avenue' && t!=='roundabout';
+  }
+  function rcMask(x,y) {
+    if(!rcWide(x,y)) return 0;
+    let m=roadMask(x,y);
+    for(let i=0;i<4;i++) if(!rcWide(x+rcDX[i],y+rcDY[i])&&!bridgeConnects72(x,y,x+rcDX[i],y+rcDY[i])) m &= ~(1<<i);
+    return m;
+  }
+  function rcCount(m){return (m&1)+((m>>1)&1)+((m>>2)&1)+((m>>3)&1);}
+  function rcJunction(x,y){return rcCount(rcMask(x,y))>=3 && !getDualRoadInfo(x,y);}
+  function rcSignalMask(x,y){
+    const t=state.grid[y]?.[x]?.type;
+    return isRoadType(t) && t!==diagType204 && t!=='bridge' && t!=='roundabout' ? roadMask(x,y):0;
+  }
+  function rcHasSignal(x,y){const d=getDualRoadInfo(x,y);if(d&&!d.isCross)return false;const m=rcSignalMask(x,y);return ROAD_CONTROL.enableTrafficLights && (m===15 || (rcCount(m)===3 && ROAD_CONTROL.enableTrafficLightsAtT));}
+  function rcNoPower(x,y){
+    return !!state.metrics && state.metrics.powerSup <= 0;
+  }
+  function rcCycle(x,y,axis){const t=ROAD_CONTROL.signalTimings,h=t.green+t.yellow+t.allRed;return (roadSignalTime+(x*17+y*11)%7+axis*h)%(2*h);}
+  function rcPhase(x,y,axis){
+    if(rcNoPower(x,y))return ROAD_CONTROL.blinkAmberOnNoPower && Math.floor(roadSignalTime*2)%2 ? 1 : -1;
+    const t=rcCycle(x,y,axis),g=ROAD_CONTROL.signalTimings;return t<g.green?2:t<g.green+g.yellow?1:0;
+  }
+  function rcRemaining(x,y,axis){const t=rcCycle(x,y,axis),g=ROAD_CONTROL.signalTimings,h=g.green+g.yellow+g.allRed;return Math.max(1,Math.min(99,Math.ceil((t<g.green?g.green:t<g.green+g.yellow?g.green+g.yellow:2*h)-t)));}
+  // High-value paint survives the night overlay without a second foreground pass.
+  const roadPaint='#EDE9DF', roadCenterPaint='#E2BD75'; // V190: warm, high-contrast paint
+  function roadPaintColor116(kind='edge'){
+    if(!tyMode110)return kind==='center'?themePaint420('yellow',roadCenterPaint):themePaint420('rail',roadPaint);
+    return kind==='center' ? '#C8C8C8' : '#DEDEDE';
+  }
+  function noirRoadFill116(type, variant='main'){
+    if(!tyMode110)return null;
+    if(type==='dirt_road')return variant==='main' ? '#292929' : '#303030';
+    if(type==='highway'||type==='bridge')return '#383838';
+    if(type==='narrow_asphalt')return '#373737';
+    if(type==='alley')return '#2C2C2C';
+    return '#303030';
+  }
+  // V117: color only the static road/yard bake, preserving the intended steel and brass paints.
+  const noirRoadDirect117=new Set(['#303030','#292929','#383838','#373737','#2c2c2c','#777777','#999999','#c8c8c8','#dedede']);
+  const noirRoadPalette117=new Map();
+  function noirRoadColor117(c){
+    if(typeof c!=='string')return c;
+    const key=c.toLowerCase();if(noirRoadDirect117.has(key))return c;
+    if(noirRoadPalette117.has(key))return noirRoadPalette117.get(key);
+    let r,g,b,a=1,m;
+    if((m=/^#([0-9a-f]{6})$/i.exec(key))){r=parseInt(m[1].slice(0,2),16);g=parseInt(m[1].slice(2,4),16);b=parseInt(m[1].slice(4,6),16);}
+    else if((m=/^#([0-9a-f]{3})$/i.exec(key))){r=parseInt(m[1][0].repeat(2),16);g=parseInt(m[1][1].repeat(2),16);b=parseInt(m[1][2].repeat(2),16);}
+    else if((m=/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/.exec(key))){r=+m[1];g=+m[2];b=+m[3];a=m[4]===undefined?1:+m[4];}
+    else return c;
+    const y=(.30*r+.59*g+.11*b)/255;
+    const out=`rgba(${Math.round(45*y)},${Math.round(45*y)},${Math.round(45*y)},${a})`;
+    if(noirRoadPalette117.size<512)noirRoadPalette117.set(key,out);
+    return out;
+  }
+  function noirRoadContext117(ctx){
+    const methods=new Map();
+    return new Proxy(ctx,{get(t,k){const v=Reflect.get(t,k,t);if(typeof v!=='function')return v;if(!methods.has(k))methods.set(k,v.bind(t));return methods.get(k);},set(t,k,v){return Reflect.set(t,k,k==='fillStyle'||k==='strokeStyle'?noirRoadColor117(v):v,t);}});
+  }
+  function roadJunction34(x,y){const d=getDualRoadInfo(x,y);return d?d.isCross:rcJunction(x,y);}
+  // Reserve the entire approach tile: conservative clear space for zebra and stop lines.
+  function roadMarkingClear35(x,y){
+    if(!rcWide(x,y)||roadJunction34(x,y))return false;
+    for(let i=0;i<4;i++)if(roadJunction34(x+rcDX[i],y+rcDY[i]))return false;
+    return true;
+  }
+  function rcMarkings(ctx,x,y){}
+  // One compound path per road bake. Coordinates along the approach, then to its right.
+  let crossingBatch39=null;
+  function beginCrossings39(){crossingBatch39={paint:new Path2D(),asphalt:new Path2D()};}
+  function flushCrossings39(ctx){
+    ctx.save();
+    // Deepen the exposed asphalt between stripes before downsampling the road cache.
+    if(state.colorMode&&!tyMode110){
+      ctx.globalAlpha=.42;ctx.fillStyle='#353F50';ctx.fill(crossingBatch39.asphalt);
+    }
+    ctx.globalAlpha=1;ctx.fillStyle=tyMode110?roadPaintColor116('edge'):(state.colorMode?'#EDE9DF':'#F7F5EF');
+    ctx.fill(crossingBatch39.paint);ctx.restore();crossingBatch39=null;
+  }
+  // V190: larger zebra bars with a clean gap to the stop line and center paint.
+  const stopCenter189=.115, stopHalf189=.041, approachReserve189=.5-stopCenter189+stopHalf189+.036;
+  function roadCrosswalk34(ctx,x,y){
+    if(roadJunction34(x,y))return;
+    const m=rcMask(x,y),dual=getDualRoadInfo(x,y);
+    const half=CONFIG.map.roadInset/2-BOULEVARD.outerRibbonWidthFactor*CONFIG.map.curbBevelWidth/Math.hypot(ISO_HW,ISO_HH)-.024;
+    for(let i=0;i<4;i++){
+      if(!(m&(1<<i)))continue;
+      const dx=rcDX[i],dy=rcDY[i],jx=x+dx,jy=y+dy;
+      if(!roadJunction34(jx,jy)||bridgeDeckInfo174(jx,jy)||junctionOwned212(jx,jy))continue;
+      if(dual&&((dual.axis==='u')!==!!dx))continue;
+      // Avoid painting across a tight 90-degree bend.
+      const straight=!!(m&(1<<((i+2)%4)));
+      if(!dual&&!straight&&rcCount(m)>1)continue;
+      let lo=-half,hi=half,incoming=true;
+      if(dual){
+        const side=dual.side==='S'||dual.side==='E'?1:-1;
+        incoming=(dx||-dy)*side<0;
+        const inner=.5-(islandEligible(dual)?BOULEVARD.medianWidth/2+.025:.015);
+        if(incoming)lo=-inner;else hi=inner;
+      }
+      let path=crossingBatch39.asphalt;
+      const point=(a,b,first=false)=>{
+        const u=x+dx*a-dy*b,v=y+dy*a+dx*b;
+        if(first)path.moveTo((u-v)*ISO_HW,(u+v)*ISO_HH-ROAD_Z);
+        else path.lineTo((u-v)*ISO_HW,(u+v)*ISO_HH-ROAD_Z);
+      };
+      const rect=(a,b,c,d)=>{point(a,b,true);point(c,b);point(c,d);point(a,d);path.closePath();};
+      const count=dual?7:5,step=(hi-lo)/count;
+      rect(.205,lo,.49,hi);
+      path=crossingBatch39.paint;
+      for(let k=0;k<count;k++)rect(.205,lo+(k+.17)*step,.49,lo+(k+.83)*step);
+      if(!incoming)continue;
+      rect(stopCenter189-stopHalf189,dual?lo:.012,stopCenter189+stopHalf189,hi);
+      // Only show through arrows on straight approaches with an actual through exit.
+      if(!ROAD_CONTROL.enableLaneArrows||!straight||roadJunction34(x-dx,y-dy)||!(rcMask(jx,jy)&(1<<i)))continue;
+      const sec=dual?dualLaneSection38():null;
+      const centers=dual?[sec.outerLane-.5,sec.innerLane-.5]:[.082];
+      for(const f of centers){
+        const w=dual?.051:.043;
+        if(f-w<(dual?lo:.012)||f+w>hi)continue;
+        rect(-.265,f-.024,-.10,f+.024);
+        point(-.10,f-w,true);point(.018,f);point(-.10,f+w);path.closePath();
+      }
+    }
+  }
+  // V10: signal furniture. Static chassis cached per type/direction.
+  const rcColors=['#FF6868','#FFCF58','#69ED9F'];
+  const rcDigits=Array.from({length:100},(_,i)=>String(i).padStart(2,'0'));
+  function rcGetProps(x,y){
+    const key=y*MAP_SIZE+x;
+    if(rcProps.has(key))return rcProps.get(key);
+    const list=[];rcProps.set(key,list);
+    if(junctionOwned212(x,y)){
+      const scope=diagScope212();
+      if(!scope.surface){rcProps.delete(key);return list;}
+      if(scope.props214?.has(key)){const selected=scope.props214.get(key);rcProps.set(key,selected);return selected;}
+      const arms=diagDirs204.filter(([dx,dy])=>diagNeighbor204(x,y,x+dx,y+dy));
+      if(arms.length<3||!ROAD_CONTROL.enableSigns&&!rcHasSignal(x,y))return list;
+      const signal=rcHasSignal(x,y),used=[];
+      // Use actual sidewalk feet, not guessed tile corners.
+      for(const [dx,dy] of arms){
+        const n=Math.hypot(dx,dy),ux=dx/n,uy=dy/n;
+        let anchor=null;
+        for(const t of [.37,.46,.55,.64]){
+          for(const w of [.35,.39,.42]){
+            const gx=x+ux*t-uy*w,gy=y+uy*t+ux*w;
+            if(!junctionSidewalk212(gx,gy)||used.some(p=>Math.hypot(p.gx-gx,p.gy-gy)<.24))continue;
+            anchor={gx,gy};break;
+          }
+          if(anchor)break;
+        }
+        if(!anchor)continue;
+        const {gx,gy}=anchor,p=gridToIso(gx,gy),axis=Math.abs(dx)>=Math.abs(dy)?0:1;
+        const sx=Math.sign(gx-x)||1,sy=Math.sign(gy-y)||1,approach=axis===0?(dx>0?1:3):(dy>0?2:0);
+        list.push({kind:'rc_prop',sy:p.y,x:p.x,y:p.y-SIDEWALK_ELEV,tx:x,ty:y,axis,signal,type:signal?'B':'sign',dir:axis===0?sy:-sx,face:approach===1||approach===2,sx,sy,approach});
+        used.push(anchor);if(!signal||list.length>=2)break;
+      }
+      return list;
+    }
+    const dual=getDualRoadInfo(x,y);
+    if(dual&&!dual.isCross)return list;
+    const m=rcSignalMask(x,y),n=rcCount(m),signal=rcHasSignal(x,y);
+    if(n<3 && n!==1)return list;
+    const hash=((x*73856093)^(y*19349663))>>>0;
+    const warn=!signal && n===3 && ROAD_CONTROL.enableFlashingYellowAtT && hash%2===0;
+    if(!signal&&!warn&&(!ROAD_CONTROL.enableSigns||(n===1&&hash%BOULEVARD.lightSpacing)))return list;
+    // Right-hand approach corners, one post per corner. No gantry on single roads.
+    const corners=[[-1,-1,0],[1,-1,1],[1,1,2],[-1,1,3]];
+    const free=(sx,sy)=>!isRoadType(state.grid[y+sy]?.[x+sx]?.type) &&
+      !(dual&&((dual.side==='S'&&sy>0)||(dual.side==='N'&&sy<0)||(dual.side==='E'&&sx>0)||(dual.side==='W'&&sx<0)));
+    const cantilever=signal && n===4 && ROAD_CONTROL.enableCantilever &&
+      !isAlleyLike(state.grid[y]?.[x]?.type) && free(1,-1) && free(-1,1);
+    const add=(sx,sy,approach,type)=>{
+      // Skip a corner if a diagonal arm passes through its post anchor.
+      if(diagLink204(x,y,x+sx,y+sy))return;
+      const inset=diagMixed206(x,y)?.46:.43;
+      const gx=x+sx*inset,gy=y+sy*inset,px=(gx-gy)*ISO_HW,foot=(gx+gy)*ISO_HH;
+      // Axis 0 = X traffic, axis 1 = Y traffic; positive approach faces viewer.
+      const axis=approach%2===1?0:1;
+      const dir=axis===0?sy:-sx;
+      const face=approach===1||approach===2;
+      list.push({kind:'rc_prop',sy:foot,x:px,y:foot-SIDEWALK_ELEV,tx:x,ty:y,axis,signal,type,dir,face,sx,sy,approach});
+    };
+    if(cantilever){
+      // Two diagonal sidewalk corners; each displays one independent axis.
+      add(1,-1,1,'A'); add(-1,1,2,'A'); return list;
+    }
+    for(let k=0;k<4;k++){
+      const [sx,sy,approach]=corners[k];
+      if(!free(sx,sy)||diagLink204(x,y,x+sx,y+sy))continue;
+      if(signal && !(m&(1<<approach)))continue;
+      if(n===1 && ((sx===1&&(m&2))||(sx===-1&&(m&8))||(sy===1&&(m&4))||(sy===-1&&(m&1))))continue;
+      add(sx,sy,approach,signal?'B':warn?'D':n===1?'dead':'sign');
+      if(!signal)break;
+    }
+    return list;
+  }
+  // Cached projected signal housing. Text remains upright in screen/world axes.
+  function rcIsoSprite(item){
+    const key='iso11:'+item.type+':'+item.approach+':'+item.sx+':'+item.sy;
+    if(rcSprites.has(key))return rcSprites.get(key);
+    diagAdd148('missOther');
+    const cv=document.createElement('canvas');cv.width=192;cv.height=192;
+    const c=cv.getContext('2d');if(!c)return null;
+    c.scale(3,3);c.translate(32,55);c.lineJoin='round';c.lineCap='round';
+    const pen='#9B8B7C',metal='#D1C9BC',shell='#746C62',back='#B4AA9D',off='#514E48';
+    const lamps=[],digits=[];
+    function line(x,y,X,Y,col,w){c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.strokeStyle=col;c.lineWidth=w;c.stroke();}
+    function box(x,y,w,h,r,fill){c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=fill;c.fill();c.strokeStyle=pen;c.lineWidth=.45;c.stroke();}
+    function dot(x,y,r){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=off;c.fill();}
+    const H=item.type==='A'?24:16;
+    box(-1.25,-1.8,2.5,1.8,.5,back);
+    line(0,0,0,-H,pen,1.8);line(-.25,-.5,-.25,-H,metal,1.05);
+    if(item.type==='A'){
+      // Arm transverse to the approach: X traffic uses grid Y, and vice versa.
+      const du=item.axis===1?-item.sx:0,dv=item.axis===0?-item.sy:0;
+      const len=item.axis===1?.54:.36;
+      const ax=(du-dv)*ISO_HW*len,ay=(du+dv)*ISO_HH*len;
+      line(0,-H,ax,-H+ay,pen,1.65);line(0,-H-.25,ax,-H+ay-.25,metal,.95);
+      // Housing projected along same axis, but red always at screen-left.
+      const sign=ax<0?-1:1, slope=ay/ax;
+      const hx=ax-sign*4.7,hy=-H+ay-sign*4.7*slope+2.4;
+      const w=10.5,h=4.4;
+      c.beginPath();c.moveTo(hx-w/2,hy-w/2*slope-h/2);c.lineTo(hx+w/2,hy+w/2*slope-h/2);c.lineTo(hx+w/2,hy+w/2*slope+h/2);c.lineTo(hx-w/2,hy-w/2*slope+h/2);c.closePath();
+      c.fillStyle=item.face?shell:back;c.fill();c.strokeStyle=pen;c.lineWidth=.45;c.stroke();
+      if(item.face){
+        for(let i=0;i<3;i++){const dx=(i-1)*3.25,X=hx+dx,Y=hy+dx*slope;dot(X,Y,1.24);lamps.push({x:X,y:Y,phase:i,r:1.12});}
+        // Single counter below the head: no mirroring or rotated digits.
+        if(ROAD_CONTROL.enableCountdown){box(hx-3.2,hy+5,6.4,4.5,.6,shell);digits.push({x:hx,y:hy+7.25});}
+      }
+    }else{
+      box(-2.1,-H-2,4.2,10.8,.8,item.face?shell:back);
+      if(item.face){for(let i=0;i<3;i++){const Y=-H+.1+i*3.1;dot(0,Y,1.24);lamps.push({x:0,y:Y,phase:i,r:1.12});}
+        if(ROAD_CONTROL.enableCountdown){box(2.7,-H-1.6,6.4,4.5,.6,shell);digits.push({x:5.9,y:-H+.65});}}
+    }
+    const sprite={cv,lamps,digits,arrows:[],ox:32,oy:55,w:64,h:64};rcSprites.set(key,sprite);return sprite;
+  }
+  function rcSprite(type,dir){
+    const key=type+dir;if(rcSprites.has(key))return rcSprites.get(key);
+    diagAdd148('missOther');
+    const cv=document.createElement('canvas');cv.width=192;cv.height=156;
+    const c=cv.getContext('2d');if(!c)return null;c.scale(3,3);c.translate(32,49);
+    c.lineJoin='round';c.lineCap='round';
+    const pen='#958578',metal='#C4C0B5',caseColor='#655F58',off='#898078';
+    const lamps=[],digits=[],arrows=[];
+    function box(x,y,w,h,r,fill){c.fillStyle=fill;c.strokeStyle=pen;c.lineWidth=.48;c.beginPath();c.roundRect(x,y,w,h,r);c.fill();c.stroke();}
+    function circle(x,y,r,color){c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();}
+    function bar(x,y,X,Y){c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.strokeStyle=pen;c.lineWidth=2;c.stroke();c.strokeStyle=metal;c.lineWidth=1.25;c.stroke();}
+    function head(x,y,horizontal,countdown,arrow=false){
+      box(x-(horizontal?6.8:2.5),y-(horizontal?2.5:6.8),horizontal?13.6:5,horizontal?5:13.6,1,caseColor);
+      for(let i=0;i<3;i++){const X=x+(horizontal?(i-1)*4.3:0),Y=y+(horizontal?0:(i-1)*4.3);circle(X,Y,1.65,off);lamps.push({x:X,y:Y,phase:i,r:1.48});}
+      if(countdown&&ROAD_CONTROL.enableCountdown){const X=x+(horizontal?10.5:6.5)*dir,Y=y;box(X-3.5,Y-2.7,7,5.4,.65,caseColor);digits.push({x:X,y:Y});}
+      if(arrow)arrows.push({x,y});
+    }
+    const H=type==='A'||type==='E'?29:type==='C'?10:18;
+    box(-1, -H,2,H,.75,metal);box(-1.65,-1.8,3.3,1.8,.5,metal);
+    if(type==='A'||type==='E'){
+      const arm=dir*Math.min(23,ISO_HW*.92);bar(0,-H,arm,-H);
+      head(arm*.65,-H+3,true,true,true);
+      if(type==='E'){bar(0,-H,-arm*.65,-H);head(-arm*.45,-H+3,true,false);}
+      head(dir*3.2,-14,false,true);
+    }else if(type==='B'){head(dir*2.6,-15,false,true);}
+    else if(type==='C'){
+      box(-2.8,-15,5.6,9.5,1,caseColor);circle(0,-12.5,1.65,off);circle(0,-8.5,1.65,off);
+      lamps.push({x:0,y:-12.5,phase:0,r:1.4},{x:0,y:-8.5,phase:2,r:1.4});
+    }else if(type==='D'){
+      box(-3,-21,6,6,1,caseColor);circle(0,-18,2,off);lamps.push({x:0,y:-18,phase:1,r:1.8});
+      c.strokeStyle='#D3A092';c.lineWidth=.8;circle(0,-10,3.5,'#DEDCD1');c.stroke();
+    }else if(type==='dead'){
+      box(-3.5,-21,7,7,.7,'#9BBFD4');c.fillStyle='#FFF2E1';c.fillRect(-.7,-19,1.4,4);c.fillStyle='#DA9B90';c.fillRect(-2.3,-20,4.6,1.7);
+    }else{
+      c.fillStyle='#EED8A0';c.strokeStyle='#C98E80';c.lineWidth=.8;c.beginPath();c.moveTo(0,-22);c.lineTo(4,-14);c.lineTo(-4,-14);c.closePath();c.fill();c.stroke();c.strokeStyle=pen;c.beginPath();c.moveTo(0,-19.5);c.lineTo(0,-15.5);c.moveTo(-2,-17.5);c.lineTo(2,-17.5);c.stroke();
+    }
+    const sprite={cv,lamps,digits,arrows};rcSprites.set(key,sprite);return sprite;
+  }
+  // V152: reuse the signal housing + its discrete lamp state; countdown stays live.
+  const signalFrames152=new Map(), signalNoir154=new Map(), signalLimit152=32;
+  let signalBudget152=0;
+  function rcCountdown152(item){return item.signal&&item.face&&ROAD_CONTROL.enableCountdown&&state.cam.zoom>=ROAD_CONTROL.countdownMinZoom&&!rcNoPower(item.tx,item.ty);}
+  function rcVisual152(item){
+    if(lod63.deep||state.undergroundView||utilityXray()||state.tool!=='select'||dpr*state.cam.zoom>1.5||item.type==='C'||item.type==='D')return null;
+    const s=(item.type==='A'||item.type==='B')?rcIsoSprite(item):rcSprite(item.type,item.dir);if(!s)return null;
+    const phase=item.signal&&item.face?rcPhase(item.tx,item.ty,item.axis):-1;
+    if(phase<0||!s.lamps.some(l=>l.phase===phase))return {s,image:tyMode110?tyTintSprite111(s.cv,'gray'):s.cv,phase};
+    if(item.type!=='A'&&item.type!=='B')return null;
+    const night=state.timeOfDay>=18||state.timeOfDay<6,key=[item.type,item.approach,item.sx,item.sy,phase,Number(night)].join(':');
+    const frames154=tyMode110?signalNoir154:signalFrames152;
+    let image=frames154.get(key);
+    if(image){frames154.delete(key);frames154.set(key,image);diagAdd148('signalHit152');}
+    else{
+      if(signalBudget152<=0)return null;
+      signalBudget152--;
+      try{
+        image=document.createElement('canvas');image.width=s.cv.width;image.height=s.cv.height;
+        const q=image.getContext('2d');if(!q)return null;
+        q.drawImage(tyMode110?tyTintSprite111(s.cv,'gray'):s.cv,0,0);q.scale(image.width/s.w,image.height/s.h);q.translate(s.ox,s.oy);q.fillStyle=tyMode110?noirVectorColor118(rcColors[phase],'gray'):rcColors[phase];
+        for(const l of s.lamps){if(l.phase!==phase)continue;q.globalAlpha=night?.28:.16;q.beginPath();q.arc(l.x,l.y,l.r*1.85,0,Math.PI*2);q.fill();q.globalAlpha=1;q.beginPath();q.arc(l.x,l.y,l.r,0,Math.PI*2);q.fill();}
+        if(tyMode110)noirTinted118.add(image);
+        if(frames154.size>=signalLimit152)frames154.delete(frames154.keys().next().value);
+        frames154.set(key,image);diagAdd148('signalBake152');
+      }catch(_){return null;}
+    }
+    return {s,image,phase};
+  }
+  function rcDraw(ctx,item){
+    if(ctx.globalAlpha===1&&ctx.globalCompositeOperation==='source-over'){
+      const v=rcVisual152(item);
+      if(v){const s=v.s;ctx.drawImage(v.image,item.x-(s.ox??32),item.y-(s.oy??49),s.w??64,s.h??52);
+        if(v.phase>=0&&rcCountdown152(item)){ctx.save();try{ctx.translate(item.x,item.y);ctx.font='bold 4px monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=tyMode110?noirVectorColor118(rcColors[v.phase],'gray'):rcColors[v.phase];const text=rcDigits[rcRemaining(item.tx,item.ty,item.axis)];for(const d of s.digits)ctx.fillText(text,d.x,d.y+.15);}finally{ctx.restore();}}
+        return;
+      }
+    }
+    return rcDrawVector152(noirVectorContext118(ctx),item);
+  }
+  function rcDrawVector152(ctx,item){
+    const s=(item.type==='A'||item.type==='B')?rcIsoSprite(item):rcSprite(item.type,item.dir);if(!s)return;
+    if(!item.signal&&item.type!=='C'&&item.type!=='D'){
+      ctx.drawImage(s.cv,item.x-(s.ox??32),item.y-(s.oy??49),s.w??64,s.h??52);return;
+    }
+    ctx.save();try{
+      ctx.translate(item.x,item.y);ctx.drawImage(s.cv,-(s.ox??32),-(s.oy??49),s.w??64,s.h??52);
+      let phase=item.signal?rcPhase(item.tx,item.ty,item.axis):item.type==='D'?(Math.floor(roadSignalTime*2)%2?1:-1):-1;
+      if(item.type==='C')phase=phase===0&&!rcNoPower(item.tx,item.ty)&&rcPhase(item.tx,item.ty,1-item.axis)===2?2:0;
+      if(phase<0 || ((item.type==='A'||item.type==='B')&&!item.face))return;
+      const color=rcColors[phase],alpha=ctx.globalAlpha;
+      ctx.fillStyle=color;
+      for(let i=0;i<s.lamps.length;i++){
+        const l=s.lamps[i];if(l.phase!==phase)continue;
+        if(lod63.deep&&signalLamp63(ctx,l,phase,alpha))continue;
+        ctx.globalAlpha=alpha*(state.timeOfDay>=18||state.timeOfDay<6?.28:.16);ctx.beginPath();ctx.arc(l.x,l.y,l.r*1.85,0,Math.PI*2);ctx.fill();
+        ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(l.x,l.y,l.r,0,Math.PI*2);ctx.fill();
+        if(item.type==='C'&&state.cam.zoom>=ROAD_CONTROL.countdownMinZoom){ctx.strokeStyle='#52635A';ctx.lineWidth=.45;ctx.beginPath();ctx.moveTo(l.x,l.y-.3);ctx.lineTo(l.x,l.y+.4);ctx.lineTo(l.x-.6,l.y+1);ctx.moveTo(l.x,l.y+.4);ctx.lineTo(l.x+.6,l.y+1);ctx.stroke();}
+      }
+      if(item.signal&&ROAD_CONTROL.enableCountdown&&state.cam.zoom>=ROAD_CONTROL.countdownMinZoom&&!rcNoPower(item.tx,item.ty)){
+        ctx.font='bold 4px monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=color;
+        const text=rcDigits[rcRemaining(item.tx,item.ty,item.axis)];
+        for(let i=0;i<s.digits.length;i++)ctx.fillText(text,s.digits[i].x,s.digits[i].y+.15);
+      }
+      if(phase===2&&state.cam.zoom>=ROAD_CONTROL.countdownMinZoom){
+        ctx.strokeStyle='#F3F6DD';ctx.lineWidth=.5;
+        for(let i=0;i<s.arrows.length;i++){const a=s.arrows[i];ctx.beginPath();ctx.moveTo(a.x,a.y-3.5);ctx.lineTo(a.x,a.y-6);ctx.lineTo(a.x-1,a.y-5);ctx.moveTo(a.x,a.y-6);ctx.lineTo(a.x+1,a.y-5);ctx.stroke();}
+      }
+    }finally{ctx.restore();}
+  }
+  function rcStopT(v,nextT){
+    if(!ROAD_CONTROL.enableVehicleStopAtRed||!rcHasSignal(v.nx,v.ny)||rcHasSignal(v.tx,v.ty)||rcJunction(v.tx,v.ty)||rcNoPower(v.nx,v.ny))return nextT;
+    const axis=v.nx!==v.tx?0:1;
+    if(rcPhase(v.nx,v.ny,axis)===2)return nextT;
+    return v.t<=.82?Math.min(nextT,.82):nextT;
+  }
+
+  // V17 — planted avenue island. Distances are in tile units unless noted.
+  const BOULEVARD = Object.freeze({medianType:'planted_island', lightSpacing:4,
+    medianCurbStyle:'stone_gray', sidewalkCurbStyle:'stone_gray', curbStripeWidth:1/6,
+    medianWidth:.24, minMedianRunTiles:1.0, medianEndInset:.40, medianCapSegments:16,
+    lanePaintInsetPx:0.8, medianLanePaintInsetPx:3.5, outerRibbonWidthFactor:.45,
+    fallbackCenterColor:'#DFBF5F', fallbackCenterGap:.018, fallbackCenterWidth:1.05,
+    medianTreeSpacing:3, enableMedianFlowers:true, enableMedianLamps:false, medianLampSpacing:4,
+    medianSafeEndTiles:1.0, medianGrassTop:'#88AF81', medianGrassShade:'#73976D',
+    medianFlowerA:'#D6A08B', medianFlowerB:'#E8D59A', endChevronColor:'rgba(244,241,234,0.60)',
+    endChevronCount:4, showMedianDirectionSign:true, signMinRunTiles:3,
+    enableSidewalkTrees:true, uturnOpenings:Object.freeze([])});
+  const islandSprites = new Map();
+  const dualRoadCache = new Map(), medianRailCache = new Map(), medianRunCache = new Map();
+  const roadMaskCache = new Map();
+  let trafficRoadRevision38=0;
+  function invalidateRoadMaskCache() {
+    trafficRoadRevision38++;
+    poleGraph=null; placementSlots=null; streetLifeItems=null; lampCache42=null; parkingCache43=null; parkingObstacleCache43=null; state.fixtureGhost=null;
+    if (typeof roadSpriteCache !== 'undefined') roadSpriteCache.clear();
+    if (typeof roadYardDirty !== 'undefined') roadYardDirty = true;
+    roadMaskCache.clear();
+    dualRoadCache.clear(); medianRailCache.clear(); medianRunCache.clear();
+    rcProps.clear();
+  }
+  const CAMPUS_GROUPS = {
+    // Nhóm Y tế (medical): toàn bộ 5 công trình trong thư mục Bệnh viện
+    health_station: 'medical',
+    health_center: 'medical',
+    hospital: 'medical',
+    specialty_hospital: 'medical',
+    central_hospital: 'medical',
+    // Nhóm Giáo dục (education): các công trình trong thư mục Trường học
+    kindergarten: 'education',
+    primary_school: 'education',
+    secondary_school: 'education',
+    school: 'education',
+    university: 'education',
+    school_thcs: 'education',
+    // Nhóm An ninh / Công an (police): toàn bộ 5 công trình trong thư mục Cảnh sát
+    police_post: 'police',
+    police_station: 'police',
+    police_district: 'police',
+    police_city: 'police',
+    police_hq: 'police',
+    // Nhóm PCCC & Cứu hộ (fire): toàn bộ 5 công trình trong thư mục Cứu hỏa
+    fire_post: 'fire',
+    fire_station: 'fire',
+    fire_district: 'fire',
+    fire_rescue: 'fire',
+    fire_hq: 'fire',
+    recycling: 'waste',
+    waste_center: 'waste'
+  };

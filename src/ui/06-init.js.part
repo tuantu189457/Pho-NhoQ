@@ -1,0 +1,559 @@
+  /* =====================================================================
+     13. BOOTSTRAP
+     ===================================================================== */
+  window.addEventListener('load', async () => {
+    resizeCanvas();
+  // Skyline showcase: original game assets, real grid and underground network.
+  function createSkyline175(){
+    state.grid=createEmptyGrid();state.underground=createEmptyUnderground();
+    state.terrain=Array.from({length:MAP_SIZE},()=>Array(MAP_SIZE).fill('land'));
+    state.metro187={};state.streetFixtures=[];state.expandIdx=EXPAND_STEPS.length-1;
+    state.money=950000;state.day=185;state.timeOfDay=9.7;state.weather='sunny';state.colorMode=true;state.showFps=false;
+    const R=[3,8,13,14,19,24,29],rs=new Set(R),B=[[4,7],[9,12],[15,18],[20,23],[25,28]];
+    const rnd=(x,y,z=0)=>((Math.imul(x+17,73856093)^Math.imul(y+31,19349663)^Math.imul(z+1,83492791))>>>0);
+    for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
+      if(x<=1){state.terrain[y][x]='water';continue;}
+      if(x>=3&&x<=29&&y>=3&&y<=29&&(rs.has(x)||rs.has(y)))state.grid[y][x]={type:'road',builtAt:0,playerBuilt:true};
+      state.underground[y][x]={power:true,water:true};
+    }
+    let count=0,capacity=0;
+    function fit(x,y,type,variant=0,rot=0){
+      if(!BUILDINGS[type]||!CATEGORIES.some(c=>c.items.includes(type))||retiredCommercial161.has(type))return false;
+      const {w,h}=getBuildingFootprint(type,variant,rot);
+      if(x<3||y<3||x+w>29||y+h>29)return false;
+      for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(state.grid[y+j][x+i])return false;
+      let access=false;
+      for(let i=0;i<w;i++)if(isRoadType(state.grid[y-1]?.[x+i]?.type)||isRoadType(state.grid[y+h]?.[x+i]?.type))access=true;
+      for(let j=0;j<h;j++)if(isRoadType(state.grid[y+j]?.[x-1]?.type)||isRoadType(state.grid[y+j]?.[x+w]?.type))access=true;
+      if(!access&&BUILDINGS[type].cat!=='special')return false;
+      const seed=rnd(x,y,variant);
+      state.grid[y][x]={type,w,h,rot,variant,seed,color:seed%14,builtAt:0,playerBuilt:true};
+      for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(i||j)state.grid[y+j][x+i]={type,partOf:{x,y}};
+      count++;capacity+=BUILDINGS[type].popCap||0;return true;
+    }
+    // Rear and peripheral civic campuses; two infinite utility services on the edge.
+    fit(4,4,'power_plant',4);fit(25,4,'water_tower',4);
+    fit(4,9,'primary_school',2);fit(25,9,'hospital',1);
+    fit(4,20,'secondary_school',3);fit(25,20,'police_district',2);
+    fit(9,25,'fire_district',2);fit(20,25,'university',1);
+    // Compact skyline, landmark peaks separated by a civic plaza and tree courts.
+    fit(16,15,'landmark_bitexco');fit(21,15,'landmark_vietcombank');
+    fit(15,17,'plaza');
+    fit(17,17,'plaza');
+    fit(9,9,'tycoon_hq');fit(20,10,'luxury_condo',7);
+    const towers=['luxury_condo','chung_cu','luxury_condo','chung_cu','luxury_condo'];
+    for(let by=1;by<=3;by++)for(let bx=1;bx<=3;bx++){
+      const [x0,x1]=B[bx],[y0,y1]=B[by];
+      for(const [x,y] of [[x0,y0],[x1-1,y0],[x0,y1-1],[x1-1,y1-1]]){
+        if((bx===1&&by===3)||(bx===3&&by===1)){if((rnd(x,y)%3)===0)continue;}
+        const t=towers[rnd(x,y,8)%towers.length],v=t==='luxury_condo'?rnd(x,y,4)%10:rnd(x,y,5)%3;
+        fit(x,y,t,v);
+      }
+    }
+    // Neighborhood greens and a civic axis, not a uniform wall of buildings.
+    for(const [x,y] of [[9,15],[10,16],[11,17],[12,18],[15,20],[16,21],[17,22],[18,23],[25,25],[26,26],[27,27],[28,28]])fit(x,y,'forest',1);
+    for(const [x,y] of [[4,25],[6,25],[25,15],[27,15],[15,25],[17,25]])fit(x,y,'plaza');
+    const low=['house','tile_house','house','shop_lv1','house','tile_house','shop_lv2'];
+    for(let by=0;by<B.length;by++)for(let bx=0;bx<B.length;bx++){
+      const [x0,x1]=B[bx],[y0,y1]=B[by],core=bx>=1&&bx<=3&&by>=1&&by<=3;
+      for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+        if(state.grid[y][x])continue;
+        const edge=x===x0||x===x1||y===y0||y===y1;
+        const k=rnd(x,y,11);
+        if(!edge){if(k%5===0)fit(x,y,'forest',1);else if(k%11===0)fit(x,y,'park');continue;}
+        if(k%17===0){fit(x,y,'forest',1);continue;}
+        const t=core&&k%5===0?'old_ktt':low[k%low.length],v=t==='shop_lv1'?k%20:t==='shop_lv2'?k%7:k%3;
+        const rot=y===y0?2:y===y1?0:x===x0?3:1;
+        if(!fit(x,y,t,v,rot))fit(x,y,'house',k%3,rot);
+      }
+    }
+    // River promenade: purple tree rows and a deliberate green fringe.
+    for(let y=5;y<29;y+=3){const x=2;state.grid[y][x]={type:'forest',variant:1,seed:1,builtAt:0,playerBuilt:true,w:1,h:1};}
+    invalidateRoadMaskCache();clearBuildingSpriteCache();
+    // Place actual power poles and purple crape myrtles using the same curb validation as gameplay.
+    for(let y=3;y<=29;y++)for(let x=3;x<=29;x++){
+      if(state.grid[y][x]?.type!=='road')continue;
+      for(const e of getFixtureEdges(x,y)){
+        const m=roadMask(x,y),d=getDualRoadInfo(x,y);if(m!==5&&m!==10&&!(d&&!d.isCross))continue;
+        if(d&&((d.side==='S'&&e.side==='SW')||(d.side==='N'&&e.side==='NE')||(d.side==='E'&&e.side==='SE')||(d.side==='W'&&e.side==='NW')))continue;
+        const along=e.dir==='x'?x:y;
+        if(along%3===0)state.streetFixtures.push({kind:'utility_pole',tx:x,ty:y,side:e.side});
+        else if(along%3===1&&computeFixtureAnchor(x,y,e.side,null,'street_lamp')?.side===e.side)state.streetFixtures.push({kind:'street_lamp',tx:x,ty:y,side:e.side});
+      }
+    }
+    for(let y=3;y<=29;y++)for(let x=3;x<=29;x++){
+      if(state.grid[y][x]?.type!=='road')continue;
+      const m=roadMask(x,y),d=getDualRoadInfo(x,y);if(m!==5&&m!==10&&!(d&&!d.isCross))continue;
+      const used=new Set();
+      for(const {f,a} of treeSlotGeometry171(x,y)){
+        if(used.has(f.side)||!curbTreeFree163(f))continue;
+        state.streetFixtures.push({kind:'forest',tx:x,ty:y,side:f.side,offset:f.offset,variant:1});used.add(f.side);
+      }
+    }
+    state.pop=Math.floor(capacity*.94);state.stats.totalBuilt=count+state.streetFixtures.length;state.stats.peakPop=state.pop;
+    const p=gridToIso(16,16);state.cam={x:p.x,y:p.y-45,zoom:innerWidth>innerHeight?.65:.45};
+    state.speed=1;curbTreesCache163=null;invalidateRoadMaskCache();
+    return {count,capacity,poles:state.streetFixtures.filter(f=>f.kind==='utility_pole').length,trees:state.streetFixtures.filter(f=>f.kind==='forest').length};
+  }
+    // V176: repair V175 showcase saves without regenerating the city or touching normal saves.
+    function repairSkyline176(){
+      const replacements={low_apt:'old_ktt',apartment:'chung_cu',res_tower:'luxury_condo',grand_hotel:'luxury_condo',shack:'tile_house'};
+      let changed=0;
+      for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
+        const c=state.grid[y]?.[x];if(!c||c.partOf||!Object.prototype.hasOwnProperty.call(replacements,c.type))continue;
+        const type=replacements[c.type],rot=normalizeRot(c.rot||0);
+        const seed=Number.isFinite(c.seed)?c.seed>>>0:(Math.imul(x+17,73856093)^Math.imul(y+31,19349663))>>>0;
+        const variant=type==='luxury_condo'?seed%10:type==='chung_cu'?seed%3:seed%5;
+        const old=getBuildingFootprint(c.type,c.variant,rot),sz=getBuildingFootprint(type,variant,rot);
+        const w=c.w||old.w,h=c.h||old.h;
+        if(sz.w!==w||sz.h!==h)continue;
+        let owned=true;
+        for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(i||j){const q=state.grid[y+j]?.[x+i];if(q?.partOf?.x!==x||q?.partOf?.y!==y)owned=false;}
+        if(!owned)continue;
+        state.grid[y][x]={...c,type,w,h,rot,variant,seed,color:seed%14};
+        for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(i||j)state.grid[y+j][x+i]={...state.grid[y+j][x+i],type};
+        changed++;
+      }
+      if(changed){invalidateRoadMaskCache();clearBuildingSpriteCache();}
+      return changed;
+    }
+    initDecor185();
+    initShops192();
+    initWater201();
+    const loaded = await restoreCity505();
+    if(cityBlocked505){recoveryPanel513(recoveryReason513||'Không tải được thành phố.');return;}
+    cityReady505=true;
+    if(loaded){try{localStorage.setItem('ckeem_last_save_key',SAVE_KEY);}catch(_){}}
+    if(worldParams378.has('recover')&&loaded)saveGame();
+    state.colorMode=true;
+    if(hnTest430&&!loaded){
+      state.grid=createEmptyGrid();state.underground=createEmptyUnderground();
+      state.terrain=Array.from({length:MAP_SIZE},()=>Array(MAP_SIZE).fill('land'));
+      state.streetFixtures=[];state.metro187={};state.money=250000;state.expandIdx=EXPAND_STEPS.length-1;
+      state.timeOfDay=10;state.weather='sunny';
+      const road=(x,y)=>state.grid[y][x]={type:'road',builtAt:0,playerBuilt:true};
+      for(let x=4;x<=20;x++){road(x,9);road(x,16);}
+      for(let y=4;y<=20;y++)road(11,y);
+      for(let y=9;y<=16;y++)road(17,y);
+      state.lanes237=lanes237.normalize([{from:[4,22],to:[11,22],h0:0,h1:0,roadClass:'street',laneCount:2},{from:[11,22],to:[17,28],h0:0,h1:0,roadClass:'street',laneCount:2},{from:[21,9],to:[27,9],h0:0,h1:0,roadClass:'street_alley',laneCount:2}]);
+      state.curveRoads=curveNormalize215([{p0:[20,16],pi:[26,16],p2:[26,22],radius:2.5,roadType:'road'}]);
+      for(const y of [8,10,15,17])for(let x=5;x<20;x++){
+        if(state.grid[y][x]||Math.abs(x-11)<2||Math.abs(x-17)<2)continue;
+        const variant=hnHash430(x,y)%3,sz=getBuildingFootprint('house',variant,0);
+        if(sz.w!==1||sz.h!==1)continue;
+        state.grid[y][x]={type:'house',w:1,h:1,rot:y===8||y===15?2:0,variant,seed:hnHash430(x,y),builtAt:0,playerBuilt:true};
+      }
+      const p=gridToIso(13,13);state.cam.x=p.x;state.cam.y=p.y;state.cam.zoom=.85;
+      invalidateRoadMaskCache();
+    }
+    if(skylineShowcase175&&!loaded){createSkyline175();saveGame();}
+    if(skylineShowcase175&&loaded){
+      try{const key=SAVE_KEY+'_before_v176';if(!localStorage.getItem(key))localStorage.setItem(key,localStorage.getItem(SAVE_KEY));}catch(_){}
+      if(repairSkyline176())saveGame();
+    }
+    if(loaded&&migrateCurbTrees167())saveGame();
+
+    // Explicit test URL may restore SFX without overwriting any city data.
+    if(new URLSearchParams(location.search).get('sfx')==='on'){state.muted=false;syncAudioMute();if(loaded)saveGame();}
+    if (!loaded && !skylineShowcase175 && !customWorld378 && vw < 560) {
+      state.cam.zoom = 0.72;
+    }
+    buildToolbar();
+    curveInit215();lanes237.init(loaded);
+    recalcCity();
+    applyTranslations();
+    // Keep the seed-specific windows of legacy towers and the existing LRU budget.
+    for(const {x,y} of occupiedCells56()){
+      const b=state.grid[y][x];
+      if(b.partOf||!isLandmarkItem(b.type)||cache192.has(b.type))continue;
+      const size=getBuildingFootprint(b.type,b.variant,b.rot);
+      for(const night of [false,true])getOrCreateBuildingSprite(x,y,b,size,night);
+    }
+
+    // Left vertical icon strip
+    document.getElementById('strip-build').addEventListener('click', () => {
+      ensureAudio(); playSfx('click');
+      if (drawerOpen) closeDrawer(); else openDrawer(null);
+    });
+    document.getElementById('noir-build143').addEventListener('click', (e) => {
+      e.stopPropagation(); if(!tyMode110)return;
+      ensureAudio(); playSfx('click');
+      if(drawerOpen)closeDrawer();else{tyPanel110.hidden=true;tySyncButtons111();closeInspector();openDrawer(null);}
+    });
+    const _emBack = document.getElementById('erase-modal-backdrop');
+    const _emTitle = document.getElementById('em-detail-title');
+    const _emDesc = document.getElementById('em-detail-desc');
+    const _emMeta = {
+      all: {
+        title: 'Phá hiện vật',
+        desc: 'Bạn có thể phá hầu như bất cứ thứ gì (nhà cửa, đường xá, cây cối, đồ trang trí). Kéo trên bản đồ để chọn vùng cần xóa.',
+        banner: 'Phá hiện vật — kéo trên bản đồ để xóa'
+      },
+      decor: {
+        title: 'Xóa vật trang trí',
+        desc: 'Chỉ xóa vật trang trí (cây cối, hoa, bụi cây, ghế, đèn đường, tiểu cảnh...). Giữ nguyên toàn bộ nhà cửa và đường xá.',
+        banner: 'Xóa vật trang trí — giữ nguyên nhà & đường'
+      }
+    };
+    let _emPending = 'all';
+    const syncEraseModalUI = (mode) => {
+      _emPending = (mode === 'decor') ? 'decor' : 'all';
+      document.querySelectorAll('#erase-modal .em-item').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.emode === _emPending);
+      });
+      if (_emTitle) _emTitle.textContent = _emMeta[_emPending].title;
+      if (_emDesc) _emDesc.textContent = _emMeta[_emPending].desc;
+    };
+    const openEraseModal = () => {
+      closeDrawer();
+      document.getElementById('overlay-menu')?.classList.remove('open');
+      document.getElementById('globe-menu')?.classList.remove('open');
+      syncEraseModalUI(eraseMode);
+      if (_emBack) _emBack.classList.add('open');
+    };
+    document.getElementById('strip-erase').addEventListener('click', () => {
+      ensureAudio(); playSfx('click');
+      openEraseModal();
+    });
+    document.getElementById('btn-switch-erase')?.addEventListener('click', (e) => {
+      e.stopPropagation(); ensureAudio(); playSfx('click');
+      openEraseModal();
+    });
+    document.getElementById('em-close')?.addEventListener('click', () => {
+      ensureAudio(); playSfx('click');
+      if (_emBack) _emBack.classList.remove('open');
+    });
+    _emBack?.addEventListener('click', (e) => {
+      if (e.target === _emBack) _emBack.classList.remove('open');
+    });
+    document.querySelectorAll('#erase-modal .em-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        ensureAudio(); playSfx('click');
+        syncEraseModalUI(btn.dataset.emode);
+      });
+    });
+    document.getElementById('em-confirm-btn')?.addEventListener('click', () => {
+      ensureAudio(); playSfx('click');
+      eraseMode = _emPending;
+      state.eraseFilter = eraseMode;
+      if (_emBack) _emBack.classList.remove('open');
+      pendingEraseTiles = [];
+      setTool('erase');
+      refreshEraseBanner();
+    });
+    document.getElementById('strip-select').addEventListener('click', () => {
+      ensureAudio(); playSfx('click'); closeDrawer();
+      document.getElementById('overlay-menu').classList.remove('open');
+      setTool('select');
+      updateModeBanner(null);
+    });
+    document.getElementById('strip-overlay').addEventListener('click', () => {
+      ensureAudio(); playSfx('click'); closeDrawer();
+      document.getElementById('globe-menu')?.classList.remove('open');
+      document.getElementById('overlay-menu').classList.toggle('open');
+    });
+    document.getElementById('btn-globe')?.addEventListener('click', () => {
+      ensureAudio(); playSfx('click'); closeDrawer();
+      document.getElementById('overlay-menu')?.classList.remove('open');
+      document.getElementById('globe-menu')?.classList.remove('open');
+      tyToggle110();
+    });
+    document.getElementById('btn-fullscreen')?.addEventListener('click', () => {
+      ensureAudio(); playSfx('click');
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+      else document.exitFullscreen?.().catch(() => {});
+      document.getElementById('globe-menu')?.classList.remove('open');
+    });
+    document.getElementById('tl-alert')?.addEventListener('click', () => {
+      ensureAudio(); playSfx('click');
+      openModal('stats');
+    });
+    document.getElementById('btn-quests-tr')?.addEventListener('click', () => {
+      ensureAudio(); playSfx('click');
+      const qb = document.getElementById('quest-backdrop');
+      if (qb && typeof renderQuestModal === 'function') { renderQuestModal(); qb.style.display = 'flex'; }
+    });
+    document.getElementById('strip-stats').addEventListener('click', () => {
+      ensureAudio(); playSfx('click'); closeDrawer();
+      document.getElementById('overlay-menu').classList.remove('open');
+      openModal('stats');
+    });
+
+    // Build Drawer controls
+    document.getElementById('noir-bank-close144').addEventListener('click',closeDrawer);
+    document.getElementById('noir-bank-card144').addEventListener('click',()=>{
+      if(!tyMode110)return;
+      ensureAudio();playSfx('click');
+      if(state.undergroundView)setUndergroundView(false);
+      setTool(NOIR_BANK144.id);closeDrawer();updateModeBanner(NOIR_BANK144.name+' ($'+NOIR_BANK144.cost+')');
+    });
+    document.getElementById('drawer-close').addEventListener('click', closeDrawer);
+    document.getElementById('drawer-back').addEventListener('click', () => {
+      ensureAudio(); playSfx('click');
+      drawerViewCat = null;
+      renderDrawer();
+    });
+
+    // Overlay quick menu items
+    document.querySelectorAll('#overlay-menu button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        ensureAudio(); playSfx('click');
+        const ov = btn.dataset.ov;
+        if (ov === 'under') {
+          setUndergroundView(!state.undergroundView);
+          if (state.undergroundView) { setTool('power_line'); openDrawer(null); }
+          else { setTool('select'); }
+        } else {
+          state.overlay = ov;
+        }
+        document.getElementById('overlay-menu').classList.remove('open');
+      });
+    });
+
+    // Bottom-left Settings, Color Mode, Speed, Weather
+    const setBackdrop = document.getElementById('settings-backdrop');
+    document.getElementById('set-city-view173').addEventListener('click',()=>setCityView173(true));
+    document.getElementById('city-view-exit173').addEventListener('click',()=>setCityView173(false));
+    document.getElementById('btn-settings').addEventListener('click', () => {
+      ensureAudio(); playSfx('click');
+      applyTranslations();
+      setBackdrop.style.display = 'flex';
+    });
+    document.getElementById('set-close').addEventListener('click', () => { setBackdrop.style.display = 'none'; });
+    document.getElementById('set-display115').addEventListener('click',()=>{setBackdrop.style.display='none';document.getElementById('globe-menu').classList.toggle('open');});
+    setBackdrop.addEventListener('click', (e) => { if (e.target === setBackdrop) setBackdrop.style.display = 'none'; });
+
+    document.getElementById('set-lang-btn').addEventListener('click', () => {
+      ensureAudio(); playSfx('click');
+      state.lang = state.lang === 'en' ? 'vi' : 'en';
+      updateHUD();
+      saveGame();
+      toast(state.lang === 'vi' ? 'Đã chuyển sang Tiếng Việt' : 'Switched to English');
+    });
+    // SFX toggle lives inside Settings (#set-sfx-btn)
+    document.getElementById('btn-color-bl').addEventListener('click', () => {
+      ensureAudio(); playSfx('click');
+      state.colorMode = !state.colorMode;
+      clearBuildingSpriteCache();
+      updateHUD();
+      saveGame();
+    });
+    syncTheme420();
+    document.getElementById('set-color-btn').addEventListener('click', () => {
+      ensureAudio(); playSfx('click');
+      state.colorMode = !state.colorMode;
+      clearBuildingSpriteCache();
+      updateHUD();
+      saveGame();
+    });
+    const fpsBtn = document.getElementById('set-fps-btn');
+    if (fpsBtn) {
+      fpsBtn.textContent = state.showFps ? 'BẬT' : 'TẮT';
+      fpsBtn.addEventListener('click', () => {
+        ensureAudio(); playSfx('click');
+        state.showFps = !state.showFps;
+        lastFpsTs=0;fpsFrames=0;
+        fpsBtn.textContent = state.showFps ? 'BẬT' : 'TẮT';
+        const fb = document.getElementById('fps-badge');
+        if (fb) fb.style.display = state.showFps ? 'block' : 'none';
+        saveGame();
+      });
+    }
+    syncLOD62();document.getElementById('set-lod62-btn')?.addEventListener('click',()=>setLOD62(!lod62.enabled));
+    syncScale64();document.getElementById('set-scale64-btn')?.addEventListener('click',()=>setScale64(SCALES64[(SCALES64.indexOf(renderScale64)+1)%SCALES64.length]));
+    const gfxBtn = document.getElementById('set-gfx-btn');
+    if (gfxBtn) {
+      const _gfxOrder = ['auto', 'ultra', 'low', 'med', 'high'];
+      const _syncGfxBtn = () => { gfxBtn.textContent = getGfxCfg().label; };
+      _syncGfxBtn();
+      gfxBtn.addEventListener('click', () => {
+        ensureAudio(); playSfx('click');
+        const nextIdx = (_gfxOrder.indexOf(gfxPreset) + 1) % _gfxOrder.length;
+        gfxPreset = _gfxOrder[nextIdx];
+        perfLevel45=perfStart45=perfFrames45=perfCost45=perfGood45=perfBad45=0;
+        perfFloor151=0;perfProbeFrom151=-1;perfProbeUntil151=0;perfChangedAt151=-Infinity;perfSwitches151=0;
+        try { localStorage.setItem(GFX_PRESET_KEY, gfxPreset); } catch (_) {}
+        SPRITE_SCALE = getGfxCfg().spriteScale;
+        _syncGfxBtn();
+        resizeCanvas();
+        if (typeof roadYardDirty !== 'undefined') roadYardDirty = true;
+        clearBuildingSpriteCache();
+        try { render(animTime); } catch (err) {reportRender46(err);canvasFloor46=0;unwind46(0);}
+      });
+    }
+    const capBtn51=document.getElementById('set-cap51-btn');
+    if(capBtn51){syncCap51();capBtn51.addEventListener('click',()=>{
+      ensureAudio();playSfx('click');
+      setFpsCap51(FPS_CAPS51[(FPS_CAPS51.indexOf(fpsCap51)+1)%FPS_CAPS51.length]);
+    });}
+    document.getElementById('set-sfx-btn').addEventListener('click', () => {
+      state.muted = !state.muted;
+      if (state.muted) window.stopIntroVoice75?.();
+      if (!state.muted) ensureAudio();
+      syncAudioMute();
+      updateHUD();
+      saveGame();
+      if (!state.muted) playSfx('ting');
+    });
+    document.getElementById('set-time-btn').addEventListener('click', () => {
+      const stages = [6.4, 12, 17.5, 22];
+      state.timeOfDay = stages.find(t => t > state.timeOfDay + 0.35) ?? stages[0];
+      setBackdrop.style.display = 'none';
+    });
+    document.getElementById('set-save-btn').addEventListener('click', () => {
+      if(saveGame())toast(tr('saved'));
+    });
+    document.getElementById('set-world-menu378')?.addEventListener('click',()=>{saveGame();location.assign(new URL('menu.html',location.href).href);});
+    document.getElementById('set-reset-btn').addEventListener('click', () => {
+      if(!confirm('Xóa thành phố hiện tại và tạo map mới?')||!resetCity505())return;
+      if(!isMountainWorld379)install466(null);state = createInitialState();roadSteps250=[];undoStack.length=redoStack.length=0;lanes237.reset();updateUndoRedoUI();
+      citizens = []; vehicles = []; particles = []; popups = [];
+      recalcCity();
+      setBackdrop.style.display = 'none';
+      toast(state.lang === 'vi' ? 'Đã tạo thành phố mới!' : 'Fresh notebook page ready!');
+    });
+
+    document.getElementById('btn-weather-bl').addEventListener('click', () => {
+      ensureAudio(); playSfx('click');
+      const w = ['sunny', 'cloudy', 'rain'];
+      state.weather = w[(w.indexOf(state.weather) + 1) % w.length];
+      state.weatherTimer = 35;
+      updateAmbientWeather();
+      recalcCity();
+    });
+    document.querySelectorAll('.spd-btn').forEach(sb => {
+      sb.addEventListener('click', () => {
+        ensureAudio(); playSfx('click');
+        state.speed = Number(sb.dataset.spd);
+        updateHUD();
+      });
+    });
+
+
+    if (loaded) toast('Đã tải thành phố Phố Nhỏ của bạn!');
+    else toast('Chào mừng đến Phố Nhỏ! Hãy vẽ đường và xây nhà nhé.');
+    queueLoop148();
+  });
+
+  /* =====================================================================
+     13. COZY NPC STORY & COMMERCIAL QUESTS (Ông Nội, Cô Tư, Tèo)
+     ===================================================================== */
+  const NPC_PORTRAITS = {
+    ongnoi: `<svg viewBox="0 0 64 64" width="54" height="54" style="flex:0 0 54px;border-radius:50%;background:#F4E6CF;border:2px solid #C8A98E;">
+      <path d="M16 26c0-9 7-14 16-14s16 5 16 14Z" fill="#B8C4B2" stroke="#4A3F35" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="32" cy="34" r="13" fill="#FBE0C8" stroke="#4A3F35" stroke-width="2"/>
+      <circle cx="27" cy="33" r="3.5" fill="none" stroke="#4A3F35" stroke-width="1.6"/>
+      <circle cx="37" cy="33" r="3.5" fill="none" stroke="#4A3F35" stroke-width="1.6"/>
+      <path d="M30.5 33h3M25 41c4 3 10 3 14 0" fill="none" stroke="#4A3F35" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M22 40c2 5 18 5 20 0" fill="#ECEAE2" stroke="#4A3F35" stroke-width="1.6"/>
+    </svg>`,
+    cotu: `<svg viewBox="0 0 64 64" width="54" height="54" style="flex:0 0 54px;border-radius:50%;background:#FCE4E6;border:2px solid #D9A7AE;">
+      <circle cx="32" cy="17" r="7" fill="#4A3F35"/>
+      <circle cx="32" cy="33" r="13" fill="#FBE0C8" stroke="#4A3F35" stroke-width="2"/>
+      <path d="M19 31c1-9 25-9 26 0-3-4-23-4-26 0Z" fill="#4A3F35"/>
+      <circle cx="27" cy="33" r="1.6" fill="#4A3F35"/><circle cx="37" cy="33" r="1.6" fill="#4A3F35"/>
+      <path d="M27 39c3 2.5 7 2.5 10 0" fill="none" stroke="#4A3F35" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M18 56c2-9 26-9 28 0Z" fill="#B9D8C2" stroke="#4A3F35" stroke-width="2"/>
+    </svg>`,
+    teo: `<svg viewBox="0 0 64 64" width="54" height="54" style="flex:0 0 54px;border-radius:50%;background:#E0EFF7;border:2px solid #9FC0D4;">
+      <path d="M18 27c1-9 27-9 28 0Z" fill="#F2B8B4" stroke="#4A3F35" stroke-width="2"/>
+      <path d="M16 27h34" stroke="#4A3F35" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="32" cy="35" r="12.5" fill="#FBE0C8" stroke="#4A3F35" stroke-width="2"/>
+      <circle cx="27" cy="34" r="1.8" fill="#4A3F35"/><circle cx="37" cy="34" r="1.8" fill="#4A3F35"/>
+      <path d="M27 40c3 3 7 3 10 0" fill="none" stroke="#4A3F35" stroke-width="1.9" stroke-linecap="round"/>
+      <path d="M20 56c2-8 22-8 24 0Z" fill="#F8DF98" stroke="#4A3F35" stroke-width="2"/>
+    </svg>`,
+  };
+
+  const STORY_NPCS = [
+    { id: 'ongnoi', name: 'Ông Nội', line: 'Con à, ngõ nhỏ này ấm áp lắm. Mình xây thêm vài căn nhà xinh cho xóm đông vui nhé!' },
+    { id: 'cotu', name: 'Cô Tư', line: 'Có khách rồi nè! Mở quán cà phê, siêu thị mini hay nhà sách để bà con ghé chơi đi con.' },
+    { id: 'teo', name: 'Tèo', line: 'Cháu thích ra công viên chơi lắm! Phố mình đủ 20 dân với thêm cây xanh là tuyệt nhất luôn!' },
+  ];
+
+  const COMMERCIAL_QUESTS = [
+    { id: 'q_houses', npc: 'ongnoi', title: 'Xây thêm 2 nhà ở', reward: 120, target: 4, prog: () => (state.counts.house || 0) + (state.counts.shack || 0) + (state.counts.bungalow || 0) },
+    { id: 'q_shop', npc: 'cotu', title: 'Mở 1 Quán trà/Cafe, Siêu thị mini hoặc Nhà sách', reward: 180, target: 2, prog: () => (state.counts.commercial || 0) + (state.counts.cafe || 0) + (state.counts.minimart || 0) + (state.counts.bookstore || 0) },
+    { id: 'q_pop20', npc: 'teo', title: 'Đạt 20 cư dân & có ít nhất 1 công viên', reward: 250, target: 20, prog: () => ((state.counts.park || 0) + (state.counts.plaza || 0) > 0 ? state.pop : Math.min(19, state.pop)) },
+  ];
+
+  let activeNpcId = 'ongnoi';
+  function renderQuestModal() {
+    const tabs = document.getElementById('npc-tabs');
+    const dbox = document.getElementById('npc-dialog-box');
+    const list = document.getElementById('quest-list');
+    if (!tabs || !dbox || !list) return;
+    if (!Array.isArray(state.claimedQuests)) state.claimedQuests = [];
+
+    tabs.innerHTML = '';
+    STORY_NPCS.forEach(n => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = n.name;
+      b.style.cssText = `flex:1;padding:6px 8px;border-radius:999px;font-weight:800;font-size:12px;cursor:pointer;border:1.5px solid ${activeNpcId === n.id ? '#B58E63' : '#D4BDA6'};background:${activeNpcId === n.id ? '#F5DEC0' : '#FFFBF4'};color:#4A3F35;`;
+      b.addEventListener('click', () => { ensureAudio(); playSfx('click'); activeNpcId = n.id; renderQuestModal(); });
+      tabs.appendChild(b);
+    });
+
+    const npc = STORY_NPCS.find(n => n.id === activeNpcId) || STORY_NPCS[0];
+    dbox.innerHTML = `${NPC_PORTRAITS[npc.id]}<div><div style="font-weight:900;font-size:13px;margin-bottom:2px;">${npc.name}</div><div style="font-size:12px;line-height:1.38;color:#5A4A3F;">“${npc.line}”</div></div>`;
+
+    list.innerHTML = '';
+    COMMERCIAL_QUESTS.forEach(q => {
+      const cur = Math.min(q.target, q.prog());
+      const done = cur >= q.target;
+      const claimed = state.claimedQuests.includes(q.id);
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;background:#FFFBF4;border:1.5px solid #D7C1AA;border-radius:14px;padding:8px 10px;';
+      row.innerHTML = `<div style="font-size:12px;"><div style="font-weight:800;">${q.title}</div><div style="font-size:11px;color:#7D6450;">Tiến độ: ${cur}/${q.target} · Thưởng +$${q.reward}</div></div>`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      if (claimed) {
+        btn.textContent = 'Đã nhận';
+        btn.disabled = true;
+        btn.style.cssText = 'padding:5px 10px;border-radius:999px;border:1px solid #C9C3B8;background:#ECE8E1;color:#8A8279;font-size:11px;font-weight:800;';
+      } else if (done) {
+        btn.textContent = `Nhận $${q.reward}`;
+        btn.style.cssText = 'padding:5px 11px;border-radius:999px;border:1.5px solid #6E9B65;background:#CBE8C2;color:#355530;font-size:11px;font-weight:900;cursor:pointer;';
+        btn.addEventListener('click', () => {
+          state.claimedQuests.push(q.id);
+          state.money += q.reward;
+          playSfx('chime');
+          updateHUD();
+          saveGame();
+          toast(`Nhận thưởng nhiệm vụ: +$${q.reward}`);
+          renderQuestModal();
+        });
+      } else {
+        btn.textContent = 'Đang làm';
+        btn.disabled = true;
+        btn.style.cssText = 'padding:5px 10px;border-radius:999px;border:1px dashed #C8A98E;background:#FAF3E8;color:#8A7461;font-size:11px;font-weight:800;';
+      }
+      row.appendChild(btn);
+      list.appendChild(row);
+    });
+  }
+
+  const _qBtn = document.getElementById('btn-quests');
+  const _qBack = document.getElementById('quest-backdrop');
+  const _qClose = document.getElementById('quest-close');
+  if (_qBtn && _qBack) {
+    _qBtn.addEventListener('click', () => { document.getElementById('overlay-menu')?.classList.remove('open'); ensureAudio(); playSfx('click'); renderQuestModal(); _qBack.style.display = 'flex'; });
+    _qClose.addEventListener('click', () => { ensureAudio(); playSfx('click'); _qBack.style.display = 'none'; });
+    _qBack.addEventListener('click', (e) => { if (e.target === _qBack) _qBack.style.display = 'none'; });
+  }
+
+  // Ckeem mayor selection: enter existing Noir mode after the loading splash.
+  if(new URLSearchParams(location.search).get('mayor')==='corrupted'){
+    const enterChosenMayor=()=>{
+      const splash=document.getElementById('pho-splash');
+      if(splash && splash.style.display!=='none'){setTimeout(enterChosenMayor,120);return;}
+      if(!tyMode110 && !tyTransitionBusy112)tyToggle110();
+    };
+    setTimeout(enterChosenMayor,150);
+  }
+  // --- [HẾT 6. UI & INPUT] ---
+
+})();
+
+</script>

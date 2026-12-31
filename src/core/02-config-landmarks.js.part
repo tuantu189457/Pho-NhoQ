@@ -1,0 +1,2052 @@
+  /* =====================================================================
+     LANGUAGE SUPPORT (English / Tiếng Việt)
+     ===================================================================== */
+  const I18N = {
+    en: {
+      cityName: 'PHỐ NHỎ', build: 'Build', erase: 'Erase', move: 'Move', inspect: 'Inspect',
+      overlays: 'Overlays', stats: 'Stats', goals: 'Goals', city: 'City', cancel: 'Cancel',
+      normal: 'Normal', happiness: 'Happiness', pollution: 'Pollution', underground: 'Underground',
+      pastel: 'Pastel', bw: 'B&W', sun: 'Sun', clearNight: 'Clear', cloud: 'Cloud', rain: 'Rain', pop: 'Pop',
+      settings: 'Settings', language: 'Language', langSub: 'English / Tiếng Việt',
+      colorStyle: 'Color Style', colorSub: 'Pastel watercolor or B&W sketch',
+      sfx: 'Sound Effects', sfxSub: 'Pencil scratch & chimes',
+      dayNight: 'Day / Night', dayNightSub: 'Jump between noon and midnight', skip: 'Skip',
+      saveCity: 'Save City', saveSub: 'Save progress to browser', save: 'Save',
+      newCity: 'New City', resetSub: 'Start a fresh notebook page', reset: 'Reset',
+      on: 'ON', off: 'OFF', demolish: 'Demolish', income: 'Income', maint: 'Maint',
+      popCap: 'Pop Cap', jobs: 'Jobs', power: 'Power', water: 'Water', happy: 'Happy',
+      pollut: 'Pollut', saved: 'City saved!', back: 'All Categories',
+      cats: { places:'Landmarks', roads: 'Roads', res: 'Res', com: 'Com', ind: 'Ind', util: 'Util', service: 'Serv', special: 'Public' },
+      bnames: {}
+    },
+    vi: {
+      cityName: 'Phố Nhỏ', build: 'Xây dựng', erase: 'Phá dỡ', move: 'Di chuyển', inspect: 'Xem',
+      overlays: 'Bản đồ', stats: 'Thống kê', goals: 'Mục tiêu', city: 'Thành phố', cancel: 'Hủy',
+      normal: 'Bình thường', happiness: 'Vui vẻ', pollution: 'Ô nhiễm', underground: 'Hạ tầng ngầm',
+      pastel: 'Màu dịu', bw: 'Nét đen', sun: 'Nắng', clearNight: 'Trời quang', cloud: 'Mây', rain: 'Mưa', pop: 'Dân',
+      settings: 'Cài đặt', language: 'Ngôn ngữ', langSub: 'English / Tiếng Việt',
+      colorStyle: 'Kiểu màu', colorSub: 'Màu nước pastel hoặc nét bút chì',
+      sfx: 'Âm thanh', sfxSub: 'Tiếng bút chì & hiệu ứng',
+      dayNight: 'Ngày / Đêm', dayNightSub: 'Đổi nhanh giữa trưa và đêm', skip: 'Đổi',
+      saveCity: 'Lưu thành phố', saveSub: 'Lưu tiến độ vào trình duyệt', save: 'Lưu',
+      newCity: 'Chơi mới', resetSub: 'Xóa trang giấy và tạo mới', reset: 'Tạo mới',
+      on: 'BẬT', off: 'TẮT', demolish: 'Phá dỡ', income: 'Thu nhập', maint: 'Bảo trì',
+      popCap: 'Sức chứa', jobs: 'Việc làm', power: 'Điện', water: 'Nước', happy: 'Hạnh phúc',
+      pollut: 'Ô nhiễm', saved: 'Đã lưu thành phố!', back: 'Tất cả danh mục',
+      cats: { places:'Địa danh', roads: 'Đường sá', res: 'Khu dân cư', com: 'Thương mại', ind: 'Công nghiệp', util: 'Tiện ích', service: 'Dịch vụ', special: 'Công cộng' },
+      bnames: {
+        dirt_road: 'Đường đất', alley: 'Đường bê tông', narrow_asphalt: 'Đường nhựa nhỏ', road: 'Đường 2 chiều', road_diag204:'Đường xiên 45°', avenue: 'Đại lộ', one_way: 'Một chiều',
+        roundabout: 'Vòng xoay', traffic_light: 'Đèn đỏ', highway: 'Cao tốc', bridge: 'Cầu',
+        bus_stop: 'Trạm xe buýt', subway: 'Tàu điện ngầm', train_station: 'Ga tàu hỏa',
+        shack: 'Nhà nhỏ', house: 'Nhà ống', tile_house: 'Nhà ngói', student_motel: 'Dãy phòng trọ sinh viên', old_ktt: 'Nhà tập thể cũ', chung_cu: 'Chung cư', bungalow: 'Nhà cấp 4', villa: 'Biệt thự',
+        townhouse: 'Nhà phố', duplex: 'Nhà đôi', low_apt: 'Chung cư thấp',
+        apartment: 'Chung cư', res_tower: 'Tháp dân cư', luxury_condo: 'Chung cư cao cấp',
+        commercial: 'Cửa hàng nhỏ', cafe: 'Quán cà phê', bookstore: 'Nhà sách', minimart: 'Siêu thị mini',
+        supermarket: 'Siêu thị', restaurant: 'Nhà hàng', gas_station: 'Trạm xăng',
+        boutique_hotel: 'Khách sạn nhỏ', bank: 'Ngân hàng', mall: 'Trung tâm TM',
+        office_tower: 'Văn phòng', skyscraper: 'Nhà chọc trời', tycoon_hq: 'Trụ sở tài phiệt', grand_hotel: 'Khách sạn lớn',
+        factory: 'Nhà máy',
+        wind_turbine: 'Tuabin gió', solar_panel: 'Pin mặt trời', power_plant: 'Nhà máy điện vô hạn',
+        substation: 'Trạm biến áp', water_tower: 'Nhà máy nước vô hạn', water_pump: 'Nhà máy nước vô hạn', kindergarten: 'Trường mầm non', primary_school: 'Trường tiểu học', secondary_school: 'Trường THCS', school_thcs: 'Trường THCS Lớn', shop_lv1: 'Nhóm nhà cấp 1', shop_lv2: 'Nhóm công trình cấp 2', landmark_bitexco: 'Tháp Bitexco', landmark_vietcombank: 'Tháp VietBonk',
+        fire_post: 'Chốt PCCC', fire_station: 'Trạm cứu hỏa', fire_district: 'Đội cứu hỏa khu vực', fire_rescue: 'Trung tâm cứu nạn cứu hộ', fire_hq: 'Sở PCCC & Cứu hộ', police_post: 'Chốt công an', police_station: 'Công an phường', police_district: 'Công an quận', police_city: 'Công an thành phố', police_hq: 'Trung tâm gián điệp',
+        health_station: 'Trạm y tế', health_center: 'Trung tâm y tế', hospital: 'Bệnh viện đa khoa', specialty_hospital: 'Bệnh viện chuyên khoa', central_hospital: 'Bệnh viện trung ương',
+        school: 'Trường học', university: 'Đại học',
+        recycling: 'Cơ sở tái chế', waste_center: 'Trung tâm xử lý chất thải',
+        forest: 'Cây đô thị', park: 'Công viên', plaza: 'Quảng trường',
+        fountain_park: 'Đài phun nước', playground: 'Sân chơi', stadium: 'Sân vận động',
+        fb_street: 'Sân bóng đường phố', fb_mini: 'Sân bóng mini', fb_7v7: 'Sân bóng 7 người', fb_complex: 'Trung tâm Bóng đá',
+        bm_outdoor: 'Cầu lông ngoài trời', bm_covered: 'Cụm 2 sân cầu lông', bm_hall: 'Nhà thi đấu cầu lông',
+        pb_single: 'Sân Pickleball đơn', pb_double: 'Cụm 2 sân Pickleball', pb_club: 'Pickleball Club',
+        power_line: 'Dây điện', water_pipe: 'Ống nước',
+        metro_rail:'Ray Metro trên cao', metro_station:'Ga Metro trên cao',
+        utility_pole: 'Cột điện', street_lamp: 'Cột đèn đường', sidewalk_parking: 'Xe đỗ vỉa hè'
+      }
+    }
+  };
+  function tr(key) {
+    const lang = state.lang || 'en';
+    return (I18N[lang] && I18N[lang][key] !== undefined) ? I18N[lang][key] : (I18N.en[key] || key);
+  }
+  function bName(id) {
+    const lang = state.lang || 'en';
+    if (lang === 'vi' && I18N.vi.bnames[id]) return I18N.vi.bnames[id];
+    if (id === 'power_line') return 'Wire';
+    if (id === 'water_pipe') return 'Pipe';
+    return BUILDINGS[id]?.name || id;
+  }
+  function catName(catId) {
+    if(catId==='terrain201')return state.lang==='vi'?'Địa hình':'Terrain';
+    const lang = state.lang || 'en';
+    return I18N[lang]?.cats?.[catId] || I18N.en.cats[catId] || catId;
+  }
+
+  const EXPAND_STEPS = [
+    { size: 12, cost: 0, pop: 0 },
+    { size: 16, cost: 250, pop: 15 },
+    { size: 20, cost: 500, pop: 35 },
+    { size: 24, cost: 900, pop: 65 },
+    { size: 28, cost: 1400, pop: 100 },
+    { size: 32, cost: 2100, pop: 150 },
+  ];
+
+  // V144: single configuration for the noir-only construction menu.
+  const NOIR_BANK144 = { id:'intermediary_bank', name:'Ngân hàng trung gian', cost:600,
+    w:2,h:3, variants:[
+      {id:0,w:2,h:3,floors:13,height:145,name:'Art Deco'},
+      {id:1,w:2,h:3,floors:11,height:118,name:'Lăng kính ngọc'},
+      {id:2,w:2,h:4,floors:7,height:73,name:'Song khối gạch'},
+      {id:3,w:3,h:4,floors:4,height:48,name:'Tân cổ điển'},
+      {id:4,w:3,h:4,floors:7,height:72,name:'Văn phòng lệch khối'}
+    ]};
+  // Legacy V144 banks occupied 2×2; never enlarge their saved footprint.
+  function bankMeta145(v){return v===-1?{id:-1,w:2,h:2,floors:3,height:34,name:'Mẫu cũ'}:NOIR_BANK144.variants[Number.isInteger(v)&&v>=0&&v<5?v:0];}
+  function bankVariant145(cell){return cell.w===2&&cell.h===2?-1:bankMeta145(cell.variantId??cell.variant).id;}
+  function migrateBank145(grid){for(const row of grid)for(const c of row){if(c?.type!==NOIR_BANK144.id||c.partOf)continue;const v=bankVariant145(c);c.variant=v;c.variantId=v;}}
+
+  // V185: compact sidewalk props. Coordinates are along the curb and toward the street.
+  const decor185 = {
+    vn_banhmi:['Xe bánh mì','Bánh mì cart',8,'Xe bánh mì nóng vỉa hè quen thuộc.',1,true],
+    vn_tea:['Trà đá vỉa hè','Iced tea',5,'Góc trà đá ghế nhựa ngồi hóng gió.',1,false],
+    vn_cane:['Xe nước mía','Cane juice',7,'Xe nước mía giải khát kèm dù che.',1,false],
+    vn_pho:['Quán ăn vỉa hè','Noodle cart',10,'Xe bún/phở vỉa hè nghi ngút khói.',1,true],
+    vn_moto:['Xe máy dựng lề','Motorbike',4,'Xe máy dựng chân chống sát mép đường.',4,false],
+    vn_bench:['Ghế đá vỉa hè','Stone bench',4,'Ghế đá công cộng kèm thùng rác nhỏ.',1,false],
+    vn_hydrant:['Trụ cứu hỏa','Fire hydrant',6,'Trụ cấp nước chữa cháy đặt sát lề đường.',1,false],
+    vn_sign:['Biển hộp đèn','Lightbox',6,'Biển vẫy quán ăn, cắt tóc dựng lề đường.',3,true]
+  };
+  const ids185=Object.keys(decor185),isDecor185=id=>Object.hasOwn(decor185,id);
+  const sprites185=new Map(),icons185={};
+  function sprite185(id,side,v,night){
+    // On theme switch, recreate only the decor sprites actually needed.
+    let set=sprites185.get(id);if(!set){set={};sprites185.set(id,set);}
+    const a=set[side]??=[],i=2*v+Number(night&&decor185[id][5]);
+    if(!a[i])a[i]=bake185(id,side,v,!!(night&&decor185[id][5]));
+    return a[i];
+  }
+  function bake185(id,side,v,night){
+    const cv=document.createElement('canvas');cv.width=160;cv.height=160;
+    const c=themeBuildingContext420(cv.getContext('2d'));c.scale(4,4);c.translate(20,27);c.lineJoin=c.lineCap='round';
+    const ink='#302d31',ivory='#fff1cf',steel='#c1ccd0',red='#df5748',blue='#4487b2',green='#7faa65';
+    const P=(u,n,z=0)=>{const p=streetLampProject43({side,x:0,y:0},u,n,z);return [p.x,p.y];};
+    const path=(pts,col,w=.54)=>{
+      c.beginPath();for(const a of pts)c.lineTo(...a);c.closePath();c.fillStyle=col;c.fill();
+      if(w){c.strokeStyle=ink;c.lineWidth=w;c.stroke();}
+    };
+    const line=(a,b,col=ink,w=.62)=>{c.beginPath();c.moveTo(...a);c.lineTo(...b);c.strokeStyle=col;c.lineWidth=w;c.stroke();};
+    const oval=([x,y],a,b,col,w=.5)=>{c.beginPath();c.ellipse(x,y,a,b,0,0,Math.PI*2);c.fillStyle=col;c.fill();if(w){c.strokeStyle=ink;c.lineWidth=w;c.stroke();}};
+    const box=(u,n,l,d,z,h,col,top=col)=>{
+      const q=[[u-l/2,n-d/2],[u+l/2,n-d/2],[u+l/2,n+d/2],[u-l/2,n+d/2]];
+      const a=q.map(p=>P(...p,z)),b=q.map(p=>P(...p,z+h));
+      for(let i=0;i<4;i++){const j=(i+1)%4;
+        if(a[i][1]+a[j][1]<=2*P(u,n,z)[1])continue;
+        const face=[a[i],a[j],b[j],b[i]];path(face,col);
+        if(i%2)path(face,'#352f422e',0);
+      }
+      path(b,top);
+    };
+    const glow=(p,col,r)=>{if(night){oval(p,r,r*.88,col+'29',0);oval(p,r*.56,r*.5,col+'55',0);}};
+    const seat=(u,n,col)=>{for(const i of [-.04,.04])line(P(u+i,n,.1),P(u+i,n,2.4),ink,.9);box(u,n,.118,.105,1.65,.86,col);};
+    const table=(u,l,col,n=0,d=.16)=>{for(const d of [-1,1])line(P(u+d*l*.39,n),P(u+d*l*.39,n,4),ink,.85);
+      box(u,n,l,d,3.6,.7,col,'#e1e6df');};
+    const shadow=id==='vn_hydrant'?.09:id==='vn_sign'?.14:.31;
+    for(const k of [1,.79])path([P(-shadow*k,-.09),P(shadow*k,-.09),P(shadow*k,.09),P(-shadow*k,.09)],'#24223222',0);
+    if(id==='vn_tea'){
+      seat(-.236,0,blue);seat(.236,0,blue);
+      const near=side==='NE'||side==='NW'?1:-1;
+      table(0,.24,blue,-.055*near,.092);seat(.02,.065*near,red);
+      box(-.078,-.055*near,.064,.07,4.3,2.2,green,ivory);
+      for(const u of [-.01,.045])oval(P(u,-.055*near,5),.82,.72,ivory,.32);
+    }else if(id==='vn_bench'){
+      for(const x of [-.22,.05])box(x,0,.045,.125,0,2.8,'#aaa69d');
+      box(-.085,0,.43,.165,2.6,1.1,'#b1afa8','#e0d9c9');
+      const a=P(-.3,-.075,7),b=P(.13,-.075,7),m=P(-.085,-.085,9);
+      c.beginPath();c.moveTo(...a);c.quadraticCurveTo(...m,...b);c.lineTo(...P(.13,-.067,3.6));c.lineTo(...P(-.3,-.067,3.6));c.closePath();c.fillStyle='#c7c5bd';c.fill();c.strokeStyle=ink;c.lineWidth=.65;c.stroke();
+      line(P(-.23,-.08,5.8),P(.06,-.08,5.8),'#698da1',.85);
+      box(.24,0,.116,.115,0,5,'#579879');box(.24,0,.13,.13,5,.8,'#377457',green);
+      line(P(.20,0,5.9),P(.28,0,5.9),ink,1);
+    }else if(id==='vn_hydrant'){
+      oval(P(0,0,.5),3.1,1.35,'#962f29');
+      line(P(0,0,1),P(0,0,7),ink,5.1);line(P(0,0,1),P(0,0,7),'#ef4737',3.85);
+      for(const d of [-1,1]){
+        line(P(0,0,4),P(.112*d,0,4),ink,3.3);line(P(0,0,4),P(.112*d,0,4),red,2);
+        oval(P(.108*d,0,4),1,1.64,'#ce3630',.65);
+      }
+      oval(P(0,0,7),2.9,1.85,'#ff5744',.7);oval(P(0,0,8.7),1.1,.72,'#ff9472');
+      line(P(-.025,0,5),P(-.025,0,6),ivory,.65);
+    }else if(id==='vn_sign'){
+      const [bg,fg]=[['#d74a39','#ffe37a'],['#ffdc67','#c53e2c'],['#3178b5','#ffffff']][v];
+      for(const u of [-.116,.116])for(const d of [-1,1])line(P(u,d*.084),P(u,0,8),ink,.95);
+      box(0,0,.256,.064,2,12,bg,ivory);
+      const n=side==='NE'||side==='NW'?.033:-.033;
+      for(const [z,w] of [[11,.086],[9,.064],[6,.092],[4,.055]])line(P(-w,n,z),P(w,n,z),fg,1.15);
+      glow(P(0,n,8),bg,8);glow(P(0,n,8),'#fff8ba',5);
+    }else if(id==='vn_moto'){
+      const col=['#a43c43','#395f8b','#f2e4c9','#565961'][v],M=(x,z)=>P(x,x*.23,z);
+      for(const x of [-.162,.162]){oval(M(x,2.3),1.98,2.52,ink);oval(M(x,2.3),1.18,1.56,steel,.28);oval(M(x,2.3),.46,.64,ink,0);}
+      line(M(-.13,2.6),M(.09,2.8),ink,1.4);line(M(.02,2.7),P(-.018,.09),ink,.72);
+      path([M(-.23,6),M(-.035,6),M(.03,3.8),M(.105,4.1),M(.115,7.8),M(.19,7.4),M(.15,3.2),M(.01,2.15),M(-.13,3.2)],col,.68);
+      line(M(-.186,6.45),M(-.026,6.45),ink,1.35);
+      line(M(.144,7.8),M(.085,9),ink,.85);line(M(.13,7.9),M(.165,10),ink,.52);
+      oval(M(.165,10),.85,.66,steel);oval(M(.17,7.6),1.23,1.1,ivory);
+    }else{
+      const pho=id==='vn_pho',cane=id==='vn_cane',u=pho?-.16:0,l=pho?.32:.42;
+      if(pho){seat(.064,-.015,red);seat(.312,0,blue);table(.188,.124,steel);}
+      for(const d of [-1,1]){const q=P(u+d*l*.38,.036,1.42);oval(q,1.55,1.8,ink);oval(q,.75,.9,steel,.25);}
+      box(u,0,l,.16,2,4.2,cane?steel:pho?'#73969f':red,ivory);
+      if(!pho&&!cane)box(u,0,l+.005,.166,3.6,1.3,'#f5c457');
+      box(u,0,l+.016,.18,6,.6,steel);
+      for(const d of [-1,1])line(P(u+d*l*.49,-.06,6),P(u+d*l*.49,-.06,pho?14.4:13),ink,.77);
+      if(pho){
+        oval(P(u,0,7.55),3.3,1.7,'#96a6ad');line(P(u,0,7.7),P(u,0,9.1),steel,5.8);
+        oval(P(u,0,9.3),3.3,1.68,steel);oval(P(u,0,9.5),2.55,1.05,'#bb814e',.32);
+        for(const x of [u-.036,u+.04])line(P(x,0,10),P(x+.018,0,13.6),'#fff7e3ac',.77);
+      }else{
+        box(u,0,l-.024,.135,6.7,5.4,'#bfdee3ae','#e2f6eca8');
+        if(!cane)for(let i=0;i<5;i++)oval(P(-.135+i*.067,0,7.8+i%2*1.75),1.72,.83,'#f8bd58',.36);
+        else for(const d of [-1,0,1]){
+          line(P(.17+d*.027,0,5),P(.194+d*.043,0,15+d),ink,1.28);
+          line(P(.17+d*.027,0,5),P(.194+d*.043,0,15+d),'#a2c455',.77);
+        }
+      }
+      if(cane){
+        line(P(-.087,0,6),P(-.087,0,19),ink,.85);
+        const q=[P(-.265,-.093,15),P(.086,-.093,15),P(.086,.093,15),P(-.265,.093,15)];
+        for(let i=0;i<4;i++)path([q[i],q[(i+1)%4],P(-.087,0,19)],i%2?'#80b564':'#c4dc80');
+      }else{
+        box(u,0,l+.035,.192,pho?14.4:12.6,1,pho?'#42698b':red);
+        if(!pho)for(let i=0;i<4;i++)path([P(u-l*.41+i*l*.25,-.096,13.7),P(u-l*.30+i*l*.25,-.096,13.7),P(u-l*.30+i*l*.25,.096,13.7),P(u-l*.41+i*l*.25,.096,13.7)],ivory,0);
+        glow(P(u,0,10.6),'#ffd172',6);
+        if(night)oval(P(u,0,10.7),1.32,.92,pho?'#ffe392':'#fffced',0);
+      }
+    }
+    return cv;
+  }
+  function initDecor185(){
+    for(const id of ids185){
+      const set={};sprites185.set(id,set);
+      for(const side of ['NE','NW','SE','SW']){
+        const a=set[side]=[];
+        for(let v=0;v<decor185[id][4];v++){
+          const day=bake185(id,side,v,false);
+          a.push(day,decor185[id][5]?bake185(id,side,v,true):day);
+        }
+      }
+      const icon=document.createElement('canvas');icon.width=icon.height=112;
+      const size=id==='vn_hydrant'?64:id==='vn_moto'||id==='vn_sign'?92:112;
+      icon.getContext('2d').drawImage(set.NE[0],80-size/2,86-size/2,size,size,0,0,112,112);
+      icons185[id]='<img draggable="false" alt="" width="32" height="32" src="'+icon.toDataURL()+'">';
+    }
+  }
+  let curbCache185=null;
+  function curbData185(){
+    const rev=shadowCityRevision39+':'+trafficRoadRevision38;
+    if(curbCache185?.rev===rev)return curbCache185;
+    const items=[],byTile=new Map();
+    for(const f of state.streetFixtures||[]){
+      const a=fixtureAnchor163(f);if(!a)continue;
+      const key=f.ty*MAP_SIZE+f.tx;
+      if(!byTile.has(key))byTile.set(key,[]);
+      byTile.get(key).push({f,a,...utilityGroundPoint(a)});
+      if(isDecor185(f.kind))items.push({...a,kind:'vn185',kind2:f.kind,variant:Math.abs(f.variant|0)%decor185[f.kind][4],sy:a.y+SIDEWALK_ELEV});
+    }
+    for(const it of items){
+      if(!it.k186&&byTile.get(it.ty*MAP_SIZE+it.tx).some(q=>q.a.side===it.side&&Number.isFinite(q.f.along)))it.k186=scale186(it.kind2);
+    }
+    return curbCache185={rev,items,byTile};
+  }
+  // A retains the existing pole and half-tile lamp subslots. B and C each
+  // have their own capacity; only a physical obstruction can displace them.
+  function group186(id){
+    if(id==='utility_pole'||id==='street_lamp')return 'A';
+    if(id==='sidewalk_parking'||id==='vn_sign'||id==='vn_hydrant')return 'B';
+    return isDecor185(id)?'C':null;
+  }
+  function scale186(id){
+    return id==='vn_pho'||id==='vn_bench'||id==='vn_tea'?.56:id==='vn_moto'?.72:.79;
+  }
+  function radius186(id){
+    if(id==='forest')return .085;
+    if(group186(id)==='A')return .043;
+    if(id==='sidewalk_parking')return .17;
+    if(group186(id)==='B')return .108;
+    return .188;
+  }
+  function shifted186(a,tx,ty,id,along){
+    const slotType=group186(id),axis=a.dir==='x',sign=a.side==='NE'||a.side==='NW'?-1:1;
+    const alley=isAlleyLike(state.grid[ty]?.[tx]?.type);
+    const cross=slotType==='B'?(alley?.29:.324):slotType==='C'?(alley?.394:.416):.355;
+    const gx=tx+(axis?along:sign*cross),gy=ty+(axis?sign*cross:along),p=gridToIso(gx,gy);
+    return {...a,tx,ty,slotType,along,gx,gy,x:p.x,y:p.y-SIDEWALK_ELEV,k186:scale186(id)};
+  }
+  function fixtureAnchor163(f){
+    if(f.curb429){
+      const {gx,gy,nx,ny}=f.curb429;
+      if(![gx,gy,nx,ny].every(Number.isFinite)||!onCurb429(gx,gy))return null;
+      return townAnchor429(gx,gy,nx,ny,f.kind);
+    }
+    if(f.kind==='forest')return curbTreeAnchor163(f);
+    const base=computeFixtureAnchor(f.tx,f.ty,f.side||null,null,f.kind);
+    if(!base)return null;
+    if(f.kind==='sidewalk_parking'&&!Number.isFinite(f.along)){
+      const shop=(state.streetFixtures||[]).find(q=>q.tx===f.tx&&q.ty===f.ty&&q.side===f.side&&group186(q.kind)==='C'&&q.along);
+      if(shop)return shifted186(base,f.tx,f.ty,f.kind,-shop.along);
+    }
+    if(!Number.isFinite(f.along)||Math.abs(f.along)>.5)return base;
+    const shifted=shifted186(base,f.tx,f.ty,f.kind,f.along);
+    return junctionOwned212(f.tx,f.ty)&&!junctionSidewalk212(shifted.gx,shifted.gy)?base:shifted;
+  }
+  function overlaps186(id,a,other,b){
+    const p=utilityGroundPoint(a),q=utilityGroundPoint(b);
+    const r=radius186(id),s=radius186(other);
+    const ax=a.dir==='x'||a.side==='NE'||a.side==='SW',bx=b.side==='NE'||b.side==='SW';
+    return Math.abs(p.gx-q.gx)<(ax?r:.074)+(bx?s:.074)-.002 &&
+           Math.abs(p.gy-q.gy)<(ax?.074:r)+(bx?.074:s)-.002;
+  }
+  function slot186(id,x,y,base){
+    const type=group186(id),side=base.side,data=curbData185();
+    const local=data.byTile.get(y*MAP_SIZE+x)||[];
+    const same=local.filter(q=>q.a.side===side);
+    const taken=same.find(q=>type==='A'?q.f.kind===id:group186(q.f.kind)===type);
+    if(taken)return {...taken.a,occupied:true,slotType:type};
+    const dir=base.dir==='x',sign=side==='NE'||side==='NW'?1:-1;
+    const preferred=type==='C'?sign*.25:-sign*.25;
+    const legacy=same.find(q=>isDecor185(q.f.kind)&&!Number.isFinite(q.f.along));
+    const end=type==='C'?.31:type==='B'?.33:.395;
+    const offsets=type==='A'?[null,-.25,.25]:[preferred,-preferred,0];
+    if(legacy)offsets.splice(type==='A'?1:0,0,Math.sign(preferred)*end,-Math.sign(preferred)*end);
+    const autoTree=type!=='A'&&swTreeCandidate(x,y,roadMask(x,y));
+    for(const t of offsets){
+      const a=t===null?{...base,slotType:type}:shifted186(base,x,y,id,t);
+      if(t!==null){
+        const half=radius186(id),g=utilityGroundPoint(a);
+        if([-half,0,half].some(u=>pedestrianSurfaceZ(g.gx+(dir?u:0),g.gy+(dir?0:u))<SIDEWALK_ELEV-.25))continue;
+      }
+      if(autoTree&&Math.hypot(autoTree.x-a.x,autoTree.y-a.y)<8)continue;
+      let blocked=false;
+      for(let yy=Math.max(0,y-1);yy<=Math.min(MAP_SIZE-1,y+1)&&!blocked;yy++)
+        for(let xx=Math.max(0,x-1);xx<=Math.min(MAP_SIZE-1,x+1)&&!blocked;xx++){
+          const group=data.byTile.get(yy*MAP_SIZE+xx);if(!group)continue;
+          for(const q of group){
+            if(q.f.kind==='sidewalk_parking'&&!Number.isFinite(q.a.along)&&same.includes(q)){
+              if(type==='A'&&t===null)continue;
+              // Older parking rows have no stored offset. Reserve the other end.
+              if(t===0){blocked=true;break;}
+              continue;
+            }
+            if(legacy===q&&id==='sidewalk_parking'&&Math.abs(t)===.33)continue;
+            if(overlaps186(id,a,q.f.kind,q.a)){blocked=true;break;}
+          }
+        }
+      if(blocked)continue;
+      if(id==='sidewalk_parking'&&!canPlaceSidewalkParking(x,y,a).ok)continue;
+      return {...a,occupied:false};
+    }
+    return null;
+  }
+  function selectSlot186(x,y,id,side,point){
+    const list=getPlacementSlots(id).byTile.get(y*MAP_SIZE+x)||[];
+    const candidates=side?list.filter(a=>a.side===side):list;
+    if(!point)return candidates.find(a=>!a.occupied)||candidates[0]||null;
+    const available=candidates.filter(a=>!a.occupied);
+    return (available.length?available:candidates).reduce((best,a)=>!best||Math.hypot(a.x-point.x,a.y-point.y)<Math.hypot(best.x-point.x,best.y-point.y)?a:best,null);
+  }
+  function image185(it,night){
+    return sprite185(it.kind2,it.side,it.variant||0,night);
+  }
+  function paint185(g,it,night){
+    const img=image185(it,night),k=it.k186||1;
+    g.drawImage(tyMode110?tyTintSprite111(img,'gray'):img,it.x-20*k,it.y-27*k,40*k,40*k);
+  }
+
+  const BUILDINGS = {
+    metro_rail:{id:'metro_rail',name:'Elevated Metro Rail',cost:25,cat:'roads',unlockPop:0,maint:0,desc:'Chạm hai điểm, chỉnh độ cao và độ cong rồi bấm ✓. Chọn Dải giữa để dùng ray thường. Kéo dọc dải phân cách. Chạm dấu + xanh để nối hai đầu ray qua giao lộ ngắn.'},
+    metro_station:{id:'metro_station',name:'Elevated Metro Station',cost:180,cat:'roads',unlockPop:0,maint:0,desc:'Ga mái vòm có lối xuống hai vỉa hè. Giá gồm ray, nâng cấp từ ray chỉ tốn $155.'},
+    [NOIR_BANK144.id]: { id:NOIR_BANK144.id, name:NOIR_BANK144.name, get cost(){return NOIR_BANK144.cost;}, maint:0, unlockPop:0, power:0, water:0, popCap:0, jobs:0, income:0, happy:0, poll:0, radius:0, cat:'com', desc:'Công trình riêng của Phố Hắc Hoá. Chưa có cơ chế tài chính.' },
+    // --- ROADS & TRANSIT ---
+    dirt_road: { id: 'dirt_road', name: 'Dirt Rd', cost: 8, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: -1, poll: 1, radius: 0, cat: 'roads', speed: 0.7, cap: 0.8, desc: 'Cheap dusty lane. Slow traffic.' },
+    alley: { id: 'alley', name: 'Đường bê tông', cost: 10, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 1, poll: 0, radius: 0, cat: 'roads', speed: 0.75, cap: 0.6, desc: 'Cozy narrow pedestrian & scooter alley.' },
+    narrow_asphalt: { id: 'narrow_asphalt', name: 'Đường nhựa nhỏ', cost: 12, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 1, poll: 0, radius: 0, cat: 'roads', speed: 0.85, cap: 0.9, desc: 'Narrow internal asphalt street with edge lines.' },
+    street_alley: { id:'street_alley', name:'Đường hẻm', cost:10, maint:0, unlockPop:0, power:0, water:0, popCap:0, jobs:0, income:0, happy:1, poll:0, radius:0, cat:'roads', speed:.75, cap:.7, desc:'Hẻm tự do, lòng đường bằng 2/3 đường hai chiều, vỉa hè nhỏ, xây ở mặt đất.' },
+    road: { id: 'road', name: 'Đường 2 chiều', cost: 15, maint: 1, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 0, poll: 0, radius: 0, cat: 'roads', speed: 1.0, cap: 1.4, desc: 'Standard two-lane sketched street.' },
+    road_diag204: { id:'road_diag204',name:'Diagonal road 45°',cost:21,maint:1,unlockPop:0,power:0,water:0,popCap:0,jobs:0,income:0,happy:0,poll:0,radius:0,cat:'roads',speed:1,cap:1.4,desc:'Kéo chéo 45° trên đất trống; nối với đường thường ở đầu mút. Chưa hỗ trợ cầu và metro.' },
+    avenue: { id: 'avenue', name: 'Avenue', cost: 35, maint: 2, unlockPop: 10, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 2, poll: 0, radius: 1, cat: 'roads', speed: 1.25, cap: 2.6, desc: '4-lane avenue with planted tree median.' },
+    one_way: { id: 'one_way', name: '1-Way', cost: 20, maint: 1, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 0, poll: 0, radius: 0, cat: 'roads', speed: 1.35, cap: 1.9, desc: 'Fast one-way street reducing jams.' },
+    roundabout: { id: 'roundabout', name: 'Rotary', cost: 90, maint: 2, unlockPop: 20, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 2, poll: 0, radius: 1, cat: 'roads', speed: 1.15, cap: 3.0, desc: 'Sketched roundabout smoothing 4-way flow.' },
+    traffic_light: { id: 'traffic_light', name: 'Signals', cost: 45, maint: 2, unlockPop: 15, power: -1, water: 0, popCap: 0, jobs: 0, income: 0, happy: 1, poll: 0, radius: 0, cat: 'roads', speed: 1.0, cap: 2.2, desc: 'Signalized intersection with animated lights.' },
+    highway: { id: 'highway', name: 'Highway', cost: 60, maint: 3, unlockPop: 40, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: -1, poll: 2, radius: 1, cat: 'roads', speed: 1.9, cap: 3.8, desc: 'Fast elevated overpass road.' },
+    bridge: { id: 'bridge', name: 'Bridge', cost: 55, maint: 2, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 1, poll: 0, radius: 0, cat: 'roads', speed: 1.0, cap: 1.6, desc: 'Continuous asphalt bridge with automatic single/twin spans.' },
+    bus_stop: { id: 'bus_stop', name: 'Bus Stop', cost: 75, maint: 3, unlockPop: 15, power: -1, water: 0, popCap: 0, jobs: 1, income: 4, happy: 3, poll: -1, radius: 3, cat: 'roads', desc: 'Cuts local traffic slightly & adds riders.' },
+    subway: { id: 'subway', name: 'Subway', cost: 260, maint: 10, unlockPop: 50, power: -6, water: -2, popCap: 0, jobs: 4, income: 14, happy: 6, poll: -2, radius: 4, cat: 'roads', desc: 'Connects underground to slash congestion.' },
+    train_station: { id: 'train_station', name: 'Train', cost: 520, maint: 18, unlockPop: 75, power: -10, water: -4, popCap: 0, jobs: 6, income: 22, happy: 8, poll: 2, radius: 5, cat: 'roads', desc: 'Brings a doodle train, cuts traffic & boosts shops!' },
+
+    // --- RESIDENTIAL (Tiered) ---
+    shack: { id: 'shack', name: 'Cottage', cost: 45, maint: 1, unlockPop: 0, power: -1, water: -1, popCap: 3, jobs: 0, income: 5, happy: 0, poll: 0, radius: 0, cat: 'res', desc: 'Tiny low-density starter cottage.' },
+    house: { id: 'house', name: 'Nhà ống', cost: 80, maint: 2, unlockPop: 0, power: -2, water: -2, popCap: 6, jobs: 0, income: 9, happy: 0, poll: 0, radius: 0, cat: 'res', desc: 'Cozy sketched home for 6 citizens.' },
+    tile_house: { id: 'tile_house', name: 'Nhà ngói', cost: 70, maint: 2, unlockPop: 0, power: -2, water: -2, popCap: 5, jobs: 0, income: 8, happy: 1, poll: 0, radius: 0, cat: 'res', desc: '15 mẫu nhà mái ngói 1–2 tầng, kích thước 1×1 hoặc 2×1; có cả cụm nhà lệch tầng. Bấm xúc xắc đổi mẫu.' },
+    student_motel: { id: 'student_motel', name: 'Dãy phòng trọ sinh viên', cost: 100, maint: 2, unlockPop: 0, power: -2, water: -3, popCap: 12, jobs: 0, income: 14, happy: 0, poll: 0, radius: 0, cat: 'res', desc: 'Dãy phòng trọ 2×1 có hiên tôn, cửa kéo, dây phơi và chỗ để xe, chứa 12 cư dân.' },
+    chung_cu: { id: 'chung_cu', name: 'Chung cư', cost: 350, maint: 8, unlockPop: 0, power: -6, water: -6, popCap: 46, jobs: 0, income: 52, happy: 1, poll: 0, radius: 0, cat: 'res', desc: 'Tòa chung cư hiện đại 7–8 tầng (2×2) có sảnh đón, ban công và sân thượng, chứa 46 cư dân.' },
+    old_ktt: { id: 'old_ktt', name: 'Nhà tập thể cũ', cost: 165, maint: 4, unlockPop: 0, power: -5, water: -5, popCap: 18, jobs: 0, income: 22, happy: 0, poll: 0, radius: 0, cat: 'res', desc: 'Khu tập thể 3–4 tầng (2×1) có chuồng cọp và bồn nước inox, chứa 18 cư dân.' },
+    bungalow: { id: 'bungalow', name: 'Bungalow', cost: 110, maint: 3, unlockPop: 0, power: -2, water: -2, popCap: 8, jobs: 0, income: 12, happy: 2, poll: 0, radius: 0, cat: 'res', desc: 'Wide porch home with extra comfort.' },
+    villa: { id: 'villa', name: 'Villa', cost: 190, maint: 5, unlockPop: 20, power: -4, water: -4, popCap: 10, jobs: 0, income: 22, happy: 5, poll: 0, radius: 1, cat: 'res', desc: 'Luxury yard villa boosting neighborhood tax.' },
+    townhouse: { id: 'townhouse', name: 'Townhse', cost: 150, maint: 4, unlockPop: 15, power: -4, water: -3, popCap: 12, jobs: 0, income: 16, happy: 0, poll: 0, radius: 0, cat: 'res', desc: 'Medium-density rowhouse for 12.' },
+    duplex: { id: 'duplex', name: 'Duplex', cost: 185, maint: 5, unlockPop: 20, power: -4, water: -4, popCap: 15, jobs: 0, income: 20, happy: 0, poll: 0, radius: 0, cat: 'res', desc: 'Two-family twin house with dual doors.' },
+    low_apt: { id: 'low_apt', name: 'Low Apt', cost: 240, maint: 7, unlockPop: 25, power: -6, water: -6, popCap: 20, jobs: 0, income: 26, happy: -1, poll: 1, radius: 0, cat: 'res', desc: '3-4 floor walk-up apartment building.' },
+    apartment: { id: 'apartment', name: 'High Apt', cost: 320, maint: 9, unlockPop: 35, power: -8, water: -8, popCap: 30, jobs: 0, income: 36, happy: -1, poll: 1, radius: 0, cat: 'res', desc: 'High-density apartment block.' },
+    res_tower: { id: 'res_tower', name: 'Res Twr', cost: 480, maint: 14, unlockPop: 60, power: -12, water: -11, popCap: 46, jobs: 0, income: 55, happy: -2, poll: 2, radius: 0, cat: 'res', desc: 'Tall residential tower with balconies.' },
+    luxury_condo: { id: 'luxury_condo', name: 'Chung cư cao cấp', cost: 650, maint: 18, unlockPop: 0, power: -14, water: -13, popCap: 60, jobs: 0, income: 82, happy: 4, poll: 1, radius: 1, cat: 'res', desc: 'Chung cư cao cấp mặt kính (2×2) với 10 kiểu kiến trúc, chứa 60 cư dân.' },
+
+    // --- COMMERCIAL (Tiered) ---
+    commercial: { id: 'commercial', name: 'Kiosk', cost: 100, maint: 3, unlockPop: 0, power: -3, water: -2, popCap: 0, jobs: 4, income: 16, happy: 1, poll: 0, radius: 2, cat: 'com', desc: 'Corner shop / kiosk.' },
+    cafe: { id: 'cafe', name: 'Cafe', cost: 120, maint: 3, unlockPop: 0, power: -3, water: -3, popCap: 0, jobs: 5, income: 19, happy: 4, poll: 0, radius: 2, cat: 'com', desc: 'Cozy bakery & cafe boosting happiness.' },
+    bookstore: { id: 'bookstore', name: 'Books', cost: 130, maint: 3, unlockPop: 10, power: -3, water: -2, popCap: 0, jobs: 5, income: 20, happy: 3, poll: 0, radius: 2, cat: 'com', desc: 'Quiet notebook bookstore.' },
+    minimart: { id: 'minimart', name: 'Minimart', cost: 150, maint: 4, unlockPop: 10, power: -4, water: -3, popCap: 0, jobs: 6, income: 24, happy: 1, poll: 0, radius: 2, cat: 'com', desc: '24/7 convenience mart.' },
+    supermarket: { id: 'supermarket', name: 'Market', cost: 240, maint: 7, unlockPop: 25, power: -6, water: -5, popCap: 0, jobs: 12, income: 38, happy: 2, poll: 1, radius: 3, cat: 'com', desc: 'Large neighborhood supermarket.' },
+    restaurant: { id: 'restaurant', name: 'Diner', cost: 220, maint: 6, unlockPop: 20, power: -5, water: -5, popCap: 0, jobs: 10, income: 34, happy: 5, poll: 1, radius: 2, cat: 'com', desc: 'Popular dinner spot.' },
+    gas_station: { id: 'gas_station', name: 'Gas Stn', cost: 190, maint: 5, unlockPop: 15, power: -4, water: -2, popCap: 0, jobs: 6, income: 32, happy: -2, poll: 4, radius: 2, cat: 'com', desc: 'Roadside fuel pump station.' },
+    boutique_hotel: { id: 'boutique_hotel', name: 'Inn', cost: 310, maint: 9, unlockPop: 35, power: -7, water: -6, popCap: 0, jobs: 12, income: 48, happy: 4, poll: 0, radius: 3, cat: 'com', desc: 'Charming boutique hotel.' },
+    bank: { id: 'bank', name: 'Bank', cost: 360, maint: 10, unlockPop: 40, power: -6, water: -3, popCap: 0, jobs: 14, income: 62, happy: 0, poll: 0, radius: 3, cat: 'com', desc: 'Pillared ink bank generating strong tax.' },
+    mall: { id: 'mall', name: 'Mall', cost: 520, maint: 15, unlockPop: 60, power: -14, water: -10, popCap: 0, jobs: 26, income: 88, happy: 7, poll: 2, radius: 4, cat: 'com', desc: 'Massive shopping mall.' },
+    office_tower: { id: 'office_tower', name: 'Office', cost: 580, maint: 16, unlockPop: 70, power: -15, water: -10, popCap: 0, jobs: 30, income: 98, happy: 0, poll: 1, radius: 3, cat: 'com', desc: 'Tall glass-sketch office tower.' },
+    skyscraper: { id: 'skyscraper', name: 'Skyscrpr', cost: 820, maint: 24, unlockPop: 100, power: -22, water: -14, popCap: 0, jobs: 45, income: 145, happy: 2, poll: 2, radius: 4, cat: 'com', desc: 'Iconic skyline doodle tower.' },
+    tycoon_hq: { id: 'tycoon_hq', name: 'Tycoon HQ', renderHeight: 192, cost: 980, maint: 28, unlockPop: 120, power: -26, water: -16, popCap: 0, jobs: 56, income: 178, happy: -1, poll: 2, radius: 4, cat: 'com', desc: 'Large glass-fronted corporate headquarters with red-lit accents.' },
+    grand_hotel: { id: 'grand_hotel', name: 'Hotel', cost: 760, maint: 22, unlockPop: 90, power: -18, water: -14, popCap: 0, jobs: 34, income: 130, happy: 8, poll: 1, radius: 4, cat: 'com', desc: 'Grand flagship hotel.' },
+
+    // --- INDUSTRIAL ---
+    factory: { id: 'factory', name: 'Factory', cost: 220, maint: 8, unlockPop: 15, power: -7, water: -6, popCap: 0, jobs: 14, income: 44, happy: -10, poll: 18, radius: 3, cat: 'ind', desc: 'High tax income & jobs, but creates smoke & pollution.' },
+
+    // --- UTILITIES ---
+    wind_turbine: { id: 'wind_turbine', name: 'Windmill', cost: 130, maint: 4, unlockPop: 0, power: 16, water: 0, popCap: 0, jobs: 1, income: 0, happy: 2, poll: -2, radius: 4, cat: 'util', desc: 'Clean wind power (+16, zero pollution).' },
+    solar_panel: { id: 'solar_panel', name: 'Solar', cost: 190, maint: 6, unlockPop: 15, power: 26, water: 0, popCap: 0, jobs: 1, income: 0, happy: 1, poll: -1, radius: 4, cat: 'util', desc: 'Clean solar array (+26 power).' },
+    power_plant: { id: 'power_plant', name: 'Nhà máy điện vô hạn', cost: 260, maint: 12, unlockPop: 0, power: 55, water: -3, popCap: 0, jobs: 5, income: 0, happy: -7, poll: 16, radius: 5, cat: 'util', desc: 'Một nhà máy xây xong cấp 100% điện toàn thành phố. 5 mẫu kiến trúc chi tiết, diện tích 2×2–3×3.' },
+    substation: { id: 'substation', name: 'Substatn', cost: 95, maint: 3, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 1, income: 0, happy: -1, poll: 1, radius: 6, cat: 'util', desc: 'Extends power line radius cleanly.' },
+    water_tower: { id: 'water_tower', name: 'Nhà máy nước vô hạn', cost: 180, maint: 6, unlockPop: 0, power: -2, water: 35, popCap: 0, jobs: 1, income: 0, happy: 0, poll: 0, radius: 5, cat: 'util', desc: 'Một nhà máy xây xong cấp 100% nước toàn thành phố. 5 mẫu kiến trúc chi tiết, diện tích 2×2–3×3.' },
+    water_pump: { id: 'water_pump', name: 'Nhà máy nước vô hạn', cost: 260, maint: 9, unlockPop: 0, power: -5, water: 75, popCap: 0, jobs: 2, income: 0, happy: 0, poll: 1, radius: 6, cat: 'util', desc: 'Một nhà máy xây xong cấp 100% nước toàn thành phố.' },
+    kindergarten: { id: 'kindergarten', name: 'Trường mầm non', cost: 320, maint: 10, unlockPop: 0, power: -6, water: -5, popCap: 0, jobs: 8, income: 0, happy: 10, poll: 0, radius: 3, cat: 'service', desc: 'Trường mầm non pastel (3×2) với 5 kiểu kiến trúc, tăng hạnh phúc cho khu dân cư xung quanh.' },
+
+    // --- PUBLIC SERVICES ---
+    fire_post: { id: 'fire_post', name: 'Chốt PCCC', cost: 140, maint: 5, unlockPop: 0, power: -2, water: -2, popCap: 0, jobs: 3, income: 0, happy: 5, poll: 0, radius: 3, cat: 'service', desc: 'Chốt PCCC khu phố (1×1) gồm 5 mẫu nhà trực mini, tủ cuộn vòi, trụ nước đỏ và xe chữa cháy mini.' },
+    fire_station: { id: 'fire_station', name: 'Trạm cứu hỏa', cost: 240, maint: 9, unlockPop: 0, power: -4, water: -4, popCap: 0, jobs: 6, income: 0, happy: 9, poll: 0, radius: 4, cat: 'service', desc: 'Trạm cứu hỏa (2×1) gồm 5 mẫu gara cửa cuốn, tháp phơi vòi mini, xe cứu hỏa và trụ nước.' },
+    fire_district: { id: 'fire_district', name: 'Đội cứu hỏa khu vực', cost: 500, maint: 15, unlockPop: 0, power: -7, water: -7, popCap: 0, jobs: 11, income: 0, happy: 14, poll: 0, radius: 5, cat: 'service', desc: 'Đội cứu hỏa khu vực (2×2) gồm 5 mẫu gara 3 khoang, tháp tập 4 tầng, hangar mái vòm và sân diễn tập.' },
+    fire_rescue: { id: 'fire_rescue', name: 'Trung tâm cứu nạn cứu hộ', cost: 960, maint: 25, unlockPop: 0, power: -12, water: -11, popCap: 0, jobs: 20, income: 0, happy: 20, poll: 0, radius: 7, cat: 'service', desc: 'Trung tâm cứu nạn cứu hộ (3×2) gồm 5 mẫu gara 4 khoang, cầu kính, tháp phơi vòi 5 tầng và xe thang.' },
+    fire_hq: { id: 'fire_hq', name: 'Sở PCCC & Cứu hộ', cost: 1700, maint: 38, unlockPop: 0, power: -18, water: -16, popCap: 0, jobs: 34, income: 0, happy: 28, poll: 0, radius: 9, cat: 'service', desc: 'Sở PCCC & Cứu hộ (3×3) gồm 5 mẫu tổ hợp chữ U, hangar cực đại, tháp diễn tập 6 tầng và sân trực thăng.' },
+    police_post: { id: 'police_post', name: 'Chốt công an', cost: 150, maint: 5, unlockPop: 0, power: -2, water: -1, popCap: 0, jobs: 3, income: 0, happy: 6, poll: 0, radius: 3, cat: 'service', desc: 'Chốt trực an ninh khu phố (1×1) gọn gàng, bốt gác xanh rêu và biển hiệu đỏ vàng.' },
+    police_station: { id: 'police_station', name: 'Công an phường', cost: 260, maint: 10, unlockPop: 0, power: -4, water: -3, popCap: 0, jobs: 6, income: 0, happy: 10, poll: 0, radius: 4, cat: 'service', desc: 'Trụ sở Công an phường (2×1) 2 tầng tường vàng kem, mái hiên xanh rêu và xe tuần tra.' },
+    police_district: { id: 'police_district', name: 'Công an quận', cost: 520, maint: 16, unlockPop: 0, power: -7, water: -6, popCap: 0, jobs: 12, income: 0, happy: 15, poll: 0, radius: 5, cat: 'service', desc: 'Công an quận (2×2) chữ L 3 tầng uy nghiêm, sân cờ đỏ sao vàng và bãi xe tuần tra.' },
+    police_city: { id: 'police_city', name: 'Công an thành phố', cost: 980, maint: 26, unlockPop: 0, power: -12, water: -10, popCap: 0, jobs: 22, income: 0, happy: 21, poll: 0, radius: 7, cat: 'service', desc: 'Công an thành phố (3×2) chữ U 4 tầng quy mô, sảnh đón xanh dương và 2 xe tuần tra.' },
+    police_hq: { id: 'police_hq', name: 'Trung tâm gián điệp', cost: 1750, maint: 40, unlockPop: 0, power: -19, water: -15, popCap: 0, jobs: 36, income: 0, happy: 28, poll: 0, radius: 9, cat: 'service', desc: 'Trung tâm gián điệp (1×1) cao 5 tầng uy nghiêm với 5 mẫu kiến trúc: pháo đài tân cổ điển, tháp kính tình báo, lô cốt nghe lén, tháp đôi và tháp canh.' },
+    health_station: { id: 'health_station', name: 'Trạm y tế', cost: 210, maint: 7, unlockPop: 0, power: -3, water: -3, popCap: 0, jobs: 4, income: 0, happy: 9, poll: 0, radius: 3, cat: 'service', desc: 'Trạm y tế phường/xã (1×2) tường trắng kem chân xanh ngọc, mái ngói đỏ đất, biển chữ thập đỏ.' },
+    health_center: { id: 'health_center', name: 'Trung tâm y tế', cost: 360, maint: 11, unlockPop: 0, power: -5, water: -5, popCap: 0, jobs: 7, income: 0, happy: 13, poll: 0, radius: 4, cat: 'service', desc: 'Trung tâm y tế (2×2) chữ L 2 tầng, hành lang xanh nhạt, sảnh tiếp đón và ghế đá chờ khám.' },
+    hospital: { id: 'hospital', name: 'Bệnh viện đa khoa', cost: 450, maint: 16, unlockPop: 0, power: -8, water: -7, popCap: 0, jobs: 12, income: 0, happy: 17, poll: 0, radius: 5, cat: 'service', desc: 'Bệnh viện đa khoa (2×3) chữ U 3 tầng hiện đại, sảnh cấp cứu có xe cứu thương và bồn nước inox.' },
+    specialty_hospital: { id: 'specialty_hospital', name: 'Bệnh viện chuyên khoa', cost: 900, maint: 24, unlockPop: 0, power: -12, water: -11, popCap: 0, jobs: 20, income: 0, happy: 22, poll: 0, radius: 6, cat: 'service', desc: 'Bệnh viện chuyên khoa (3×2) 4 tầng thanh lịch tông trắng sữa – xanh trời/hồng pastel, vườn hoa trước cổng.' },
+    central_hospital: { id: 'central_hospital', name: 'Bệnh viện trung ương', cost: 1600, maint: 36, unlockPop: 0, power: -18, water: -16, popCap: 0, jobs: 32, income: 0, happy: 28, poll: 0, radius: 8, cat: 'service', desc: 'Tổ hợp Bệnh viện trung ương (3×3) 2 tháp nối cầu kính, 2 xe cứu thương và sân đáp trực thăng chữ H.' },
+    primary_school: { id: 'primary_school', name: 'Trường tiểu học', cost: 480, maint: 14, unlockPop: 0, power: -8, water: -7, popCap: 0, jobs: 14, income: 0, happy: 16, poll: 0, radius: 5, cat: 'service', desc: 'Trường tiểu học (3×3) với 10 kiểu kiến trúc, tăng mạnh hạnh phúc cho khu dân cư.' },
+    secondary_school: { id: 'secondary_school', name: 'Trường THCS', cost: 760, maint: 22, unlockPop: 0, power: -11, water: -10, popCap: 0, jobs: 22, income: 0, happy: 20, poll: 0, radius: 7, cat: 'service', desc: 'Trường THCS (3×2) gồm 5 mẫu kiến trúc 3 tầng bề thế, sân chào cờ rộng và cột cờ đỏ sao vàng.' },
+    school_thcs: { id: 'school_thcs', name: 'Trường THCS Lớn', cost: 1200, maint: 32, unlockPop: 0, power: -14, water: -12, popCap: 0, jobs: 32, income: 0, happy: 22, poll: 0, radius: 8, cat: 'service', desc: 'Trường THCS công lập (3×3) gồm 5 khối nhà: dãy 3 tầng, 2 cánh lớp học, hiệu bộ và nhà đa năng.' },
+    shop_lv1: { id: 'shop_lv1', name: 'Shop Lv1', cost: 70, maint: 2, unlockPop: 0, power: -1, water: -1, popCap: 0, jobs: 4, income: 7, happy: 2, poll: 0, radius: 1, cat: 'com', desc: 'Cozy neighborhood shop (20 unique styles).' },
+    shop_lv2: { id: 'shop_lv2', name: 'Shop Lv2', cost: 130, maint: 4, unlockPop: 0, power: -3, water: -2, popCap: 0, jobs: 6, income: 14, happy: 3, poll: 0, radius: 2, cat: 'com', desc: '20 mẫu thương mại cấp 2 (1×1 · 2×1 · 2×2). Chạm đặt lẻ, nhấn giữ kéo quy hoạch tự xây.' },
+    landmark_bitexco: { id: 'landmark_bitexco', name: 'Tháp Bitexco', cost: 2200, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 0, poll: 0, radius: 0, cat: 'com', desc: 'Khánh thành: 2010 · Chiều cao: 262,5 m (68 tầng) · Địa chỉ: 2 Hải Triều, Quận 1, TP.HCM', landmarkInfo: ['Khánh thành: 2010', 'Chiều cao: 262,5 m (68 tầng)', 'Địa chỉ: 2 Hải Triều, Quận 1, TP.HCM'] },
+    landmark_vietcombank: { id: 'landmark_vietcombank', name: 'Tháp VietBonk', cost: 2400, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 0, poll: 0, radius: 0, cat: 'com', desc: 'Cao ốc ngân hàng kính xanh cao vút, nhận gửi tiền lẻ nhưng lại thu phí bảo trì tinh thần mỗi tháng.', landmarkInfo: ['Vị trí: Phố Tài Chính · Phố Nhỏ', 'Cao ốc ngân hàng kính xanh cao vút, nhận gửi tiền lẻ nhưng lại thu phí bảo trì tinh thần mỗi tháng.'] },
+    school: { id: 'school', name: 'School', cost: 300, maint: 11, unlockPop: 30, power: -5, water: -4, popCap: 0, jobs: 6, income: 0, happy: 12, poll: 0, radius: 4, cat: 'service', desc: 'Elementary school raising tax & happiness.' },
+    university: { id: 'university', name: 'Univ.', cost: 620, maint: 22, unlockPop: 85, power: -12, water: -8, popCap: 0, jobs: 16, income: 10, happy: 18, poll: 0, radius: 6, cat: 'service', desc: 'Major campus boosting citywide education!' },
+    recycling: { id: 'recycling', name: 'Cơ sở tái chế', cost: 340, maint: 10, unlockPop: 35, power: -6, water: -4, popCap: 0, jobs: 6, income: 8, happy: 6, poll: -14, radius: 4, cat: 'service', desc: 'Cuts pollution & earns recycling credit.' },
+    waste_center: { id: 'waste_center', name: 'Trung tâm xử lý chất thải', cost: 680, maint: 18, unlockPop: 0, power: -10, water: -6, popCap: 0, jobs: 14, income: 16, happy: 8, poll: -22, radius: 6, cat: 'service', desc: 'Tổ hợp phân loại, tái chế & xử lý rác hiện đại.' },
+
+    // --- PARKS & DECORATION ---
+    forest: { id: 'forest', name: 'Urban trees', cost: 25, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 5, poll: -5, radius: 2, cat: 'special', desc: '5 mẫu cây đô thị: Bàng Đài Loan, Bằng lăng tím, Phượng vĩ, Muồng hoàng yến, Sao đen. Bấm xúc xắc đổi mẫu. $25/cây.' },
+    park: { id: 'park', name: 'Park', cost: 60, maint: 2, unlockPop: 0, power: 0, water: -1, popCap: 0, jobs: 0, income: 0, happy: 12, poll: -8, radius: 2, cat: 'special', desc: '5 mẫu công viên ngẫu nhiên: tập thể dục, sân chơi, hồ hoa, cầu lông, quảng trường. 2×1–3×2.' },
+    plaza: { id: 'plaza', name: 'Plaza', cost: 90, maint: 2, unlockPop: 0, power: -1, water: 0, popCap: 0, jobs: 0, income: 2, happy: 10, poll: -3, radius: 2, cat: 'special', desc: 'Stone-tiled civic square.' },
+    fountain_park: { id: 'fountain_park', name: 'Fountain', cost: 140, maint: 4, unlockPop: 20, power: -2, water: -3, popCap: 0, jobs: 0, income: 0, happy: 16, poll: -6, radius: 3, cat: 'special', desc: 'Animated bubbling doodle fountain.' },
+    playground: { id: 'playground', name: 'Playgrnd', cost: 110, maint: 3, unlockPop: 15, power: 0, water: -1, popCap: 0, jobs: 0, income: 0, happy: 14, poll: -3, radius: 3, cat: 'special', desc: 'Swings & slides loved by families.' },
+    stadium: { id: 'stadium', name: 'Stadium', cost: 880, maint: 28, unlockPop: 110, power: -20, water: -14, popCap: 0, jobs: 18, income: 40, happy: 30, poll: 4, radius: 6, cat: 'special', desc: 'Sân vận động tiêu chuẩn (3×3): đường chạy đất nung, khán đài mái vòm & 4 tháp đèn pha.' },
+    fb_street: { id: 'fb_street', name: 'Street Pitch', cost: 120, maint: 2, unlockPop: 0, power: -1, water: 0, popCap: 0, jobs: 0, income: 0, happy: 10, poll: -1, radius: 3, cat: 'special', desc: 'Sân bóng đá đường phố / bãi cỏ nhỏ (2×1).' },
+    fb_mini: { id: 'fb_mini', name: 'Mini Turf', cost: 260, maint: 5, unlockPop: 0, power: -4, water: -2, popCap: 0, jobs: 2, income: 6, happy: 16, poll: 0, radius: 4, cat: 'special', desc: 'Sân bóng mini cỏ nhân tạo (2×2) kèm lưới chắn bóng & 4 cột đèn LED.' },
+    fb_7v7: { id: 'fb_7v7', name: '7v7 Pitch', cost: 460, maint: 10, unlockPop: 0, power: -8, water: -4, popCap: 0, jobs: 5, income: 14, happy: 22, poll: 1, radius: 5, cat: 'special', desc: 'Sân bóng 7 người (3×2) có khán đài 3 bậc mái che & bảng tỉ số.' },
+    fb_complex: { id: 'fb_complex', name: 'Football Ctr', cost: 1200, maint: 36, unlockPop: 0, power: -24, water: -16, popCap: 0, jobs: 26, income: 58, happy: 38, poll: 3, radius: 7, cat: 'special', desc: 'Tổ hợp Trung tâm Bóng đá (4×3): sân chính 2 tầng, sân tập phụ & nhà điều hành.' },
+    bm_outdoor: { id: 'bm_outdoor', name: 'Badminton', cost: 90, maint: 1, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 8, poll: -1, radius: 2, cat: 'special', desc: 'Sân cầu lông ngoài trời (1×1) nền xi măng xanh mint pastel.' },
+    bm_covered: { id: 'bm_covered', name: '2x Badminton', cost: 220, maint: 4, unlockPop: 0, power: -3, water: 0, popCap: 0, jobs: 2, income: 5, happy: 14, poll: 0, radius: 3, cat: 'special', desc: 'Cụm 2 sân cầu lông có mái che vòm thoáng (2×1).' },
+    bm_hall: { id: 'bm_hall', name: 'Badminton Hall', cost: 480, maint: 11, unlockPop: 0, power: -9, water: -4, popCap: 0, jobs: 6, income: 16, happy: 24, poll: 0, radius: 5, cat: 'special', desc: 'Nhà thi đấu cầu lông trong nhà (2×2) mái vòm kem–xanh lam phấn.' },
+    pb_single: { id: 'pb_single', name: 'Pickleball', cost: 100, maint: 2, unlockPop: 0, power: -1, water: 0, popCap: 0, jobs: 0, income: 2, happy: 9, poll: 0, radius: 2, cat: 'special', desc: 'Sân Pickleball đơn (1×1) phối màu xanh lam phấn – cam đào nhạt.' },
+    pb_double: { id: 'pb_double', name: '2x Pickleball', cost: 240, maint: 5, unlockPop: 0, power: -4, water: -1, popCap: 0, jobs: 2, income: 7, happy: 15, poll: 0, radius: 3, cat: 'special', desc: 'Cụm 2 sân Pickleball tiêu chuẩn (2×1) kèm đèn LED & dù nghỉ.' },
+    pb_club: { id: 'pb_club', name: 'PB Club', cost: 520, maint: 12, unlockPop: 0, power: -10, water: -5, popCap: 0, jobs: 8, income: 20, happy: 26, poll: 0, radius: 5, cat: 'special', desc: 'Tổ hợp Pickleball Club (2×2): 2 sân chuẩn, clubhouse & café sân vườn.' },
+    utility_pole: { id: 'utility_pole', name: 'Utility Pole', cost: 5, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 1, poll: 0, radius: 1, cat: 'roads', desc: 'Concrete pole that connects wires along curbs.' },
+    street_lamp: { id: 'street_lamp', name: 'Street Lamp', cost: 8, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 2, poll: 0, radius: 2, cat: 'roads', desc: 'Slim street lamp that warms roads at night.' },
+    sidewalk_parking: { id: 'sidewalk_parking', name: 'Sidewalk Parking', cost: 6, maint: 0, unlockPop: 0, power: 0, water: 0, popCap: 0, jobs: 0, income: 0, happy: 1, poll: 0, radius: 0, cat: 'roads', desc: 'Rows of parked motorbikes with the occasional curbside car.' }
+  };
+  for(const id of ids185){
+    const [vi,name,cost,desc]=decor185[id];
+    I18N.vi.bnames[id]=vi;
+    BUILDINGS[id]={...BUILDINGS.sidewalk_parking,id,name,cost,desc,isDecor:true};
+  }
+
+  const BUILDING_SIZES = {
+    [NOIR_BANK144.id]: {get w(){return NOIR_BANK144.w;},get h(){return NOIR_BANK144.h;}},
+    // Medium (1x2 / 2x1)
+    student_motel: { w: 2, h: 1 },
+    chung_cu: { w: 2, h: 2 },
+    old_ktt: { w: 2, h: 1 },
+    townhouse: { w: 2, h: 1 },
+    duplex: { w: 2, h: 1 },
+    low_apt: { w: 2, h: 1 },
+    minimart: { w: 1, h: 2 },
+    restaurant: { w: 2, h: 1 },
+    boutique_hotel: { w: 1, h: 2 },
+    bank: { w: 2, h: 1 },
+    police_post: { w: 1, h: 1 },
+    police_station: { w: 2, h: 1 },
+    police_district: { w: 2, h: 2 },
+    police_city: { w: 3, h: 2 },
+    police_hq: { w: 1, h: 1 },
+    fire_post: { w: 1, h: 1 },
+    fire_station: { w: 2, h: 1 },
+    fire_district: { w: 2, h: 2 },
+    fire_rescue: { w: 3, h: 2 },
+    fire_hq: { w: 3, h: 3 },
+    recycling: { w: 2, h: 2 },
+    waste_center: { w: 3, h: 2 },
+    health_station: { w: 1, h: 2 },
+    health_center: { w: 2, h: 2 },
+    train_station: { w: 2, h: 1 },
+    // Large (2x2)
+    supermarket: { w: 2, h: 2 },
+    plaza: { w: 2, h: 2 },
+    school: { w: 2, h: 2 },
+    power_plant: { w: 2, h: 2 },
+    factory: { w: 2, h: 2 },
+    apartment: { w: 2, h: 2 },
+    res_tower: { w: 2, h: 2 },
+    luxury_condo: { w: 2, h: 2 },
+    office_tower: { w: 2, h: 2 },
+    skyscraper: { w: 2, h: 2 },
+    tycoon_hq: { w: 3, h: 2 },
+    grand_hotel: { w: 2, h: 2 },
+    university: { w: 2, h: 2 },
+    kindergarten: { w: 3, h: 2 },
+    primary_school: { w: 3, h: 3 },
+    secondary_school: { w: 3, h: 2 },
+    school_thcs: { w: 3, h: 3 },
+    shop_lv1: { w: 1, h: 1 },
+    shop_lv2: { w: 1, h: 1 },
+    landmark_bitexco: { w: 1, h: 1 },
+    landmark_vietcombank: { w: 1, h: 1 },
+    // Extra Large (2x3 / 3x2 / 3x3)
+    hospital: { w: 2, h: 3 },
+    specialty_hospital: { w: 3, h: 2 },
+    central_hospital: { w: 3, h: 3 },
+    mall: { w: 3, h: 2 },
+    stadium: { w: 3, h: 3 },
+    fb_street: { w: 2, h: 1 },
+    fb_mini: { w: 2, h: 2 },
+    fb_7v7: { w: 3, h: 2 },
+    fb_complex: { w: 4, h: 3 },
+    bm_outdoor: { w: 1, h: 1 },
+    bm_covered: { w: 2, h: 1 },
+    bm_hall: { w: 2, h: 2 },
+    pb_single: { w: 1, h: 1 },
+    pb_double: { w: 2, h: 1 },
+    pb_club: { w: 2, h: 2 },
+  };
+
+  // Project with each model's own transform. These details live in the existing sprite.
+  function stroke195(g,pts,col,w=.65){
+    g.save();g.beginPath();g.lineJoin='round';
+    for(const p of pts)g.lineTo(...xy193(p));
+    g.lineWidth=w;g.strokeStyle=col;g.stroke();g.restore();
+  }
+  function light195(g,p,night,col='#ffedb2',size=1.15){
+    const [x,y]=xy193(p);
+    g.save();
+    if(night){
+      g.fillStyle=col;g.globalAlpha*=.16;
+      g.beginPath();g.ellipse(x,y,size*2.9,size*2.35,0,0,Math.PI*2);g.fill();
+    }
+    g.restore();g.save();g.fillStyle=col;g.strokeStyle='#393b40';g.lineWidth=.38;
+    g.beginPath();g.arc(x,y,size,0,Math.PI*2);g.fill();g.stroke();g.restore();
+  }
+  function yard195(g,P,kind){
+    if(tyMode110||!state.colorMode)return;
+    const L=(x,y,a,b,c='rgba(83,76,67,.19)',w=.41)=>stroke195(g,[P(x,y,0),P(a,b,0)],c,w);
+    for(let i=1;i<8;i++){
+      const q=.06+.86*i/8;
+      L(.06,q,.94,q);L(q,.07,q,.92);
+    }
+    const white='rgba(255,251,225,.90)';
+    if(kind==='police'){
+      for(let i=0;i<4;i++)L(.66+i*.08,.76,.66+i*.08,.89,white,.82);
+      L(.66,.89,.9,.89,white,.82);
+    }else if(kind==='health'){
+      for(let i=0;i<5;i++)L(.41+i*.045,.84,.41+i*.045,.913,white,1.18);
+      for(const x of [.35,.65])L(x,.74,x,.92,'#d6a75d',.9);
+    }else if(kind==='school'){
+      for(let i=0;i<3;i++)for(let j=0;j<3;j++)L(.23+i*.065,.69+j*.055,.26+i*.065,.69+j*.055,white,.95);
+    }else if(kind==='fire'){
+      for(const x of [.24,.76])for(const y of [.77,.82,.87])L(x,y,x+.04,y+.022,'#e5b351',1.25);
+    }
+  }
+  function plinth195(g,a,b,c,contact=true){
+    if(tyMode110||!state.colorMode)return;
+    const pts=[a,b,c].map(xy193);
+    if(contact)base194(g,a,b,c);
+    stroke195(g,pts.map(([x,y])=>[x,y-1.32]),'rgba(32,38,47,.32)',1.9);
+    stroke195(g,pts.map(([x,y])=>[x,y-2.42]),'rgba(255,250,222,.65)',.5);
+  }
+  function deck195(g,P,b,z,night,fixture){
+    if(tyMode110||!state.colorMode)return;
+    const {ru0:x,rv0:y,ru1:a,rv1:d}=b;
+    const pt=(u,v,h=0)=>xy193(P(x+(a-x)*u,y+(d-y)*v,z+h));
+    const p=pt(0,0),q=pt(1,0),s=pt(0,1);
+    const width=Math.abs(q[0]-p[0]),depth=Math.abs(s[0]-p[0]);
+    if(Math.min(width,depth)<6)return;
+    roofDeck193(g,[p,q,pt(1,1),s]);
+    if(!fixture||Math.min(width,depth)<11)return;
+    const lift=fixture==='mast'?8:2.4;
+    const at=pt(.29,.32);
+    roofShade193(g,at,fixture==='mast'?2.4:4);
+    if(fixture==='mast'){
+      const head=pt(.29,.32,lift);
+      stroke195(g,[pt(.29,.32),head],'#454751',1.22);
+      stroke195(g,[pt(.23,.32),pt(.29,.32,4),pt(.35,.32)],'#66666a',.62);
+      light195(g,head,night,night?'#ff7061':'#c44739',1.45);
+    }else{
+      const u=Math.min(.16,4.8/width),v=Math.min(.14,3.2/depth);
+      const quad=(pts,col)=>{
+        g.save();g.beginPath();for(const p of pts)g.lineTo(...p);g.closePath();g.fillStyle=col;g.fill();
+        g.strokeStyle='#48494e';g.lineWidth=.48;g.stroke();g.restore();
+      };
+      const A=pt(.29-u,.32+v,lift),B=pt(.29+u,.32+v,lift),C=pt(.29+u,.32-v,lift);
+      quad([A,B,pt(.29+u,.32+v),pt(.29-u,.32+v)],'#b7beb9');
+      quad([B,C,pt(.29+u,.32-v),pt(.29+u,.32+v)],'#858e91');
+      quad([A,B,C,pt(.29-u,.32-v,lift)],night?'#77969f':'#95c2cc');
+      stroke195(g,[pt(.29,.32-v,lift),pt(.29,.32+v,lift)],'#edf2e7',.58);
+    }
+  }
+  function frame195(g,a,b,h,night,fire=true){
+    if(tyMode110||!state.colorMode)return;
+    const [x,y]=xy193(a),[u,v]=xy193(b);
+    const p=(t,z)=>[x+(u-x)*t,y+(v-y)*t-z];
+    const rim=[p(0,0),p(0,h),p(1,h),p(1,0)];
+    stroke195(g,rim,'#433e40',2);stroke195(g,rim,fire?'#b34338':'#43857b',1.12);
+    for(const t of [0,1])for(const z of [1.3,3.65])stroke195(g,[p(t,z),p(t,z+1.22)],'#ffe19a',1.25);
+    stroke195(g,[p(.04,h*.48),p(.96,h*.48)],'#444852',1.7);
+    for(let i=0;i<3;i++)stroke195(g,[p(.10+i*.29,h*.48),p(.30+i*.29,h*.48)],night?'#ffeabe':'#bedbe0',.88);
+    stroke195(g,[p(.18,h-.45),p(.82,h-.45)],night?'#fff0c2':'#ffde85',night?1.5:.84);
+  }
+
+  // Projected lower edges, baked once with each sprite. Only the exposed lip is visible.
+  function foot194(g,points){
+    if(tyMode110)return;
+    g.save();g.beginPath();
+    for(const p of points){const [x,y]=xy193(p);g.lineTo(x+.42,y+1.05);}
+    g.closePath();g.lineJoin='round';g.lineWidth=1.55;
+    g.strokeStyle='rgba(10,14,22,.18)';g.stroke();g.restore();
+  }
+  function base194(g,a,b,c){
+    if(tyMode110)return;
+    const [x,y]=xy193(a),[u,v]=xy193(b),[r,t]=xy193(c);
+    foot194(g,[a,b,c,[x+r-u,y+t-v]]);
+  }
+  function face194(col,right,night){
+    return tyMode110||night||!state.colorMode?col:hexShade(col,right?-11:5);
+  }
+  // Roof finishing is local to the sprite bake. No screen overlays or clock-dependent cache keys.
+  function roofTone193(hex,night=false){
+    if(tyMode110||night||!state.colorMode||!/^#[0-9a-f]{6}$/i.test(hex))return hex;
+    if(warmSun424())return hex; // V426: keep white galvanized sheet and red roof paint bright.
+    const n=parseInt(hex.slice(1),16),a=[n>>16,(n>>8)&255,n&255],avg=(a[0]+a[1]+a[2])/3;
+    return '#'+a.map(v=>Math.max(0,Math.min(255,Math.round(v*.86+(v-avg)*.31))).toString(16).padStart(2,'0')).join('');
+  }
+  const xy193=p=>Array.isArray(p)?p:[p.x,p.y];
+  function roofDeck193(g,points){
+    if(tyMode110||!state.colorMode)return;
+    const pts=points.map(xy193),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+    const w=Math.max(...xs)-Math.min(...xs),h=Math.max(...ys)-Math.min(...ys);
+    if(w<10||h<6)return;
+    const k=Math.min(2.1,h*.075),p=new Path2D();
+    for(const [x,y] of pts)p.lineTo(x,y);
+    p.closePath();
+    g.save();g.clip(p);g.lineJoin='round';
+    g.fillStyle='rgba(48,65,81,.21)';g.fill(p);
+    // V474: restrained concrete expansion joints, baked inside the roof polygon.
+    // Only large rectangular decks need the additional material detail.
+    if(pts.length===4&&w>=28&&h>=13){
+      const [a,b,c,d]=pts;
+      const at=(u,v)=>[(1-v)*(a[0]+(b[0]-a[0])*u)+v*(d[0]+(c[0]-d[0])*u),(1-v)*(a[1]+(b[1]-a[1])*u)+v*(d[1]+(c[1]-d[1])*u)];
+      g.beginPath();
+      for(const t of (w>=65?[.33,.66]:[.5])){
+        g.moveTo(...at(t,.08));g.lineTo(...at(t,.92));
+        g.moveTo(...at(.08,t));g.lineTo(...at(.92,t));
+      }
+      g.strokeStyle='rgba(67,61,55,.24)';g.lineWidth=.42;g.stroke();
+    }
+    // The back and left inner walls sit in shade. Keep even the cap inside the silhouette.
+    for(const [dx,dy,lw,col] of [[k*.85,k*.55,3.1,'rgba(35,43,53,.40)'],[0,0,2.25,'#817d74'],[0,0,1.65,'#e0d8c6'],[0,0,.5,'#574e48']]){
+      g.save();g.translate(dx,dy);g.strokeStyle=col;g.lineWidth=k*lw;g.stroke(p);g.restore();
+    }
+    g.restore();
+  }
+  function roofRect193(g,P,x,y,u,v,z){
+    roofDeck193(g,[P(x,y,z),P(u,y,z),P(u,v,z),P(x,v,z)]);
+  }
+  function roofShade193(g,point,size=3){
+    if(tyMode110||!state.colorMode)return;
+    const [x,y]=xy193(point);
+    // Noon projection of shadowVector68, fixed to the ground even when the lot rotates.
+    g.save();g.fillStyle='rgba(37,39,47,.24)';
+    for(const f of [1,.66]){
+      g.beginPath();g.ellipse(x+size*.44,y+size*.10,size*f,size*.45*f,.22,0,Math.PI*2);g.fill();
+    }
+    g.restore();
+  }
+  function roofRibs193(g,points,count){
+    const [a,b,c,d]=points.map(xy193);
+    g.save();g.lineWidth=.47;g.strokeStyle='rgba(51,42,40,.44)';g.beginPath();
+    for(let i=1;i<count;i++){
+      const t=i/count;
+      g.moveTo(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t);
+      g.lineTo(d[0]+(c[0]-d[0])*t,d[1]+(c[1]-d[1])*t);
+    }
+    g.stroke();g.restore();
+  }
+
+  // Commercial tier 3. Stable IDs, one shared sprite per orientation and lighting state.
+  const shops192 = [
+    // id, name, card, w, h, roof, cost, upkeep, jobs, income, power, water, description
+    ['com3_glass','Cao ốc Văn phòng Kính Xanh','Văn phòng<br>Kính Xanh',2,2,123,740,15,34,74,14,8,'Tháp kính xanh xám, sảnh thông tầng và đèn báo không.'],
+    ['com3_mall','Trung tâm Thương mại','Trung tâm<br>thương mại',3,2,58,890,21,40,96,19,13,'Năm tầng mua sắm với giếng trời và sảnh kính bo góc.'],
+    ['com3_hotel','Khách sạn Cao cấp','Khách sạn<br>cao cấp',2,2,106,780,18,30,81,14,15,'Khách sạn ban công giật cấp, hồ bơi trên mái và sảnh đón xe.'],
+    ['com3_pair','Tổ hợp Shophouse Phố Lớn','Shophouse<br>Phố Lớn',2,1,65,340,7,15,35,7,5,'Cặp nhà phố năm tầng, cửa vòm và cửa hàng trưng bày.'],
+    ['com3_finance','Tòa nhà Ngân hàng / Tài chính','Ngân hàng<br>Tài chính',2,2,67,690,14,28,69,11,7,'Trụ sở tài chính ốp đá, hàng cột sáng và sảnh giao dịch.'],
+    ['com3_cinema','Rạp Chiếu phim / Giải trí','Rạp phim<br>Giải trí',2,2,48,600,14,24,62,14,8,'Cụm rạp với biển đèn, áp phích phim và quầy vé.'],
+    ['com3_auto','Showroom Ô tô','Showroom<br>ô tô',2,2,36,570,12,22,57,10,6,'Phòng trưng bày xe hai tầng với tường kính và sân lát đá.'],
+    ['com3_tech','Tháp Công nghệ / Coworking','Tháp<br>công nghệ',3,2,99,990,22,48,103,21,12,'Văn phòng dùng chung với vườn treo và các khối lệch tầng.'],
+    ['com3_market','Đại siêu thị Hiện đại','Đại siêu thị<br>hiện đại',3,2,34,810,19,37,86,18,13,'Siêu thị hai tầng, mái đón rộng và bãi xe máy trong sân.'],
+    ['com3_mix','Cao ốc Thương mại Phức hợp','Cao ốc<br>phức hợp',3,3,158,1650,33,68,165,29,21,'Ba tầng thương mại, vườn trên cao và tháp văn phòng lệch tâm.']
+  ];
+  const cache192=new Map();
+  for(const [id,name,card,w,h,renderHeight,cost,maint,jobs,income,power,water,desc] of shops192){
+    BUILDING_SIZES[id]={w,h};
+    BUILDINGS[id]={id,name,card,renderHeight,cost,maint,jobs,income,power:-power,water:-water,
+      cat:'com',tier:3,unlockPop:0,popCap:0,happy:4,poll:0,radius:3,desc:'Thương mại cấp 3 · '+desc};
+    cache192.set(id,[]);
+  }
+  // id, full name, card, lot width/depth, vertical clearance, price, description, section
+  const district196=[
+    [MELINH234,'Công trường Mê Cheems','Công trường<br>Mê Cheems',1,1,46,1200,'Quảng trường hồ bán nguyệt giữa bùng binh, trên đỉnh là tượng vàng Cheems trấn giữ ngã tư khỏi lũ đi sai làn.','square','Vòng xoay bờ sông · Phố Nhỏ','Tượng đài Thánh Cheems'],
+    [HILTON232,'HilBonk Sài Gòn','HilBonk<br>Sài Gòn',1,1,hiltonHeight232,1800,'Khách sạn kính xanh vát góc bệ vệ, đỉnh lồng thép phát sáng vàng ấm để Thánh Cheems tiện soi toàn phường.','com','Bến Bạch Đằng · Phố Nhỏ'],
+    ['lm_sg_centre','Saigon Centre / Takashimaya','Saigon<br>Centre',3,2,151,2800,'Tháp kính xanh xám trên khối đế mua sắm Takashimaya.','com'],
+    ['lm_sg_times','Times Square Saigon','Times Square<br>Saigon',2,2,122,2600,'Hai tháp kính xanh ngọc nối bằng khe đèn dọc.','com'],
+    ['lm_sg_ifc','IFC One Saigon','IFC One<br>Saigon',2,2,111,2500,'Tháp kính xám khói mặt cong với tum tròn và sảnh hàng cột.','com'],
+    ['lm_sg_haus','Deutsches Haus / Ngôi Nhà Đức','Deutsches<br>Haus',2,2,105,2100,'Văn phòng kính bạc giật cấp và ban công xanh.','com'],
+    ['lm_sg_sunwah','Sunwah Tower','Sunwah<br>Tower',2,2,119,2300,'Cao ốc đá kem với kính xanh đậm và biển hiệu trên đỉnh.','com'],
+    ['lm_sg_market','Chợ Bến Thành','Chợ Bến<br>Thành',3,2,54,1600,'Chợ mái ngói đỏ với tháp đồng hồ ở cửa Nam.','heritage'],
+    ['lm_sg_cathedral','Nhà thờ Đức Bà','Nhà thờ<br>Đức Bà',3,2,90,2100,'Hai tháp chuông gạch đỏ và cửa kính hoa hồng.','heritage'],
+    ['lm_sg_post','Bưu điện Trung tâm','Bưu điện<br>Trung tâm',3,2,50,1700,'Bưu điện vàng nhạt với mái vòm dài và đồng hồ giữa sảnh.','heritage'],
+    ['lm_sg_palace','Dinh Độc Lập','Dinh<br>Độc Lập',4,2,58,2500,'Mặt tiền lam bê tông trắng nhìn ra thảm cỏ và đài phun nước.','heritage'],
+    ['lm_sg_opera','Nhà hát Thành phố','Nhà hát<br>Thành phố',3,2,63,1900,'Nhà hát cổ điển với vòm lớn và bậc thềm rộng.','heritage']
+  ];
+  const cityPacks196=[{name:'TP.HCM',groups:[
+    {name:'Thương mại',en:'Commerce',icon:'commercial',ids:['landmark_bitexco','landmark_vietcombank',...district196.filter(a=>a[8]==='com').map(a=>a[0])]},
+    {name:'Văn hóa & Di tích',en:'Culture & Heritage',icon:'landmark_folder',ids:district196.filter(a=>a[8]==='heritage').map(a=>a[0])},
+    {name:'Quảng trường',en:'Squares',icon:'landmark_folder',ids:district196.filter(a=>a[8]==='square').map(a=>a[0])}
+  ]}];
+  const LANDMARK_IDS=cityPacks196.flatMap(p=>p.groups.flatMap(g=>g.ids));
+  const isLandmarkItem=id=>LANDMARK_IDS.includes(id);
+  const legacy198=[['landmark_bitexco',null,null,1,1,166],['landmark_vietcombank',null,null,1,1,142]];
+  for(const [id,,,,,height] of legacy198){BUILDINGS[id].renderHeight=height;cache192.set(id,[]);}
+  const compact198=new Set(['landmark_bitexco','landmark_vietcombank','lm_sg_times','lm_sg_ifc',HILTON232]);
+  const landmarkScale197=id=>id===MELINH234?1:id==='lm_sg_palace'?.76:id==='lm_sg_cathedral'?.80:compact198.has(id)?1:id==='lm_sg_centre'?.82:.86;
+  for(const [id,name,card,w,h,renderHeight,cost,desc,group,location,subtitle] of district196){
+    BUILDING_SIZES[id]={w,h};
+    BUILDINGS[id]={id,name,card,cost,renderHeight:Math.ceil(renderHeight*landmarkScale197(id)),desc,subtitle,location,landmarkInfo:[subtitle||name,location?'Vị trí: '+location:'Khu trung tâm · Phố Nhỏ',desc],
+      cat:group==='com'?'com':'special',maint:0,unlockPop:0,power:0,water:0,popCap:0,jobs:0,income:0,happy:0,poll:0,radius:0};
+    cache192.set(id,[]);
+  }
+
+  const bitexcoGlass202=[
+    ['Xanh trời gốc','Sky blue','#a1c2cd','#536d80','#b9d5e1'],
+    ['Xanh ngọc cyan','Cyan','#8ec7c3','#40767c','#c0e8e4'],
+    ['Xám xanh khói','Smoke blue','#91a7b2','#526479','#c5d7e5'],
+    ['Xanh mint / rêu dịu','Soft mint','#a4c7aa','#4d7166','#c5e8d3'],
+    ['Vàng kem / hổ phách','Cream amber','#dbc49e','#74654f','#ffdfa5'],
+    ['Hồng đất / coral nhạt','Soft coral','#d5afb0','#765768','#f6ccd0']
+  ];
+  const bitexcoRoof202=[
+    ['Tiêu chuẩn','Standard','#bec5c2','#84949b','#ffe2aa'],
+    ['Kem vàng / viền đồng','Cream copper','#e4d1a9','#ad8c68','#ffdb9b'],
+    ['Đỏ gạch / cam đất','Terracotta','#d8a18c','#a77870','#ffc8a5'],
+    ['Vườn mái xanh','Roof garden','#bfd0a3','#a78d71','#e8f0b6'],
+    ['Trắng ngọc','Pearl white','#eeeae1','#a9bac5','#e2efff']
+  ];
+  function themeIndex202(value,palette){
+    return Number.isInteger(value)&&value>=0&&value<palette.length?value:0;
+  }
+  const bitexcoSkins202=new Map();
+  function bitexcoSprite202(cell,rot,night){
+    ensureShopTheme420(cell.type,rot,night);
+    const glass=themeIndex202(cell.glassTheme,bitexcoGlass202);
+    const roof=themeIndex202(cell.roofTheme,bitexcoRoof202);
+    if(!glass&&!roof)return cache192.get(cell.type)[rot+(night?4:0)];
+    const key=(((glass*bitexcoRoof202.length+roof)*4+rot)*2)+Number(!!night);
+    let sprite=bitexcoSkins202.get(key);
+    if(!sprite)sprite=bakeShop202(cell.type,1,1,166,rot,night,{glass,roof});
+    bitexcoSkins202.delete(key);
+    bitexcoSkins202.set(key,sprite);
+    if(bitexcoSkins202.size>16)bitexcoSkins202.delete(bitexcoSkins202.keys().next().value);
+    return sprite;
+  }
+  function ensureShopTheme420(id,rot,night){const list=cache192.get(id),i=rot+(night?4:0);if(!list[i]){const row=shops192.concat(district196,legacy198).find(a=>a[0]===id);if(row)list[i]=bakeShop202(id,row[3],row[4],row[5],rot,night);}return list[i];}
+  function sprite192(cell,night){
+    const rot=normalizeRot(cell.rot);
+    if(cell.type==='landmark_bitexco')return bitexcoSprite202(cell,rot,night);
+    const sp=ensureShopTheme420(cell.type,rot,night);
+    if(!tyMode110||night||isLandmarkItem(cell.type))return sp;
+    if(!sp.noirSource){
+      const {w,h}=BUILDING_SIZES[cell.type],canvas=document.createElement('canvas');
+      canvas.width=sp.canvas.width;canvas.height=sp.canvas.height;
+      const c=canvas.getContext('2d');
+      c.scale(canvas.width/sp.w,canvas.height/sp.h);c.translate(sp.ax,sp.ay-ISO_HH);
+      drawShop192(c,cell.type,w*34,h*34,rot,false,false);
+      sp.noirSource={...sp,canvas};
+    }
+    return sp.noirSource;
+  }
+  function initShops192(){
+    for(const [id,,,w,h,roof] of shops192.concat(district196,legacy198)){
+      const list=cache192.get(id);
+      if(list.length)continue;
+      for(let i=0;i<8;i++){
+        list.push(bakeShop202(id,w,h,roof,i%4,i>=4));
+      }
+    }
+  }
+  function bakeShop202(id,w,h,roof,rot,night,skin){
+    const fw=rot%2?h:w,fh=rot%2?w:h;
+    const height=isLandmarkItem(id)?BUILDINGS[id].renderHeight:roof;
+    const ax=fh*ISO_HW+3,ay=height+ISO_HH+7;
+    const sw=(fw+fh)*ISO_HW+6,sh=ay+(fw+fh-1)*ISO_HH+4;
+    const canvas=document.createElement('canvas');
+    const density=compact198.has(id)?1.65:isLandmarkItem(id)?1.25:1.6;
+    canvas.width=Math.ceil(sw*density);canvas.height=Math.ceil(sh*density);
+    const c=canvas.getContext('2d');
+    c.scale(canvas.width/sw,canvas.height/sh);c.translate(ax,ay-ISO_HH);
+    drawShop192(themeBuildingContext420(c,night),id,w*34,h*34,rot,night,isLandmarkItem(id)||!night,skin);
+    return {canvas,w:sw,h:sh,ax,ay,buildTop:ay-roof-4,buildBottom:ay+(fw+fh-2)*ISO_HH/2};
+  }
+  function drawHilton232(c,P,n,finish){
+    const H=hiltonHeight232,{podium,canopy,tower,radius}=hiltonPlan232();
+    const pal=HILTON_PALETTE,ink=n?'#101c2a':'#162638';
+    const mix=(a,b,t)=>{
+      const v=x=>parseInt(x.slice(1),16),A=v(a),B=v(b);
+      return '#'+[16,8,0].map(k=>Math.round(((A>>k)&255)*(1-t)+((B>>k)&255)*t).toString(16).padStart(2,'0')).join('');
+    };
+    const shade=(col,t=.23)=>n?mix(col,'#111b30',t):col;
+    const poly=(pts,fill,edge=ink,lw=.48)=>{
+      c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));
+      if(fill){c.closePath();c.fillStyle=fill;c.fill();}
+      if(edge){c.strokeStyle=edge;c.lineWidth=lw;c.stroke();}
+    };
+    const line=(a,b,col=ink,w=.48)=>poly([a,b],null,col,w);
+    const at=(p,z)=>P(p[0],p[1],z);
+    const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+    const inset=([a,b,d,e],x,y=x)=>[a+x,b+y,d-x,e-y];
+    // Asymmetric bevels expose distinct folded faces in all four rotations.
+    const chamfer=([a,b,d,e],r)=>{
+      const k=Math.min(r,(d-a)*.23,(e-b)*.23);
+      return [[a+k,b],[d-k,b],[d,b+k*.68],[d,e-k],
+        [d-k,e],[a+k*.72,e],[a,e-k],[a,b+k]];
+    };
+    const edges=(pts,fn)=>{
+      for(let i=0;i<pts.length;i++){
+        const a=pts[i],b=pts[(i+1)%pts.length],p=at(a,0),q=at(b,0);
+        const dx=q[0]-p[0],dy=q[1]-p[1];
+        if(Math.abs(dx)<.001)continue;
+        fn(a,b,dx<0,dy/Math.abs(dx),i);
+      }
+    };
+    const faceColor=slope=>slope>.27?pal.glassRight:slope<-.27?pal.glassLeft:pal.glassFront;
+    const quad=(a,b,z0,z1,col,edge=null,lw=.4)=>poly([at(a,z0),at(b,z0),at(b,z1),at(a,z1)],col,edge,lw);
+    const roof=(pts,z,col)=>poly(pts.map(p=>at(p,z)),col,ink,.5);
+    const ribbon=(pts,z0,z1,count)=>{
+      const step=(z1-z0)/count,band=Math.min(.48,step*.17);
+      edges(pts,(a,b,front,slope,i)=>{
+        if(!front)return;
+        const base=shade(faceColor(slope));
+        quad(a,b,z0,z1,base,ink,.52);
+        for(let j=0;j<count;j++){
+          const z=z0+j*step;
+          // Long horizontal reflection patches, no uniform vertical mullions.
+          if((j*7+i*3)%5===1){
+            const f=slope>.18?.27:.11;
+            quad(lerp(a,b,.18),lerp(a,b,.77),z+band+.14,z+step-.16,
+              mix(base,pal.glassHighlight,n?f*.5:f));
+          }
+          if(n&&(j+i*2)%7===3)
+            quad(lerp(a,b,.57),lerp(a,b,.76),z+band+.25,z+step-.22,'#9b845f');
+          quad(a,b,z,z+band,shade(pal.bandSilver,.3));
+          line(at(a,z+band),at(b,z+band),mix(base,ink,.45),.22);
+        }
+        line(at(a,z0),at(a,z1),ink,.48);
+        line(at(a,z1),at(b,z1),shade(pal.bandSilver,.25),.58);
+      });
+      roof(pts,z1,shade(mix(pal.glassFront,pal.bandSilver,.48)));
+    };
+    c.save();c.lineJoin='miter';c.lineCap='butt';c.miterLimit=3;
+    // All geometry stays within the existing placement/canopy envelope.
+    const base=chamfer(podium,radius),tier2=chamfer(inset(podium,1.05,.9),radius*1.12);
+    const tier3=chamfer(inset(podium,2.1,1.8),radius*.9);
+    const shaft=chamfer(tower,radius*.88);
+    const z1=H*.125,z2=H*.205,z3=H*.29,z4=H*.86;
+    if(finish)foot194(c,base.map(p=>at(p,0)));
+    ribbon(base,0,z1,3);
+    // Compact entrance rim, entirely above ground; never draw a ground slab.
+    const rim=chamfer(canopy,radius*1.15),rimZ=H*.045,rimT=H*.008;
+    edges(rim,(a,b,front,slope,i)=>{
+      if(!front)return;
+      const j=(i+1)%rim.length;
+      poly([at(a,rimZ),at(b,rimZ),at(base[j],rimZ),at(base[i],rimZ)],
+        shade(pal.bandSilver,.25),ink,.34);
+      quad(a,b,rimZ-rimT,rimZ,shade(pal.glassFront),ink,.32);
+    });
+    ribbon(tier2,z1,z2,2);
+    ribbon(tier3,z2,z3,2);
+    ribbon(shaft,z3,z4,Math.max(12,Math.round((z4-z3)/2.9)));
+    // Crown cage above tower, with stepped amber solid core and a lower dark wing.
+    const cageRect=inset(tower,.55,.55),cage=chamfer(cageRect,radius*.65);
+    const lattice=shade(pal.crownLattice,.12);
+    const latticePass=front=>edges(cage,(a,b,visible,slope)=>{
+      if(visible!==front)return;
+      const L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      const cols=Math.max(1,Math.round(L/3.8));
+      for(let i=0;i<=cols;i++){
+        const p=lerp(a,b,i/cols);
+        line(at(p,z4),at(p,H),front?lattice:mix(lattice,pal.glassLeft,.35),front?.72:.48);
+      }
+      for(const t of [0,.48,1]){
+        const z=z4+(H-z4)*t;
+        line(at(a,z),at(b,z),front?lattice:mix(lattice,pal.glassLeft,.35),front?.72:.48);
+      }
+    });
+    const coreTier=(rect,z0,z1)=>{
+      const pts=chamfer(rect,radius*.45);
+      edges(pts,(a,b,front,slope)=>{
+        if(front)quad(a,b,z0,z1,slope<-.22?pal.crownCoreShade:pal.crownCore,ink,.32);
+      });
+      roof(pts,z1,mix(pal.crownCore,'#fff2c4',.28));
+    };
+    latticePass(false);
+    const coreRect=inset(cageRect,1.3,1.25),cz1=H*.905,cz2=H*.952;
+    coreTier(coreRect,z4,cz1);
+    coreTier(inset(coreRect,1.15,.8),cz1,cz2);
+    // Side service wall follows the model rotation and stops below the lattice.
+    const [a,b,d,e]=tower;
+    const wing=chamfer([a,b+.5,a+(d-a)*.18,e-.5],.55);
+    edges(wing,(u,v,front)=>{if(front)quad(u,v,z4,H*.94,shade(pal.glassLeft),ink,.48);});
+    roof(wing,H*.94,shade(pal.glassLeft));
+    latticePass(true);
+    // Attach the logo to the brightest broad visible crown face.
+    let sign=null;
+    edges(cage,(a,b,front,slope)=>{
+      if(!front)return;
+      const L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      const score=L*(slope>.18?1.4:1);
+      if(!sign||score>sign.score)sign={a,b,L,score};
+    });
+    if(sign){
+      const {a,b,L}=sign,p=at(a,0),q=at(b,0),o=at(b,H-.9);
+      c.save();c.transform((p[0]-q[0])/L,(p[1]-q[1])/L,0,1,...o);
+      c.font='bold 3.1px sans-serif';c.textAlign='right';c.textBaseline='top';
+      c.strokeStyle=pal.glassLeft;c.lineWidth=.8;c.lineJoin='round';
+      c.strokeText('HilBonk',L-.35,0,Math.max(1,L-.7));
+      c.fillStyle=pal.signText;c.fillText('HilBonk',L-.35,0,Math.max(1,L-.7));c.restore();
+    }
+    c.restore();
+  }
+  // V234: fixed monument core and a non-owning, road-clipped landscape.
+  const meLinhLayoutCache234=new WeakMap();
+  const mlClamp234=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  const mlDot234=(a,b)=>a[0]*b[0]+a[1]*b[1];
+  const mlSub234=(a,b)=>[a[0]-b[0],a[1]-b[1]];
+  const mlAdd234=(a,b,k=1)=>[a[0]+b[0]*k,a[1]+b[1]*k];
+  const mlUnit234=a=>{const l=Math.hypot(...a)||1;return [a[0]/l,a[1]/l];};
+  function mlInside234(p,poly){
+    let hit=false;
+    for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+      const a=poly[i],b=poly[j];
+      if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+    }
+    return hit;
+  }
+  function mlArc234(r,a=0,b=Math.PI,n=40){
+    return Array.from({length:n+1},(_,i)=>{const t=a+(b-a)*i/n;return [r*Math.cos(t),r*Math.sin(t)];});
+  }
+  function mlPath234(c,points,P,z=0){
+    c.beginPath();for(let i=0;i<points.length;i++){const p=P(...points[i],z);if(i)c.lineTo(...p);else c.moveTo(...p);}c.closePath();
+  }
+  function mlPaint234(c,points,P,z,fill,edge=null,width=.5){
+    mlPath234(c,points,P,z);c.fillStyle=fill;c.fill();if(edge){c.strokeStyle=edge;c.lineWidth=width;c.stroke();}
+  }
+  function mlRound234(c,P,u,v,r,z,fill,edge=null){
+    mlPaint234(c,mlArc234(r,0,2*Math.PI,28).map(p=>[p[0]+u,p[1]+v]),P,z,fill,edge);
+  }
+  function drawMeLinhCore234(c,P,scale=1,night=false,clipWater=null){
+    const p=MELINH_PALETTE234,R=MELINH_CORE_RADIUS234*scale;
+    const col=h=>night?hexShade(h,-30):h;
+    c.save();c.lineJoin='round';c.lineCap='round';
+    c.save();if(clipWater)clipWater();
+    // All circles are sampled in world-plan coordinates, not screen ellipses.
+    mlPaint234(c,mlArc234(R+.035),P,0,col(p.stone),p.line);
+    mlPaint234(c,mlArc234(R),P,.3,col(p.waterLight));
+    c.save();mlPath234(c,mlArc234(R),P,.3);c.clip();
+    for(const [a,b] of [[.84,.73],[.56,.51],[.34,.29]]){
+      const ring=mlArc234(R*a).concat(mlArc234(R*b).reverse());
+      mlPaint234(c,ring,P,.3,col(p.waterDark));
+    }
+    c.restore();
+    c.restore(); // End the water-only clip; never clip the raised statue.
+    // Pedestal is deliberately NOT scaled with the water.
+    const v=.025,shadow=P(0,v,0);
+    c.save();c.translate(...shadow);c.scale(1,.5);
+    const sh=c.createRadialGradient(0,0,1,0,0,17);sh.addColorStop(0,'rgba(65,53,43,.25)');sh.addColorStop(1,'rgba(65,53,43,0)');
+    c.fillStyle=sh;c.beginPath();c.arc(0,0,17,0,2*Math.PI);c.fill();c.restore();
+    for(let i=0;i<4;i++){
+      const r=.32-i*.034,z=1.3+i*1.35;
+      mlRound234(c,P,0,v,r,z-1,col(p.stoneSide),p.line);
+      mlRound234(c,P,0,v,r,z,col(p.stone),p.line);
+    }
+    const bottom=[[-.12,v-.105],[.12,v-.105],[.12,v+.105],[-.12,v+.105]];
+    const top=bottom.map(([u,w])=>[u*.84,v+(w-v)*.84]);
+    const z0=5.4,z1=28;
+    const faces=bottom.map((q,i)=>{const j=(i+1)%4;return {i,pts:[P(...q,z0),P(...bottom[j],z0),P(...top[j],z1),P(...top[i],z1)],depth:(P(...q)[1]+P(...bottom[j])[1])/2};}).sort((a,b)=>a.depth-b.depth);
+    const screen=(x,y)=>[x,y];
+    for(const f of faces)mlPaint234(c,f.pts,screen,0,col(f.i%2?p.pillarShade:p.pillar),p.line,.48);
+    mlPaint234(c,top,P,z1,col(p.stone),p.line);
+    for(const u of [-.19,.19]){
+      mlRound234(c,P,u,v-.08,.052,z0,col(p.hedge));
+      mlRound234(c,P,u,v-.08,.038,z0+1.4,col(p.leaf));
+    }
+    const base=P(0,v,z1),front=P(0,v-.2,z1);
+    drawCheemsStatue236(c,base,front[0]>base[0]?-1:1,night);
+    c.restore();
+  }
+  function drawCheemsStatue236(c,base,facing,night){
+    c.save();c.translate(...base);c.scale(facing,1);
+    const gold=CHEEMS_STATUE_COLOR,ink='#4D3925';
+    const hi=hexShade(gold,46),lo=hexShade(gold,-49);
+    const grad=c.createLinearGradient(-6,-16,7,0);
+    grad.addColorStop(0,hi);grad.addColorStop(.45,gold);grad.addColorStop(1,lo);
+    c.lineWidth=.48;c.lineJoin='round';c.lineCap='round';
+    const shape=(fill,fn)=>{c.beginPath();fn();c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle=ink;c.stroke();};
+    const oval=(x,y,rx,ry,fill)=>shape(fill,()=>c.ellipse(x,y,rx,ry,0,0,Math.PI*2));
+    // Curled tail, seated body and rounded haunch.
+    shape(lo,()=>{c.moveTo(5,-3);c.bezierCurveTo(10,-2,11,-9,7,-9);c.bezierCurveTo(4,-9,4,-5,7,-5);c.quadraticCurveTo(8,-7,7,-7);c.quadraticCurveTo(8,-3,5,-4);});
+    shape(grad,()=>{c.moveTo(-4,-10);c.bezierCurveTo(1,-12,7,-9,8,-4);c.bezierCurveTo(9,0,3,.2,-1,-.5);c.lineTo(-5,-1);c.quadraticCurveTo(-7,-6,-4,-10);});
+    oval(4,-3.2,3.6,3,grad);
+    shape(hi,()=>{c.moveTo(-4,-8);c.quadraticCurveTo(-.8,-6,-2,-2);c.lineTo(-2,0);c.lineTo(-5.5,0);c.quadraticCurveTo(-6.5,-1,-4.5,-2);c.closePath();});
+    oval(-1.7,-.8,2.2,.8,gold);oval(-4.7,-.8,2.1,.8,hi);
+    // Two pointed ears, round tilted head and muzzle.
+    shape(lo,()=>{c.moveTo(.1,-12);c.lineTo(3,-17);c.quadraticCurveTo(5,-15,4,-11);});
+    shape(grad,()=>{c.moveTo(-7,-11);c.lineTo(-7.5,-17);c.quadraticCurveTo(-5,-17,-3,-14);c.bezierCurveTo(1,-16,4,-13,3,-10);c.bezierCurveTo(2,-7,-3,-7,-5,-8);c.quadraticCurveTo(-8,-8,-8,-10);});
+    shape(hi,()=>{c.moveTo(-6,-11);c.quadraticCurveTo(-9,-11,-9,-9.4);c.quadraticCurveTo(-7,-7.8,-3,-9);c.quadraticCurveTo(-4,-11,-6,-11);});
+    oval(-8.1,-10.1,.72,.52,ink);
+    c.strokeStyle=ink;c.lineWidth=.65;c.beginPath();
+    c.moveTo(-6.3,-12);c.quadraticCurveTo(-5.4,-11.5,-4.4,-12.1);
+    c.moveTo(-2.8,-12);c.quadraticCurveTo(-1.6,-11.5,-.6,-12.3);
+    c.moveTo(-6.9,-9);c.quadraticCurveTo(-4.8,-8.4,-3.5,-9.7);c.stroke();
+    if(night){c.strokeStyle='rgba(255,224,142,.75)';c.lineWidth=.45;c.beginPath();c.moveTo(-7,-15.5);c.quadraticCurveTo(-5,-14,-4,-14.3);c.stroke();}
+    c.restore();
+  }
+  function mlGeometry234(cell,x,y){
+    const scope=diagScope212(),topology=curveTopology215(),old=meLinhLayoutCache234.get(cell);
+    const key=[x,y,cell.anchorX,cell.anchorY,cell.visualOffsetX,cell.visualOffsetY,cell.rot,cell.mlAngle234,cell.mlRadius234,cell.mlOpen234,trafficRoadRevision38,shadowCityRevision39].join(':');
+    if(old?.key===key&&old.scope===scope&&old.surface===scope.surface&&old.grid===state.grid)return old;
+    const off=curbManual233(Number(cell.visualOffsetX)||0,Number(cell.visualOffsetY)||0);
+    // Old v234 saves retain their original 2x2 origin until moved.
+    const anchor=[(cell.anchorX??x+.5)+off.dx,(cell.anchorY??y+.5)+off.dy],rot=normalizeRot(cell.rot||0),baseAngle=[-Math.PI/2,Math.PI,Math.PI/2,0][rot];
+    const point=(o,t,r)=>[o[0]+r*Math.cos(t),o[1]+r*Math.sin(t)];
+    let best=null;
+    for(const {g} of topology.items){
+      const b=g.base||g,lo=Math.max(b.l0,g.clip?.[0]??0),hi=Math.min(b.l0+b.arc,g.clip?.[1]??b.total);
+      if(hi-lo<.20)continue;
+      const r=b.R-g.outer-.035;if(r<=.10)continue;
+      const a=b.phi+b.sweep*(lo-b.l0)/b.arc,sw=b.sweep*(hi-lo)/b.arc;
+      const count=Math.max(8,Math.ceil(r*Math.abs(sw)/.10)),pts=Array.from({length:count+1},(_,i)=>point(b.O,a+sw*i/count,r));
+      const A=pts[0],B=pts[count],mid=mlAdd234(A,mlSub234(B,A),.5),inward=mlUnit234(mlSub234(pts[Math.floor(count/2)],mid));
+      const distance=Math.hypot(...mlSub234(anchor,mid));
+      const inside=mlInside234(anchor,pts);
+      const boundary=Math.min(...pts.map((q,i)=>{const d=mlSub234(pts[(i+1)%pts.length],q),v=mlSub234(anchor,q),f=mlClamp234(mlDot234(v,d)/Math.max(1e-8,mlDot234(d,d)),0,1);return Math.hypot(...mlSub234(v,d.map(a=>a*f)));}));
+      if(!inside&&boundary>.40)continue;
+      const score=(inside?0:10)+boundary+distance*.04;
+      if(!best||score<best.score)best={score,r,a,sw,O:b.O,pts,A,B,mid,inward};
+    }
+    // Prefer a real straight frontage near the chord, including diagonal links.
+    let n=best?best.inward:[Math.cos(baseAngle),Math.sin(baseAngle)],front=null;
+    const search=best?best.mid:anchor,span=best?Math.min(10,best.r+1):3;
+    for(let yy=Math.max(0,Math.floor(search[1]-span));yy<=Math.min(MAP_SIZE-1,Math.ceil(search[1]+span));yy++)for(let xx=Math.max(0,Math.floor(search[0]-span));xx<=Math.min(MAP_SIZE-1,Math.ceil(search[0]+span));xx++){
+      if(!diagRoad207(diagCell204(xx,yy)))continue;
+      for(const [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]){
+        if(!diagNeighbor204(xx,yy,xx+dx,yy+dy))continue;
+        const t=mlUnit234([dx,dy]),m=[-t[1],t[0]],q=[xx+dx/2,yy+dy/2];
+        if(mlDot234(mlSub234(anchor,q),m)<0){m[0]*=-1;m[1]*=-1;}
+        if(best&&mlDot234(m,n)<.94)continue;
+        const d=mlDot234(mlSub234(search,q),m),along=Math.abs(mlDot234(mlSub234(search,q),t));
+        if(d<-.20||d>(best?1.35:2.3)||along>span)continue;
+        const score=Math.abs(d-.5)+along*.08;
+        if(!front||score<front.score)front={q,m,score};
+      }
+    }
+    if(front)n=front.m;
+    if(Number.isFinite(cell.mlAngle234))n=[Math.cos(cell.mlAngle234),Math.sin(cell.mlAngle234)];
+    const t=[n[1],-n[0]],chord=mlAdd234(anchor,n,-.28),local=(u,v)=>mlAdd234(mlAdd234(chord,t,u),n,v);
+    const fallback=mlArc234(1.12).map(([u,v])=>local(u,v));
+    let region=fallback,arcPoints=fallback,arcCenter=chord,frontEdge=[fallback[0],fallback[fallback.length-1]];
+    if(best){
+      arcPoints=best.pts;arcCenter=best.O;
+      const a=best.A,b=best.B;
+      // Extend only to a nearby parallel frontage; exclusions below cut at its actual outer curb.
+      const edge=front?mlAdd234(front.q,front.m,.0):best.mid;
+      const shift=p=>mlAdd234(p,front?.m||best.inward,mlClamp234(-mlDot234(mlSub234(p,edge),front?.m||best.inward),-.85,0));
+      frontEdge=[shift(a),shift(b)];region=[...arcPoints,frontEdge[1],frontEdge[0]];
+    }
+    // A detached/open arc can be corrected manually, without ever expanding onto real roads.
+    let manual=null;
+    if(Number.isFinite(cell.mlRadius234)||Number.isFinite(cell.mlOpen234)){
+      const r=mlClamp234(cell.mlRadius234??(best?best.r:1.12),.70,8),open=mlClamp234(cell.mlOpen234??180,45,180)*Math.PI/180;
+      const center=best?arcCenter:chord,ang=Math.atan2(n[1],n[0]);
+      manual=Array.from({length:49},(_,i)=>point(center,ang-open/2+open*i/48,r));
+      if(!best){region=manual;arcPoints=manual;arcCenter=center;frontEdge=[manual[0],manual[48]];manual=null;}
+    }
+    // Clip to the map and every road/occupied lot independently (not XOR of overlapping obstacles).
+    const blocks=new Set(),asphalt=new Set(),solid=[],water=[],bounds=[...region,...fallback,anchor],minX=Math.max(0,Math.floor(Math.min(...bounds.map(p=>p[0]))-.6)),maxX=Math.min(MAP_SIZE-1,Math.ceil(Math.max(...bounds.map(p=>p[0]))+.6)),minY=Math.max(0,Math.floor(Math.min(...bounds.map(p=>p[1]))-.6)),maxY=Math.min(MAP_SIZE-1,Math.ceil(Math.max(...bounds.map(p=>p[1]))+.6));
+    for(let yy=minY;yy<=maxY;yy++)for(let xx=minX;xx<=maxX;xx++){
+      const k=junctionKey212(xx,yy),c=state.grid[yy]?.[xx];
+      for(const idx of [scope.surface?.outer,scope.surface?.asphalt,topology.moveOuter226,topology.moveAsphalt227])for(const p of idx?.get(k)||[])blocks.add(p);
+      for(const idx of [scope.surface?.asphalt,topology.moveAsphalt227])for(const p of idx?.get(k)||[])asphalt.add(p);
+      const ignore=cell.mlIgnore235??{x,y};
+      const own=c===cell||c?.type===MELINH234&&((xx===ignore.x&&yy===ignore.y)||(c.partOf?.x===ignore.x&&c.partOf?.y===ignore.y));
+      const tile=[[xx-.5,yy-.5],[xx+.5,yy-.5],[xx+.5,yy+.5],[xx-.5,yy+.5]];
+      if(isMountainTile379(xx,yy)){solid.push(tile);blocks.add(tile);}
+      if(isWaterTile(xx,yy)){water.push(tile);blocks.add(tile);}
+      if(own||!c||c.type==='empty'||c.type==='grass')continue;
+      if(isRoadType(c.type)){
+        if(!scope.surface||!scope.cells.has(k)){
+          blocks.add(tile);
+          for(const p of mlLegacyAsphalt235(xx,yy))asphalt.add(p);
+        }
+      }else{solid.push(tile);blocks.add(tile);}
+    }
+    const active=getActiveBounds();
+    const usable=p=>p.every(v=>v>active.min-.48&&v<active.max+.48)&&mlInside234(p,region)&&(!manual||mlInside234(p,manual))&&![...blocks].some(b=>mlInside234(p,b));
+    let scale=1;
+    for(;scale>.65;scale=Math.max(.65,scale-.05)){
+      if(mlArc234(MELINH_CORE_RADIUS234*scale+.035,0,Math.PI,24).every(([u,v])=>usable(local(u,v+.012))))break;
+    }
+    const enough=!!(best||Number.isFinite(cell.mlRadius234)||Number.isFinite(cell.mlOpen234))&&mlArc234(MELINH_CORE_RADIUS234*scale+.13,0,Math.PI,16).filter(([u,v])=>usable(local(u,v))).length>=10;
+    const result={key,scope,surface:scope.surface,grid:state.grid,anchor,n,t,chord,local,region,manual,arcPoints,arcCenter,frontEdge,blocks,asphalt,solid,water,usable,scale,enough,hasIsland:!!(best&&front),autoRadius:best?.r??1.12,autoOpen:best?Math.abs(best.sw)*180/Math.PI:180};
+    meLinhLayoutCache234.set(cell,result);return result;
+  }
+  function mlClip235(c,g,P){
+    mlPath234(c,g.region,P);c.clip();
+    if(g.manual){mlPath234(c,g.manual,P);c.clip();}
+    const b=getActiveBounds();
+    mlPath234(c,[[b.min-.5,b.min-.5],[b.max+.5,b.min-.5],[b.max+.5,b.max+.5],[b.min-.5,b.max+.5]],P);c.clip();
+    for(const b of g.blocks){
+      c.beginPath();c.rect(-MAP_SIZE*ISO_HW*3,-1000,MAP_SIZE*ISO_HW*6,MAP_SIZE*ISO_HH*4+2000);
+      const a=b.map(q=>P(...q));c.moveTo(...a[0]);for(const q of a.slice(1))c.lineTo(...q);c.closePath();c.clip('evenodd');
+    }
+  }
+  function drawMeLinhOuter234(c,cell,x,y,night){
+    const g=mlGeometry234(cell,x,y),p=MELINH_PALETTE234,col=h=>night?hexShade(h,-25):h;
+    const P=(u,v,z=0)=>{const q=gridToIso(u,v);return [q.x,q.y-SIDEWALK_ELEV-z];};
+    c.save();mlClip235(c,g,P);
+    mlPaint234(c,g.region,P,0,col(p.stone),p.line,.45);
+    const minX=Math.floor(Math.min(...g.region.map(q=>q[0]))),maxX=Math.ceil(Math.max(...g.region.map(q=>q[0]))),minY=Math.floor(Math.min(...g.region.map(q=>q[1]))),maxY=Math.ceil(Math.max(...g.region.map(q=>q[1])));
+    c.strokeStyle='rgba(115,105,88,.17)';c.lineWidth=.36;c.beginPath();
+    for(let u=minX;u<=maxX;u+=.25){c.moveTo(...P(u,minY));c.lineTo(...P(u,maxY));}
+    for(let v=minY;v<=maxY;v+=.25){c.moveTo(...P(minX,v));c.lineTo(...P(maxX,v));}c.stroke();
+    if(g.enough){
+      const arc=g.manual||g.arcPoints,lengths=[0];for(let i=1;i<arc.length;i++)lengths.push(lengths[i-1]+Math.hypot(...mlSub234(arc[i],arc[i-1])));
+      const length=lengths[lengths.length-1],count=mlClamp234(Math.floor(length/MELINH_FLOWER_SPACING234),0,8);
+      const at=d=>{let i=1;while(i<lengths.length-1&&lengths[i]<d)i++;return mlAdd234(arc[i-1],mlSub234(arc[i],arc[i-1]),(d-lengths[i-1])/Math.max(.0001,lengths[i]-lengths[i-1]));};
+      const inward=q=>mlUnit234(mlSub234(g.arcCenter,q));
+      const hedge=arc.map(q=>mlAdd234(q,inward(q),.055)).concat(arc.slice().reverse().map(q=>mlAdd234(q,inward(q),.14)));
+      mlPaint234(c,hedge,P,0,col(p.hedge),p.line,.35);
+      for(let i=0;i<count;i++){
+        const q=at(length*(i+.5)/count),m=inward(q),a=[m[1],-m[0]],center=mlAdd234(q,m,.35);
+        const s=Math.min(.21,length/Math.max(1,count)*.25),shape=[[-1,-.65],[-.65,-1],[.65,-1],[1,-.65],[1,.65],[.65,1],[-.65,1],[-1,.65]];
+        const flower=k=>shape.map(([u,v])=>mlAdd234(mlAdd234(center,a,u*s*k),m,v*s*k));
+        const outer=flower(1);
+        if(!outer.every(g.usable)||Math.hypot(...mlSub234(center,g.chord))<MELINH_CORE_RADIUS234*g.scale+.28)continue;
+        mlPaint234(c,outer,P,0,col(p.hedge),p.line,.4);
+        mlPaint234(c,flower(.58),P,.5,col(p.stone));
+        mlRound234(c,P,...center,s*.34,1,col(p.leaf),p.hedge);
+      }
+      const [A,B]=g.frontEdge,d=mlSub234(B,A),L=Math.hypot(...d);
+      if(L>.7){
+        const a=mlUnit234(d),m=mlUnit234(mlSub234(g.anchor,mlAdd234(A,d,.5)));
+        for(const [lo,hi] of [[.12,.41],[.59,.88]]){
+          const q=[mlAdd234(mlAdd234(A,a,L*lo),m,.07),mlAdd234(mlAdd234(A,a,L*hi),m,.07),mlAdd234(mlAdd234(A,a,L*hi),m,.20),mlAdd234(mlAdd234(A,a,L*lo),m,.20)];
+          if(q.every(g.usable))mlPaint234(c,q,P,0,col(p.hedge),p.line,.35);
+        }
+      }
+    }
+    c.restore();
+  }
+  function drawMeLinhPlaced234(c,cell,x,y,night){
+    const g=mlGeometry234(cell,x,y),P=(u,v,z=0)=>{const q=gridToIso(...g.local(u,v));return [q.x,q.y-z];};
+    const W=(u,v,z=0)=>{const q=gridToIso(u,v);return [q.x,q.y-z];};
+    drawMeLinhCore234(c,P,g.scale,night,()=>mlClip235(c,g,W));
+  }
+  // Fallback for ordinary roads outside the shared-junction polygon cache.
+  function mlLegacyAsphalt235(x,y){
+    const r=diagWidths209().asphalt,d=getDualRoadInfo(x,y),m=roadMask(x,y);
+    const box=(a,b,c,e)=>[[a,b],[c,b],[c,e],[a,e]];
+    if(d){
+      if(d.axis==='u')return [box(x-.5,y-(d.side==='N'?.5:r),x+.5,y+(d.side==='S'?.5:r))];
+      return [box(x-(d.side==='W'?.5:r),y-.5,x+(d.side==='E'?.5:r),y+.5)];
+    }
+    const out=[box(x-r,y-r,x+r,y+r)];
+    for(const [bit,dx,dy] of [[1,0,-1],[2,1,0],[4,0,1],[8,-1,0]])if(m&bit)out.push(moveStrip226(x,y,x+dx*.5,y+dy*.5,r));
+    return out;
+  }
+  function mlCircleHits235(p,r,poly){
+    if(mlInside234(p,poly))return true;
+    return poly.some((a,i)=>{const d=mlSub234(poly[(i+1)%poly.length],a),v=mlSub234(p,a),t=mlClamp234(mlDot234(v,d)/Math.max(1e-9,mlDot234(d,d)),0,1);return Math.hypot(...mlSub234(v,d.map(k=>k*t)))<r-1e-6;});
+  }
+  function mlCoreFit235(g){
+    const p=g.local(0,.025),r=MELINH_PEDESTAL235,b=getActiveBounds();
+    if(p.some(v=>v-r<b.min-.5||v+r>b.max+.5))return {ok:false,reason:'bounds'};
+    for(const [polys,reason] of [[g.asphalt,'road'],[g.water,'water'],[g.solid,'occupied']])for(const q of polys)if(mlCircleHits235(p,r,q))return {ok:false,reason};
+    return {ok:true};
+  }
+  let mlTrialCache235=null;
+  function mlTrial235(x,y,rot,ignore=null){
+    const old=ignore?state.grid[ignore.y]?.[ignore.x]:null,scope=diagScope212();
+    const key=[x,y,rot,ignore?.x,ignore?.y,trafficRoadRevision38,shadowCityRevision39].join(':');
+    if(mlTrialCache235?.key===key&&mlTrialCache235.grid===state.grid&&mlTrialCache235.surface===scope.surface&&mlTrialCache235.old===old)return mlTrialCache235.result;
+    const cell={...old,type:MELINH234,rot,anchorX:x,anchorY:y,visualOffsetX:0,visualOffsetY:0,mlIgnore235:ignore??{x:-1,y:-1}};
+    const g=mlGeometry234(cell,x,y),fit=mlCoreFit235(g);
+    let slot=null;
+    if(fit.ok){
+      // A single integer grid reference: never replace a road or another lot.
+      for(let yy=Math.floor(y-1);yy<=Math.ceil(y+1);yy++)for(let xx=Math.floor(x-1);xx<=Math.ceil(x+1);xx++){
+        if(!isInBounds(xx,yy)||isWaterTile(xx,yy))continue;
+        const o=getOrigin(xx,yy),d=Math.hypot(xx-x,yy-y);
+        if(d>1.05||slot&&d>=slot.d||o&&!(ignore&&o.x===ignore.x&&o.y===ignore.y)&&!['empty','grass'].includes(o.cell.type))continue;
+        slot={keyX:xx,keyY:yy,d};
+      }
+    }
+    const result={...fit,...slot,cell,g,anchorX:x,anchorY:y};
+    if(fit.ok&&!slot)Object.assign(result,{ok:false,reason:'occupied'});
+    mlTrialCache235={key,grid:state.grid,surface:scope.surface,old,result};return result;
+  }
+  const mlActive235=()=>state.tool===MELINH234||state.tool==='move'&&state.movingFrom?.type===MELINH234;
+  const mlIgnore235=()=>state.tool==='move'&&state.movingFrom?{x:state.movingFrom.tx,y:state.movingFrom.ty}:null;
+  function mlInput235(p){
+    const raw=[(p.x/ISO_HW+p.y/ISO_HH)*.5,(p.y/ISO_HH-p.x/ISO_HW)*.5];
+    const [tx,ty]=raw.map(v=>Math.round(v/MELINH_SNAP235)*MELINH_SNAP235);
+    const rot=normalizeRot(state.tool==='move'?state.movingFrom.rot:state.pendingRot||0),ignore=mlIgnore235();
+    const {g}=mlTrial235(tx,ty,rot,ignore);
+    if(g.hasIsland){
+      // Polygon centroid: only attract a nearby pointer to a valid core.
+      let area=0,sx=0,sy=0;
+      for(let i=0;i<g.region.length;i++){const a=g.region[i],b=g.region[(i+1)%g.region.length],k=a[0]*b[1]-b[0]*a[1];area+=k;sx+=(a[0]+b[0])*k;sy+=(a[1]+b[1])*k;}
+      if(Math.abs(area)>1e-6){const q=[sx/(3*area),sy/(3*area)];if(Math.hypot(...mlSub234(q,raw))<=MELINH_ISLAND_SNAP235&&g.usable(q)&&mlTrial235(q[0],q[1],rot,ignore).ok)return {tx:q[0],ty:q[1]};}
+    }
+    return {tx,ty};
+  }
+  function mlOutline235(c,g,color,dashed=false){
+    const W=(u,v)=>{const q=gridToIso(u,v);return [q.x,q.y];};
+    c.save();mlClip235(c,g,W);mlPath234(c,mlArc234(MELINH_CORE_RADIUS234*g.scale+.035), (u,v)=>W(...g.local(u,v)));
+    c.strokeStyle=color;c.lineWidth=1.8;if(dashed)c.setLineDash([4,3]);c.stroke();c.restore();
+  }
+  function mlPick235(p){
+    const q=[(p.x/ISO_HW+p.y/ISO_HH)*.5,(p.y/ISO_HH-p.x/ISO_HW)*.5];
+    const t=isoToGrid(p.x,p.y+20);
+    for(let y=t.ty-3;y<=t.ty+3;y++)for(let x=t.tx-3;x<=t.tx+3;x++){
+      const c=state.grid[y]?.[x];if(c?.type!==MELINH234||c.partOf)continue;
+      const g=mlGeometry234(c,x,y),base=g.local(0,.025),b=gridToIso(...base),v=mlSub234(q,g.chord);
+      if(Math.hypot(...mlSub234(q,base))<=MELINH_PEDESTAL235||Math.abs(p.x-b.x)<11&&p.y>=b.y-46&&p.y<=b.y||g.usable(q)&&mlDot234(v,g.n)>=0&&Math.hypot(...v)<=MELINH_CORE_RADIUS234*g.scale+.035)return {tx:x,ty:y};
+    }
+    return null;
+  }
+  function drawShop192(c,id,W,D,r,n,finish=!n,skin){
+    const contact=(x,y,z,size)=>{if(finish&&z>0)roofShade193(c,P(x,y,z),size);};
+    // Local plan units are 1/34 tile. Front (+v) follows autoFaceRoadRot.
+    const P=(u,v,z=0)=>{
+      const x=[u,v,W-u,D-v][r],y=[v,W-u,D-v,u][r];
+      return [(x-y)*ISO_HW/34,(x+y)*ISO_HH/34-z];
+    };
+    if(id===HILTON232){drawHilton232(c,P,n,finish);return;}
+    if(id===MELINH234){drawMeLinhCore234(c,(u,v,z=0)=>P(W/2+u*34,D/2+(.28-v)*34,z),1,n);return;}
+    const softTower=compact198.has(id),ink=softTower?'#495b63':'#393739',stone='#e5dcc8',ivory='#f5ecd8',steel='#71848b',dark='#445566',
+      gold=n?'#ffe29c':'#cc9858',red='#a34749',jade='#478c86',cold=n?'#d6f6ff':'#a2c3ca';
+    c.lineJoin='round';c.lineCap='round';
+    function poly(pts,fill,edge=ink,lw=.72){
+      c.beginPath();for(const [x,y] of pts)c.lineTo(x,y);
+      if(fill){c.closePath();c.fillStyle=fill;c.fill();}
+      if(edge){c.lineWidth=lw;c.strokeStyle=edge;c.stroke();}
+    }
+    const line=(a,b,col=ink,lw=.55)=>poly([a,b],null,col,lw);
+    function oval(p,a,b,col,edge=ink){
+      c.beginPath();c.ellipse(...p,a,b,0,0,Math.PI*2);c.fillStyle=col;c.fill();
+      if(edge){c.strokeStyle=edge;c.lineWidth=.48;c.stroke();}
+    }
+    function tile(x,y,w,d,z,color,edge=ink,lw=.6){
+      poly([P(x,y,z),P(x+w,y,z),P(x+w,y+d,z),P(x,y+d,z)],color,edge,lw);
+    }
+    // Draw visible facades in their own horizontal/elevation coordinates.
+    function block(x,y,w,d,z,h,roof,wall,paint,cut=0){
+      const pts=cut?[[0,cut],[cut,0],[w-cut,0],[w,cut],[w,d-cut],[w-cut,d],[cut,d],[0,d-cut]]:[[0,0],[w,0],[w,d],[0,d]];
+      const top=pts.map(([a,b])=>P(x+a,y+b,z+h));
+      if(finish&&z===0&&w>5&&d>5){
+        c.save();
+        if(softTower)c.globalAlpha*=.55;
+        foot194(c,pts.map(([a,b])=>P(x+a,y+b,0)));
+        c.restore();
+      }
+      for(let i=0;i<pts.length;i++){
+        const [a,b]=pts[i],[e,f]=pts[(i+1)%pts.length],p=P(x+a,y+b,z),q=P(x+e,y+f,z);
+        if(q[0]>=p[0])continue;
+        const L=Math.hypot(e-a,f-b),side=b===f?(b===d?'F':'B'):a===e?(a===w?'R':'L'):'C';
+        const shade=q[1]>p[1];
+        c.save();c.transform((p[0]-q[0])/L,(p[1]-q[1])/L,0,-1,...q);
+        c.fillStyle=wall;c.fillRect(0,0,L,h);
+        if(shade){c.fillStyle=softTower?'rgba(45,70,84,.19)':'rgba(36,43,59,.19)';c.fillRect(0,0,L,h);}
+        if(paint)paint(L,h,side,shade);
+        if(finish&&!softTower&&h>=6){c.fillStyle=shade?'rgba(20,35,53,.085)':'rgba(255,248,218,.052)';c.fillRect(0,0,L,h);}
+        c.strokeStyle=ink;c.lineWidth=softTower?.54:.78;c.strokeRect(0,0,L,h);c.restore();
+      }
+      poly(top,roof,n&&id==='lm_sg_times'&&z+h===120?'#c8e7ee':ink,softTower?.56:.82);
+      if(finish&&w>=26&&d>=20&&h>=12)roofDeck193(c,top);
+    }
+    const rect=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
+    const pane=(s,k,shade,lit=false)=>{
+      const t=((s+1)*17+k*31+s*k*11+(s*s+3*k*k)*5+id.length)%13;
+      if(n){
+        const blue=id==='com3_auto'||(id==='com3_tech'?t%4!==0:!lit&&t%3===0);
+        if(lit||t<7)return blue?'#c5e7f2':'#ffdc92';
+        return t%2?'#334659':'#253449';
+      }
+      return (shade?['#698994','#7896a5','#587587']:['#92b5bd','#bad1d0','#85a8b7'])[t%3];
+    };
+    function glass(L,z,h,rows,cols,shade,frame=dark,lit=false){
+      const a=(L-2)/cols,b=h/rows;
+      rect(.65,z,L-1.3,h,frame);
+      for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+        const x=1+i*a,y=z+j*b;
+        rect(x+.36,y+.65,a-.72,b-1.25,pane(i,j,shade,lit));
+        if(!n&&(i+j)%4===1)poly([[x+.5,y+.8],[x+a*.34,y+.8],[x+a-.5,y+b-.8],[x+a*.67,y+b-.8]],'rgba(245,255,255,.37)',null);
+        if(a>7)rect(x+a/2,y+.6,.45,b-1.2,frame);
+      }
+    }
+    function sign(L,z,h,col,len=L*.62){
+      const start=(L-len)/2;
+      rect(start-.5,z-.5,len+1,h+1,ink);rect(start,z,len,h,col);
+      const bright=n?'#ffefbd':ivory;
+      poly([[start+1,z+h/2],[start+h*.59,z+h-.7],[start+h,z+h/2],[start+h*.59,z+.7]],bright,null);
+      for(let i=0;i<6;i++){
+        const w=(len-h-2)/6;
+        rect(start+h+1+i*w,z+h*.32,w*.69,h*(i%3===1?.47:.32),bright);
+      }
+    }
+    function lobby(L,h,side,sh){
+      glass(L,1,h-2,1,Math.max(2,Math.round(L/6)),sh,dark,true);
+      if(side==='F'){
+        rect(L/2-5,0,10,h*.79,dark);
+        for(let j=0;j<2;j++)rect(L/2-4.4+j*4.65,.45,4.1,h*.72,n?'#fff0c3':'#82a6af');
+        rect(L/2-2,3,4,.5,gold);
+      }
+    }
+    function ac(x,y,z){
+      contact(x+3.5,y+2.5,z,4);
+      block(x,y,7,5,z,3.4,'#d6d9d5','#9ca3a2',(l)=>{for(let i=1;i<l-1;i+=1.4)rect(i,.65,.55,2,dark);});
+      oval(P(x+3.5,y+2.5,z+3.6),2.55,1.22,steel);oval(P(x+3.5,y+2.5,z+3.7),.7,.42,ivory,null);
+    }
+    function plants(x,y,w,z){
+      if(finish&&z>0)for(let j=2;j<w;j+=4)contact(x+j,y+1.75,z,2.6);
+      block(x,y,w,3.5,z,2,'#a0947e','#bfaf94');
+      for(let i=2;i<w;i+=3.3){
+        const p=P(x+i,y+1.7,z+3.25);
+        oval(p,2.55,2.25,i%2>1?'#608266':'#76945c','#405840');
+        oval([p[0]-.5,p[1]-.8],1.65,1.15,'#a7bc75',null);
+      }
+    }
+    function plantRoom(x,y,z){
+      contact(x+8,y+5,z,8);
+      block(x,y,16,10,z,4,'#c6ccca','#899193',L=>{
+        for(let i=1;i<L-1;i++)rect(i,.6,.48,2.7,dark);
+      });
+      for(const a of [x+4,x+12]){
+        oval(P(a,y+5,z+4.2),4,2,steel);
+        oval(P(a,y+5,z+4.3),2.3,1.1,dark);
+        oval(P(a,y+5,z+4.4),.8,.5,ivory,null);
+      }
+      line(P(x+16,y+6,z+.3),P(x+24,y+6,z+.3),steel,.9);
+      line(P(x+24,y+6,z+.3),P(x+24,y+16,z+.3),steel,.9);
+    }
+    function mast(x,y,z,h){
+      contact(x,y,z,1.7);
+      line(P(x,y,z),P(x,y,z+h),ink,1.1);line(P(x,y,z+h*.5),P(x,y,z+h*.8),ivory,.65);
+      const p=P(x,y,z+h);
+      if(n)oval(p,3,3,'rgba(255,73,48,.22)',null);
+      oval(p,1.21,1.21,n?'#ff5141':'#ae4b42',null);
+    }
+    function canopy(x,y,w,h,col,deep=6){
+      if(r>1)return;
+      if(n)for(let i=0;i<4;i++)tile(x+i,y,w-2*i,deep-i*.65,.1,'rgba(255,203,94,.13)',null);
+      for(const u of [x+1,x+w-2])block(u,y+deep-2,1,1,0,h,steel,steel);
+      block(x,y,w,deep,h,1.9,col,n?'#ffe19c':col);
+      for(let i=3;i<w;i+=5)line(P(x+i,y,h+2),P(x+i,y+deep,h+2),ivory,.47);
+    }
+    function tower(x,y,w,d,z,h,rows,trim,balcony=false){
+      block(x,y,w,d,z,h,stone,trim,(L,H,s,sh)=>{
+        const b=(H-3)/rows;
+        glass(L,1,H-3,rows,Math.round(L/5.6),sh,trim);
+        for(let j=0;j<rows;j++){
+          if(balcony){
+            rect(0,j*b+1,L,1.9,ivory);rect(.4,j*b+3,L-.8,.52,ink);
+            for(let i=2;i<L;i+=5)rect(i,j*b+2,.4,1.3,steel);
+          }else if(j%3===0)rect(0,j*b+1,L,.7,steel);
+        }
+        if(id==='com3_tech'&&z===0&&s==='F'){
+          rect(L*.29,0,L*.42,14,dark);
+          for(let i=0;i<5;i++)rect(L*.30+L*.08*i,.4,L*.075,12,n?'#c6effb':'#91bdc2');
+          sign(L,13,5,jade,L*.32);
+        }
+        for(const a of [.55,L-1.65])rect(a,0,1.1,H,ivory);
+        rect(0,H-1.45,L,1.1,n?gold:trim);
+      });
+      if(!finish)tile(x+1.2,y+1.2,w-2.4,d-2.4,z+h,'#acb6b4',steel);
+      else {
+        tile(x+2.3,y+2.3,w-4.6,d-4.6,z+h,'#849598','#5b696b',.57);
+        for(let j=11;j<w-4;j+=10)line(P(x+j,y+3,z+h),P(x+j,y+d-3,z+h),'#73878b',.35);
+      }
+    }
+    // Transparent lots. Draw these towers before the paved plaza pass.
+    if(softTower){
+      const isBitexco=id==='landmark_bitexco';
+      const [,,glassBase,glassNight,glassLight]=bitexcoGlass202[skin?.glass||0];
+      const [,,roofTop,roofTrim,roofLight]=bitexcoRoof202[skin?.roof||0];
+      const garden=skin?.roof===3;
+      const teal=id==='lm_sg_times' ,bank=id==='landmark_vietcombank';
+      const rim=n?'#c5e4eb':'#e3eeee',glow=n?'#f2dcae':'#94b2bb';
+      const facade=(L,h,s,shade)=>{
+        const cols=Math.max(1,Math.round(L/3.35)),rows=Math.max(1,Math.round(h/4.45));
+        const a=L/cols,b=h/rows;
+        for(let i=0;i<cols;i++){
+          rect(i*a,0,.56,h,teal?'#375965ab':'#54707e87');
+          for(let j=0;j<rows;j++){
+            const k=(i*7+j*3+i*j+Number(shade)*4)%11;
+            if(n&&k<(teal?2:4))rect(i*a+.7,j*b+.6,a-.95,b-1.2,k<2?'#f0d6a5':'#c3dfe6');
+            if(!n&&k<4)rect(i*a+.7,j*b+.5,a-.8,b-.6,'#ffffff32');
+          }
+        }
+        for(let j=0;j<rows;j++)rect(0,j*b,L,.48,teal?'#55798970':'#52697786');
+        if(h>35){
+          rect(L*.22,0,1.1,h,'#eefaff44');
+          rect(L*.72,0,.55,h,'#39586466');
+        }
+        if(teal&&n&&s==='C')rect(0,0,L,h,'#82d7e477');
+        if(teal||bank){
+          rect(.25,0,.85,h,rim);rect(0,h-.8,L,.76,rim);
+          if(teal)rect(L-.9,0,.7,h,n?'#c3bfde':'#799fa9');
+        }
+      };
+      const portico=(L,h)=>{
+        rect(0,0,L,1.1,'#748693');
+        for(let i=0;i<L;i+=4.5)rect(i,1,1.25,h-1,bank?'#d7bf94':'#adb5b5');
+      };
+      // Front half of a tapered drum, drawn in projected space.
+      function drum(x,y,base,h,width,ifc){
+        const [u,v]=P(x,y,base),N=12,rows=ifc?21:28;
+        function point(i,t){
+          const a=i*Math.PI/N,dx=-Math.cos(a),w=width*(ifc?1:1+.135*Math.sin(t*Math.PI*1.2)-.49*t*t);
+          return [u+w*dx+(ifc?0:2*t*t),v-h*t+w*.44*Math.sin(a)-(ifc?0:dx*5*t**5)];
+        }
+        const path=t=>Array.from({length:N+1},(_,i)=>point(i,t));
+        const colors=ifc?['#8babb5','#98b4bb','#abc2c5','#89a7b1','#7995a3','#708e9c']:['#92b6c5','#aecdd5','#c0dadf','#a1c2cd','#86abbc','#7798aa'];
+        for(let j=0;j<rows;j++){
+          const t=j/rows,b=(j+1)/rows;
+          for(let i=0;i<N;i++){
+            const k=(i*3+j*7+i*j)%17;
+            const col=isBitexco?(n&&k<3?(k<2?roofLight:glassLight):hexShade(n?glassNight:glassBase,[1,15,30,0,-17,-32][i>>1])):n&&k<3?(k<2?'#eed1a0':'#b9d5e1'):n?['#485f73','#556f82','#607889','#536d80','#465e73','#3f566c'][i>>1]:colors[i>>1];
+            poly([point(i,t),point(i+1,t),point(i+1,b),point(i,b)],col,col,.42);
+            if(i%2===0)line(point(i,t),point(i,b),i===8&&n&&ifc?rim:ifc?'#45627480':'#4f71865c',.55);
+          }
+          poly(path(t),null,ifc?'#425f707a':'#526b807d',ifc?.66:.55);
+        }
+        if(ifc){
+          // Two tapering reveals frame the rounded central glazing.
+          for(const side of [-1,1]){
+            const edge=t=>point(6+side*(.55+2.9*t*t),t);
+            const points=Array.from({length:rows+1},(_,j)=>edge(j/rows));
+            poly(points,null,n?'#bce4ef':'#445f70',.95);
+            poly(points.map(([x,y])=>[x+side,y]),null,'#d9ebedaa',.65);
+          }
+        }else{
+          poly(path(.43),null,'#567585b0',2.1);
+          poly(Array.from({length:17},(_,j)=>point(2+6*j/16,.49+.3*j/16)),null,'#5c7c8c96',.85);
+        }
+        for(const i of [0,N])poly(Array.from({length:rows+1},(_,j)=>point(i,j/rows)),null,ink,.6);
+        poly([...path(1),...path(1).slice(1,-1).reverse().map(([a,b])=>[a,2*(v-h)-b-(ifc?0:10*(a-u-2)/(width*(.51+.135*Math.sin(Math.PI*1.2))))])],ifc?'#b6c4cb':roofTop,n?(isBitexco?roofLight:rim):ink,.6);
+        if(isBitexco&&garden){
+          const [x,y]=point(6,1);
+          oval([x,y-3.2],3,1.05,'#759966',roofTrim);
+          oval([x+3,y-3.7],1.35,.78,'#9cba82',null);
+        }
+      }
+      if(bank){
+        const annex=()=>{
+          block(22,5,7,21,0,23,ivory,'#b6ccd6',facade);
+          poly([P(22,5,26),P(29,5,23),P(29,26,23),P(22,26,26)],'#e0e4e2');
+          poly([P(22,26,26),P(29,26,23),P(22,26,23)],steel);
+        };
+        if(r===1||r===2)annex();
+        block(6,5,16,23,0,13,steel,glow,portico);
+        block(6,5,16,23,13,93,steel,n?'#586f85':'#b7cfd1',facade);
+        for(let j=0;j<3;j++){
+          const x=6+j*3,y=5+j,w=16-4*j,d=23-2*j,z=106+6*j;
+          block(x,y,w,d,z,6,'#8397a4','#d2dfe4',facade);
+          for(let a=0;a<d-3;a+=4){
+            line(P(x+w-3,y+a,z+6),P(x+w,y+a+4,z+6),ivory,.55);
+            line(P(x+w,y+a,z+6),P(x+w-3,y+a+4,z+6),ivory,.55);
+          }
+        }
+        block(12,15,2,9,124,8,ivory,'#e0e3dd');
+        block(10,24,1.7,1.7,109,33,'#fff2c9','#d7bf92');
+        if(r===0||r===3)annex();
+        if(r<2)tile(6,28,16,4,7,'#b1d5d9');
+      }else if(teal){
+        // Recessed link, separate roof plants and clipped corners.
+        block(14,19,40,30,0,14,'#c4c3b7','#69757c',(L,h)=>{
+          for(let x=1;x<L-3;x+=5)for(const z of [1,8]){
+            rect(x,z,3.8,5,n?'#f1dbaf':'#acd0cf');
+            rect(x+1.9,z,.42,5,steel);
+          }
+          rect(0,6.4,L,1,'#50616b');
+        },2);
+        block(25,26,17,13,14,106,'#a8bfbe',n?'#516480':'#68969f',facade);
+        const pair=[[16,24],[37,22]].sort(([a,b],[x,y])=>P(a,b)[1]-P(x,y)[1]);
+        for(const [x,y] of pair){
+          block(x,y,15,19,14,106,'#e1dccb',n?'#426576':'#8ec7c3',facade,3);
+          block(x+4,y+4,7,11,120,2,'#f0ebdb','#b4b5ac',null,1);
+          for(let j=1;j<6;j+=1.5)line(P(x+4+j,y+5,122),P(x+4+j,y+14,122),'#acaeaa',.38);
+        }
+        if(r<2){
+          block(15,48,26,4,0,10,'#c8c7b9','#637079',portico);
+          for(let i=0;i<9;i++)oval(P(18+i*2.5,50,11),1.9,1.22,i%2?'#8ca774':'#aec48f','#657960');
+        }
+      }else if(id==='landmark_bitexco'){
+        block(2,4,29,26,0,BITEXCO_PODIUM_HEIGHT,roofTop,glow,portico,5);
+        const wing=()=>{
+          block(13,3,19,24,6,12,'#ece7d6','#e8e1d0',(L,h)=>{
+            if(L>4)rect(.5,1,L-1,8,n?glassLight:glassBase);
+            for(let x=2;x<L;x+=3)rect(x,1,.5,8,steel);
+          },6);
+          block(17,7,12,15,18,1.8,roofTop,roofTrim,null,3);
+          if(garden){
+            for(const [x,y] of [[20,11],[24,11],[23,16],[26,18]])oval(P(x,y,20),1.65,1.03,'#779761',roofTrim);
+          }
+        };
+        if(r===1||r===2)wing();
+        drum(15,18,BITEXCO_PODIUM_HEIGHT,BITEXCO_DRUM_HEIGHT,18.2,false);
+        if(r===0||r===3)wing();
+        const [x,y]=P(15,18,122),d=r<2?-1:1,u=x+18*d;
+        poly([[x+5*d,y+5],[x+21*d,y],[x+7*d,y-2]],roofTrim);
+        oval([u,y],13,5.3,roofTrim);
+        oval([u,y-1],13,5,roofTop);
+        oval([u,y-1],8.1,3.15,roofTop,n?roofLight:'#f6efdd');
+        for(const dx of [-2.3,2.3])line([u+dx,y-2.8],[u+dx,y+.7],ivory,.85);
+        line([u-2.3,y-1],[u+2.3,y-1],ivory,.8);
+        if(n)for(let j=0;j<10;j++){
+          const angle=j*Math.PI/5;
+          oval([u+11.4*Math.cos(angle),y-1+4.15*Math.sin(angle)],.64,.54,roofLight,null);
+        }
+      }else{
+        block(17,20,34,29,0,10,steel,glow,(L,h)=>{
+          for(let i=.5;i<L;i+=4.8)rect(i,0,1.4,h,'#ddd5c4');
+        },5);
+        block(17,20,34,29,10,6,'#94abb1','#7896a4',facade,5);
+        const rear=()=>{
+          block(18,25,12,20,16,87,'#b9c5ca',n?'#53667a':'#8ca7b5',facade);
+          block(20,28,7,8,103,3,ivory,steel);
+          block(21,38,5,4,103,2,ivory,steel);
+        };
+        if(r===0||r===3)rear();
+        drum(37,32,16,91,19,true);
+        const [x,y]=P(37,32,107);
+        oval([x,y],12,5.5,steel);oval([x,y-3],12,5.5,'#d1d1c7');
+        oval([x,y-4],7,3.2,'#aab5b7',ivory);
+        if(r===1||r===2)rear();
+      }
+      return;
+    }
+    tile(.6,.6,W-1.2,D-1.2,0,'#dbd3c4','#938c82');
+    for(let x=6;x<W-1;x+=6)line(P(x,1),P(x,D-1),'#bfb6a8',.36);
+    for(let y=6;y<D-1;y+=6)line(P(1,y),P(W-1,y),'#bfb6a8',.36);
+    if(isLandmarkItem(id)){
+      // Scale around the rotated lot centre, leaving the paving and grid anchor unchanged.
+      const k=landmarkScale197(id),[cx,cy]=P(W/2,D/2);
+      c.save();c.translate(cx*(1-k),cy*(1-k));c.scale(k,k);
+      const ochre='#e9c382',brick='#bd6950',slate='#59777a',cream='#fff0ce',brass='#c19658',
+        light=n?'#fff1c7':ivory,deep=n?'#30384a':'#446475',front=r<2;
+      const ring=(x,y,radius,fill,stroke=ink,width=.55)=>{
+        c.beginPath();c.arc(x,y,radius,0,Math.PI*2);c.fillStyle=fill;c.fill();
+        if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke();}
+      };
+      function dial(x,y,R,rose=false){
+        ring(x,y,R+.75,cream);ring(x,y,R,rose?(n?'#ffd28a':'#578290'):light);
+        for(let i=0;i<12;i++){
+          const a=i*Math.PI/6,X=Math.cos(a),Y=Math.sin(a);
+          line([x+X*R*(rose?.18:.73),y+Y*R*(rose?.18:.73)],[x+X*R*.94,y+Y*R*.94],rose?ivory:ink,.58);
+        }
+        if(rose)ring(x,y,R*.26,gold);
+        else{line([x-R*.45,y+R*.29],[x,y],ink,.9);line([x,y],[x+R*.42,y+R*.55],ink,.76);}
+      }
+      function arch(x,y,w,h,glass,trim=ivory,lw=1){
+        const a=Math.min(h*.56,w*.5),b=y+h-a;
+        c.beginPath();c.moveTo(x,y);c.lineTo(x,b);
+        c.bezierCurveTo(x,b+a*1.33,x+w,b+a*1.33,x+w,b);c.lineTo(x+w,y);c.closePath();
+        c.fillStyle=glass;c.fill();c.strokeStyle=trim;c.lineWidth=lw;c.stroke();
+        line([x+w/2,y],[x+w/2,y+h-.55],trim,.51);line([x,b],[x+w,b],trim,.54);
+      }
+      const cornice=(L,h)=>{
+        rect(0,0,L,1.9,'#83796b');rect(0,h-3,L,2,'#ac977c');rect(0,h-2,L,1.7,light);
+        for(const x of [.3,L-2.3])rect(x,2,1.9,h-4,cream);
+      };
+      function arcade(L,h,s,sh){
+        cornice(L,h);
+        const count=Math.max(1,Math.round(L/9)),a=(L-3)/count;
+        for(let k=0;k<count;k++){
+          const x=1.5+k*a;
+          arch(x+1,1.7,a-2,h-5,n?(k%3?'#edae66':'#ffdf96'):sh?'#486574':'#66818a');
+          rect(x+.3,1.7,.6,h-4,stone);
+          rect(x+.15,h-4,1.5,1.1,cream);
+        }
+        if(n)rect(1,2,L-2,1,'rgba(255,204,103,.6)');
+      }
+      // Roof facets sorted by projected depth, including the end walls.
+      function roof(x,y,w,d,z,h,col,hip=0){
+        const p=[P(x,y,z),P(x+w,y,z),P(x+w,y+d,z),P(x,y+d,z)],
+          a=P(x+hip,y+d/2,z+h),b=P(x+w-hip,y+d/2,z+h);
+        const faces=[[p[0],p[1],b,a],[p[1],p[2],b,b],[p[3],p[2],b,a],[p[0],p[3],a,a]];
+        for(const j of [0,1,2,3].sort((u,v)=>(p[u][1]+p[(u+1)%4][1])-(p[v][1]+p[(v+1)%4][1]))){
+          const f=faces[j];
+          poly(f,j%2?hexShade(col,-29):j===2?col:hexShade(col,-14),ink,.68);
+          roofRibs193(c,f,Math.max(4,Math.round((j%2?d:w)/3.2)));
+        }
+        line(a,b,ink,1.65);line(a,b,hexShade(col,22),.85);
+      }
+      function vault(x,y,w,d,z,h,col){
+        const slice=(t,u)=>P(x+u,y+d*(1-Math.cos(t*Math.PI/12))/2,z+h*Math.sin(t*Math.PI/12));
+        const end=(r===0||r===3)?w:0;
+        poly(Array.from({length:13},(_,i)=>slice(i,end)),stone);
+        for(let k=0;k<12;k++){
+          const i=front?k:11-k;
+          poly([slice(i,0),slice(i,w),slice(i+1,w),slice(i+1,0)],hexShade(col,Math.round(22*Math.sin(i*.32)-i*2)),steel,.25);
+        }
+        for(let u=0;u<=w;u+=w/8)poly(Array.from({length:13},(_,i)=>slice(i,u)),null,'#40585c',.6);
+      }
+      function stairs(x,y,w,k){
+        for(let i=0;i<k;i++){
+          const X=x+i,Y=y+(k-i)*1.55,Z=(i+1)*.73;
+          tile(X,y,w-i*2,Y-y,Z,'#e4d9c7','#756c61',.38);
+          line(P(X,Y,Z),P(x+w-i,Y,Z),light,.57);
+        }
+      }
+      function spire(x,y,z,size,h,col){
+        const b=[[x-size,y-size],[x+size,y-size],[x+size,y+size],[x-size,y+size]].map(p=>P(...p,z)),tip=P(x,y,z+h);
+        // Four triangular planes share a square cornice and one apex. Cull away-facing planes.
+        for(let i=0;i<4;i++){
+          const a=b[i],e=b[(i+1)%4];
+          if(a[0]<=e[0])continue;
+          const lit=a[1]>e[1];
+          poly([a,e,tip],hexShade(col,lit?24:-43),ink,.85);
+          line([(a[0]+e[0])/2,(a[1]+e[1])/2],tip,lit?'#ced5ce':'#768691',.48);
+        }
+        line(tip,P(x,y,z+h+5),ink,1);
+        line(P(x-1.8,y,z+h+3),P(x+1.8,y,z+h+3),ink,1);
+      }
+      const garden=()=>{if(front)plants(5,60,19,0);if(front)plants(W-24,60,19,0);};
+      function pediment(x,y,z,paint){
+        const p=P(x,y,z),q=P(x+1,y,z);
+        c.save();c.transform(q[0]-p[0],q[1]-p[1],0,-1,...p);
+        paint();c.restore();
+      }
+      const stage=(body,porch)=>{if(!front)porch();body();if(front)porch();};
+      if(!front&&['lm_sg_centre','lm_sg_cathedral','lm_sg_post','lm_sg_opera'].includes(id)){
+        plants(5,60,19,0);plants(W-24,60,19,0);
+      }
+      if(id==='lm_sg_centre'){
+        block(4,4,94,52,0,37,stone,ivory,(L,h,s,sh)=>{
+          glass(L,1,34,4,Math.round(L/6),sh,steel,true);
+          rect(0,0,L,1.7,dark);
+          for(const z of [10,19,28,35])rect(0,z,L,1.5,light);
+          if(s==='F'){sign(L,12,6,'#9b4950',44);rect(L/2-13,1,26,9,deep);
+            for(let i=-2;i<=2;i++)rect(L/2+5*i-2,1,4,8.5,n?'#ffefb9':cold);}
+        },4);
+        canopy(31,56,40,10,ivory,9);
+        tower(14,9,49,37,37,100,13,'#d2dedd');
+        plantRoom(22,15,137);ac(47,18,137);mast(27,22,141,7);
+        plants(70,22,22,37);plants(70,31,22,37);garden();
+      }else if(id==='lm_sg_haus'){
+        block(5,5,58,49,0,12,steel,stone,lobby);
+        for(const [x,y,w,d,z,h] of [[5,5,58,49,12,40],[5,5,58,39,52,23],[5,5,39,39,75,22]]){
+          block(x,y,w,d,z,h,'#acbaba','#9bafb8',(L,H,s,sh)=>{
+            glass(L,1,H-2,Math.round(H/7),Math.round(L/6),sh,'#d9e0de');
+            for(let j=0;j<L-2;j+=4.5)rect(j,1,.65,H-2,'rgba(245,253,251,.59)');
+            rect(0,H-2,L,2,n?'#d4f5ff':'#e4dfd2');
+          });
+          if(z===12&&!front)plants(9,48,46,52);
+          if(z===52&&(r===1||r===2))for(let y=10;y<40;y+=8)plants(49,y,11,75);
+        }
+        
+        if(front)plants(9,48,46,52);
+        if(r===0||r===3)for(let y=10;y<40;y+=8)plants(49,y,11,75);
+        ac(12,14,97);ac(22,14,97);canopy(18,54,32,9,steel);
+      }else if(id==='lm_sg_sunwah'){
+        block(6,6,56,49,0,13,stone,stone,lobby);
+        block(10,9,48,42,13,89,stone,stone,(L,H,s,sh)=>{
+          const k=Math.round(L/7);
+          for(let i=0;i<k;i++){
+            const x=2+i*(L-4)/k,w=(L-4)/k-1.9;
+            rect(x,1,w,H-2,deep);
+            for(let j=0;j<12;j++)rect(x+.35,j*7.2+2,w-.7,4.7,n?(i+j)%4?'#ffe4af':'#b9dbe9':sh?'#365869':'#507c88');
+            rect(x+w+.2,1,.82,H-2,ivory);
+          }
+          for(let j=1;j<4;j++)rect(0,j*22,L,1.45,ivory);
+        });
+        block(14,13,40,34,102,7,stone,steel,(L)=>sign(L,1,5,'#84423f'));
+        block(18,17,32,25,109,5,slate,stone);ac(22,22,114);canopy(23,55,22,10,brass);
+      }else if(id==='lm_sg_market'){
+        stage(()=>{
+          block(4,4,94,47,0,16,ochre,ochre,arcade);
+          roof(3,3,96,49,16,13,'#be6045',14);
+          for(const x of [26,39,52,65,78])for(const edge of [3,52])
+            line(P(x,edge,16),P(x,27.5,29),'#eeac7a',.55);
+        },()=>{
+          block(40,46,22,15,0,18,cream,ochre,(L,h)=>{cornice(L,h);arch(2,1,L-4,h-2,deep,cream,1.8);});
+          block(42,48,18,12,18,21,cream,ochre,(L,H)=>{cornice(L,H);dial(L/2,11,Math.min(5.7,L*.33));});
+          roof(41,47,20,14,39,7,brick,6);stairs(39,61,24,3);
+        });
+        for(const x of [8,65])canopy(x,51,29,10,'#bc6448',4);
+      }else if(id==='lm_sg_cathedral'){
+        // All three bays share the front plane y=57 and meet the nave at y=39.
+        const leftNear=r===1||r===2;
+        const nave=()=>{
+          block(19,5,64,34,0,23,brick,brick,arcade);
+          const ridge=[P(51,5,39),P(51,39,39)];
+          const end=front?39:5;
+          poly([P(19,end,23),P(83,end,23),P(51,end,39)],brick);
+          for(const x of leftNear?[83,19]:[19,83]){
+            const face=[P(x,5,23),P(x,39,23),ridge[1],ridge[0]];
+            poly(face,(x===19)===leftNear?'#a25040':'#cc7451');
+            roofRibs193(c,face,10);
+          }
+          line(...ridge,cream,.8);
+        };
+        const bell=x=>{
+          block(x,39,18,18,0,49,stone,brick,(L,h)=>{
+            cornice(L,h);
+            for(const z of [1,17,33]){
+              arch(3,z+1,L-6,12,n?'#ffcf84':'#594749',cream,1.15);
+              rect(0,z+14,L,1.55,cream);
+            }
+            for(const u of [1,L-2])rect(u,0,1,h,stone);
+          });
+          block(x-.4,38.6,18.8,18.8,49,2,ivory,steel);
+          spire(x+9,48,51,9,29,'#7a8993');
+        };
+        stage(nave,()=>{
+          bell(leftNear?65:19);
+          block(37,39,28,18,0,31,brick,brick,(L,h,s)=>{
+            cornice(L,h);
+            if(s==='F'||s==='B'){
+              arch(6,1,16,14,n?'#efb778':deep,cream,1.45);
+              dial(14,22,6.8,true);
+            }
+          });
+          for(const x of leftNear?[65,37]:[37,65])
+            poly([P(x,39,31),P(x,57,31),P(51,57,39),P(51,39,39)],'#914939');
+          poly([P(37,front?57:39,31),P(65,front?57:39,31),P(51,front?57:39,39)],brick,cream,1);
+          
+          bell(leftNear?19:65);
+        });
+        if(front)stairs(37,57,28,6);
+        garden();
+      }else if(id==='lm_sg_post'){
+        block(4,6,94,43,0,22,ivory,'#edc574',arcade);
+        vault(6,7,90,40,22,12,'#729090');
+        if(front){
+          block(34,47,34,10,0,29,ivory,ochre,(L,h,s)=>{
+            if(s!=='F'){arcade(L,h,s,false);return;}
+            cornice(L,h);arch(6,1,22,22,n?'#ffe4a2':'#446574',cream,1.8);
+            for(let j=0;j<5;j++)rect(9+j*4,1,.68,15,brass);
+            
+          });
+          pediment(51,57,26,()=>{ring(0,0,7,ochre);dial(0,0,5.35);});
+          stairs(31,57,40,5);
+        }
+        garden();
+      }else if(id==='lm_sg_palace'){
+        tile(2,2,132,64,0,'#91af75');
+        tile(59,28,18,38,.1,'#ded1b3');tile(5,47,126,6,.1,'#ded1b3');
+        const yard=()=>{
+          const p=P(68,50,.4);oval(p,18,8.6,ivory);oval(p,15.6,7,'#65adaf',steel);
+          for(let i=-2;i<=2;i++){
+            const [x,y]=p;c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+i*3,y-14+Math.abs(i)*3,x+i*5,y+1);
+            c.strokeStyle='#e6f9ed';c.lineWidth=.84;c.stroke();
+          }
+          for(const x of [5,81]){
+            for(let i=0;i<=10;i++)line(P(x+i*5,64,0),P(x+i*5,64,4),ink,1);
+            line(P(x,64,4),P(x+50,64,4),ivory,1.5);plants(x,56,45,0);
+          }
+        };
+        stage(()=>{
+          block(10,5,116,28,0,34,stone,ivory,(L,h,s,sh)=>{
+            glass(L,2,30,3,Math.round(L/6),sh,dark);
+            for(let x=1;x<L-1;x+=3.8){
+              rect(x,9,1.15,23,ivory);
+              for(const z of [12,19,26])poly([[x-1,z],[x+.5,z+3],[x+2,z],[x+.5,z-3]],cream,null);
+            }
+            for(const z of [0,9,31])rect(0,z,L,2.4,z?ivory:steel);
+          });
+          block(49,10,38,17,34,6,stone,slate);mast(68,18,40,14);
+          poly([P(68,18,53),P(80,18,53),P(80,18,47),P(68,18,47)],'#bd4138',ink,.35);
+          oval(P(74,18,50),1.2,1.2,gold,null);
+          if(front){stairs(51,33,34,5);canopy(48,33,40,9,ivory,7);}
+        },yard);
+      }else if(id==='lm_sg_opera'){
+        stage(()=>{
+          block(10,6,82,39,0,23,stone,'#e8d9bf',arcade);
+          vault(16,8,70,34,23,12,'#81918d');
+          for(let j=0;j<6;j++){
+            const radius=Math.cos(j*.24)*15;
+            oval(P(51,24,35+Math.sin(j*.24)*15),radius*1.38,radius*.67,j%2?'#859793':'#93aaa4',steel);
+          }
+          mast(51,24,50,5);
+        },()=>{
+          block(29,40,44,14,0,28,cream,stone,(L,h,s)=>{
+            if(s!=='F'){arcade(L,h,s,false);return;}
+            cornice(L,h);
+            for(let k=0;k<3;k++)arch(6+k*11,1,10,19,n?'#ffcf84':'#665354',cream,1.5);
+            for(let k=0;k<4;k++){rect(4+k*11,0,2,22,cream);rect(3+k*11,21,4,2,ivory);}
+            });
+          if(front)pediment(29,54,0,()=>{
+            arch(6,23,32,16,'#bca98e',cream,2.6);
+            for(let k=-3;k<=3;k++)line([22,25],[22+3*k,35-k*k*.36],brass,.84);
+            ring(22,28,3,light);
+          });stairs(25,54,52,8);
+        });garden();
+      }
+      c.restore();return;
+    }
+
+    for(let i=1;i<=4;i++)tile(1+i,1+i,W-2-2*i,D-4-2*i,0,'rgba(43,41,48,.083)',null);
+    const A=W-8,B=D-14;
+    if(id==='com3_glass'||id==='com3_mix'){
+      const mix=id==='com3_mix',h=mix?32:22;
+      block(4,4,A,B,0,h,stone,ivory,(L,H,s,sh)=>{
+        lobby(L,12,s,sh);glass(L,13,H-15,mix?2:1,Math.round(L/7),sh,mix?'#90775c':steel,mix);
+        if(s==='F')sign(L,10,5.3,mix?red:jade,L*.43);
+      });
+      canopy(W*.32,D-10,W*.36,10,mix?gold:jade);
+      const x=mix?11:12,y=mix?12:10,w=mix?48:43,d=mix?42:39,t=mix?138:112;
+      if(mix){
+        for(let j=0;j<3;j++)plants(67,12+j*12,21,h);
+        tile(64,51,23,13,h,'#83c4c4',ivory,1.6);
+        plants(12,78,74,h);plants(12,61,31,h);
+      }
+      tower(x,y,w,d,h,t-h,mix?13:11,mix?steel:'#d9e3df');
+      if(finish){
+        const u=x+w*.55,v=y+d*.69;
+        const ring=a=>Array.from({length:32},(_,i)=>P(u+a*Math.cos(i*Math.PI/16),v+a*Math.sin(i*Math.PI/16),t));
+        poly(ring(9),'#51787b','#465759',.62);poly(ring(7.8),'#537d7d','#f3d68b',.92);
+        for(const a of [-2.5,2.5])line(P(u+a,v-4,t),P(u+a,v+4,t),ivory,1.48);
+        line(P(u-2.5,v,t),P(u+2.5,v,t),ivory,1.22);
+        contact(x+16,y+11,t,8.7);
+      }
+      block(x+7,y+6,18,11,t,5,ivory,steel);ac(x+9,y+8,t+5);ac(x+w-13,y+12,t);
+      mast(x+21,y+10,t+5,mix?15:6);mast(x+3,y+d-3,t,4);
+    }else if(id==='com3_mall'){
+      block(4,4,A,B,0,51,ivory,stone,(L,H,s,sh)=>{
+        if(s==='C'){glass(L,1,48,5,2,sh,steel,true);return;}
+        lobby(L,13,s,sh);glass(L,14,32,4,Math.round(L/8),sh,ivory);
+        for(let j=0;j<3;j++)rect(0,20+j*8,L,2,stone);
+        rect(0,46,L,3,red);rect(2,14,L*.19,32,'#637c98');
+        sign(L,30,10,red);rect(0,12,L,1.2,gold);
+      },6);
+      canopy(27,58,48,11,'#7199a4');
+      if(finish)for(let a=26;a<75;a+=6)contact(a,43,51,5);
+      for(let i=0;i<7;i++){
+        const arch=j=>[19+j*4,51+7*Math.sin(j*Math.PI/7)];
+        const [v,z]=arch(i),[u,t]=arch(i+1);
+        const end=r===0||r===3?75:24;
+        poly([P(end,v,51),P(end,u,51),P(end,u,t),P(end,v,z)],cold,steel,.45);
+        poly([P(24,v,z),P(75,v,z),P(75,u,t),P(24,u,t)],i<4?'#bdd6d7':'#86aebb',steel);
+        for(let x=24;x<=75;x+=8.5)line(P(x,v,z),P(x,u,t),ivory,.8);
+      }
+      ac(12,16,51);ac(12,26,51);plants(40,51,38,51);
+    }else if(id==='com3_hotel'){
+      block(4,4,A,B,0,14,ivory,stone,lobby);canopy(16,58,36,10,gold,8);
+      tower(10,8,48,40,14,66,7,stone,true);tower(14,11,40,34,80,21,2,stone,true);
+      tile(18,22,32,18,101,'#58babc',ivory,2);
+      for(let j=0;j<4;j++)line(P(22+j*6,24,101),P(25+j*6,27,101),'#b4edda',.84);
+      plants(18,14,16,101);ac(40,14,101);
+      if(r<2)for(let j=0;j<5;j++)oval(P(25+4*j,48,77),1.1,1.1,gold,null);
+    }else if(id==='com3_pair'){
+      for(const x of r===1||r===2?[34,3]:[3,34]){
+        block(x,3,31,24,0,54,stone,x===3?'#d2d0c9':ivory,(L,H,s,sh)=>{
+          lobby(L,11,s,sh);
+          for(let j=0;j<4;j++){
+            const y=12+10*j;
+            for(let i=5;i<L-2;i+=10){
+              c.beginPath();c.moveTo(i-3,y);c.lineTo(i-3,y+4);c.arc(i,y+4,3,Math.PI,0,true);c.lineTo(i+3,y);c.closePath();
+              c.fillStyle=pane(i,j,sh);c.fill();c.lineWidth=.65;c.strokeStyle=ink;c.stroke();rect(i-.27,y,.54,6,stone);
+            }
+            rect(0,y-1,L,1,steel);rect(0,y+1,L,.5,ink);
+          }
+          if(s==='F')sign(L,9,4,x===3?red:jade);
+        });
+        const roof=[P(x,3,54),P(x+31,3,54),P(x+31,27,54),P(x,27,54)],peak=P(x+15.5,15,65);
+        for(let j=0;j<4;j++)if(roof[j][0]>roof[(j+1)%4][0]){poly([roof[j],roof[(j+1)%4],peak],j%2?dark:'#526f7a');
+          if(finish)roofRibs193(c,[roof[j],roof[(j+1)%4],peak,peak],7);}
+        if(r<2)canopy(x+2,27,27,8,x===3?red:jade,4);
+      }
+    }else if(id==='com3_finance'){
+      for(let i=0;i<3;i++)block(10+i,56,48-2*i,10-2*i,i,1,ivory,steel);
+      block(5,5,58,51,0,62,stone,'#c6c4bc',(L,H,s,sh)=>{
+        glass(L,3,51,6,7,sh,'#355066');
+        for(let i=2;i<L-1;i+=9){
+          if(s==='F'&&i>22&&i<37)continue;
+          rect(i-1.6,3,3.6,51,'#aea490');rect(i-1.6,3,2.5,51,n?'#ffe7b7':ivory);
+          rect(i-2.1,4,4.6,2,stone);rect(i-2.1,51,4.6,2,stone);
+        }
+        sign(L,54,7,'#28566a',L-.8);
+      });
+      block(8,8,52,45,62,2,ivory,steel);plantRoom(12,13,64);plants(19,43,31,64);
+      if(r<2)canopy(22,56,24,14,gold);
+    }else if(id==='com3_cinema'){
+      block(4,4,A,B,0,46,'#88858e','#50495d',(L,H,s,sh)=>{
+        lobby(L,13,s,sh);
+        for(let i=0;i<5;i++){
+          const x=i*L/5;
+          poly([[x,14],[x+L/5,45],[x+L/5,14]],i%2?'#755874':'#333b52',null);
+        }
+        if(s==='F'||s==='R'){
+          sign(L,32,10,n?'#e75c4b':'#ae4743',L*.85);
+          for(let i=0;i<4;i++){
+            const x=5+i*(L-7)/4;
+            rect(x,16,9,13,ink);rect(x+.6,17,7.8,11,['#dfb75d','#86bac2','#dc8162','#a393c2'][i]);
+            poly([[x+2,19],[x+7,22],[x+2,26]],ivory,null);
+          }
+        }
+        for(const z of [13,43])rect(0,z,L,1.15,n?'#ffb8db':'#e99371');
+      });
+      canopy(9,58,50,11,red,7);
+      plantRoom(13,17,46);
+      contact(46,37,46,9);
+      block(39,31,15,13,46,3,'#716781',dark);
+      for(let j=0;j<4;j++)line(P(40,32+j*3,49),P(53,32+j*3,49),steel,.9);
+      if(r<2)for(let x=12;x<56;x+=3)oval(P(x,65,12),.62,.62,gold,null);
+    }else if(id==='com3_auto'){
+      block(4,4,A,49,0,32,'#bac5c6',dark,(L,H,s,sh)=>{
+        glass(L,1,27,2,5,sh,dark,true);
+        for(let j=0;j<2;j++)for(let i=0;i<3;i++){
+          const x=3+i*L/3,y=3+j*13.5;
+          poly([[x,y],[x,y+3],[x+3,y+4],[x+5,y+7],[x+10,y+7],[x+13,y+4],[x+15,y+3],[x+15,y]], [red,ivory,'#4c7c98'][(i+j)%3]);
+          poly([[x+4,y+4],[x+6,y+6],[x+9,y+6],[x+11,y+4]],dark,null);
+          for(const u of [x+3,x+12])oval([u,y],1.55,1.55,ink);
+        }
+        for(let i=1;i<5;i++)rect(i*L/5,0,.8,29,dark);
+        sign(L,27,4,jade,L*.5);
+      });ac(9,9,32);ac(19,9,32);if(r<2){plants(6,58,14,0);plants(48,58,14,0);}
+    }else if(id==='com3_tech'){
+      for(let j=0;j<3;j++){
+        const x=[4,21,12][j],y=5+j*3,w=[94,75,59][j],d=51-j*6,z=j*31;
+        tower(x,y,w,d,z,31,3,j%2?steel:ivory);
+        plants(x+3,y+d-5,w-6,z+31);
+        if(j===0)plants(x+3,y+4,11,31);
+      }
+      plantRoom(18,16,93);plants(44,17,20,93);
+      if(r<2)canopy(35,56,28,10,jade);
+    }else{
+      block(4,4,A,44,0,31,ivory,'#92b399',(L,H,s,sh)=>{
+        lobby(L,14,s,sh);glass(L,15,8,1,Math.round(L/7),sh,stone,true);
+        rect(0,23,L,7,'#508a6d');sign(L,22,8,red,L*.58);
+      });
+      canopy(9,48,84,12,'#679d77',7);plantRoom(14,12,31);
+      for(let i=0;i<3;i++){
+        const x=46+13*i;
+        tile(x,10,10,27,31,'#61869c',steel);
+        for(let j=0;j<6;j++)line(P(x,10+j*5,31),P(x+10,10+j*5,31),'#b4cdcd',.46);
+        line(P(x+5,10,31),P(x+5,37,31),ivory,.5);
+      }
+      if(r<2)for(let i=0;i<5;i++){
+        const x=63+i*6;
+        line(P(x-2,55),P(x-2,66),ivory,.9);
+        for(const y of [57,63])oval(P(x,y,1.3),1.2,1.6,ink);
+        block(x-1.2,56,2.5,7,1.7,1.8,i%2?red:steel,dark);
+        line(P(x,57,4),P(x,56,6),ink,.7);
+      }
+    }
+  }
+
+  const POWER_PLANT_VAR_SIZES = {
+    0: { w: 2, h: 2 }, // Trạm nhiệt điện cổ điển
+    1: { w: 3, h: 2 }, // Trạm điện mặt trời & pin lưu trữ BESS
+    2: { w: 2, h: 2 }, // Nhà máy điện sinh khối / khí sinh học
+    3: { w: 3, h: 2 }, // Trạm phát tuabin mái răng cưa & giải nhiệt
+    4: { w: 2, h: 1 }  // Trung tâm điều phối điện lực hiện đại
+  };
+
+  const FB_COMPLEX_VAR_SIZES = {
+    0: { w: 3, h: 3 }, // Khán đài đôi vòng cung mở
+    1: { w: 3, h: 2 }, // Sân vòng cung gọn 2 cánh mái vòm
+    2: { w: 3, h: 3 }, // Khán đài vòng cung chữ U / móng ngựa
+    3: { w: 3, h: 2 }, // Sân bán nguyệt cổ điển 2 bên
+    4: { w: 3, h: 3 }  // Arena bầu dục hiện đại 2 mái vòm
+  };
+
+
+  const SHOP_LV2_META = [
+    // A. 1×1 (v = 0..6, 7 mẫu) — $130
+    { name: 'Quán cà phê ban công hoa',        w: 1, h: 1, cost: 130, jobs: 5,  income: 12, power: -3,  water: -2, poll: 0 },
+    { name: 'Tiệm bánh ngọt Patisserie',       w: 1, h: 1, cost: 130, jobs: 6,  income: 13, power: -3,  water: -2, poll: 0 },
+    { name: 'Quán ăn / nướng phố 2 tầng',      w: 1, h: 1, cost: 130, jobs: 6,  income: 14, power: -3,  water: -2, poll: 0 },
+    { name: 'Boutique thời trang 2.5 tầng',    w: 1, h: 1, cost: 130, jobs: 5,  income: 13, power: -3,  water: -2, poll: 0 },
+    { name: 'Phòng khám / nha khoa 2 tầng',    w: 1, h: 1, cost: 130, jobs: 6,  income: 12, power: -3,  water: -2, poll: 0 },
+    { name: 'Homestay nhà ống 3 tầng hẹp',     w: 1, h: 1, cost: 130, jobs: 5,  income: 13, power: -3,  water: -2, poll: 0 },
+    { name: 'Tiệm trà thảo mộc cổ điển',       w: 1, h: 1, cost: 130, jobs: 6,  income: 14, power: -3,  water: -2, poll: 0 },
+    // B. 2×1 (v = 7..13, 7 mẫu) — $230
+    { name: 'Siêu thị mini 1.5 tầng',          w: 2, h: 1, cost: 230, jobs: 10, income: 23, power: -5,  water: -4, poll: 0 },
+    { name: 'Cặp 2 shophouse lệch mái',        w: 2, h: 1, cost: 230, jobs: 11, income: 25, power: -5,  water: -4, poll: 0 },
+    { name: 'Cà phê sân thượng rooftop',       w: 2, h: 1, cost: 230, jobs: 10, income: 24, power: -5,  water: -4, poll: 0 },
+    { name: 'Nhà hàng Á mái ngói 2 tầng',      w: 2, h: 1, cost: 230, jobs: 11, income: 26, power: -5,  water: -4, poll: 0 },
+    { name: 'Phòng gym / yoga studio',         w: 2, h: 1, cost: 230, jobs: 9,  income: 22, power: -5,  water: -4, poll: 0 },
+    { name: 'Hiệu sách & cà phê sách',         w: 2, h: 1, cost: 230, jobs: 10, income: 23, power: -5,  water: -4, poll: 0 },
+    { name: 'Phòng giao dịch ngân hàng / ATM', w: 2, h: 1, cost: 230, jobs: 11, income: 26, power: -5,  water: -4, poll: 0 },
+    // C. 2×3 (v = 14..19, 6 mẫu; mặt tiền W=3, sâu D=2) — $520
+    { name: 'Dãy 3 shophouse liên hoàn',       w: 3, h: 2, cost: 520, jobs: 26, income: 62, power: -12, water: -9, poll: 0 },
+    { name: 'Chợ dân sinh mái vòm',            w: 3, h: 2, cost: 520, jobs: 28, income: 60, power: -12, water: -9, poll: 1 },
+    { name: 'Khách sạn boutique chữ L',        w: 3, h: 2, cost: 520, jobs: 27, income: 68, power: -12, water: -9, poll: 0 },
+    { name: 'Trung tâm thương mại mini',       w: 3, h: 2, cost: 520, jobs: 26, income: 64, power: -12, water: -9, poll: 0 },
+    { name: 'Tổ hợp Food Court sân trong',     w: 3, h: 2, cost: 520, jobs: 25, income: 58, power: -12, water: -9, poll: 0 },
+    { name: 'Tòa co-working & cà phê 3.5 tầng',w: 3, h: 2, cost: 520, jobs: 28, income: 66, power: -12, water: -9, poll: 0 },
+  ];
+  function getShopLv2Meta(variant = 0) {
+    const idx = ((variant | 0) % 20 + 20) % 20;
+    return SHOP_LV2_META[idx];
+  }
+
+  const UTIL69 = {
+    power_plant: [
+      ['Trạm biến áp 110kV phố',2,2,23],['Tổ hợp pin mặt trời áp mái',3,2,25],['Trạm điện gió & năng lượng xanh',2,3,48],['Nhà máy nhiệt điện kiểu cũ',3,3,50],['Trung tâm năng lượng hiện đại',2,2,31]
+    ],
+    water_tower: [
+      ['Đài nước bê tông cổ',2,2,52],['Nhà máy lọc nước & bể lắng',3,3,20],['Cụm bồn nước inox khu phố',3,2,21],['Trạm bơm hồ điều hòa',2,3,23],['Tổ hợp cấp nước đô thị hiện đại',3,3,31]
+    ]
+  };
+  function utility69(type){return type==='power_plant'||type==='water_tower'||type==='water_pump';}
+  function utilVariant69(v){return Number.isInteger(v)?(((v|0)%5)+5)%5:0;}
+  function utilMeta69(type,v){return UTIL69[type==='power_plant'?'power_plant':'water_tower'][utilVariant69(v)];}
+  // Never grow a legacy footprint: infer its actual owned cells before using new metadata.

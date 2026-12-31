@@ -1,0 +1,686 @@
+  /* =====================================================================
+     2. DETERMINISTIC SKETCH HELPERS & ICONS
+     ===================================================================== */
+  function hash(x, y, s = 0) {
+    let n = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453123;
+    return n - Math.floor(n);
+  }
+  function jit(seed, amp = 1.4) {
+    return (hash(seed, seed * 0.37, 1.9) - 0.5) * 2 * amp;
+  }
+
+  function wobbleLine(ctx, x1, y1, x2, y2, seed = 1, amp = 1.2) {
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    const steps = Math.max(2, Math.min(8, Math.round(dist / 12)));
+    ctx.beginPath();
+    ctx.moveTo(x1 + jit(seed, amp), y1 + jit(seed + 1, amp));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const mx = x1 + (x2 - x1) * t + jit(seed + i * 3.1, amp);
+      const my = y1 + (y2 - y1) * t + jit(seed + i * 7.3, amp);
+      ctx.lineTo(mx, my);
+    }
+    ctx.stroke();
+  }
+
+  function wobbleRect(ctx, x, y, w, h, seed = 1, fill = null, amp = 1.1) {
+    const p = [
+      [x + jit(seed + 1, amp), y + jit(seed + 2, amp)],
+      [x + w + jit(seed + 3, amp), y + jit(seed + 4, amp)],
+      [x + w + jit(seed + 5, amp), y + h + jit(seed + 6, amp)],
+      [x + jit(seed + 7, amp), y + h + jit(seed + 8, amp)]
+    ];
+    ctx.beginPath();
+    ctx.moveTo(p[0][0], p[0][1]);
+    for (let i = 1; i < 4; i++) {
+      const prev = p[i - 1], curr = p[i];
+      ctx.quadraticCurveTo(
+        (prev[0] + curr[0]) * 0.5 + jit(seed + 20 + i, amp),
+        (prev[1] + curr[1]) * 0.5 + jit(seed + 30 + i, amp),
+        curr[0], curr[1]
+      );
+    }
+    ctx.closePath();
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    ctx.stroke();
+  }
+
+  function wobbleCircle(ctx, cx, cy, r, seed = 1, fill = null, amp = 1.0) {
+    const segs = 10;
+    ctx.beginPath();
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const rr = r + jit(seed + i * 2.7, amp);
+      const px = cx + Math.cos(a) * rr;
+      const py = cy + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    ctx.stroke();
+  }
+
+  // Soft translucent watercolor / colored-pencil fill helper
+  function wc(color, bwFallback = '#ffffff') {
+    if (!state.colorMode) return bwFallback;
+    return color;
+  }
+
+  function wcWash(ctx, x, y, w, h, color, seed = 1) {
+    if (!state.colorMode) return;
+    ctx.save();
+    ctx.globalAlpha = 0.42;
+    ctx.fillStyle = color;
+    ctx.fillRect(x + jit(seed, 1.4), y + jit(seed + 1, 1.4), w + jit(seed + 2, 1.8), h + jit(seed + 3, 1.8));
+    ctx.restore();
+  }
+
+  function drawHatch(ctx, x, y, w, h, step = 6, seed = 1) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    for (let d = -h; d < w + h; d += step) {
+      wobbleLine(ctx, x + d, y, x + d - h, y + h, seed + d, 0.5);
+    }
+    ctx.restore();
+  }
+
+  function toolSvg(id) {
+    const icons = {
+      intermediary_bank:'<path d="M2 8l10-5 10 5H2zM3 20h18M4 17h16M6 8v9M10 8v9M14 8v9M18 8v9"/>',
+      select: '<path d="M5 3l14 9-7 1-3 7z"/>',
+      move: '<path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/>',
+      erase: '<path d="M4 17l7-7 6 6-4 4H6z"/><path d="M13 20h7"/>',
+      road: '<path d="M6 3v18M18 3v18M12 5v3M12 11v3M12 17v2"/>',
+      house: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
+      commercial: '<path d="M4 10h16v10H4z"/><path d="M3 10l2-5h14l2 5"/><path d="M9 14h6"/>',
+      factory: '<path d="M3 20V10l5 3v-3l5 3V5h4v15z"/><path d="M16 4c1-2 3-1 3 1"/>',
+      apartment: '<rect x="6" y="3" width="12" height="18"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-4h4v4"/>',
+      park: '<circle cx="12" cy="9" r="5"/><path d="M12 14v7M8 21h8"/>',
+      school: '<path d="M3 12l9-5 9 5-9 5z"/><path d="M6 14v5c0 1 12 1 12 0v-5"/>',
+      kindergarten: '<path d="M3 11l9-6 9 6v9H3z"/><path d="M9 20v-5h6v5"/><circle cx="12" cy="10" r="1.6"/>',
+      primary_school: '<path d="M3 10l9-5 9 5v10H3z"/><path d="M9 20v-5h6v5"/><path d="M12 5V2h4v2h-4"/>',
+      secondary_school: '<path d="M3 11l9-5 9 5v9H3z"/><path d="M8 11h8v9H8z"/><path d="M12 6V2.5h4.2l-.9 1.25.9 1.25H12"/>',
+      school_thcs: '<path d="M3 10l9-5 9 5v10H3z" fill="#F2E2B6"/><path d="M3 10l9-5 9 5H3z" fill="#D67C65"/><path d="M9 20v-5h6v5" fill="#95B9CC"/><path d="M12 5V2h4v2h-4" fill="#E25D3A"/>',
+      landmark_bitexco: '<path d="M9.5 21L10.2 5l2-2 1.8 2 .8 16z" fill="#6F9CC2"/><path d="M13.6 9.5h4.2l-.4 1.5h-3.8" fill="#B8C4CE"/><path d="M6 21h12"/>',
+      landmark_vietcombank: '<path d="M7 21v-4h10v4M8.5 17V9h7v8M9.5 9V6h5v3M10.5 6V3.5h1.5V6M11.2 3.5V1.5" fill="#9AC7B8"/><path d="M6 21h12"/>',
+      hospital: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8v8M8 12h8"/>',
+      power_plant: '<path d="M13 2L4 14h7l-1 8 10-12h-7z"/>',
+      water_tower: '<path d="M7 5h10v6H7z"/><path d="M8 11l-2 10M16 11l2 10M7 16h10"/>',
+      train_station: '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M8 11h2M14 11h2M7 16l-2 5M17 16l2 5M4 21h16"/>',
+      power_line: '<path d="M3 12h6l2-5 2 10 2-5h6"/>',
+      water_pipe: '<path d="M3 9h18M3 15h18M8 9v6M16 9v6"/>',
+      utility_pole: '<path d="M10 21h4M10.1 21L10.8 4.2h2.4l.7 16.8" fill="none"/><path d="M7 6.4l10 4.9M9.1 8.4l2.9 3.8 2.9-1.1" fill="none"/><rect x="11.2" y="8" width="1.6" height="1" rx="0.15"/><rect x="11.2" y="10.2" width="1.6" height="1" rx="0.15"/><rect x="11.2" y="12.4" width="1.6" height="1" rx="0.15"/><rect x="13.5" y="12.2" width="3" height="3.6" rx="0.45"/><rect x="14.2" y="12.9" width="1.2" height="1" rx="0.15"/>' ,
+      street_lamp: '<path d="M9.2 20.8h4.4"/><path d="M11 20.8L11.6 6.1"/><path d="M11.6 6.1l4.8-2.4"/><path d="M12 18.8h1.2"/><path d="M15 4.2h3.4l-1 2.2h-3.2Z" fill="#B7C5CB"/><path d="M15.2 6.1h2.8"/><path d="M15.1 5.9h2.7" fill="#FFF2B2"/>',
+      dirt_road: '<path d="M6 3v18M18 3v18" stroke-dasharray="3 3"/><circle cx="12" cy="8" r="1"/><circle cx="11" cy="15" r="1"/>',
+      alley: '<path d="M8 3v18M16 3v18" stroke-width="1.6"/><circle cx="5" cy="11" r="1.2"/><rect x="18" y="13" width="3" height="3" rx="0.5"/>',
+      narrow_asphalt: '<path d="M8 3v18M16 3v18" stroke-width="1.6"/><path d="M9.8 4v16M14.2 4v16" stroke-width="0.9" stroke-dasharray="3 2"/>',
+      avenue: '<path d="M3 3v18M21 3v18M12 5v14"/><circle cx="12" cy="12" r="2.2"/>',
+      one_way: '<path d="M4 12h16M15 7l5 5-5 5"/>',
+      roundabout: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
+      traffic_light: '<rect x="8" y="3" width="8" height="18" rx="2"/><circle cx="12" cy="8" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="16" r="1.5"/>',
+      highway: '<path d="M2 15h20M2 9h20M6 15v5M18 15v5"/>',
+      bridge: '<path d="M2 11h20M4 11c3-4 13-4 16 0M6 11v7M18 11v7"/>',
+      bus_stop: '<rect x="4" y="8" width="16" height="9" rx="1"/><path d="M6 17v3M18 17v3M4 8l2-3h12l2 3"/>',
+      subway: '<rect x="5" y="4" width="14" height="13" rx="3"/><path d="M8 17l-2 4M16 17l2 4M9 11h6"/>',
+      shack: '<path d="M5 12l7-5 7 5v8H5z"/>',
+      bungalow: '<path d="M2 12l10-6 10 6M4 11v9h16v-9"/>',
+      villa: '<path d="M3 13l7-5 7 5v7H3z"/><circle cx="19" cy="10" r="3"/><path d="M19 13v7"/>',
+      townhouse: '<rect x="3" y="8" width="9" height="12"/><rect x="12" y="8" width="9" height="12"/>',
+      duplex: '<rect x="4" y="9" width="16" height="11"/><path d="M12 9v11M3 9l9-5 9 5"/>',
+      low_apt: '<rect x="5" y="6" width="14" height="14"/><path d="M8 10h2M14 10h2M8 14h2M14 14h2"/>',
+      res_tower: '<rect x="6" y="2" width="12" height="19"/><path d="M9 6h6M9 10h6M9 14h6"/>',
+      luxury_condo: '<rect x="7" y="3" width="10" height="18"/><path d="M5 7h14M5 11h14M5 15h14M12 3V1"/>',
+      cafe: '<path d="M4 10h13v7a3 3 0 01-3 3H7a3 3 0 01-3-3zM17 11h2a2 2 0 010 4h-2M8 6V4M12 6V4"/>',
+      bookstore: '<path d="M4 5h7v14H4zM13 5h7v14h-7z"/>',
+      minimart: '<rect x="3" y="8" width="18" height="12"/><path d="M3 8l2-3h14l2 3M8 14h8"/>',
+      supermarket: '<rect x="3" y="9" width="18" height="11"/><path d="M3 9h18v-3H3zM9 14h6"/>',
+      restaurant: '<path d="M7 4v16M4 4v5a3 3 0 006 0V4M17 4v16M17 4c2 0 3 2 3 5s-1 4-3 4"/>',
+      gas_station: '<rect x="5" y="6" width="10" height="14"/><path d="M15 9h3v7a1 1 0 002 0v-6l-2-2"/>',
+      boutique_hotel: '<rect x="5" y="5" width="14" height="16"/><path d="M9 9h6M9 13h6M10 21v-4h4v4"/>',
+      bank: '<path d="M3 10l9-6 9 6M5 10v9M9 10v9M15 10v9M19 10v9M3 19h18"/>',
+      mall: '<rect x="2" y="7" width="20" height="13"/><path d="M2 11h20M8 15h8"/>',
+      office_tower: '<rect x="6" y="3" width="12" height="18"/><path d="M6 8h12M6 12h12M6 16h12"/>',
+      skyscraper: '<path d="M8 21V6l4-4 4 4v15M8 10h8M8 14h8M8 18h8"/>',
+      tycoon_hq: '<path d="M4 20V8l4-3 4 3 4-3 4 3v12M4 14h16M8 9v11M12 7v13M16 9v11"/>',
+      grand_hotel: '<rect x="4" y="4" width="16" height="17"/><path d="M8 8h2M14 8h2M8 12h2M14 12h2M9 21v-5h6v5"/>',
+      wind_turbine: '<path d="M12 10v11M12 10l-6-4M12 10l7-3M12 10v-7"/>',
+      solar_panel: '<rect x="3" y="6" width="18" height="11"/><path d="M3 11h18M9 6v11M15 6v11"/>',
+      substation: '<path d="M5 20V9h14v11M8 9V5h8v4M12 12l-2 3h4l-2 3"/>',
+      water_pump: '<rect x="4" y="8" width="16" height="11"/><path d="M12 11c-2 2.5-2 5 0 5s2-2.5 0-5z"/>',
+      fire_post: '<path d="M5 10l7-4 7 4v9H5zM12 12c1 1.5 2 2.5 2 3.8a2 2 0 11-4 0c0-1.3 1-2.3 2-3.8z"/>',
+      fire_station: '<path d="M12 3c2 4 6 6 6 11a6 6 0 01-12 0c0-3 2-5 3-6 0 2 2 2 3-5z"/>',
+      fire_district: '<rect x="3" y="8" width="18" height="12"/><path d="M6 20v-5h5v5M13 20v-5h5v5M12 8V4"/>',
+      fire_rescue: '<path d="M3 18V9h13v9M16 12h4l1 3v3h-5"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+      fire_hq: '<rect x="3" y="9" width="18" height="11"/><path d="M8 9V4h8v5M12 12v5M9.5 14.5h5"/>',
+      police_post: '<path d="M5 10l7-4 7 4v9H5zM10 19v-5h4v5"/>',
+      police_station: '<path d="M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6z"/>',
+      police_district: '<path d="M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6zM12 8l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z"/>',
+      police_city: '<rect x="3" y="8" width="18" height="12"/><path d="M7 8V5h10v3M12 11v5M9.5 13.5h5"/>',
+      police_hq: '<rect x="5" y="9" width="14" height="11"/><path d="M12 9V4M9 6a4 4 0 016 0"/><circle cx="12" cy="14" r="2.2"/>',
+      clinic: '<rect x="4" y="6" width="16" height="14" rx="2"/><path d="M12 10v6M9 13h6"/>',
+      university: '<path d="M2 10l10-5 10 5-10 5zM6 12v5c0 2 12 2 12 0v-5"/>',
+      recycling: '<path d="M12 4l4 7h-8zM7 13l-3 6h6M17 13l3 6h-6"/>',
+      waste_center: '<rect x="3" y="10" width="12" height="9"/><rect x="15" y="6" width="6" height="13"/><path d="M6 19v-4h5v4"/>',
+      forest: '<circle cx="8" cy="10" r="4"/><circle cx="16" cy="9" r="4"/><path d="M8 14v6M16 13v7"/>',
+      plaza: '<rect x="4" y="4" width="16" height="16"/><path d="M12 4v16M4 12h16"/>',
+      fountain_park: '<circle cx="12" cy="13" r="7"/><path d="M12 13V6M9 8c1-2 5-2 6 0"/>',
+      playground: '<path d="M4 19l6-12 6 12M16 8l4 11M7 13h6"/>',
+      stadium: '<ellipse cx="12" cy="12" rx="9" ry="6"/><ellipse cx="12" cy="12" rx="5" ry="3"/>',
+    };
+    return `<svg viewBox="0 0 24 24">${icons[id] || icons.house}</svg>`;
+  }
+
+  /* =====================================================================
+     3. WEB AUDIO SYNTHESIZED SFX & COZY AMBIENT ENGINE (No external files)
+     ===================================================================== */
+
+  // V79: independent streamed music volume.
+  let musicVolume79=30;
+  try {const v=localStorage.getItem('pho_bgm79');if(v!==null&&Number.isFinite(+v))musicVolume79=Math.max(0,Math.min(100,+v));}catch(_){}
+  // V155: streamed Noir BGM. Use the uploaded original MP3, loop from 15s.
+  const noirMusicUrl155='concrete_blackout.mp3';
+  const noirMusicStart155=15;
+  const noirMusicLevel156=.38, noirMusicDialogue156=.18;
+  function noirMusicVolume156(){const g=document.getElementById('chicken-guide100');return musicVolume79/100*(g&&!g.hidden&&g.classList.contains('ckeem-guide114')?noirMusicDialogue156:noirMusicLevel156);}
+  let noirMusic155=null,noirMusicPending155=false,noirMusicPlaying155=false,noirMusicFailed155=false,noirMusicPromise155=null;
+  function noirMusicMode155(){return document.body.classList.contains('ty-mode110');}
+  // City BGM: stream the original uploaded MP3; no synthesized score.
+  let musicUnlocked157=false,cityMusic157=null,cityPlayPromise157=null;
+  function musicGainSync155(){
+    const wanted=musicUnlocked157&&!noirMusicMode155()&&!document.hidden&&musicVolume79>0;
+    if(!wanted){if(cityMusic157&&!cityMusic157.paused)cityMusic157.pause();return;}
+    if(!cityMusic157){
+      const a=new Audio();a.preload='metadata';a.loop=true;a.src='twilight_architecture.mp3';
+      cityMusic157=a;
+    }
+    const a=cityMusic157;a.volume=Math.max(0,Math.min(1,musicVolume79/100*.38));
+    if(a.paused&&!cityPlayPromise157){
+      try{const p=a.play();if(p&&typeof p.then==='function')cityPlayPromise157=p.catch(()=>{}).finally(()=>{cityPlayPromise157=null;if(noirMusicMode155()||document.hidden||musicVolume79<=0)a.pause();});}catch(_){}
+    }
+  }
+  function seekNoirMusic155(a){try{a.currentTime=Number.isFinite(a.duration)&&a.duration<=noirMusicStart155?0:noirMusicStart155;}catch(_){}}
+  function makeNoirMusic155(){
+    if(noirMusic155||noirMusicFailed155)return noirMusic155;
+    const a=new Audio();a.preload='metadata';a.loop=false;a.volume=0;
+    a.addEventListener('loadedmetadata',()=>{if(a.currentTime<noirMusicStart155)seekNoirMusic155(a);});
+    a.addEventListener('playing',()=>{noirMusicPlaying155=true;musicGainSync155();});
+    a.addEventListener('pause',()=>{noirMusicPlaying155=false;musicGainSync155();});
+    a.addEventListener('ended',()=>{noirMusicPlaying155=false;seekNoirMusic155(a);syncNoirMusic155();});
+    a.addEventListener('error',()=>{noirMusicFailed155=true;noirMusicPlaying155=false;musicGainSync155();});
+    noirMusic155=a;a.src=noirMusicUrl155;seekNoirMusic155(a);return a;
+  }
+  function syncNoirMusic155(){
+    const dark=noirMusicMode155(),wanted=(dark||noirMusicPending155)&&!document.hidden&&musicVolume79>0;
+    const a=wanted&&!noirMusicFailed155?makeNoirMusic155():noirMusic155;
+    if(!a)return;
+    a.volume=dark&&!document.hidden?noirMusicVolume156():0;
+    if(!wanted||noirMusicFailed155){if(!a.paused)a.pause();noirMusicPlaying155=false;return;}
+    if(a.paused&&!noirMusicPromise155){
+      try{const p=a.play();if(p&&typeof p.then==='function')noirMusicPromise155=p.catch(()=>{noirMusicPlaying155=false;musicGainSync155();}).finally(()=>{noirMusicPromise155=null;});}catch(_){}
+    }
+  }
+  function prepareNoirMusic155(){noirMusicPending155=true;syncNoirMusic155();}
+
+  function finishNoirMusicSwitch155(){noirMusicPending155=false;if(!noirMusicMode155()&&noirMusic155){noirMusic155.pause();seekNoirMusic155(noirMusic155);noirMusicPlaying155=false;}syncMusic79();}
+  function syncMusic79(){
+    const el=document.getElementById('set-bgm79');if(el)el.value=musicVolume79;
+    const label=document.getElementById('set-bgm79-value');if(label)label.textContent=musicVolume79+'%';
+    syncNoirMusic155();musicGainSync155();
+  }
+  function startMusic79(){musicUnlocked157=true;syncMusic79();}
+  for(const ev of ['pointerdown','touchstart','click'])window.addEventListener(ev,startMusic79,{passive:true});
+  document.addEventListener('visibilitychange',syncMusic79);
+  const slider79=document.getElementById('set-bgm79');if(slider79){slider79.addEventListener('input',()=>{musicVolume79=+slider79.value;try{localStorage.setItem('pho_bgm79',String(musicVolume79));}catch(_){}syncMusic79();});syncMusic79();}
+
+  let audioCtx = null;
+  let masterGain = null;
+  let masterComp = null;
+  let sfxBus = null;
+  let ambBus = null;
+  let pinkNoiseBuf = null;
+  let windGain = null;
+  let rainGain = null;
+  let ambStarted = false;
+  let ambNoteTimer = null;
+  let ambBirdTimer = null;
+  let ambChordIdx = 0;
+  let lastRoosterDay = -1;
+  let lastScratchMs = 0;
+  const PENTA_NOTES = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99];
+  const KALIMBA_ROOTS = [523.25, 587.33, 659.25, 783.99, 880.00];
+  const CHILL_CHORDS = [
+    [261.63, 329.63, 392.00, 493.88], // Cmaj7
+    [220.00, 261.63, 329.63, 392.00], // Am7
+    [174.61, 220.00, 261.63, 329.63], // Fmaj7
+    [196.00, 246.94, 293.66, 329.63], // G6
+  ];
+
+  function getPinkNoiseBuffer(ac) {
+    if (pinkNoiseBuf && pinkNoiseBuf.sampleRate === ac.sampleRate) return pinkNoiseBuf;
+    const len = Math.floor(ac.sampleRate * 4.0);
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const out = buf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + white * 0.0555179;
+      b1 = 0.99332 * b1 + white * 0.0750759;
+      b2 = 0.96900 * b2 + white * 0.1538520;
+      b3 = 0.86650 * b3 + white * 0.3104856;
+      b4 = 0.55000 * b4 + white * 0.5329522;
+      b5 = -0.7616 * b5 - white * 0.0168980;
+      out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.055;
+      b6 = white * 0.115926;
+    }
+    pinkNoiseBuf = buf;
+    return buf;
+  }
+
+  function initAudioGraph(ac) {
+    if (masterGain) return;
+    masterComp = ac.createDynamicsCompressor();
+    masterComp.threshold.value = -16;
+    masterComp.knee.value = 18;
+    masterComp.ratio.value = 4;
+    masterComp.attack.value = 0.01;
+    masterComp.release.value = 0.2;
+
+    masterGain = ac.createGain();
+    masterGain.gain.value = (typeof state !== 'undefined' && state.muted) ? 0.0001 : 0.52;
+
+    sfxBus = ac.createGain();
+    sfxBus.gain.value = 0.85;
+
+    ambBus = ac.createGain();
+    ambBus.gain.value = 0.72;
+
+    sfxBus.connect(masterGain);
+    ambBus.connect(masterGain);
+    masterGain.connect(masterComp);
+    masterComp.connect(ac.destination);
+  }
+
+  function startAmbientLoop() {
+    if (ambStarted || !audioCtx || !ambBus) return;
+    ambStarted = true;
+    const ac = audioCtx;
+    const pBuf = getPinkNoiseBuffer(ac);
+
+    // Sunny/Cloudy soft breeze (pink noise -> warm lowpass)
+    const windSrc = ac.createBufferSource();
+    windSrc.buffer = pBuf;
+    windSrc.loop = true;
+    const windFilter = ac.createBiquadFilter();
+    windFilter.type = 'lowpass';
+    windFilter.frequency.value = 390;
+    windFilter.Q.value = 0.6;
+    windGain = ac.createGain();
+    windGain.gain.value = 0.0001;
+    windSrc.connect(windFilter).connect(windGain).connect(ambBus);
+    windSrc.start();
+
+    // Gentle rain bed (pink noise -> warm bandpass + lowpass softener)
+    const rainSrc = ac.createBufferSource();
+    rainSrc.buffer = pBuf;
+    rainSrc.loop = true;
+    const rainBP = ac.createBiquadFilter();
+    rainBP.type = 'bandpass';
+    rainBP.frequency.value = 980;
+    rainBP.Q.value = 0.55;
+    const rainLP = ac.createBiquadFilter();
+    rainLP.type = 'lowpass';
+    rainLP.frequency.value = 2500;
+    rainGain = ac.createGain();
+    rainGain.gain.value = 0.0001;
+    rainSrc.connect(rainBP).connect(rainLP).connect(rainGain).connect(ambBus);
+    rainSrc.start();
+
+    updateAmbientWeather();
+    // V79: original synthetic chords disabled to avoid clashing with recorded BGM.
+    scheduleBirdChirp();
+  }
+
+  function updateAmbientWeather() {
+    if (!audioCtx || !windGain || !rainGain) return;
+    const now = audioCtx.currentTime;
+    const w = (typeof state !== 'undefined' && state.weather) ? state.weather : 'sunny';
+    const isMuted = (typeof state !== 'undefined' && state.muted);
+    if(isMuted)stopChickenVoice104();
+    const windTarget = isMuted ? 0.0001 : (w === 'rain' ? 0.025 : (w === 'cloudy' ? 0.14 : 0.11));
+    const rainTarget = isMuted ? 0.0001 : (w === 'rain' ? 0.24 : 0.0001);
+    windGain.gain.cancelScheduledValues(now);
+    rainGain.gain.cancelScheduledValues(now);
+    windGain.gain.setTargetAtTime(windTarget, now, 0.85);
+    rainGain.gain.setTargetAtTime(rainTarget, now, 0.85);
+  }
+
+  function playAmbientKalimbaNote() {
+    if (!audioCtx || !ambBus || state.muted || audioCtx.state !== 'running') return;
+    const ac = audioCtx;
+    const now = ac.currentTime;
+    const freq = PENTA_NOTES[Math.floor(Math.random() * PENTA_NOTES.length)];
+    const osc = ac.createOscillator();
+    const osc2 = ac.createOscillator();
+    const g = ac.createGain();
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1800;
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(freq * 2, now);
+
+    const g2 = ac.createGain();
+    g2.gain.value = 0.08;
+
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.042, now + 0.028);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 2.0);
+
+    osc.connect(lp);
+    osc2.connect(g2).connect(lp);
+    lp.connect(g).connect(ambBus);
+
+    osc.start(now);
+    osc2.start(now);
+    osc.stop(now + 2.1);
+    osc2.stop(now + 2.1);
+  }
+
+  function playChillChord() {
+    if (!audioCtx || !ambBus || state.muted || audioCtx.state !== 'running') return;
+    const ac = audioCtx;
+    const now = ac.currentTime;
+    const chord = CHILL_CHORDS[ambChordIdx % CHILL_CHORDS.length];
+    ambChordIdx++;
+    chord.forEach((freq, i) => {
+      const t = now + i * 0.22;
+      const osc = ac.createOscillator();
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 1150;
+      const g = ac.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.022, t + 0.16);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 3.4);
+      osc.connect(lp).connect(g).connect(ambBus);
+      osc.start(t);
+      osc.stop(t + 3.5);
+    });
+  }
+
+  function playRoosterCrow() {
+    if (!audioCtx || !ambBus || state.muted || audioCtx.state !== 'running') return;
+    const ac = audioCtx;
+    const now = ac.currentTime;
+    // Soft, distant Vietnamese morning rooster contour ("ò ó o o...")
+    const segs = [
+      { t: 0.00, f0: 510, f1: 660, d: 0.22, g: 0.020 },
+      { t: 0.24, f0: 660, f1: 790, d: 0.24, g: 0.024 },
+      { t: 0.50, f0: 760, f1: 690, d: 0.58, g: 0.022 },
+      { t: 1.05, f0: 690, f1: 470, d: 0.34, g: 0.015 },
+    ];
+    segs.forEach(sg => {
+      const osc = ac.createOscillator();
+      const bp = ac.createBiquadFilter();
+      bp.type = 'lowpass';
+      bp.frequency.value = 1350;
+      const g = ac.createGain();
+      osc.type = 'triangle';
+      const ts = now + sg.t;
+      osc.frequency.setValueAtTime(sg.f0, ts);
+      osc.frequency.exponentialRampToValueAtTime(sg.f1, ts + sg.d);
+      g.gain.setValueAtTime(0.0001, ts);
+      g.gain.linearRampToValueAtTime(sg.g, ts + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, ts + sg.d);
+      osc.connect(bp).connect(g).connect(ambBus);
+      osc.start(ts);
+      osc.stop(ts + sg.d + 0.04);
+    });
+  }
+
+  function scheduleAmbientNote() {
+    if (ambNoteTimer) clearTimeout(ambNoteTimer);
+    const delay = 5200 + Math.random() * 4800;
+    ambNoteTimer = setTimeout(() => {
+      if (Math.random() < 0.55) playChillChord();
+      else playAmbientKalimbaNote();
+      scheduleAmbientNote();
+    }, delay);
+  }
+
+  function playDistantBird() {
+    if (!audioCtx || !ambBus || state.muted || audioCtx.state !== 'running') return;
+    if (state.weather === 'rain') return;
+    const ac = audioCtx;
+    const now = ac.currentTime;
+    const chirps = Math.random() < 0.45 ? 2 : 1;
+    const base = 2150 + Math.random() * 650;
+    for (let i = 0; i < chirps; i++) {
+      const t = now + i * 0.14;
+      const osc = ac.createOscillator();
+      const g = ac.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(base, t);
+      osc.frequency.exponentialRampToValueAtTime(base * 1.24, t + 0.055);
+      osc.frequency.exponentialRampToValueAtTime(base * 0.96, t + 0.11);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.018, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      osc.connect(g).connect(ambBus);
+      osc.start(t);
+      osc.stop(t + 0.13);
+    }
+  }
+
+  function scheduleBirdChirp() {
+    if (ambBirdTimer) clearTimeout(ambBirdTimer);
+    const delay = 7500 + Math.random() * 9500;
+    ambBirdTimer = setTimeout(() => {
+      playDistantBird();
+      scheduleBirdChirp();
+    }, delay);
+  }
+
+  function syncAudioMute() {
+    if (!audioCtx || !masterGain) return;
+    const now = audioCtx.currentTime;
+    const isMuted = (typeof state !== 'undefined' && state.muted);
+    masterGain.gain.cancelScheduledValues(now);
+    masterGain.gain.setTargetAtTime(isMuted ? 0.0001 : 0.52, now, isMuted ? 0.08 : 0.14);
+    updateAmbientWeather();
+    if (!isMuted && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        try { audioCtx = new AC(); initAudioGraph(audioCtx); } catch (_) { audioCtx = null; return null; }
+      }
+    }
+    if (!audioCtx) return null;
+    if (audioCtx.state === 'suspended' && !(typeof state !== 'undefined' && state.muted)) {
+      audioCtx.resume().catch(() => {});
+    }
+    if (!ambStarted) startAmbientLoop();
+    syncAudioMute();
+    if (typeof state !== 'undefined' && state.muted) return null;
+    return audioCtx;
+  }
+
+  // V75: share the existing SFX bus and mute state with the separate intro script.
+  window.phoIntroAudio75 = {
+    unlock() { try { return ensureAudio(); } catch (_) { return null; } },
+    output() { return !state.muted && audioCtx && audioCtx.state === 'running' && sfxBus ? { ac: audioCtx, bus: sfxBus } : null; },
+    muted() { return !!state.muted; },
+    status() { return audioCtx?.state || 'uninitialized'; },
+    enable() { state.muted=false; const ac=ensureAudio(); updateHUD(); saveGame(); return ac; },
+    toggleOff() { state.muted=true; window.stopIntroVoice75?.(); syncAudioMute(); updateHUD(); saveGame(); }
+
+  };
+  // Unlock AudioContext on first user gesture on mobile/desktop
+  ['pointerdown', 'touchstart', 'click'].forEach(ev => {
+    window.addEventListener(ev, () => {
+      if (!audioCtx || audioCtx.state === 'suspended' || !ambStarted) {
+        ensureAudio();
+      }
+    }, { passive: true });
+  });
+
+  function playSfx(type) {
+    if (state.muted) return;
+    const ac = ensureAudio();
+    if (!ac || !sfxBus) return;
+    const now = ac.currentTime;
+
+    if (type === 'place' || type === 'pop') {
+      // Round, soft sine "pop" when placing a building
+      const osc = ac.createOscillator();
+      const og = ac.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(445, now + 0.036);
+      osc.frequency.exponentialRampToValueAtTime(255, now + 0.105);
+      og.gain.setValueAtTime(0.0001, now);
+      og.gain.linearRampToValueAtTime(0.16, now + 0.012);
+      og.gain.exponentialRampToValueAtTime(0.0001, now + 0.115);
+      osc.connect(og).connect(sfxBus);
+      osc.start(now);
+      osc.stop(now + 0.125);
+    } else if (type === 'scratch') {
+      // Papery pencil brush "sột soạt" with cooldown to avoid buzzing
+      const ms = performance.now();
+      if (ms - lastScratchMs < 75) return;
+      lastScratchMs = ms;
+      const dur = 0.055;
+      const src = ac.createBufferSource();
+      src.buffer = getPinkNoiseBuffer(ac);
+      const offset = Math.random() * 2.8;
+      const filter = ac.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 1400 + Math.random() * 520;
+      filter.Q.value = 1.6;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.32, now + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      src.connect(filter).connect(g).connect(sfxBus);
+      src.start(now, offset, dur + 0.01);
+    } else if (type === 'ting') {
+      // Warm kalimba "ting" (occasionally 2-note soft harmony)
+      const base = KALIMBA_ROOTS[Math.floor(Math.random() * KALIMBA_ROOTS.length)];
+      const notes = Math.random() < 0.45 ? [base, base * 1.25] : [base];
+      notes.forEach((f, idx) => {
+        const t = now + idx * 0.052;
+        const osc = ac.createOscillator();
+        const over = ac.createOscillator();
+        const og = ac.createGain();
+        const ovg = ac.createGain();
+        const lp = ac.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 2600;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, t);
+        over.type = 'triangle';
+        over.frequency.setValueAtTime(f * 2, t);
+        ovg.gain.value = 0.12;
+        og.gain.setValueAtTime(0.0001, t);
+        og.gain.linearRampToValueAtTime(idx === 0 ? 0.13 : 0.095, t + 0.01);
+        og.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+        osc.connect(lp);
+        over.connect(ovg).connect(lp);
+        lp.connect(og).connect(sfxBus);
+        osc.start(t);
+        over.start(t);
+        osc.stop(t + 0.45);
+        over.stop(t + 0.45);
+      });
+    } else if (type === 'erase' || type === 'cancel') {
+      // Soft muted "bụp" + tiny papery wipe when cancelling or demolishing
+      const osc = ac.createOscillator();
+      const og = ac.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.exponentialRampToValueAtTime(74, now + 0.11);
+      og.gain.setValueAtTime(0.0001, now);
+      og.gain.linearRampToValueAtTime(0.14, now + 0.01);
+      og.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+      osc.connect(og).connect(sfxBus);
+      osc.start(now);
+      osc.stop(now + 0.13);
+
+      const dur = 0.11;
+      const src = ac.createBufferSource();
+      src.buffer = getPinkNoiseBuffer(ac);
+      const filter = ac.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 650;
+      const ng = ac.createGain();
+      ng.gain.setValueAtTime(0.0001, now);
+      ng.gain.linearRampToValueAtTime(0.22, now + 0.018);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      src.connect(filter).connect(ng).connect(sfxBus);
+      src.start(now, Math.random() * 2.5, dur + 0.01);
+    } else if (type === 'chime') {
+      // Warm major chord arpeggio for milestones/expansion
+      [523.25, 659.25, 783.99].forEach((f, idx) => {
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = f;
+        const t = now + idx * 0.065;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.095, t + 0.016);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+        osc.connect(g).connect(sfxBus);
+        osc.start(t);
+        osc.stop(t + 0.38);
+      });
+    } else if (type === 'click') {
+      // Gentle wooden "tock" for UI buttons and tool selection
+      const osc = ac.createOscillator();
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 1400;
+      const g = ac.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(640, now);
+      osc.frequency.exponentialRampToValueAtTime(210, now + 0.028);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.11, now + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.036);
+      osc.connect(lp).connect(g).connect(sfxBus);
+      osc.start(now);
+      osc.stop(now + 0.042);
+    } else if (type === 'whistle') {
+      const osc = ac.createOscillator();
+      const g = ac.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.setValueAtTime(440, now + 0.14);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.075, now + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+      osc.connect(g).connect(sfxBus);
+      osc.start(now);
+      osc.stop(now + 0.37);
+    }
+  }
+
+  // --- [HẾT 1. CONFIG & DATA] ---
+

@@ -1,0 +1,360 @@
+  function createInitialState() {
+    const grid = createEmptyGrid();
+    const underground = createEmptyUnderground();
+    const terrain = generateRiverTerrain();
+    const s = {
+      grid,
+      underground,
+      terrain,
+      shore201:{},
+      undergroundView: false,
+      tycoonState: normalizeTycoon109({}),
+      get personalWallet(){return this.tycoonState.wallet;},
+      set personalWallet(v){this.tycoonState.wallet=walletAmount108(v);},
+      get personalWalletLog(){return this.tycoonState.walletLog;},
+      set personalWalletLog(v){this.tycoonState.walletLog=walletLog108(v);},
+      money: 999999, // TODO: tắt chế độ test khi phát hành (bản thật: 800)
+      pop: 6,
+      day: 1,
+      timeOfDay: 8.5, // 0..24
+      weather: 'sunny', // sunny | cloudy | rain
+      weatherTimer: 35,
+      speed: 1, // 0 paused, 1, 2, 3
+      expandIdx: 0,
+      muted: false,
+      colorMode: true,
+    showFps: false,
+      lang: 'vi',
+      overlay: 'none', // none | happy | poll | util
+      unlocked: Object.keys(BUILDINGS), // TODO: tắt chế độ test khi phát hành (bản thật: danh sách khởi đầu theo dân số)
+      achievements: [],
+      stats: { totalBuilt: 0, totalEarned: 0, totalDemolished: 0, peakPop: 6 },
+      counts: {},
+      metrics: {
+        popCap: 6, jobs: 0, income: 0, maint: 0, net: 0,
+        powerSup: 0, powerDem: 0, waterSup: 0, waterDem: 0,
+        happiness: 75, pollution: 0, traffic: 0,
+        education: 0, health: 0,
+        rDemand: 65, cDemand: 40, iDemand: 30
+      },
+      // Runtime / UI
+      tool: 'select',
+      selectedTile: null,
+      movingFrom: null,
+      hoverTile: null,
+      pendingTile: null,
+      previewState: null,
+      pendingBuild: null,
+      metro187: {},
+      streetFixtures: [],
+       curveRoads: [], lanes237: [], tunnelOpen380:{},
+      eraseFilter: 'all',
+      pendingFixtureSide: null,
+      lastTapWorld: null,
+      pendingRot: 0,
+      pendingRotManual: false,
+      pendingRoads: [],
+      roadAnchor: null,
+      train: { active: false, x: -300, y: 16, speed: 95 },
+      cam: { x: 0, y: (MAP_SIZE - 1) * ISO_HH, zoom: 1.05 }
+    };
+
+    if(customWorld378){s.pop=0;s.metrics.popCap=0;s.stats.peakPop=0;s.cam.zoom=Math.max(worldMinZoom378,Math.min(1.05,innerWidth/(MAP_SIZE*68),innerHeight/(MAP_SIZE*34)));return s;}
+    // Place a cozy starter town inside the center 12x12 area
+    const c = Math.floor(MAP_SIZE / 2);
+    s.grid[c][c - 2] = { type: 'road', builtAt: 0 };
+    s.grid[c][c - 1] = { type: 'road', builtAt: 0 };
+    s.grid[c][c] = { type: 'road', builtAt: 0 };
+    s.grid[c][c + 1] = { type: 'road', builtAt: 0 };
+    s.grid[c - 1][c - 1] = { type: 'house', builtAt: 0 };
+    s.grid[c - 1][c] = { type: 'park', builtAt: 0,w:1,h:1,variant:-1 };
+    s.grid[c + 1][c] = { type: 'house', builtAt: 0 };
+    s.grid[c + 1][c - 2] = { type: 'commercial', builtAt: 0 };
+    s.grid[c - 2][c + 2] = { type: 'power_plant', builtAt: 0, w: 2, h: 2, variant:0 };
+    s.grid[c - 2][c + 3] = { partOf: { x: c + 2, y: c - 2 }, type: 'power_plant' };
+    s.grid[c - 1][c + 2] = { partOf: { x: c + 2, y: c - 2 }, type: 'power_plant' };
+    s.grid[c - 1][c + 3] = { partOf: { x: c + 2, y: c - 2 }, type: 'power_plant' };
+    s.grid[c + 2][c + 2] = { type: 'water_tower', builtAt: 0, w:2,h:2,variant:0 };
+    for(let j=0;j<2;j++)for(let i=0;i<2;i++)if(i||j)s.grid[c+2+j][c+2+i]={partOf:{x:c+2,y:c+2},type:'water_tower'};
+    // Starter underground power line & water pipe connecting both utilities to the main road
+    for (let r = c - 2; r <= c + 2; r++) {
+      s.underground[r][c + 2].power = true;
+      s.underground[r][c + 2].water = true;
+    }
+    s.underground[c][c + 1].power = true;
+    s.underground[c][c + 1].water = true;
+    return s;
+  }
+
+  let shadowCityRevision39=0;
+  let state = createInitialState();
+  let citizens = [];
+  let vehicles = [];
+  let particles = [];
+  let popups = [];
+  let rainDrops = [];
+  let clouds = [];
+
+  for (let i = 0; i < 6; i++) {
+    clouds.push({ x: Math.random() * 1400, y: 50 + Math.random() * 480, w: 65 + Math.random() * 65, spd: 8 + Math.random() * 10, seed: i * 17 });
+  }
+  const _rainCount = (matchMedia('(pointer:coarse)').matches || (window.devicePixelRatio || 1) >= 2) ? 32 : 56;
+  for (let i = 0; i < _rainCount; i++) {
+    rainDrops.push({ x: Math.random(), y: Math.random(), len: 10 + Math.random() * 14, spd: 0.9 + Math.random() * 0.6 });
+  }
+
+  function getActiveBounds() {
+    // v106: Full map unlocked (keeps expandIdx untouched in localStorage for save compatibility)
+    return { min: 0, max: MAP_SIZE - 1, size: MAP_SIZE };
+  }
+
+  function isInBounds(tx, ty) {
+    if (!Number.isFinite(tx)||!Number.isFinite(ty)||tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) return false;
+    const b = getActiveBounds();
+    return tx >= b.min && tx <= b.max && ty >= b.min && ty <= b.max;
+  }
+
+  // M505: city save journal. Keep the legacy key for the menu and old saves.
+  let cityDb505=null, cityReady505=false, cityBlocked505=false, cityWarn505=false;
+  let cityLocal511=null,cityDbRaw511=null,cityStamp511=0,cityWriter511=Math.random().toString(36).slice(2)+Date.now();
+  // M513: keep existing per-world identity, never derive a save key from build version.
+  let recovery513=[],recoveryReason513='',cityReset513=false;
+  function parseCity513(raw){try{const d=JSON.parse(raw);return Array.isArray(d?.grid)&&d.grid.length===MAP_SIZE&&d.grid.every(row=>Array.isArray(row)&&row.length===MAP_SIZE)?d:null;}catch(_){return null;}}
+  function hasWorks513(d){return !!d&&(d.grid.some(row=>row.some(Boolean))||d.lanes237?.length>0||d.curveRoads?.length>0||Object.keys(d.metro187||{}).length>0||d.streetFixtures?.some(f=>f.kind!=='forest'));}
+  function recoveryPanel513(reason){
+    if(document.getElementById('city-recovery513'))return;
+    const panel=document.createElement('div');panel.id='city-recovery513';panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');
+    panel.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#263d36;display:flex;align-items:center;justify-content:center;padding:16px;color:#493f32;font:15px system-ui;overflow:auto;touch-action:pan-y';
+    const box=document.createElement('div');box.style.cssText='background:#fff2d9;border-radius:14px;padding:20px;max-width:440px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 8px 30px #0005';panel.append(box);
+    const title=document.createElement('h2');title.textContent='Khôi phục thành phố · M513';box.append(title);
+    const p=document.createElement('p');p.textContent=reason+' Không ghi đè bản lưu cũ.';box.append(p);
+    function button(label,action){const b=document.createElement('button');b.textContent=label;b.style.cssText='display:block;width:100%;padding:12px;margin:8px 0;border:1px solid #a79678;border-radius:8px;background:#f8e1b9;color:#493f32;font:inherit';b.onclick=action;box.append(b);}
+    for(const item of recovery513){const d=item.d,stamp=Number(d.savedAt505)||0;const roads=(d.lanes237?.length||0)+(d.curveRoads?.length||0);button(item.label+' · '+roads+' đoạn đường · '+(stamp?new Date(stamp).toLocaleString():'bản cũ'),()=>{const u=new URL(location.href);u.searchParams.set('recover',item.id);u.searchParams.set('resume','1');location.replace(u.href);});}
+    button('Thử tải lại',()=>location.reload());button('Về danh sách thành phố',()=>location.replace(new URL('menu.html',location.href).href));
+    document.body.append(panel);
+  }
+  function blockCity511(){cityBlocked505=true;warnSave505('Map này đã được lưu từ tab khác. Đã khóa ghi đè; hãy tải lại để tiếp tục.');}
+  function checkCity511(){try{if(localStorage.getItem(SAVE_KEY)!==cityLocal511){blockCity511();return false;}}catch(e){}return !cityBlocked505;}
+  window.addEventListener('storage',e=>{if(cityReady505&&(e.key===SAVE_KEY||e.key===null))checkCity511();});
+  function warnSave505(msg){
+    console.warn('[M505]',msg);
+    if(cityWarn505)return;cityWarn505=true;
+    const el=document.createElement('div');
+    el.setAttribute('role','alert');el.style.cssText='position:fixed;top:75px;left:50%;transform:translateX(-50%);z-index:99999;background:#873b2d;color:white;padding:10px;border-radius:8px;max-width:85vw;font:13px sans-serif';
+    el.textContent=msg;document.body.append(el);setTimeout(()=>{el.remove();cityWarn505=false;},8000);
+  }
+  function openCity505(){
+    return new Promise(resolve=>{
+      let done=false;const finish=v=>{if(!done){done=true;clearTimeout(timer);resolve(v);}};
+      const timer=setTimeout(()=>finish(null),8000);
+      try{const r=indexedDB.open('phonho_city_storage',1);
+        r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('cities'))r.result.createObjectStore('cities');};
+        r.onsuccess=()=>{if(done){r.result.close();return;}finish(r.result);};
+        r.onerror=r.onblocked=()=>finish(null);
+      }catch(e){finish(null);}
+    });
+  }
+  function readCity505(key=SAVE_KEY){
+    return new Promise((resolve,reject)=>{
+      if(!cityDb505){resolve(null);return;}
+      const timer=setTimeout(()=>reject(Error('save read timeout')),8000);
+      try{const r=cityDb505.transaction('cities').objectStore('cities').get(key);
+        r.onsuccess=()=>{clearTimeout(timer);resolve(r.result||null);};
+        r.onerror=()=>{clearTimeout(timer);reject(r.error);};
+      }catch(e){clearTimeout(timer);reject(e);}
+    });
+  }
+  function writeCity505(raw,localOK){
+    if(!cityDb505){if(!localOK)warnSave505('Không lưu được thành phố: bộ nhớ đầy hoặc bị chặn.');return;}
+    try{
+      const tx=cityDb505.transaction('cities','readwrite'),store=tx.objectStore('cities'),r=store.get(SAVE_KEY);
+      r.onsuccess=()=>{const old=r.result;if((old?.raw||null)!==cityDbRaw511&&old?.writer!==cityWriter511){blockCity511();tx.abort();return;}if(old?.raw&&old.raw!==raw){const previous=parseCity513(old.raw),next=parseCity513(raw);if(hasWorks513(previous)&&(!hasWorks513(next)||!old.writer))store.put(old,SAVE_KEY+'::lastBuilt');const prev=store.get(SAVE_KEY+'::backup');prev.onsuccess=()=>{if(prev.result?.raw&&prev.result.raw!==old.raw)store.put(prev.result,SAVE_KEY+'::backup2');store.put(old,SAVE_KEY+'::backup');};}store.put({raw,writer:cityWriter511},SAVE_KEY);};
+      tx.oncomplete=()=>{cityDbRaw511=raw;try{if(!cityBlocked505)localStorage.setItem('ckeem_last_save_key',SAVE_KEY);}catch(_){}if(!localOK&&!cityBlocked505){try{if(localStorage.getItem(SAVE_KEY)!==cityLocal511){blockCity511();return;}if(cityLocal511===null||JSON.parse(cityLocal511)?.idb505){const marker=JSON.stringify({idb505:true,savedAt505:JSON.parse(raw).savedAt505});localStorage.setItem(SAVE_KEY,marker);cityLocal511=marker;}}catch(e){warnSave505('Đã lưu thành phố nhưng không cập nhật được danh sách map.');}}};
+      tx.onabort=tx.onerror=()=>{if(!localOK)warnSave505('Không lưu được thành phố. Đừng đóng game!');};
+    }catch(e){if(!localOK)warnSave505('Không lưu được thành phố. Đừng đóng game!');}
+  }
+  function resetCity505(){
+    if(!checkCity511())return false;
+    try{localStorage.removeItem(SAVE_KEY);cityLocal511=null;}catch(e){warnSave505('Không xóa được bản lưu cũ.');return false;}
+    if(cityDb505)try{const tx=cityDb505.transaction('cities','readwrite');const store=tx.objectStore('cities'),r=store.get(SAVE_KEY);r.onsuccess=()=>{if(r.result?.raw)store.put(r.result,SAVE_KEY+'::resetBackup');store.delete(SAVE_KEY);};}catch(e){warnSave505('Không xóa được bản lưu cũ.');return false;}
+    cityDbRaw511=null;cityReset513=true;return true;
+  }
+  async function restoreCity505(){
+    let local=null,db=null,localFailed=false;
+    try{local=localStorage.getItem(SAVE_KEY);}catch(e){localFailed=true;}
+    cityLocal511=local;cityDb505=await openCity505();
+    try{db=await readCity505();}catch(e){cityBlocked505=true;recoveryReason513='Không đọc được kho lưu IndexedDB.';return false;}
+    cityDbRaw511=db?.raw||null;
+    const candidates=[],seen=new Set();
+    const add=(id,label,raw,primary=false)=>{if(!raw||seen.has(raw))return;const d=parseCity513(raw);if(!d)return;seen.add(raw);candidates.push({id,label,raw,d,primary});};
+    add('local','Bản lưu trình duyệt',local,true);add('db','Bản lưu IndexedDB',db?.raw,true);
+    const backupKeys=['::backup','::backup2','::lastBuilt','::resetBackup'];
+    let backupFailed=false;
+    if(cityDb505){const reads=await Promise.allSettled(backupKeys.map(s=>readCity505(SAVE_KEY+s)));reads.forEach((r,i)=>{if(r.status==='fulfilled')add('db'+i,'Bản dự phòng '+(i+1),r.value?.raw);else backupFailed=true;});}
+    try{for(const [i,k] of ['phoNho_v418_backup_'+SAVE_KEY,SAVE_KEY+'_before466',SAVE_KEY+'_before_v161',SAVE_KEY+'_before513Recovery',...['_test449','_test448','_test448river','_test447river','_test447','_test446zoom','_test446','_test445','_test444','_test443'].map(s=>SAVE_KEY+s)].entries())add('local'+i,'Bản lưu cũ '+(i+1),localStorage.getItem(k));}catch(e){localFailed=true;}
+    if(!checkCity511()){recoveryReason513='Map đã thay đổi trong tab khác.';return false;}
+    candidates.sort((a,b)=>(Number(b.d.savedAt505)||0)-(Number(a.d.savedAt505)||0));
+    cityStamp511=Math.max(0,...candidates.map(x=>Number(x.d.savedAt505)||0));
+    recovery513=candidates.filter(x=>hasWorks513(x.d)).slice(0,8);
+    const params=new URLSearchParams(location.search),requested=params.get('recover');
+    const primary=candidates.filter(x=>x.primary),top=primary[0];
+    // Explicit recovery on the existing city URL: use the newest usable built snapshot.
+    // Never cross SAVE_KEY/world identity or choose a blank snapshot in auto recovery.
+    if(requested){
+      const withRoads=x=>(Array.isArray(x.d.lanes237)&&x.d.lanes237.length>0)||(Array.isArray(x.d.curveRoads)&&x.d.curveRoads.length>0)||x.d.grid.some(row=>row.some(c=>c&&['road','avenue','one_way','roundabout','highway'].includes(c.type)));
+      const chosen=requested==='auto'?(recovery513.find(withRoads)||recovery513[0]):candidates.find(x=>x.id===requested);
+      if(chosen&&cityDb505&&!localFailed&&!backupFailed&&loadGame(chosen.raw)){if(requested==='auto'&&(!hasWorks513({grid:state.grid,lanes237:state.lanes237,curveRoads:state.curveRoads,metro187:state.metro187,streetFixtures:state.streetFixtures})||(withRoads(chosen)&&!withRoads({d:{grid:state.grid,lanes237:state.lanes237,curveRoads:state.curveRoads}})))){cityBlocked505=true;recoveryReason513='Bản khôi phục không giữ được công trình hoặc đường; đã khóa ghi đè.';return false;}cityReset513=false;try{if(local&&local!==chosen.raw&&!localStorage.getItem(SAVE_KEY+'_before513Recovery'))localStorage.setItem(SAVE_KEY+'_before513Recovery',local);}catch(_){}const u=new URL(location.href);u.searchParams.delete('recover');history.replaceState(null,'',u.href);return true;}
+      cityBlocked505=true;recoveryReason513='Không mở được bản dự phòng đã chọn.';return false;
+    }
+    // Do not silently replace a built city with a newer empty save. Ask the player.
+    if(top&&!hasWorks513(top.d)&&recovery513.length&&!top.d.emptyConfirmed513){
+      cityBlocked505=true;recoveryReason513='Bản mới nhất trống nhưng tìm thấy thành phố đã xây.';return false;
+    }
+    if(top&&cityDb505&&!localFailed&&!backupFailed&&loadGame(top.raw)){cityReset513=!!top.d.emptyConfirmed513;return true;}
+    if(!top&&recovery513.length){cityBlocked505=true;recoveryReason513='Bản chính thiếu hoặc lỗi; tìm thấy bản dự phòng.';return false;}
+    let otherCity=false;try{const last=localStorage.getItem('ckeem_last_save_key');otherCity=!!last&&last!==SAVE_KEY;}catch(_){}
+    if(!top&&!local&&!db&&otherCity&&params.get('newCity')!=='1'){cityBlocked505=true;recoveryReason513='Link này không khớp với thành phố lưu gần nhất. Chọn đúng map trong danh sách.';return false;}
+    if(top||local||db||!cityDb505||localFailed||backupFailed||params.get('resume')==='1'){
+      cityBlocked505=true;recoveryReason513='Không thể tải an toàn thành phố đã lưu.';return false;
+    }
+    return false;
+  }
+  function saveGame() {
+    if(!cityReady505||!checkCity511()){pendingSave56=0;return false;}
+    const p56=mark56();
+    try {
+      const payload = {
+        savedAt505:cityStamp511=Math.max(Date.now(),cityStamp511+1), cityId513:SAVE_KEY, emptyConfirmed513:cityReset513, relief466, mapSize:MAP_SIZE, terrainPreset:customWorld378?worldTerrain378:'legacy',
+        ...(isMountainWorld379?{mountain379:{seed:mountainSeed379,density:mountainDensity379,height:mountainHeight379,rough:mountainRough379,trees:mountainTrees379}}:{}),
+        grid: state.grid,
+        curveRoads: state.curveRoads || [], lanes237: state.lanes237, tunnelOpen380:state.tunnelOpen380||{},
+        allocatedBudget: state.allocatedBudget || {},
+        rollingBlackoutPct: blackoutPct106(state.rollingBlackoutPct),
+        personalWallet: walletAmount108(state.personalWallet),
+        personalWalletLog: walletLog108(state.personalWalletLog),
+        tycoonState: state.tycoonState,
+        metro187: state.metro187, streetFixtures: state.streetFixtures || [],
+        underground: state.underground,
+        terrain: state.terrain,
+        shore201:state.shore201||{},
+        money: state.money,
+        pop: state.pop,
+        day: state.day,
+        timeOfDay: state.timeOfDay,
+        weather: state.weather,
+        expandIdx: state.expandIdx,
+        muted: state.muted,
+        colorMode: true,
+      showFps: !!state.showFps,
+        lang: state.lang,
+        unlocked: state.unlocked,
+        achievements: state.achievements,
+        stats: state.stats,
+        cam: state.cam
+      };
+      if(hasWorks513(payload)){cityReset513=false;payload.emptyConfirmed513=false;}const raw=JSON.stringify(payload);let localOK=false;
+      try{localStorage.setItem(SAVE_KEY,raw);cityLocal511=raw;localOK=true;}catch(e){console.warn('[M505] local save',e);}
+      writeCity505(raw,localOK);if(localOK){try{localStorage.setItem('ckeem_last_save_key',SAVE_KEY);}catch(_){}}return localOK;
+    } catch (e) { warnSave505('Không thể tạo dữ liệu lưu thành phố.');console.error(e); }
+    finally {pendingSave56=0;add56('save',p56);}
+  }
+
+  function normalizeFixtures46(arr){
+    return Array.isArray(arr)?arr.filter(f=>f&&Number.isInteger(f.tx)&&Number.isInteger(f.ty)&&f.tx>=0&&f.ty>=0&&f.tx<MAP_SIZE&&f.ty<MAP_SIZE&&(isStreetFixture(f.kind)||f.kind==='forest'&&['NE','NW','SE','SW'].includes(f.side))).map(f=>({...f,side:['NE','NW','SE','SW'].includes(f.side)?f.side:null,...(f.kind==='forest'?{offset:Math.max(-.43,Math.min(.43,Number(f.offset)||0)),variant:treeVariant162(f,f.tx,f.ty)}:{})})):[];
+  }
+  // V161: retired commercial placeholders were accidentally reintroduced by the benchmark.
+  const retiredCommercial161=new Set(['office_tower','skyscraper','supermarket']);
+  function purgeRetiredCommercial161(grid){
+    let origins=0,tiles=0;
+    for(const row of grid){if(!Array.isArray(row))continue;for(let x=0;x<row.length;x++){
+      const c=row[x];if(!c||!retiredCommercial161.has(c.type))continue;
+      if(!c.partOf)origins++;row[x]=null;tiles++;
+    }}
+    return {origins,tiles};
+  }
+  function loadGame(raw) {
+    try {
+      if (!raw) return false;
+      const d = JSON.parse(raw);
+      if (!d || !Array.isArray(d.grid) || d.grid.length !== MAP_SIZE) return false;
+      // Keep a separate one-time copy of the original production save before V418 migration.
+      try { const key='phoNho_v418_backup_'+SAVE_KEY; if(!localStorage.getItem(key))localStorage.setItem(key,raw); } catch(_) {}
+      // Preserve the original save once, before removing retired buildings. No currency or terrain edits.
+      if(d.grid.some(row=>Array.isArray(row)&&row.some(c=>c&&retiredCommercial161.has(c.type)))){
+        try{const backup=SAVE_KEY+'_before_v161';if(!localStorage.getItem(backup))localStorage.setItem(backup,raw);}catch(_){}
+        purgeRetiredCommercial161(d.grid);
+      }
+      state.grid = d.grid;
+      if(!isMountainWorld379)install466(d.relief466);
+      state.curveRoads=curveNormalize215(d.curveRoads);
+      state.lanes237=lanes237.restoreMerge519(lanes237.normalize(d.lanes237));state.tunnelOpen380=lanes237.cleanTunnelSave380(d.tunnelOpen380);lanes237.reset();
+      for(const row of state.grid)for(const c of row||[])if(c?.type==='park'&&!c.partOf&&(!c.w||!c.h||c.w===1&&c.h===1)){c.w=1;c.h=1;c.variant=-1;}
+      state.allocatedBudget = cleanBudget89(d.allocatedBudget);
+      state.rollingBlackoutPct=blackoutPct106(d.rollingBlackoutPct);
+      state.tycoonState=normalizeTycoon109(d);
+      migrateUtilities69(state.grid);migrateBank145(state.grid);
+      state.metro187 = d.metro187 || {};
+      state.streetFixtures = normalizeFixtures46(d.streetFixtures);
+      // Fallback an toàn cho file save cũ từng chứa các loại đường đã lược bỏ khỏi menu
+      const _removedRoads = new Set(['avenue', 'one_way', 'roundabout', 'traffic_light', 'highway']);
+      for (let ly = 0; ly < MAP_SIZE; ly++) {
+        for (let lx = 0; lx < MAP_SIZE; lx++) {
+          const cell = state.grid[ly]?.[lx];
+          if (cell && _removedRoads.has(cell.type)) cell.type = 'road';
+          if (cell && cell.type === 'clinic') cell.type = 'health_station';
+        }
+      }
+      state.terrain = (Array.isArray(d.terrain) && d.terrain.length === MAP_SIZE) ? d.terrain : generateRiverTerrain();
+      state.shore201=d.shore201&&typeof d.shore201==='object'&&!Array.isArray(d.shore201)?d.shore201:{};
+      if (Array.isArray(d.underground) && d.underground.length === MAP_SIZE) {
+        state.underground = d.underground;
+      } else {
+        state.underground = createEmptyUnderground();
+        // Auto-connect existing power plants and water towers to nearest road on legacy saves
+        for (let y = 0; y < MAP_SIZE; y++) {
+          for (let x = 0; x < MAP_SIZE; x++) {
+            const t = state.grid[y][x]?.type;
+            if (t === 'power_plant' || t === 'water_tower') {
+              let best = null, bd = 999;
+              for (let ry = 0; ry < MAP_SIZE; ry++) {
+                for (let rx = 0; rx < MAP_SIZE; rx++) {
+                  if (state.grid[ry][rx]?.type === 'road') {
+                    const dd = Math.abs(rx - x) + Math.abs(ry - y);
+                    if (dd < bd) { bd = dd; best = { x: rx, y: ry }; }
+                  }
+                }
+              }
+              if (best) {
+                let cx = x, cy = y;
+                while (cx !== best.x) { state.underground[cy][cx][t === 'power_plant' ? 'power' : 'water'] = true; cx += Math.sign(best.x - cx); }
+                while (cy !== best.y) { state.underground[cy][cx][t === 'power_plant' ? 'power' : 'water'] = true; cy += Math.sign(best.y - cy); }
+                state.underground[best.y][best.x][t === 'power_plant' ? 'power' : 'water'] = true;
+              }
+            }
+          }
+        }
+      }
+      state.money = typeof d.money === 'number' ? d.money : 950;
+      state.pop = typeof d.pop === 'number' ? d.pop : 6;
+      state.day = typeof d.day === 'number' ? d.day : 1;
+      state.timeOfDay = typeof d.timeOfDay === 'number' ? d.timeOfDay : 8.5;
+      state.weather = ['sunny', 'cloudy', 'rain'].includes(d.weather) ? d.weather : 'sunny';
+      state.expandIdx = Math.max(0, Math.min(EXPAND_STEPS.length - 1, d.expandIdx || 0));
+      state.muted = Boolean(d.muted);
+      state.colorMode = typeof d.colorMode === 'boolean' ? d.colorMode : true;
+      state.showFps = !!d.showFps;
+      invalidateRoadMaskCache();
+      clearBuildingSpriteCache();
+      state.lang = (d.lang === 'vi' || d.lang === 'en') ? d.lang : 'en';
+      state.unlocked = Object.keys(BUILDINGS); // TODO: tắt chế độ test khi phát hành (bản thật: Array.isArray(d.unlocked) ? d.unlocked : state.unlocked)
+      state.achievements = Array.isArray(d.achievements) ? d.achievements : [];
+      state.stats = Object.assign(state.stats, d.stats || {});
+      if (d.cam && typeof d.cam.zoom === 'number') {
+        state.cam = { x: d.cam.x, y: d.cam.y, zoom: Math.max(worldMinZoom378, Math.min(2.2, d.cam.zoom)) };
+      }
+      return true;
+    } catch (e) { console.error('[M505] load',e);return false; }
+  }
+
+  // --- [HẾT 2. STATE & SAVE] ---
+

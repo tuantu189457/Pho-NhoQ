@@ -1,0 +1,415 @@
+  // =========================================================================
+  // === [2. STATE & SAVE] ===
+  // Trạng thái game, khởi tạo phố mẫu và lưu/tải localStorage
+  // =========================================================================
+  /* =====================================================================
+     4. GAME STATE & PERSISTENCE
+     ===================================================================== */
+  function createEmptyGrid() {
+    const g = [];
+    for (let y = 0; y < MAP_SIZE; y++) {
+      const row = [];
+      for (let x = 0; x < MAP_SIZE; x++) row.push(null);
+      g.push(row);
+    }
+    return g;
+  }
+
+  function generateRiverTerrain() {
+    const t = Array.from({ length: MAP_SIZE }, () => Array(MAP_SIZE).fill('land'));
+    if(customWorld378&&worldTerrain378!=='river')return t;
+    // Winding river on the left/west side of the starter town so starter town stays completely on dry land!
+    for (let y = 0; y < MAP_SIZE; y++) {
+      const center = Math.round((customWorld378?MAP_SIZE*11/32:11) + Math.sin(y * 0.24) * 2.2 + Math.cos(y * 0.11) * 1.1);
+      for (let dx = 0; dx < 2; dx++) {
+        const x = center + dx;
+        if (x >= 0 && x < MAP_SIZE) t[y][x] = 'water';
+      }
+    }
+    return t;
+  }
+
+  function isWaterTile(tx, ty) {
+    return tx >= 0 && ty >= 0 && tx < MAP_SIZE && ty < MAP_SIZE && state.terrain?.[ty]?.[tx] === 'water';
+  }
+
+  // Water occupies the same terrain cells used by bridges and pumps.
+  // 1..4 quarter disks, 5..8 complementary cuts, 9..12 diagonals.
+  // Corner order NW, NE, SE, SW in plan. Bits N/E/S/W indicate wet edges.
+  const dirs201=[[0,-1],[1,0],[0,1],[-1,0]];
+  const shore201={atlas:new Map(),wet:new Map(),banks:new Map(),ref:null,shoreRef:null,canvas:null,nightCanvas:null,revision:0};
+  const tool201=t=>t==='pond201'||t==='shovel201';
+  const edges201=s=>s?[9,3,6,12][(s-1)%4]:15;
+  function shape201(x,y){
+    if(!isWaterTile(x,y))return -1;
+    const s=state.shore201?.[y*MAP_SIZE+x];
+    return Number.isInteger(s)&&s>0&&s<=12?s:0;
+  }
+  // V203: all curves use a circle in tile space, projected by the same
+  // 2:1 affine transform as roads. Water coverage and bank artwork are separate
+  // so a neighbouring wet tile cannot paint over the shared shoreline.
+  function sprite201(s,mask,color){
+    const make=()=>{const c=document.createElement('canvas');c.width=76;c.height=42;return c;};
+    const base=make(),bank=make(),g=base.getContext('2d'),b=bank.getContext('2d');
+    const corners=[[0,-17],[34,0],[0,17],[-34,0]],k=s?(s-1)%4:0;
+    const A=corners[k],B=corners[(k+1)%4],D=corners[(k+3)%4],arc=[B];
+    if(s&&s<=8){
+      const o=s<=4?A:corners[(k+2)%4];
+      // 32 samples, baked only once: exact projected quarter circle endpoints.
+      for(let i=1;i<32;i++){
+        const t=i*Math.PI/64,c=Math.cos(t),v=Math.sin(t);
+        arc.push([o[0]+(B[0]-o[0])*c+(D[0]-o[0])*v,
+                  o[1]+(B[1]-o[1])*c+(D[1]-o[1])*v]);
+      }
+    }
+    arc.push(D);
+    const outline=s?[A,...arc]:corners;
+    function path(ctx,pts,close=false){
+      ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);
+      for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);
+      if(close)ctx.closePath();
+    }
+    for(const ctx of [g,b]){ctx.translate(38,21);ctx.lineJoin='round';ctx.lineCap='round';}
+    const water=color?themePaint420('water','#8EB9C2'):'#C9D2D4';
+    path(g,outline,true);g.fillStyle=water;g.fill();
+    // Small opaque overlap at joins: the bank is painted AFTER every water fill.
+    g.strokeStyle=water;g.lineWidth=1.65;g.stroke();
+    // Quiet, low-contrast, static ripples. No pattern computation during render.
+    // Main composite adds sparse seeded accents only to complete wet tiles.
+    const parts=s?[
+      {pts:[A,B],on:!!(mask&(1<<k))},
+      {pts:arc,on:true},
+      {pts:[D,A],on:!!(mask&(1<<((k+3)%4)))}
+    ]:corners.map((p,i)=>({pts:[p,corners[(i+1)%4]],on:!!(mask&(1<<i))}));
+    // Merge connected segments into a single stroke; round joins only at true corners.
+    const runs=[];let run=null;
+    const first=parts.findIndex(p=>!p.on);
+    const closed=first<0;
+    for(let j=0;j<parts.length;j++){
+      const q=parts[(closed?j:first+1+j)%parts.length];
+      if(!q.on){run=null;continue;}
+      if(!run){run=q.pts.slice();runs.push(run);}
+      else run.push(...q.pts.slice(1));
+    }
+    if(!runs.length)return {base,bank};
+    // V447: natural banks, baked in the existing shore atlas (no new frame work).
+    // Use the same terrain mask, including manually edited quarter curves.
+    const palette447=color?
+      {deep:'#80ADB4',shallow:'#A5C6BE',wet:'#B8B69A',sand:'#D6C29B',light:'#E5D4AE',stone:'#9A927D',grass:'#81936A'}:
+      {deep:'#B2BDBF',shallow:'#C4CCCA',wet:'#B8B8AE',sand:'#D0CFC4',light:'#E0DFD5',stone:'#9B9C95',grass:'#929B8D'};
+    const hash447=n=>{let h=Math.imul(n+1,0x45d9f3b);h=Math.imul(h^(h>>>16),0x45d9f3b);return ((h^(h>>>16))>>>0)/4294967296;};
+    const strokes447=(pts,width,paint,close=false)=>{
+      path(b,pts,close);b.lineWidth=width;b.strokeStyle=paint;b.stroke();
+    };
+    // Wavy inner contour: endpoints remain fixed for seamless adjacent tiles.
+    // Short segments in the original curved shore already have smooth geometry.
+    function beach447(pts,seed){
+      const out=[pts[0]];
+      for(let i=1;i<pts.length;i++){
+        const a=pts[i-1],z=pts[i],dx=z[0]-a[0],dy=z[1]-a[1],len=Math.hypot(dx,dy);
+        if(len>10){
+          const amp=.7+1.65*hash447(seed+i*17);
+          for(let n=1;n<6;n++){
+            const t=n/6,off=Math.sin(Math.PI*t)*amp*(.8+.2*Math.sin(t*Math.PI*3));
+            out.push([a[0]+dx*t-dy/len*off,a[1]+dy*t+dx/len*off]);
+          }
+        }
+        out.push(z);
+      }
+      return out;
+    }
+    b.save();path(b,outline,true);b.clip();
+    for(let r=0;r<runs.length;r++){
+      const pts=runs[r],curve=beach447(pts,s*97+mask*13+r*71);
+      // Deep water -> shallow turquoise -> submerged sand.
+      strokes447(curve,19,palette447.deep,closed);
+      strokes447(curve,14,palette447.shallow,closed);
+      strokes447(curve,9.5,palette447.wet,closed);
+      strokes447(curve,7.3,palette447.sand,closed);
+      // A broken glint in shallow water, not a hard concrete outline.
+      for(let i=1;i<pts.length;i++){
+        const a=pts[i-1],z=pts[i],dx=z[0]-a[0],dy=z[1]-a[1],len=Math.hypot(dx,dy);
+        if(len<12||hash447(s*97+mask*31+i+r*11)<.42)continue;
+        const t=.28+hash447(i+r*7+mask)*.2,nx=-dy/len,ny=dx/len;
+        b.beginPath();b.moveTo(a[0]+dx*t+nx*8,a[1]+dy*t+ny*8);
+        b.lineTo(a[0]+dx*(t+.18)+nx*8,a[1]+dy*(t+.18)+ny*8);
+        b.lineWidth=.65;b.strokeStyle=color?'rgba(236,249,230,.43)':'rgba(255,255,255,.32)';b.stroke();
+      }
+    }
+    b.restore();
+    for(let r=0;r<runs.length;r++){
+      const pts=runs[r];
+      // A narrow dry sand shelf extends onto land. Existing 4px sprite padding
+      // is sufficient; wider shallow bands are clipped inward above.
+      strokes447(pts,6.5,palette447.sand,closed);
+      strokes447(pts,2.1,palette447.light,closed);
+      let distance=0,nextDot=3+hash447(s*29+mask*17+r)*4,dot=0;
+      for(let i=1;i<pts.length;i++){
+        const a=pts[i-1],z=pts[i],dx=z[0]-a[0],dy=z[1]-a[1],len=Math.hypot(dx,dy);
+        if(len<1e-5)continue;
+        const nx=-dy/len,ny=dx/len;
+        while(nextDot<distance+len-1){
+          const t=(nextDot-distance)/len;
+          if(t>=0){
+            const k=s*137+mask*53+r*29+dot*7,h=hash447(k);
+            const off=(hash447(k+2)-.42)*3.2;
+            const x=a[0]+dx*t+nx*off,y=a[1]+dy*t+ny*off;
+            b.fillStyle=h<.6?palette447.stone:palette447.light;
+            b.beginPath();b.ellipse(x,y,.45+h*.7,.32+h*.29,.16,0,Math.PI*2);b.fill();
+            if(h>.78){
+              const gx=a[0]+dx*t-nx*1.5,gy=a[1]+dy*t-ny*1.5;
+              b.strokeStyle=palette447.grass;b.lineWidth=.65;b.beginPath();
+              b.moveTo(gx,gy);b.lineTo(gx-.8,gy-1.8);b.moveTo(gx+.6,gy);b.lineTo(gx+1.1,gy-2.2);b.stroke();
+            }
+          }
+          dot++;nextDot+=5+hash447(s*101+mask*41+r*23+dot)*5;
+        }
+        distance+=len;
+      }
+    }
+    return {base,bank};
+  }
+  function initWater201(){
+    if(shore201.atlas.size)return;
+    for(const color of [0,1])for(let s=0;s<=12;s++)for(let mask=0;mask<16;mask++){
+      if(!(mask&~edges201(s)))shore201.atlas.set(color*256+s*16+mask,sprite201(s,mask,color));
+    }
+  }
+
+  // V448: render the generated river as a single C1-continuous spline in plan coordinates.
+  // The terrain grid remains authoritative for placement and bridge logic.
+  function riverPlan448(){
+    const N=MAP_SIZE,origin=customWorld378?N*11/32:11;
+    if(customWorld378&&worldTerrain378!=='river')return null;
+    const center=y=>origin+.5+Math.sin(y*.24)*2.2+Math.cos(y*.11)*1.1;
+    const slope=y=>.528*Math.cos(y*.24)-.121*Math.sin(y*.11);
+    for(let y=0;y<N;y++){
+      const x0=Math.round(center(y)-.5);
+      if(x0<0||x0+1>=N)return null;
+      for(let x=0;x<N;x++){
+        const wet=state.terrain?.[y]?.[x]==='water';
+        // Preserve player-edited shore geometry and any nonstandard water map.
+        if(wet!==(x===x0||x===x0+1)||wet&&shape201(x,y)!==0)return null;
+      }
+    }
+    return {center,slope};
+  }
+  function paintRiver448(g,cache,ox,oy,cm,plan){
+    if(!plan)return false;
+    const {center,slope}=plan,N=MAP_SIZE,lo=-.5,hi=N-.5;
+    const sides=[-1,1].map(k=>{
+      const p=new Path2D();p.moveTo(center(lo)+k,lo);
+      for(let a=lo;a<hi-1e-8;){
+        const b=Math.min(hi,a+1),d=(b-a)/3;
+        p.bezierCurveTo(center(a)+k+slope(a)*d,a+d,center(b)+k-slope(b)*d,b-d,center(b)+k,b);a=b;
+      }
+      return p;
+    });
+    const body=new Path2D();body.moveTo(center(lo)-1,lo);
+    for(let a=lo;a<hi-1e-8;){
+      const b=Math.min(hi,a+1),d=(b-a)/3;
+      body.bezierCurveTo(center(a)-1+slope(a)*d,a+d,center(b)-1-slope(b)*d,b-d,center(b)-1,b);a=b;
+    }
+    body.lineTo(center(hi)+1,hi);
+    for(let a=hi;a>lo+1e-8;){
+      const b=Math.max(lo,a-1),d=(a-b)/3;
+      body.bezierCurveTo(center(a)+1-slope(a)*d,a-d,center(b)+1+slope(b)*d,b+d,center(b)+1,b);a=b;
+    }
+    body.closePath();
+    g.save();g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cache.canvas.width,cache.canvas.height);
+    const sx=cache.canvas.width/(2*ox),sy=cache.canvas.height/(N*34+8);
+    g.setTransform(34*sx,17*sy,-34*sx,17*sy,ox*sx,oy*sy);g.lineJoin='round';g.lineCap='round';
+    const stroke=(w,c)=>{g.lineWidth=w;g.strokeStyle=c;for(const p of sides)g.stroke(p);};
+    stroke(.20,cm?'#A9A486':'#B0B1A7');stroke(.14,cm?'#D8C6A0':'#D7D6CC');
+    g.fillStyle=cm?themePaint420('water','#8EB9C2'):'#C9D2D4';g.fill(body);
+    g.save();g.clip(body);
+    stroke(.48,cm?'#83AEB4':'#B6C3C3');stroke(.32,cm?'#ABC7BC':'#C6CECA');stroke(.17,cm?'#C6C6A5':'#D0D0C2');stroke(.08,cm?'#D5C29B':'#D6D4C9');
+    // Tiny ripples along the river; static, deterministic, and baked once.
+    for(let y=0;y<N;y+=.57){
+      const h=hash(y,448,3);if(h<.45)continue;
+      const x=center(y)+(hash(y,448,8)-.5)*1.2;
+      g.beginPath();g.moveTo(x,y);g.lineTo(x+.09,y+.045);
+      g.strokeStyle=cm?'rgba(235,246,236,.28)':'rgba(255,255,255,.24)';g.lineWidth=.015;g.stroke();
+    }
+    g.restore();g.restore();return true;
+  }
+
+  function updateWater201(changes){
+    const cache=shore201,N=MAP_SIZE,ox=N*34+4,oy=21,cm=Number(!!state.colorMode);
+    const plan448=riverPlan448();
+    const full=!changes||cache.ref!==state.terrain||cache.cm!==cm||cache.smooth448||!!plan448;
+    initWater201();
+    if(!cache.canvas){
+      cache.canvas=document.createElement('canvas');
+      const sc=N>60?Math.min(1,3072/(2*ox)):1;
+      cache.canvas.width=Math.ceil(2*ox*sc);cache.canvas.height=Math.ceil((N*34+8)*sc);
+      cache.nightCanvas=document.createElement('canvas');
+      cache.nightCanvas.width=cache.canvas.width;cache.nightCanvas.height=cache.canvas.height;
+    }
+    const g=cache.canvas.getContext('2d'),dirty=new Set(),redraw=new Set();
+    if(full){
+      cache.wet.clear();cache.banks.clear();cache.ref=state.terrain;cache.cm=cm;
+      for(let i=0;i<N*N;i++)dirty.add(i);
+    }else for(const {x,y} of changes){
+      dirty.add(y*N+x);
+      for(const [dx,dy] of dirs201)if(x+dx>=0&&x+dx<N&&y+dy>=0&&y+dy<N)dirty.add((y+dy)*N+x+dx);
+    }
+    const sx=cache.canvas.width/(2*ox),sy=cache.canvas.height/(N*34+8);
+    g.save();g.setTransform(sx,0,0,sy,ox*sx,oy*sy);g.beginPath();
+    for(const key of dirty){
+      const x=key%N,y=Math.floor(key/N),p=gridToIso(x,y),s=shape201(x,y);
+      let joined=0;
+      dirs201.forEach(([dx,dy],i)=>{
+        const q=shape201(x+dx,y+dy);
+        if(q>=0&&(edges201(q)&(1<<((i+2)%4))))joined|=1<<i;
+      });
+      cache.wet.delete(key);cache.banks.delete(key);
+      if(s>=0)cache.wet.set(key,{...p,s,img:cache.atlas.get(cm*256+s*16+(edges201(s)&~joined))});
+      else if(joined)cache.banks.set(key,[x,y]);
+      if(full)redraw.add(key);
+      else{
+        g.rect(p.x-38,p.y-21,76,42);
+        for(let j=Math.max(0,y-2);j<=Math.min(N-1,y+2);j++)
+          for(let i=Math.max(0,x-2);i<=Math.min(N-1,x+2);i++)redraw.add(j*N+i);
+      }
+    }
+    if(!full)g.clip();
+    g.clearRect(-ox,-oy,2*ox,N*34+8);
+    const ordered=[...redraw].sort((a,b)=>a-b);
+    for(const key of ordered){
+      const p=cache.wet.get(key);if(!p)continue;
+      g.drawImage(p.img.base,p.x-38,p.y-21);
+      const seed=(key*73+Math.floor(key/N)*31)%101;
+      if(!p.s&&seed%4===1){
+        const dx=seed%11-5,dy=seed%5-2;
+        g.strokeStyle=cm?'rgba(232,247,244,.25)':'rgba(255,255,255,.24)';
+        g.lineWidth=.65;g.lineCap='round';g.beginPath();
+        g.moveTo(p.x-6+dx,p.y-2+dy);g.lineTo(p.x+3+dx,p.y+2.5+dy);
+        g.moveTo(p.x+dx,p.y-3+dy);g.lineTo(p.x+5+dx,p.y-.5+dy);g.stroke();
+      }
+    }
+    for(const key of ordered){
+      const p=cache.wet.get(key);if(p)g.drawImage(p.img.bank,p.x-38,p.y-21);
+    }
+    g.restore();
+    cache.smooth448=paintRiver448(g,cache,ox,oy,cm,plan448);
+    // Cache an identically shaped dimmed composite. At night it is a single
+    // blit; at dusk only a crossfade. Repaint only the same dirty rectangles.
+    const ng=cache.nightCanvas.getContext('2d');
+    ng.save();
+    if(!full){
+      ng.setTransform(sx,0,0,sy,0,0);ng.beginPath();
+      for(const key of dirty){const p=gridToIso(key%N,Math.floor(key/N));ng.rect(ox+p.x-38,oy+p.y-21,76,42);}
+      ng.clip();ng.setTransform(1,0,0,1,0,0);
+    }
+    ng.clearRect(0,0,cache.canvas.width,cache.canvas.height);
+    ng.drawImage(cache.canvas,0,0);
+    ng.globalCompositeOperation='source-atop';
+    ng.fillStyle=cm?'rgba(37,62,77,.42)':'rgba(52,58,63,.36)';
+    ng.fillRect(0,0,cache.canvas.width,cache.canvas.height);
+    ng.restore();
+    cache.shoreRef=state.shore201;cache.revision++;
+    cache.route=[];
+    for(let y=0;y<N;y++){
+      const x=skylineShowcase175?0:Math.round(11+Math.sin(y*.24)*2.2+Math.cos(y*.11)*1.1);
+      const p=cache.wet.get(y*N+x);
+      if(cache.smooth448){const q=gridToIso(plan448.center(y),y);cache.route.push(q);}
+      else if(p&&!p.s&&!state.grid[y]?.[x])cache.route.push(p);
+    }
+  }
+  let stroke201=null,mode201='cut',angle201=false,notice201=-Infinity;
+  function blocked201(x,y){
+    return isMountainTile379(x,y)||!!state.grid[y]?.[x]||diagReserve204(x,y)||curveReserve215(x,y)||metro187().cells.has(y*MAP_SIZE+x)||zoneState.queue.some(q=>q.tx===x&&q.ty===y);
+  }
+  function plan201(x,y,world){
+    if(!isInBounds(x,y))return;
+    const id=y*MAP_SIZE+x,old=shape201(x,y),p=gridToIso(x,y);
+    let s=0;
+    if(state.tool==='shovel201'){
+      if(mode201==='land')s=-1;
+      else{
+        const a=(world.x-p.x)/34,b=(world.y-p.y)/17;
+        const hit=a+b<0?(b-a<0?0:3):(b-a<0?1:2);
+        let near=0;
+        dirs201.forEach(([dx,dy],i)=>{
+          const q=shape201(x+dx,y+dy);
+          if(q>=0&&(edges201(q)&(1<<((i+2)%4))))near|=1<<i;
+        });
+        const match=[9,3,6,12].indexOf(near),fill=mode201==='fill';
+        const corner=match>=0?match:(hit+(fill?2:0))%4;
+        s=(angle201?9:fill?1:5)+corner;
+        if(fill&&old<0)return;
+        if(!fill&&old===0)return;
+      }
+    }
+    stroke201.cells.set(id,{x,y,s,p,blocked:blocked201(x,y)});
+  }
+  function dragWater201(e){
+    const p=screenToWorld(e.clientX,e.clientY),{tx:x,ty:y}=isoToGrid(p.x,p.y);
+    const last=stroke201.last||{x,y},dx=x-last.x,dy=y-last.y;
+    const steps=Math.max(1,Math.abs(dx)+Math.abs(dy));
+    let i=last.x,j=last.y;
+    for(let k=1;k<=steps;k++){
+      const u=Math.round(last.x+dx*k/steps),v=Math.round(last.y+dy*k/steps);
+      if(u!==i&&v!==j)plan201(u,j,gridToIso(u,j));
+      if(u!==i||v!==j||k===steps)plan201(u,v,k===steps?p:gridToIso(u,v));
+      i=u;j=v;
+    }
+    stroke201.last={x,y};
+  }
+  function commitWater201(){
+    const cells=[...stroke201.cells.values()];stroke201=null;
+    const changes=cells.filter(q=>!(q.blocked=blocked201(q.x,q.y))&&shape201(q.x,q.y)!==q.s);
+    if(cells.some(q=>q.blocked)&&performance.now()-notice201>1400){
+      notice201=performance.now();toast('Ô đã có công trình hoặc tuyến giao thông.');
+    }
+    if(!changes.length)return;
+    pushUndoSnapshot();state.shore201??={};
+    for(const {x,y,s} of changes){
+      state.terrain[y][x]=s<0?'land':'water';
+      if(s>0)state.shore201[y*MAP_SIZE+x]=s;
+      else delete state.shore201[y*MAP_SIZE+x];
+    }
+    updateWater201(changes);bridgeCache72=null;roadYardDirty=true;layer65.key='';
+    recalcCity(false);saveGame();
+  }
+  function previewWater201(g){
+    if(!stroke201)return;
+    g.save();
+    for(const q of stroke201.cells.values()){
+      const {p,s,blocked}=q;
+      g.globalAlpha=.85;
+      if(!blocked&&s>=0){
+        let mask=edges201(s);
+        dirs201.forEach(([dx,dy],i)=>{
+          const x=q.x+dx,y=q.y+dy;
+          if(x<0||y<0||x>=MAP_SIZE||y>=MAP_SIZE)return;
+          const next=stroke201.cells.get(y*MAP_SIZE+x);
+          const other=next&&!next.blocked?next.s:shape201(x,y);
+          if(other>=0&&(edges201(other)&(1<<((i+2)%4))))mask&=~(1<<i);
+        });
+        const tile=shore201.atlas.get(Number(!!state.colorMode)*256+s*16+mask);
+        g.drawImage(tile.base,p.x-38,p.y-21);g.drawImage(tile.bank,p.x-38,p.y-21);
+      }
+      g.beginPath();g.moveTo(p.x,p.y-17);g.lineTo(p.x+34,p.y);g.lineTo(p.x,p.y+17);g.lineTo(p.x-34,p.y);g.closePath();
+      g.strokeStyle=blocked?'#cc4338':'#17826b';g.lineWidth=1.6;if(blocked||s<0)g.stroke();
+      if(blocked||s<0){g.fillStyle=blocked?'#ed665766':'#c9dfad';g.fill();}
+    }
+    g.restore();
+  }
+
+  function isAdjacentToWater(tx, ty) {
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    return dirs.some(([dx, dy]) => isWaterTile(tx + dx, ty + dy));
+  }
+
+  function createEmptyUnderground() {
+    const g = [];
+    for (let y = 0; y < MAP_SIZE; y++) {
+      const row = [];
+      for (let x = 0; x < MAP_SIZE; x++) row.push({ power: false, water: false });
+      g.push(row);
+    }
+    return g;
+  }
+

@@ -1,0 +1,577 @@
+  /* =====================================================================
+     11. INPUT HANDLING (Mouse, Touch Pan, Pinch Zoom, Road Paint)
+     ===================================================================== */
+  const activePointers = new Map();
+  let isDragging = false;
+  let isPanning = false;
+  let isDraggingBuilding = false;
+  let dragBuildWorld = null;
+  let dragBuildLastTile = '';
+  let dragStart = { x: 0, y: 0 };
+  let camStart = { x: 0, y: 0 };
+  let pinchDistStart = 0;
+  let pinchZoomStart = 1;
+  let panStartMid = null;
+  let panStartCam = null, pinchWorld61=null;
+  function anchorPinch61(){const a=Array.from(activePointers.values());pinchDistStart=dist2(a[0],a[1]);pinchZoomStart=state.cam.zoom;panStartMid=mid2(a[0],a[1]);panStartCam={x:state.cam.x,y:state.cam.y};pinchWorld61=screenToWorld(panStartMid.x,panStartMid.y);}
+  function resumePan61(){if(activePointers.size!==1||state.tool!=='select'||zoneState.active||state.pendingTile)return false;const p=activePointers.values().next().value;dragStart={x:p.x,y:p.y};camStart={x:state.cam.x,y:state.cam.y};isDragging=true;isPanning=true;isDraggingBuilding=false;roadDragging=false;dragBuildWorld=null;canvas.classList.add('dragging');return true;}
+  let roadDragStartTile = null;
+  let roadDragging = false;
+  let paintedKey = '';
+
+  function dist2(a, b) {
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+
+  function mid2(a, b) {
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  }
+
+  function computeRoadPath(x0, y0, x1, y1, tool,treePoint=null) {
+    if(tool===diagType204)return diagPlan204(x0,y0,x1,y1);
+    if(tool==='road'){
+      const ax=Math.abs(x1-x0),ay=Math.abs(y1-y0),delta=Math.abs(ax-ay);
+      if(ax&&ay&&(delta===0||(delta<=1&&delta/Math.max(ax,ay)<=.25&&!diagCell204(x1,y1))))return diagPlan204(x0,y0,x1,y1);
+    }
+    const coords = [];
+    const seen = new Set();
+    const push = (x, y) => {
+      const k = `${x},${y}`;
+      if (seen.has(k)) return;
+      seen.add(k);
+      coords.push({ x, y });
+    };
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      const sx = dx >= 0 ? 1 : -1;
+      for (let x = x0; x !== x1 + sx; x += sx) push(x, y0);
+      const sy = dy >= 0 ? 1 : -1;
+      for (let y = y0; y !== y1 + sy; y += sy) push(x1, y);
+    } else {
+      const sy = dy >= 0 ? 1 : -1;
+      for (let y = y0; y !== y1 + sy; y += sy) push(x0, y);
+      const sx = dx >= 0 ? 1 : -1;
+      for (let x = x0; x !== x1 + sx; x += sx) push(x, y1);
+    }
+    const tiles = [];
+    const trees=tool==='forest';
+    const curbStart=trees&&treePoint?nearestCurbTree163(x0,y0,treePoint):null;
+    let totalCost = 0;
+    for (const c of coords) {
+      if (!isInBounds(c.x, c.y)) continue;
+      if(trees){
+        let pr=null;
+        if(curbStart){const p=gridToIso(c.x,c.y);pr=nearestCurbTree163(c.x,c.y,p,tiles,true,curbStart.side,curbStart.offset);}
+        else if(forestCanPlace162(c.x,c.y))pr={tx:c.x,ty:c.y,actualId:'forest',cost:BUILDINGS.forest.cost};
+        if(pr){pr.variant=treeSelected166;tiles.push(pr);totalCost+=pr.cost;}continue;
+      }
+      if(!roadVacant218(c.x,c.y,tool))continue;
+      const actualId = isWaterTile(c.x, c.y) ? 'bridge' : tool;
+      const def = BUILDINGS[actualId];
+      if (!def) continue;
+      const pr={tx:c.x,ty:c.y,actualId,cost:def.cost};
+
+      tiles.push(pr);
+      totalCost += def.cost;
+    }
+    return { tiles, totalCost };
+  }
+
+  function updatePendingRoads(x0, y0, x1, y1, tool,treePoint=null) {
+    const { tiles, totalCost } = computeRoadPath(x0, y0, x1, y1, tool,treePoint);
+    state.pendingTile = null;
+    state.pendingRoads = tiles;
+    if(tool==='forest'){
+      forestBanner163();return;
+    }
+    if(tool===diagType204||tiles.some(t=>t.actualId===diagType204)){updateModeBanner(tiles.length?(state.lang==='vi'?'Làm '+tiles.length+' ô đường xiên ($'+totalCost+')?':'Build diagonal road ($'+totalCost+')?'):(state.lang==='vi'?'Kéo chéo 45° qua đất hoặc đường 2 chiều (không qua nước hoặc công trình)':'Drag diagonally across land or two-way roads'),tiles.length>0);return;}
+    if (tiles.length === 0) {
+      const msg = state.lang === 'vi'
+        ? 'Không có ô đất trống để xây đường'
+        : 'No empty tiles for road';
+      updateModeBanner(msg, false);
+      return;
+    }
+    const count = tiles.length;
+    let label;
+    if (count === 1) {
+      const tId = tiles[0].actualId;
+      const nm = (state.lang === 'vi' && I18N.vi.bnames[tId]) || BUILDINGS[tId]?.name || 'Đường';
+      label = state.lang === 'vi'
+        ? `Làm ${nm} ($${totalCost})?`
+        : `Build ${nm} ($${totalCost})?`;
+    } else {
+      const hasOnlyBridge = tiles.every(t => t.actualId === 'bridge');
+      const unitEn = hasOnlyBridge ? 'Bridges' : 'Roads';
+      const unitVi = hasOnlyBridge ? 'ô cầu' : 'ô đường';
+      label = state.lang === 'vi'
+        ? `Làm ${count} ${unitVi} ($${totalCost})?`
+        : `Build ${count} ${unitEn} ($${totalCost})?`;
+    }
+    updateModeBanner(label, true);
+  }
+
+  // V131: tap the visible silhouette of a tall building, not just its ground tile.
+  // Read at most one pixel per overlapping cached sprite, only on a completed tap.
+  function pickNoirBuilding131(p){
+    const list=dynamic59.list, night=cozyLight(state.timeOfDay).night>.38;
+    for(let i=list.length-1;i>=0;i--){
+      const it=list[i];if(it.kind!=='tile'||!it.cell||it.cell.construction||state.grid[it.y]?.[it.x]!==it.cell)continue;
+      const raw=gridToIso(it.x,it.y);if(Math.abs(p.x-raw.x)>400||Math.abs(p.y-raw.y)>650)continue;
+      const pos=curbIso227(it.x,it.y,it.cell);pos.y-=(it.cell.base243||0)*lanes237.rise;const sz=it.sz||getBuildingSize(it.cell.type),dim=Math.max(sz.w,sz.h),pad=74+(dim-1)*44;
+      if(Math.abs(p.x-pos.x)>pad||p.y>pos.y+52+(dim-1)*28||p.y<pos.y-500)continue;
+      const sp=getOrCreateBuildingSprite(it.x,it.y,it.cell,sz,night&&!it.cell.rollingCut106,true,hasUtilityMotion70(it.cell));
+      if(!sp?.canvas)continue;
+      const x=(p.x-pos.x+sp.ax)/sp.w,y=(p.y-pos.y+sp.ay+SIDEWALK_ELEV)/sp.h;
+      if(x<0||x>=1||y<0||y>=1)continue;
+      try{if(sp.canvas.getContext('2d').getImageData(Math.floor(x*sp.canvas.width),Math.floor(y*sp.canvas.height),1,1).data[3]>80)return it;}catch(_){}
+    }
+    return null;
+  }
+
+  function handleTileTap(tx, ty, worldPt = null) {
+    if(cityView173)return; // Pan/zoom only; no accidental building or inspection.
+    if (worldPt) state.lastTapWorld = worldPt;
+    if(lanes237.tap(worldPt||gridToIso(tx,ty)))return;
+    if(worldPt&&!state.undergroundView&&(state.tool==='select'||state.tool==='move'&&!state.movingFrom)){
+      const hit=mlPick235(worldPt);if(hit)({tx,ty}=hit);
+    }
+    if(metroTool187(state.tool)){
+      if(skyMode390){tapSky390(tx,ty,worldPt);return;}
+      const a=pick187(worldPt||gridToIso(tx,ty));
+      preview187(a,a);return;
+    }
+    if(state.tool==='erase'&&worldPt&&!state.undergroundView&&(tx<0||ty<0||tx>=MAP_SIZE||ty>=MAP_SIZE)){queuePendingErase(tx,ty,worldPt);return;}
+    if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) {if(tyMode110&&state.tool==='select')closeInspector();return;}
+    // V131: the private map shares normal selection and tool dispatch. Price
+    // inspection remains available when that mode is explicitly enabled.
+    if(tyMode110 && state.tool === 'select') {
+      if(tyPrice110){closeInspector();tyShowAsset110(tx,ty);return;}
+      if(worldPt && !state.undergroundView){const hit=pickNoirBuilding131(worldPt);if(hit){tx=hit.x;ty=hit.y;}}
+      const o=getOrigin(tx,ty);
+      if(!o && tyFind110(tx,ty)){closeInspector();tyShowAsset110(tx,ty);return;}
+      tyPanel110.hidden=true;tySyncButtons111();
+    }
+    if (state.tool === 'select') {
+      const orig = getOrigin(tx, ty);
+      if (orig) {
+        const ox = orig.x, oy = orig.y;
+        const switched = !state.selectedTile || state.selectedTile.tx !== ox || state.selectedTile.ty !== oy;
+        if (switched && state.undergroundView) {
+          setUndergroundView(false);
+        }
+        state.selectedTile = { tx: ox, ty: oy };
+        openInspector(ox, oy);
+        playSfx('click');
+      } else {
+        closeInspector();
+      }
+    } else if (state.tool === 'erase') {
+      queuePendingErase(tx, ty, worldPt || state.lastTapWorld);
+    } else if (state.tool === 'move') {
+      if (!state.movingFrom) {
+        const f=pickExistingCurbTree165(worldPt);if(f)startCurbTreeMove165(f);
+        else if (state.grid[ty][tx]) startMove(tx, ty);
+      } else if(movingTree165()){
+        queueTreeMove165(tx,ty,worldPt||gridToIso(tx,ty));
+      } else {
+        if(mlActive235()&&worldPt)({tx,ty}=mlInput235(worldPt));
+        setPendingMove(tx, ty);
+      }
+    } else if (state.tool === 'power_line' || state.tool === 'water_pipe') {
+      placeUnderground(tx, ty, state.tool);
+    } else if(state.tool==='forest'){
+      tapForest163(tx,ty,worldPt||gridToIso(tx,ty));
+    } else if (isRoadType(state.tool)) {
+      if (!state.roadAnchor) {
+        state.roadAnchor = { tx, ty };
+        updatePendingRoads(tx, ty, tx, ty, state.tool);
+      } else {
+        updatePendingRoads(state.roadAnchor.tx, state.roadAnchor.ty, tx, ty, state.tool);
+      }
+      playSfx('click');
+    } else if (BUILDINGS[state.tool]) {
+      if (isStreetFixture(state.tool)) {
+        const _snap = findNearestFixtureSlot(tx, ty, worldPt || state.lastTapWorld, 48);
+        if (_snap && _snap.occupied) { toast(state.lang==='vi'?'Vị trí này đã có đồ!':'Slot occupied!');return; }
+        if (_snap) {
+          state.pendingFixtureSide = _snap.side;
+          if(POLE_UX.keepToolAfterPlace){placeAt(_snap.tx,_snap.ty,state.tool,null,_snap.side,_snap);state.pendingFixtureSide=null;}
+          else setPendingTile(_snap.tx, _snap.ty, state.tool);
+        } else {
+          toast(state.lang === 'vi' ? 'Chạm chấm xanh trên vỉa hè.' : 'Place on a road curb!');
+        }
+        return;
+      }
+      if(mlActive235()&&worldPt)({tx,ty}=mlInput235(worldPt));
+      setPendingTile(tx, ty, state.tool);
+    }
+  }
+
+  function syncConfirmBtnState(tx, ty, tool, rot) {
+    const btn = document.getElementById('btn-confirm-pending');
+    if (!btn) return;
+    let valid = true;
+    if (tool === 'move' && state.movingFrom) {
+      const sz = (state.movingFrom.w && state.movingFrom.h)
+        ? { w: state.movingFrom.w, h: state.movingFrom.h }
+        : getBuildingFootprint(state.movingFrom.type, state.movingFrom.variant ?? null, normalizeRot(state.movingFrom.rot || 0));
+      valid = canPlaceFootprint(tx, ty, sz.w, sz.h, state.movingFrom.type, { x: state.movingFrom.tx, y: state.movingFrom.ty }).ok;
+    } else if (BUILDINGS[tool] && !isRoadType(tool) && !isStreetFixture(tool)) {
+      const _sVar = (state.pendingTile?.previewState?.type === tool ? state.pendingTile.previewState.variant : null)
+        ?? (state.pendingBuild?.type === tool ? state.pendingBuild.variant : null);
+      const sz = getBuildingFootprint(tool, _sVar, normalizeRot(rot || 0));
+      valid = canPlaceFootprint(tx, ty, sz.w, sz.h, tool,null,rot).ok;
+    }
+    btn.disabled = !valid;
+    btn.style.opacity = valid ? '' : '0.38';
+    btn.style.pointerEvents = valid ? '' : 'none';
+    syncPlacementHint223();
+  }
+
+  function worldToScreen(wx, wy) {
+    const rect = canvas.getBoundingClientRect();
+    const cx = rect.width / 2;
+    const cy = rect.height / 2;
+    return {
+      x: rect.left + cx + (wx - state.cam.x) * state.cam.zoom,
+      y: rect.top + cy + (wy - state.cam.y) * state.cam.zoom
+    };
+  }
+
+  function isPointInPendingBuildingHitbox(clientX, clientY) {
+    if(movingTree165())return false;
+    if (!state.pendingTile) return false;
+    const pt = state.pendingTile;
+    const tool = pt.tool;
+    const isMove = (tool === 'move' && state.movingFrom && !isRoadType(state.movingFrom.type));
+    const pType = isMove ? state.movingFrom.type : tool;
+    if (!pType || !BUILDINGS[pType] || isRoadType(pType) || isStreetFixture(pType)) return false;
+    const pRot = isMove ? normalizeRot(state.movingFrom.rot || 0) : normalizeRot(state.pendingRot || 0);
+    const _hbVar = isMove
+      ? (state.movingFrom.variant ?? null)
+      : (pt.previewState?.variant ?? (state.pendingBuild?.type === pType ? state.pendingBuild.variant : null));
+    const pSz = isMove && state.movingFrom.w && state.movingFrom.h ? {w:state.movingFrom.w,h:state.movingFrom.h} : getBuildingFootprint(pType, _hbVar, pRot);
+    // Calculate full screen-space bounding box of footprint + roof height + 20px margin
+    const c0 = gridToIso(pt.tx, pt.ty);
+    const c1 = gridToIso(pt.tx + pSz.w - 1, pt.ty);
+    const c2 = gridToIso(pt.tx + pSz.w - 1, pt.ty + pSz.h - 1);
+    const c3 = gridToIso(pt.tx, pt.ty + pSz.h - 1);
+    const minWX = Math.min(c0.x, c1.x, c2.x, c3.x) - ISO_HW;
+    const maxWX = Math.max(c0.x, c1.x, c2.x, c3.x) + ISO_HW;
+    const maxWY = Math.max(c0.y, c1.y, c2.y, c3.y) + ISO_HH;
+    const roofH = (pType === 'chung_cu' ? 148 : (pType === 'house' ? 115 : (pType === 'old_ktt' ? 92 : (pType === 'student_motel' ? 66 : 76))));
+    const minWY = Math.min(c0.y, c1.y, c2.y, c3.y) - ISO_HH - roofH;
+    const sMin = worldToScreen(minWX, minWY);
+    const sMax = worldToScreen(maxWX, maxWY);
+    const pad = 20;
+    return clientX >= sMin.x - pad && clientX <= sMax.x + pad &&
+           clientY >= sMin.y - pad && clientY <= sMax.y + pad;
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    ensureAudio();
+    if(railDown398(e))return;
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointers.size === 1) {
+      isDragging = false;
+      isPanning = false;
+      roadDragging = false;
+      dragStart = { x: e.clientX, y: e.clientY };
+      camStart = { x: state.cam.x, y: state.cam.y };
+      curveEraseDrag219=null;
+      if(state.tool==='erase'&&!cityView173&&!zoneState.active){
+        const a=screenToTile(e.clientX,e.clientY);
+        eraseAreaDrag377={id:e.pointerId,anchor:a,rect:eraseRect377(a,a),dragged:false};
+        return;
+      }
+      if(tool201(state.tool)){stroke201={cells:new Map()};dragWater201(e);return;}
+      if(zoneState.active){
+        const anchor=zoneTile(e);
+        Object.assign(zoneState,{anchor,dragEnd:anchor,dragging:true,pointerId:e.pointerId});
+        recomputeZonePreview();return;
+      }
+      if (isPointInPendingBuildingHitbox(e.clientX, e.clientY)) {
+        isDraggingBuilding = true;
+        isPanning = false;
+        const liftY = e.clientY - (e.pointerType === 'touch' ? 34 : 0);
+        dragBuildWorld = screenToWorld(e.clientX, liftY);
+        dragBuildLastTile = `${state.pendingTile.tx},${state.pendingTile.ty}`;
+        canvas.classList.add('dragging');
+        return;
+      }
+      roadDragStartTile = screenToTile(e.clientX, e.clientY);
+      paintedKey = '';
+      drag187=!skyMode390&&state.tool==='metro_rail'?pick187(screenToWorld(e.clientX,e.clientY)):null;
+      if (state.tool === 'power_line' || state.tool === 'water_pipe') {
+        const { tx, ty } = roadDragStartTile;
+        paintedKey = `${tx},${ty}`;
+        placeUnderground(tx, ty, state.tool);
+      }
+    } else if (activePointers.size === 2) {
+      curveEraseDrag219=null;eraseAreaDrag377=null;eraseHover250=null;
+      if(drag187&&roadDragging){plan187=null;updateModeBanner(bName(state.tool),false);}
+      stroke201=null;
+      drag187=null;
+      if(zoneState.active&&zoneState.dragging){resetZoneDrag();refreshZoneBanner();}
+      anchorPinch61();
+      roadDragging = false;
+      isDraggingBuilding = false;
+      dragBuildWorld = null;
+      isPanning = true;
+      isDragging = true;
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if(railPointer398(e))return;
+    if(activePointers.size<2){
+      if(state.tool==='erase'&&!cityView173&&!eraseAreaDrag377&&!lanes237.pickerActive252())eraseHover250=infrastructurePick250(screenToWorld(e.clientX,e.clientY));
+      state.hoverTile = mlActive235()?mlInput235(screenToWorld(e.clientX,e.clientY)):screenToTile(e.clientX, e.clientY);
+      if(state.tool==='forest')treeHover164=treePick164(state.hoverTile.tx,state.hoverTile.ty,screenToWorld(e.clientX,e.clientY),state.pendingRoads||[]);
+      else if(movingTree165())treeHover164=treeMoveTarget165(state.hoverTile.tx,state.hoverTile.ty,screenToWorld(e.clientX,e.clientY));
+      if(isStreetFixture(state.tool))state.fixtureGhost=findNearestFixtureSlot(state.hoverTile.tx,state.hoverTile.ty,screenToWorld(e.clientX,e.clientY),48);
+    }
+
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if(stroke201&&activePointers.size===1){dragWater201(e);return;}
+
+    if(zoneState.active&&activePointers.size===1){updateZoneDragTo(e);return;}
+
+    if (activePointers.size === 2) {
+      const pts = Array.from(activePointers.values());
+      const d = dist2(pts[0], pts[1]);
+      const m = mid2(pts[0], pts[1]);
+      if (pinchDistStart > 10) {
+        state.cam.zoom = Math.max(worldMinZoom378, Math.min(2.2, pinchZoomStart * (d / pinchDistStart)));
+      }
+      if (pinchWorld61) {
+        state.cam.x = pinchWorld61.x - (m.x-vw/2)/state.cam.zoom;
+        state.cam.y = pinchWorld61.y - (m.y-vh/2)/state.cam.zoom;
+        clampCamera();
+      }
+      return;
+    }
+
+    const dx = e.clientX - dragStart.x;
+    const dy = e.clientY - dragStart.y;
+
+    if(eraseAreaDrag377&&state.tool==='erase'&&activePointers.size===1&&eraseAreaDrag377.id===e.pointerId){
+      const d=eraseAreaDrag377;
+      if(d.dragged||Math.hypot(dx,dy)>8){
+        if(!d.dragged){d.dragged=true;lanes237.clearPicker252();eraseHover250=null;}
+        d.rect=eraseRect377(d.anchor,screenToTile(e.clientX,e.clientY));
+        isDragging=true;isPanning=false;
+      }
+      return;
+    }
+    if(curveEraseDrag219&&state.tool==='erase'&&activePointers.size===1&&curveEraseDrag219.id===e.pointerId){
+      const d=curveEraseDrag219;
+      if(d.dragged||Math.hypot(dx,dy)>8){
+        if(!d.dragged){lanes237.clearPicker252();d.dragged=true;infrastructureQueue250(d.first,false);}
+        isDragging=true;isPanning=false;
+        const steps=Math.min(80,Math.max(1,Math.ceil(Math.hypot(e.clientX-d.x,e.clientY-d.y)/5)));
+        for(let j=1;j<=steps;j++){
+          const hit=infrastructurePick250(screenToWorld(d.x+(e.clientX-d.x)*j/steps,d.y+(e.clientY-d.y)*j/steps));
+          if(hit){if(!sameErase250(hit,d.last))infrastructureQueue250(hit,false,d.last);d.last=hit;}
+          else d.last=null;
+        }d.x=e.clientX;d.y=e.clientY;
+      }return;
+    }
+    if(movingTree165()&&activePointers.size===1&&Math.hypot(dx,dy)>8){isDragging=true;isPanning=false;const pt=screenToWorld(e.clientX,e.clientY),t=screenToTile(e.clientX,e.clientY);queueTreeMove165(t.tx,t.ty,pt,true);return;}
+    // 1-finger direct drag for pending/moving building (locks camera pan completely)
+    if (isDraggingBuilding && activePointers.size === 1 && state.pendingTile) {
+      isPanning = false;
+      const liftY = e.clientY - (e.pointerType === 'touch' ? 34 : 0);
+      dragBuildWorld = screenToWorld(e.clientX, liftY);
+      const { tx, ty } = mlActive235()?mlInput235(dragBuildWorld):dragPlot(dragBuildWorld,screenToTile(e.clientX,liftY));
+      if (tx >= 0 && ty >= 0 && tx < MAP_SIZE && ty < MAP_SIZE) {
+        const k = `${tx},${ty}`;
+        if (k !== dragBuildLastTile || buildingDraft()) {
+          dragBuildLastTile = k;
+          state.pendingTile.tx = tx;
+          state.pendingTile.ty = ty;
+          const pt = state.pendingTile;
+          const pRot = (pt.tool === 'move' && state.movingFrom)
+            ? normalizeRot(state.movingFrom.rot || 0)
+            : normalizeRot(state.pendingRot || 0);
+          syncConfirmBtnState(tx, ty, pt.tool, pRot);
+        }
+      }
+      return;
+    }
+
+    // Painting continuous underground power lines / water pipes
+    if ((state.tool === 'power_line' || state.tool === 'water_pipe') && activePointers.size === 1 && state.grid) {
+      const { tx, ty } = screenToTile(e.clientX, e.clientY);
+      const k = `${tx},${ty}`;
+      if (k !== paintedKey) {
+        paintedKey = k;
+        placeUnderground(tx, ty, state.tool);
+      }
+      return;
+    }
+
+    if(drag187&&state.tool==='metro_rail'&&activePointers.size===1){
+      if(Math.hypot(dx,dy)>8){
+        roadDragging=true;isDragging=true;
+        const end=pick187(screenToWorld(e.clientX,e.clientY));
+        const k=end?.key||'outside';
+        if(k!==paintedKey){paintedKey=k;preview187(drag187,end);}
+      }
+      return;
+    }
+    // 1-finger drag to sketch L-shaped road path preview
+    if ((isRoadType(state.tool)||state.tool==='forest') && activePointers.size === 1 && roadDragStartTile) {
+      if (Math.hypot(dx, dy) > 8) {
+        roadDragging = true;
+        isDragging = true;
+        const curr = screenToTile(e.clientX, e.clientY);
+        const pk = `${curr.tx},${curr.ty}`;
+        if (pk !== paintedKey) {
+          paintedKey = pk;
+          playSfx('scratch');
+        }
+        if(state.tool==='forest'){
+          const point=screenToWorld(dragStart.x,dragStart.y),start=nearestCurbTree163(roadDragStartTile.tx,roadDragStartTile.ty,point);
+          const end=start?isoToGrid(screenToWorld(e.clientX,e.clientY).x,screenToWorld(e.clientX,e.clientY).y+SIDEWALK_ELEV):curr;
+          updatePendingRoads(start?.tx??roadDragStartTile.tx,start?.ty??roadDragStartTile.ty,end.tx,end.ty,state.tool,point);
+        }else updatePendingRoads(roadDragStartTile.tx, roadDragStartTile.ty, curr.tx, curr.ty, state.tool);
+      }
+      return;
+    }
+
+    if (Math.hypot(dx, dy) > (isStreetFixture(state.tool)?POLE_UX.dragThreshold:8)) {
+      isDragging = true;
+      isPanning = true;
+      canvas.classList.add('dragging');
+    }
+    if (isDragging && isPanning && !isDraggingBuilding) {
+      state.cam.x = camStart.x - dx / state.cam.zoom;
+      state.cam.y = camStart.y - dy / state.cam.zoom;
+      clampCamera();
+    }
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    if(railPointer398(e,true))return;
+    const wasSingle = activePointers.size === 1, wasPinch61=activePointers.size===2&&activePointers.has(e.pointerId);
+    activePointers.delete(e.pointerId);
+    canvas.classList.remove('dragging');
+    const area=eraseAreaDrag377;eraseAreaDrag377=null;
+    if(area?.id===e.pointerId&&wasSingle&&state.tool==='erase'&&(area.dragged||Math.hypot(e.clientX-dragStart.x,e.clientY-dragStart.y)>8)){
+      lanes237.clearPicker252();eraseHover250=null;isDragging=false;isPanning=false;
+      queueEraseArea377(eraseRect377(area.anchor,screenToTile(e.clientX,e.clientY)));return;
+    }
+    const cutDrag=curveEraseDrag219;curveEraseDrag219=null;
+    if(cutDrag?.dragged&&wasSingle){isDragging=false;isPanning=false;return;}
+    if(wasPinch61||isDragging)lanes237.clearPicker252();
+    if(wasPinch61&&resumePan61())return;
+    if(tool201(state.tool)&&wasSingle){if(stroke201){dragWater201(e);commitWater201();}return;}
+    if(zoneState.active){updateZoneDragTo(e,true);return;}
+    if (isDraggingBuilding) {
+      const liftY = e.clientY - (e.pointerType === 'touch' ? 34 : 0);
+      const { tx, ty } = dragPlot(screenToWorld(e.clientX,liftY),screenToTile(e.clientX,liftY));
+      isDraggingBuilding = false;
+      isPanning = false;
+      isDragging = false;
+      dragBuildWorld = null;
+      if (state.pendingTile && tx >= 0 && ty >= 0 && tx < MAP_SIZE && ty < MAP_SIZE) {
+        state.pendingTile.tx = tx;
+        state.pendingTile.ty = ty;
+        const pRot = (state.pendingTile.tool === 'move' && state.movingFrom)
+          ? normalizeRot(state.movingFrom.rot || 0)
+          : normalizeRot(state.pendingRot || 0);
+        syncConfirmBtnState(tx, ty, state.pendingTile.tool, pRot);
+      }
+      playSfx('click');
+      return;
+    }
+    isPanning = false;
+    if(wasSingle&&roadDragging&&drag187){
+      isDragging=false;roadDragging=false;
+      preview187(drag187,pick187(screenToWorld(e.clientX,e.clientY)));
+      drag187=null;return;
+    }
+    drag187=null;
+    if (wasSingle && roadDragging) {
+      roadDragging = false;
+      state.roadAnchor = null;
+      if (state.pendingRoads.length > 0) playSfx('click');
+      return;
+    }
+    if (wasSingle && !isDragging && (state.tool!=='lane237'||Math.hypot(e.clientX-dragStart.x,e.clientY-dragStart.y)<9) && (!isStreetFixture(state.tool)||Math.hypot(e.clientX-dragStart.x,e.clientY-dragStart.y)<=POLE_UX.dragThreshold) && state.tool !== 'power_line' && state.tool !== 'water_pipe') {
+      const { tx, ty } = screenToTile(e.clientX, e.clientY);
+      const _tw = screenToWorld(e.clientX, e.clientY);
+      handleTileTap(tx, ty, _tw);
+    }
+  });
+  canvas.addEventListener('pointercancel', (e) => {
+    if(railPointer398(e,false,true))return;
+    curveEraseDrag219=null;eraseAreaDrag377=null;
+    stroke201=null;
+    if(drag187&&roadDragging){plan187=null;updateModeBanner(bName(state.tool),false);}
+    drag187=null;roadDragging=false;
+    const wasPinch61=activePointers.size===2&&activePointers.has(e.pointerId);
+    activePointers.delete(e.pointerId);
+    if(wasPinch61&&resumePan61())return;
+    isDraggingBuilding = false;
+    isPanning = false;
+    dragBuildWorld = null;
+    canvas.classList.remove('dragging');
+  });
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.12 : 0.89, a=screenToWorld(e.clientX,e.clientY);
+    state.cam.zoom = Math.max(worldMinZoom378, Math.min(2.2, state.cam.zoom * factor));
+    state.cam.x=a.x-(e.clientX-vw/2)/state.cam.zoom;state.cam.y=a.y-(e.clientY-vh/2)/state.cam.zoom;clampCamera();
+  }, { passive: false });
+
+  function clampCamera() {
+    // V470: keep the entire viewport inside the opaque valley atlas.
+    // Use the common safe rectangle of both scenic and legacy backgrounds,
+    // so switching themes cannot reveal the sky at the map boundary.
+    const cam=state.cam, w=vw, h=vh;
+    if(!(w>0&&h>0))return;
+    const left=-MAP_SIZE*ISO_HW-658, right=MAP_SIZE*ISO_HW+658;
+    const top=-518, bottom=MAP_SIZE*ISO_HH*2+638;
+    cam.zoom=Math.max(cam.zoom,worldMinZoom378,w/(right-left),h/(bottom-top));
+    const hx=w/(2*cam.zoom),hy=h/(2*cam.zoom);
+    cam.x=Math.max(left+hx,Math.min(right-hx,cam.x));
+    cam.y=Math.max(top+hy,Math.min(bottom-hy,cam.y));
+  }
+
+  document.getElementById('btn-undo')?.addEventListener('click', (e) => { e.stopPropagation(); ensureAudio(); doUndo(); });
+  document.getElementById('btn-redo')?.addEventListener('click', (e) => { e.stopPropagation(); ensureAudio(); doRedo(); });
+  updateUndoRedoUI();
+
+  window.addEventListener('keydown', (e) => {
+    if(cityView173){if(e.key==='Escape'){e.preventDefault();setCityView173(false);}else if(e.key==='+'||e.key==='='){state.cam.zoom=Math.min(2.2,state.cam.zoom*1.15);}else if(e.key==='-'){state.cam.zoom=Math.max(worldMinZoom378,state.cam.zoom/1.15);}return;}
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); doUndo(); return; }
+      if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); doRedo(); return; }
+    }
+    if (e.key === 'Escape') {
+      state.movingFrom = null;
+      cancelPendingTile(true);
+      updateModeBanner(null);
+      closeInspector();
+      closeModal();
+      setTool('select');
+    } else if (e.key === 'Enter' && (plan187 || state.pendingTile || state.pendingRoads.length > 0)) {
+      confirmPendingTile();
+    } else if (e.key === 'r' || e.key === 'R') {
+      rotateActiveTarget();
+    } else if (e.key === '+' || e.key === '=') {
+      state.cam.zoom = Math.min(2.2, state.cam.zoom * 1.15);
+    } else if (e.key === '-') {
+      state.cam.zoom = Math.max(0.45, state.cam.zoom / 1.15);
+    }
+  });
+

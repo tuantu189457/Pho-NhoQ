@@ -1,0 +1,681 @@
+  function getCampusTypeAt(gx, gy) {
+    if (gx < 0 || gy < 0 || gx >= MAP_SIZE || gy >= MAP_SIZE) return null;
+    const orig = getOrigin(gx, gy);
+    const t = orig?.cell?.type;
+    return t ? (CAMPUS_GROUPS[t] || null) : null;
+  }
+  function computeCampusMergeMask(tx, ty, sz, bType) {
+    const grp = CAMPUS_GROUPS[bType];
+    if (!grp) return null;
+    let N = '', S = '', W = '', E = '';
+    for (let i = 0; i < sz.w; i++) N += (getCampusTypeAt(tx + i, ty - 1) === grp ? '1' : '0');
+    for (let i = 0; i < sz.w; i++) S += (getCampusTypeAt(tx + i, ty + sz.h) === grp ? '1' : '0');
+    for (let j = 0; j < sz.h; j++) W += (getCampusTypeAt(tx - 1, ty + j) === grp ? '1' : '0');
+    for (let j = 0; j < sz.h; j++) E += (getCampusTypeAt(tx + sz.w, ty + j) === grp ? '1' : '0');
+    return { N, S, E, W, key: `${N}-${S}-${E}-${W}` };
+  }
+  const buildingSpriteCache = new Map();
+  const roadSpriteCache = new Map();
+  // Single static offscreen layer for ALL roads, medians, aprons & footprint yard bases (RAM-only!)
+  let roadYardCanvas = null,otherYard461=null;
+  let roadYardCtx = null;
+  let roadYardDirty = true;
+  let roadYardFailed = false;
+  const roadYardMeta = { colorMode: null, isNight: null, movingKey: '', scale: 1, ox: 0, oy: 0, w: 0, h: 0 };
+  function markRoadYardDirty() { roadYardDirty = true; }
+  let eraseMode = 'all'; // 'all' = Phá hiện vật | 'decor' = Xóa vật trang trí
+  let pendingEraseTiles = []; // Pending erase selection awaiting ✓ confirm
+  let curveEraseDrag219=null,eraseHover250=null;
+  let eraseAreaDrag377=null,eraseAreas377=[];
+  const DECOR_TILE_TYPES = new Set([
+    'forest', 'park', 'fountain_park', 'playground', 'plaza', 'flower_bed',
+    'bench', 'hedge', 'tree', 'bush', 'pond', 'gazebo', 'utility_pole', 'street_lamp', 'sidewalk_parking'
+  ]);
+  function isDecorEntity(type) {
+    if (!type) return false;
+    if (DECOR_TILE_TYPES.has(type)) return true;
+    const def = BUILDINGS[type];
+    if (def && (def.cat === 'decor' || def.isDecor)) return true;
+    return false;
+  }
+  function hasStreetFixtureAt(tx, ty) {
+    if (!Array.isArray(state.streetFixtures)) return false;
+    for (let i = 0; i < state.streetFixtures.length; i++) {
+      const f = state.streetFixtures[i];
+      if (f && f.tx === tx && f.ty === ty) return true;
+    }
+    return false;
+  }
+  function canEraseTile(tx, ty, mode = eraseMode) {
+    if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) return false;
+    if (state.undergroundView) {
+      const u = state.underground[ty]?.[tx];
+      return !!(u && (u.power || u.water));
+    }
+    if (hasStreetFixtureAt(tx, ty)) return true;
+    const orig = getOrigin(tx, ty);
+    if (!orig) return false;
+    if (mode === 'decor') return isDecorEntity(orig.cell?.type);
+    return true;
+  }
+  const GFX_PRESET_KEY = 'phonho_gfx_preset';
+  const GFX_PRESETS = {
+    auto: { label: 'Tự động', dprCap: 1.25, spriteScale: 1.0, entKeepRatio: 1.0 },
+    ultra: { label: 'Siêu thấp', dprCap: .65, spriteScale: .75, entKeepRatio: .4 },
+    low:  { label: 'Thấp', dprCap: 1.0,  spriteScale: 1.0,  entKeepRatio: 0.6 },
+    med:  { label: 'Vừa',  dprCap: 1.25, spriteScale: 1.25, entKeepRatio: 1.0 },
+    high: { label: 'Cao',  dprCap: 1.5,  spriteScale: 1.5,  entKeepRatio: 1.0 }
+  };
+  let gfxPreset = 'auto';
+  const SCALES64=[1,.85,.70], SCALE_KEY64='phonho_render_scale64';
+  let renderScale64=1;
+  try{const n=Number(localStorage.getItem(SCALE_KEY64));if(SCALES64.includes(n))renderScale64=n;}catch(_){}
+  function syncScale64(){const b=document.getElementById('set-scale64-btn');if(b)b.textContent=Math.round(renderScale64*100)+'%';}
+  function setScale64(n,persist=true){if(!SCALES64.includes(n))return;renderScale64=n;resizeCanvas();syncScale64();if(persist){try{localStorage.setItem(SCALE_KEY64,String(n));}catch(_){}resetPerfSample51();resetProfileWindow60();}}
+  function targetDpr64(){return Math.min(window.devicePixelRatio||1,1.5,getGfxCfg().dprCap,document.body.classList.contains('corrupted-mode')?1:1.5)*(gfxPreset==='auto'?perfDpr45[perfLevel45]:1)*renderScale64;}
+  // V51: graphics and display frame cap are independent user preferences.
+  const FPS_CAP_KEY51='phonho_fps_cap';
+  const FPS_CAPS51=[30,45,60];
+  let fpsCap51=60;
+  try { const saved=Number(localStorage.getItem(FPS_CAP_KEY51)); if(FPS_CAPS51.includes(saved))fpsCap51=saved; } catch (_) {}
+  function resetPerfSample51(){perfStart45=perfFrames45=perfCost45=perfGood45=perfBad45=0;}
+
+  let perfLevel45=0, perfFrames45=0, perfStart45=0, perfCost45=0, perfGood45=0, perfBad45=0;
+  // V151: hysteresis for Auto; a failed quality upgrade cannot oscillate all session.
+  let perfFloor151=0,perfProbeFrom151=-1,perfProbeUntil151=0,perfChangedAt151=-Infinity,perfSwitches151=0;
+  const perfDpr45=[1,.90,.78,.65];
+  let resizeAuto458=false,lastAuto458=0;
+  function effectiveLevel45(){return gfxPreset==='auto'?perfLevel45:gfxPreset==='ultra'?3:gfxPreset==='low'?1:0;}
+  function renderKeep45(){return gfxPreset==='auto'?[1,.8,.6,.4][perfLevel45]:getGfxCfg().entKeepRatio;}
+  function samplePerf45(ts,cost){
+    if(gfxPreset!=='auto'||document.hidden)return;
+    // Continuous gestures count toward load. Ignore idle and background gaps.
+    if(ts-lastAuto458>500)resetPerfSample51();
+    lastAuto458=ts;
+    if(!perfStart45){perfStart45=ts;return;}
+    perfFrames45++;perfCost45+=cost;const elapsed=ts-perfStart45;if(elapsed<1250)return;
+    const fps=perfFrames45*1000/elapsed,avg=perfCost45/Math.max(1,perfFrames45);
+    perfFrames45=0;perfCost45=0;perfStart45=ts;
+    if(elapsed>5000){perfBad45=perfGood45=0;return;}
+    const target=fpsCap51;
+    if(fps<target*.90||avg>1000/target*.92){perfBad45++;perfGood45=0;}
+    else if(fps>=target*.97&&avg<(1000/target)*.55){perfGood45++;perfBad45=0;}
+    else {perfBad45=perfGood45=0;}
+    let next=perfLevel45;
+    if(perfBad45>=2)next=Math.min(3,next+1);
+    else if(perfGood45>=20&&!cameraMoving48()&&ts-perfChangedAt151>=30000)next=Math.max(perfFloor151,next-1);
+    if(next!==perfLevel45){
+      if(next<perfLevel45){perfProbeFrom151=perfLevel45;perfProbeUntil151=ts+20000;}
+      else if(perfProbeFrom151>=0&&ts<=perfProbeUntil151){perfFloor151=Math.max(perfFloor151,perfProbeFrom151);perfProbeFrom151=-1;}
+      perfLevel45=next;perfChangedAt151=ts;perfSwitches151++;perfGood45=perfBad45=0;resizeAuto458=true;
+    }else if(perfProbeFrom151>=0&&ts>perfProbeUntil151){perfProbeFrom151=-1;}
+  }
+  document.addEventListener('visibilitychange',()=>{perfStart45=perfFrames45=perfCost45=perfGood45=perfBad45=0;});
+  try {
+    const _savedGfx = localStorage.getItem(GFX_PRESET_KEY);
+    if (_savedGfx && GFX_PRESETS[_savedGfx]) gfxPreset = _savedGfx;
+  } catch (_) {}
+  function getGfxCfg() { return GFX_PRESETS[gfxPreset] || GFX_PRESETS.med; }
+  let SPRITE_SCALE = getGfxCfg().spriteScale;
+  function drawFivePointStar(ctx, cx, cy, outerR, innerR, color) {
+    const rOut = outerR || 3.2;
+    const rIn = (typeof innerR === 'number') ? innerR : (rOut * 0.42);
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+      const rad = (i % 2 === 0) ? rOut : rIn;
+      const px = cx + Math.cos(ang) * rad;
+      const py = cy + Math.sin(ang) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = color || '#F5D66B';
+    ctx.fill();
+  }
+  window.__showRuntimeErr = function(err, src) {
+    console.error('['+(src||'err')+']',err?.stack||err);
+    try {
+      let el = document.getElementById('pho-err-overlay');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'pho-err-overlay';
+        el.style.cssText = 'position:fixed;top:64px;right:8px;max-width:300px;z-index:99999;background:rgba(180,35,35,0.92);color:#fff;font:11px/1.35 monospace;padding:6px 8px;border-radius:6px;border:1px solid #1C1C1A;pointer-events:auto;word-break:break-word;';
+        el.onclick = () => el.remove();
+        document.body.appendChild(el);
+      }
+      const msg = (err && (err.message || String(err))) || 'Unknown error';
+      const line = (err && err.lineno) ? ` (line ${err.lineno})` : '';
+      el.textContent = `[${src || 'err'}] ${msg}${line}`;
+    } catch (_) {}
+  };
+  window.addEventListener('error', (e) => {
+    if (window.__showRuntimeErr) window.__showRuntimeErr(e.error || { message: e.message, lineno: e.lineno }, 'onerror');
+  });
+  const SPRITE_CACHE_VERSION = 186;
+  function clearBuildingSpriteCache() {
+    buildingSpriteCache.clear();
+    noirBuildings138.clear();noirBuildingBytes138=0;noirBuildingLimit138=noirBase149;diagAdd148('clear149');
+    roadSpriteCache.clear();
+    if (typeof roadYardDirty !== 'undefined') roadYardDirty = true;
+  }
+  function getOrCreateRoadSprite(tx, ty, cell, isNight) {
+    const _m = roadMask(tx, ty);
+    const _dual = getDualRoadInfo(tx, ty);
+    const _dKey = _dual ? `${_dual.axis}${_dual.side}` : '0';
+    const _rk = `${tx},${ty}|${cell.type}|m${_m}|c${state.colorMode ? 1 : 0}|n${isNight ? 1 : 0}|d${_dKey}|h${curbHatchLOD()}`;
+    let _sp = roadSpriteCache.get(_rk);
+    if (_sp) {
+      roadSpriteCache.delete(_rk);
+      roadSpriteCache.set(_rk, _sp);
+      return _sp;
+    }
+    diagAdd148('missRoad');
+    const _w = 112, _h = 76, _ax = 56, _ay = 42;
+    const _orig = gridToIso(tx, ty);
+    const _oc = document.createElement('canvas');
+    _oc.width = Math.ceil(_w * SPRITE_SCALE);
+    _oc.height = Math.ceil(_h * SPRITE_SCALE);
+    const _octx = _oc.getContext('2d');
+    if (!_octx) return null;
+    _octx.scale(SPRITE_SCALE, SPRITE_SCALE);
+    _octx.translate(_ax - _orig.x, _ay - _orig.y);
+    drawIsoTile(_octx, tx, ty, cell, 0, isNight);
+    if (cell.type !== diagType204 && cell.type !== 'highway' && cell.type !== 'bridge' && cell.type !== 'dirt_road') {
+      drawRoadFlatDecor(_octx, tx, ty, _m, ((tx * 73856093) ^ (ty * 19349663)) >>> 0);
+    }
+    while (roadSpriteCache.size >= 260) {
+      const _first = roadSpriteCache.keys().next().value;
+      roadSpriteCache.delete(_first);
+    }
+    _sp = { canvas: _oc, w: _w, h: _h, ax: _ax, ay: _ay };
+    roadSpriteCache.set(_rk, _sp);
+    return _sp;
+  }
+
+  function isMovingOriginCell(gx, gy) {
+    if (state.tool !== 'move' || !state.movingFrom || state.movingFrom.treeFixture) return false;
+    const orig = (typeof getOrigin === 'function') ? getOrigin(gx, gy) : null;
+    const ox = orig ? orig.x : gx;
+    const oy = orig ? orig.y : gy;
+    return ox === state.movingFrom.tx && oy === state.movingFrom.ty;
+  }
+
+  function drawPreviewOverlay(ctx, isNight) {
+    if(metroTool187(state.tool))return;
+    if(movingTree165()){const f=state.pendingTile?.treeTarget||treeHover164;if(f)drawTreePreview164(ctx,f,state.movingFrom.variant??0);return;}
+    if(state.tool==='forest'){
+      const p=state.pendingRoads||[];
+      if(p.length){for(const f of p)if(f.actualId==='forest')drawTreePreview164(ctx,f,f.variant);}
+      else if(treeHover164)drawTreePreview164(ctx,treeHover164,treeSelected166);
+      return;
+    }
+    if(isStreetFixture(state.tool)&&POLE_UX.keepToolAfterPlace){const a=state.fixtureGhost;if(a&&!a.occupied){ctx.save();ctx.globalAlpha=.48;if(state.tool==='utility_pole'&&POLE_UX.showPreviewWire){ctx.strokeStyle=POLE_UX.wireColor;ctx.lineWidth=.65;ctx.setLineDash(previewDash);ctx.beginPath();for(const e of previewWireEdges(a))utilityWirePath(ctx,e.p1,e.p2,e.count,e.wireType);ctx.stroke();ctx.setLineDash([]);}a.kind2=state.tool;a.seed=1;drawSidewalkProp(ctx,a,isNight);ctx.restore();}return;}
+    const previewTile = (state.tool==='forest'||movingTree165()||(state.pendingRoads && state.pendingRoads.length > 0)) ? null : (state.pendingTile || state.hoverTile);
+    if (!previewTile) return;
+    if (!(state.tool === 'move' || BUILDINGS[state.tool])) return;
+    const { tx, ty } = previewTile;
+    if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) return;
+
+    const pType = (state.tool === 'move' && state.movingFrom) ? state.movingFrom.type : state.tool;
+    if (!BUILDINGS[pType] || isRoadType(pType) || (state.tool === 'move' && !state.movingFrom)) return;
+
+    const pRot = (state.tool === 'move' && state.movingFrom)
+      ? normalizeRot(state.movingFrom.rot || 0)
+      : normalizeRot(state.pendingTile?.previewState?.rot ?? state.pendingRot ?? 0);
+    const pVarOutline = (state.tool === 'move' && state.movingFrom)
+      ? state.movingFrom.variant
+      : (state.pendingTile?.previewState?.variant ?? state.pendingBuild?.variant ?? null);
+    const pSz = (state.tool === 'move' && state.movingFrom && state.movingFrom.w && state.movingFrom.h)
+      ? { w: state.movingFrom.w, h: state.movingFrom.h }
+      : getBuildingFootprint(pType, pVarOutline, pRot);
+    const fit227 = (state.tool === 'move')
+      ? canPlaceFootprint(tx, ty, pSz.w, pSz.h, state.movingFrom.type, { x: state.movingFrom.tx, y: state.movingFrom.ty })
+      : canPlaceFootprint(tx, ty, pSz.w, pSz.h, state.tool);
+    const pose=activePose(pType);
+    const canFit=fit227.ok;
+    if(pType===MELINH234){
+      const trial=fit227;ctx.save();ctx.globalAlpha=canFit ? .78 : .45;
+      drawMeLinhOuter234(ctx,trial.cell,tx,ty,isNight);drawMeLinhPlaced234(ctx,trial.cell,tx,ty,isNight);
+      ctx.restore();mlOutline235(ctx,trial.g,canFit?'#4F7A46':'#B85860',!!state.pendingTile);return;
+    }
+
+    // Viền mảnh đè nhẹ lên trên để không mất ranh ô khi bị nhà cao che
+    ctx.save();
+    poseFootprintPath(ctx,tx,ty,pSz.w,pSz.h,pose,pRot,pType);
+    ctx.strokeStyle = canFit ? 'rgba(79, 122, 70, 0.7)' : 'rgba(184, 88, 96, 0.85)';
+    ctx.lineWidth = state.pendingTile ? 2 : 1.5;
+    if (state.pendingTile) ctx.setLineDash([5, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    if(state.pendingTile&&placementHint223?.tool===pType&&!canFit){
+      const h=placementHint223;ctx.save();isoFootprintPath(ctx,h.tx,h.ty,h.w,h.h,.04);ctx.fillStyle='rgba(116,179,108,.27)';ctx.strokeStyle='#568451';ctx.lineWidth=1.8;ctx.setLineDash([4,3]);ctx.fill();ctx.stroke();ctx.restore();
+    }
+    // Ghost sprite nằm TRÊN drawList -> hết lỗi nhà bên cạnh đè xuyên mái
+    const _pb = (state.pendingBuild && state.pendingBuild.type === pType)
+      ? state.pendingBuild
+      : ((state.previewState && state.previewState.type === pType) ? state.previewState : null);
+    const pSeed = (state.tool === 'move' && state.movingFrom && typeof state.movingFrom.seed === 'number')
+      ? state.movingFrom.seed
+      : (_pb && typeof _pb.seed === 'number' ? (_pb.seed >>> 0) : (((tx * 73856093) ^ (ty * 19349663)) >>> 0));
+    const pVar = (state.tool === 'move' && state.movingFrom && typeof state.movingFrom.variant === 'number')
+      ? state.movingFrom.variant
+      : (_pb && typeof _pb.variant === 'number' ? _pb.variant : (pType === 'secondary_school' ? (pSeed % 5) : (pSeed % 3)));
+    const pCol = (state.tool === 'move' && state.movingFrom && typeof state.movingFrom.color === 'number')
+      ? state.movingFrom.color
+      : (_pb && typeof _pb.color === 'number' ? _pb.color : ((pSeed >>> 3) % 14));
+    const ghostCell = { pose, type: pType, w: pSz.w, h: pSz.h, rot: pRot, seed: pSeed, variant: pVar, color: pCol };
+    if (isStreetFixture(pType)) {
+      // Hiển thị chấm tròn pastel nhẹ tại các slot mép vỉa hè hợp lệ quanh vùng đang chạm
+      ctx.save();
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const edges = fixtureEdges172(tx + dx, ty + dy,pType);
+          for (const e of edges) {
+            ctx.fillStyle = 'rgba(143, 198, 152, 0.52)';
+            ctx.strokeStyle = 'rgba(90, 74, 63, 0.45)';
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            ctx.ellipse(e.x, e.y, 4.0, 2.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+      }
+      ctx.restore();
+
+      const anc = canFit ? selectSlot186(tx,ty,pType,state.pendingFixtureSide,state.lastTapWorld) : null;
+      if (anc && !anc.occupied) {
+        ctx.save();
+        // Highlight rõ slot mép vỉa hè đang chọn
+        ctx.fillStyle = 'rgba(246, 214, 128, 0.82)';
+        ctx.strokeStyle = '#5A4A3F';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.ellipse(anc.x, anc.y, 6.2, 3.3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.globalAlpha = 0.90;
+        drawSidewalkProp(ctx, { ...anc,kind2:pType, tx,ty,side:anc.side,dir:anc.dir, x: anc.x, y: anc.y, seed: pSeed, ax: anc.ax, ay: anc.ay }, isNight);
+        ctx.restore();
+      }
+      return;
+    }
+    const deferGhost58=!pose&&(cameraMoving48()||performance.now()-lastInput56<100&&isDraggingBuilding);
+    const gSp = getOrCreateBuildingSprite(tx, ty, ghostCell, pSz, isNight,deferGhost58);
+    if(!gSp&&deferGhost58)stutter58.ghostDeferred++;
+    if (gSp) {
+      const _gOrig = gridToIso(tx+(pose?.dx??fit227.dx??0),ty+(pose?.dy??fit227.dy??0));
+      const _midOffX = ((pSz.w - pSz.h) * ISO_HW) / 2;
+      const _midOffY = ((pSz.w + pSz.h - 2) * ISO_HH) / 2;
+      const curbSnap227=pose||curbCompact232(pType)&&fit227.curb;
+      const _drawX = (isDraggingBuilding && dragBuildWorld&&!curbSnap227) ? (dragBuildWorld.x - _midOffX) : _gOrig.x;
+      const _drawY = (isDraggingBuilding && dragBuildWorld&&!curbSnap227) ? (dragBuildWorld.y - _midOffY) : _gOrig.y;
+      ctx.save();
+      ctx.translate(0, -SIDEWALK_ELEV);
+      ctx.globalAlpha = canFit ? (isDraggingBuilding ? 0.86 : 0.78) : 0.45;
+      if(utility69(pType))drawUtilityGround71(ctx,_drawX+_midOffX,_drawY+_midOffY+SIDEWALK_ELEV,pType,pRot,pSz.w,pSz.h,pVar);
+      ctx.drawImage(gSp.canvas, _drawX - gSp.ax, _drawY - gSp.ay, gSp.w, gSp.h);
+      ctx.restore();
+    }
+
+    // Mũi tên chỉ hướng mặt tiền: đặt sát MÉP NGOÀI chính giữa cạnh cửa chính và chĩa thẳng RA NGOÀI
+    const plan=pose?buildingPlan(tx,ty,pSz.w,pSz.h,pose,pRot,pType):null;
+    const fCenter = plan?gridToIso(...plan.point(0,1)):(() => {
+      if (pRot === 0) return gridToIso(tx + (pSz.w - 1) / 2, ty + pSz.h - 0.5);
+      if (pRot === 1) return gridToIso(tx + pSz.w - 0.5, ty + (pSz.h - 1) / 2);
+      if (pRot === 2) return gridToIso(tx + (pSz.w - 1) / 2, ty - 0.5);
+      return gridToIso(tx - 0.5, ty + (pSz.h - 1) / 2);
+    })();
+    const pA = plan?gridToIso(...plan.point(0,0)):gridToIso(tx, ty);
+    const pB = plan?fCenter:[
+      gridToIso(tx, ty + 1), // 0: SW (+y outward)
+      gridToIso(tx + 1, ty), // 1: SE (+x outward)
+      gridToIso(tx, ty - 1), // 2: NE (-y outward)
+      gridToIso(tx - 1, ty), // 3: NW (-x outward)
+    ][pRot];
+    const dl = Math.hypot(pB.x - pA.x, pB.y - pA.y) || 1;
+    const ux = (pB.x - pA.x) / dl, uy = (pB.y - pA.y) / dl;
+    const px = -uy, py = ux;
+    const baseOff = (pRot >= 2) ? 8.5 : 5.5;
+    const tipOff = (pRot >= 2) ? 18.5 : 15.5;
+    const arrowElev = (pRot >= 2) ? (SIDEWALK_ELEV + 18) : SIDEWALK_ELEV;
+    const shiftX=plan?0:((fit227.dx||0)-(fit227.dy||0))*ISO_HW,shiftY=plan?0:((fit227.dx||0)+(fit227.dy||0))*ISO_HH;
+    const bx = fCenter.x + shiftX + ux * baseOff, by = fCenter.y + shiftY + uy * baseOff - arrowElev;
+    const tipX = fCenter.x + shiftX + ux * tipOff, tipY = fCenter.y + shiftY + uy * tipOff - arrowElev;
+    const b1X = bx + px * 4.6, b1Y = by + py * 4.6;
+    const b2X = bx - px * 4.6, b2Y = by - py * 4.6;
+
+    ctx.save();
+    ctx.fillStyle = canFit ? '#F6E9CE' : '#F4C8CC';
+    ctx.strokeStyle = canFit ? '#5A4A3F' : '#9B464E';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(b1X, b1Y);
+    ctx.lineTo(b2X, b2Y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // V144: vector architecture baked into the existing sprite cache.
+  // V145: deterministic architecture; rotate local geometry before projection.
+  function drawNoirBank144(g,cx,cy,w,h,noir,variant=0,rot=0){
+    const m=bankMeta145(variant),R=normalizeRot(rot),U=m.w,V=m.h,id=Math.max(0,m.id);
+    // Five architectural families; keep purple glazing in Noir, not identical facade patterns.
+    const themes=[
+      ['#e9d7b0','#c1a678','#9b875f','#f6e7c6','#87765f','#b69a60',['#536f83','#7895a6','#a6b9c2'],'#d6cebb'],
+      ['#91bcb9','#639a9b','#c5ded6','#d9eeea','#547d7e','#e8f6ed',['#3e7d83','#6caaa7','#a6d1c8'],'#d6ded1'],
+      ['#d0a495','#a27a72','#727f90','#e5d1c4','#796964','#d7bdab',['#4e697e','#7191ac','#b3cbd8'],'#dcd4c6'],
+      ['#eee3ce','#c9bba7','#81938e','#fff3dc','#9d8e79','#c0ad91',['#5d7c8c','#8aabb6','#bad1d3'],'#ded8c6'],
+      ['#bcc5cf','#8a98a9','#748a91','#e2ded3','#647781','#bc9073',['#546d83','#89a6ba','#c9dbe5'],'#d7dacd']
+    ];
+    const purples=[['#3e315f','#645087','#9781b6'],['#353e75','#626caa','#9aa9e3'],['#49375f','#745495','#a78dc4'],['#51466b','#796990','#b6a6d1'],['#35345c','#5d5099','#9b8df2']];
+    const [wall,side,roof,trim,pen,accent,glass,ground]=noir?['#e2e3e7','#afb3bb',id===3?'#858b95':'#c6c9d0','#f0f0f3','#686b75','#a1a5b0',purples[id],'#c7c9cd']:themes[id];
+    const rotate=(u,v)=>{u=(u-.5)*U;v=(v-.5)*V;return R===0?[u,v]:R===1?[-v,u]:R===2?[-u,-v]:[v,-u];};
+    const p=(u,v,z)=>{const [x,y]=rotate(u,v);return [cx+(x-y)*ISO_HW,cy+(x+y)*ISO_HH-z];};
+    const poly=(ps,c,s=pen,l=.6)=>{g.beginPath();g.moveTo(...ps[0]);for(let i=1;i<ps.length;i++)g.lineTo(...ps[i]);g.closePath();g.fillStyle=c;g.fill();if(s){g.strokeStyle=s;g.lineWidth=l;g.stroke();}};
+    const ln=(a,b,c=pen,l=.65)=>{g.beginPath();g.moveTo(...a);g.lineTo(...b);g.strokeStyle=c;g.lineWidth=l;g.stroke();};
+    const rect=(a,b,c,d)=>[[a,c],[b,c],[b,d],[a,d]];
+    const center=cs=>cs.reduce((q,t)=>[q[0]+t[0]/cs.length,q[1]+t[1]/cs.length],[0,0]);
+    const solid=(cs,z0,z1,rows=0,style='plain',top=roof)=>{
+      const mid=center(cs),mc=rotate(...mid);
+      for(let i=0;i<cs.length;i++){
+        const A=cs[i],B=cs[(i+1)%cs.length],mc2=rotate((A[0]+B[0])/2,(A[1]+B[1])/2);
+        // For convex footprints only, select outward-facing edges by winding.
+        const ra=rotate(...A),rb=rotate(...B);if((rb[1]-ra[1])-(rb[0]-ra[0])<=1e-7)continue;
+        const q=(t,z)=>p(A[0]+(B[0]-A[0])*t,A[1]+(B[1]-A[1])*t,z),face=q(1,0)[0]>q(0,0)[0]?wall:side;
+        poly([q(0,z0),q(1,z0),q(1,z1),q(0,z1)],face);
+        if(!rows)continue;
+        const span=Math.hypot((A[0]-B[0])*U,(A[1]-B[1])*V),n=Math.max(1,Math.min(11,Math.round(span*(style==='ribbon'?3:4)))),step=(z1-z0)/rows;
+        const quad=(a,b,lo,hi,c,s=null)=>poly([q(a,lo),q(b,lo),q(b,hi),q(a,hi)],c,s,.5);
+        for(let j=0;j<rows;j++){
+          const lo=z0+j*step,hi=lo+step;
+          for(let k=0;k<n;k++){
+            const narrow=style==='deco'||style==='arch',gap=narrow?.23:style==='ribbon'?.025:.075,a=(k+gap)/n,b=(k+1-gap)/n,l=lo+step*(narrow?.22:.13),h=hi-step*.12;
+            const hash=(j*7+k*11+i*3+id*5)%19,col=glass[hash===0?2:hash%4===0?0:1];
+            if(style==='arch')poly([q(a,l),q(b,l),q(b,h-step*.17),q(b-(b-a)*.15,h-step*.045),q((a+b)/2,h),q(a+(b-a)*.15,h-step*.045),q(a,h-step*.17)],col,pen,.55);
+            else quad(a,b,l,h,col);
+            if(style==='deco'||style==='arch')ln(q((a+b)/2,l),q((a+b)/2,h-step*.08),trim,.55);
+            if(style==='glass'&&(j+k+i)%5===0)quad(a+(b-a)*.12,a+(b-a)*.23,l,h,glass[2]);
+          }
+          if(style==='ribbon'||style==='arch')ln(q(.02,hi-.6),q(.98,hi-.6),trim,style==='arch'?1.5:1.05);
+        }
+        for(let k=1;k<n;k++)if(style!=='arch')ln(q(k/n,z0+.5),q(k/n,z1-.5),style==='deco'?accent:trim,style==='deco'?1.4:style==='ribbon'?.4:.65);
+        if(style==='arch'||style==='deco')for(const t of [.045,.955])ln(q(t,z0),q(t,z1),trim,2);
+      }
+      poly(cs.map(a=>p(...a,z1)),top);
+    };
+    const box=(a,b,c,d,z0,z1,rows=0,style='plain',top=roof)=>solid(rect(a,b,c,d),z0,z1,rows,style,top);
+    const cap=(a,b,c,d,z,depth=1.5)=>box(a-.012,b+.012,c-.012,d+.012,z,z+depth,0,'plain',trim);
+    const oct=(a,b,c,d,k)=>[[a+k,c],[b-k,c],[b,c+k],[b,d-k],[b-k,d],[a+k,d],[a,d-k],[a,c+k]];
+    const garden=(a,b,c,d,z)=>{box(a,b,c,d,z,z+1,0,'plain',noir?'#94999e':'#96ad91');for(let i=0;i<3;i++){const t=a+(b-a)*(i+.5)/3;box(t-.022,t+.022,(c+d)/2-.025,(c+d)/2+.025,z+1,z+3,0,'plain',noir?'#b6b9be':'#789b76');}};
+    // V160: transparent bank forecourt; show native terrain, retaining only architectural steps.
+    g.save();g.lineJoin='round';
+    if(m.id===-1){box(.18,.82,.18,.76,0,30,3,'arch');cap(.18,.82,.18,.76,30);}
+    else if(id===0){ // Art Deco: limestone piers, narrow punched windows, stepped crown and spire.
+      box(.20,.80,.24,.76,0,12,1,'arch');cap(.20,.80,.24,.76,12,2);
+      box(.32,.68,.34,.66,14,104,9,'deco');cap(.31,.69,.33,.67,104,2);
+      box(.37,.63,.39,.61,106,124,2,'deco');box(.43,.57,.43,.57,124,135,1,'deco');
+      ln(p(.5,.5,135),p(.5,.5,145),accent,1.5);
+    }else if(id===1){ // Faceted turquoise prism: clipped corners, one slender continuous glass shaft.
+      box(.19,.81,.24,.76,0,10,1,'glass');
+      solid(oct(.28,.72,.29,.71,.08),10,102,9,'glass',trim);
+      const a=oct(.28,.72,.29,.71,.08),peak=a.map(([u,v])=>p(u,v,102+14*(u-.28)/.44));
+      for(let i=0;i<a.length;i++){const A=rotate(...a[i]),B=rotate(...a[(i+1)%a.length]);if((B[1]-A[1])-(B[0]-A[0])>1e-7)poly([p(...a[i],102),p(...a[(i+1)%a.length],102),peak[(i+1)%a.length],peak[i]],glass[0]);}poly(peak,roof);
+    }else if(id===2){ // Two offset brick/blue blocks with a low glazed connecting lobby.
+      box(.12,.88,.15,.85,0,12,1,'glass');cap(.12,.88,.15,.85,12);
+      const masses=[[.14,.48,.15,.47,13.5,71,6],[.52,.86,.52,.82,13.5,55,4]];
+      masses.sort((a,b)=>{const A=rotate((a[0]+a[1])/2,(a[2]+a[3])/2),B=rotate((b[0]+b[1])/2,(b[2]+b[3])/2);return A[0]+A[1]-B[0]-B[1];});
+      for(const a of masses){box(...a,'ribbon');cap(a[0],a[1],a[2],a[3],a[5]);}garden(.54,.81,.18,.43,13.5);
+    }else if(id===3){ // Civic limestone bank: tall arched bays, deep cornice, hipped roof.
+      box(.12,.88,.20,.75,0,3);box(.16,.84,.22,.73,3,34,3,'arch');cap(.14,.86,.20,.75,34,2.5);
+      const a=rect(.14,.86,.20,.75),ridge=[[.30,.475],[.70,.475],[.70,.475],[.30,.475]];
+      for(let i=0;i<4;i++){const A=rotate(...a[i]),B=rotate(...a[(i+1)%4]);if((B[1]-A[1])-(B[0]-A[0])>1e-7)poly([p(...a[i],36.5),p(...a[(i+1)%4],36.5),p(...ridge[(i+1)%4],47),p(...ridge[i],47)],i%2?side:roof);}
+      box(.34,.66,.77,.88,0,2);box(.39,.61,.75,.82,2,4);
+    }else{ // Asymmetric horizontal office: ribbon glazing, raised terrace, copper/gray sunshade.
+      box(.11,.89,.15,.82,0,12,1,'glass');box(.12,.88,.18,.77,12,38,3,'ribbon');cap(.10,.90,.16,.79,38,2);
+      box(.16,.57,.23,.68,40,69,3,'glass');cap(.14,.59,.21,.70,69,2);
+      garden(.65,.84,.27,.68,40);
+      for(let k=0;k<5;k++){const u=.18+k*.15;ln(p(u,.79,15),p(u,.79,37),accent,1.6);ln(p(u,.16,15),p(u,.16,37),accent,1.6);}
+    }
+    g.restore();
+  }
+  // Dedicated small cache: same variant/rotation/mode shares ONE sprite across all map tiles and previews.
+  const bankSprites145=new Map();
+  function bankSprite145(cell,sz,cacheOnly=false){
+    const v=bankVariant145(cell),r=normalizeRot(cell.rot||0),m=bankMeta145(v),dark=!!tyMode110;
+    const key=[v,r,dark?1:0].join('|');const old=bankSprites145.get(key);if(old)return old;
+    if(cacheOnly)return null;
+    diagAdd148('missBank');
+    const ax=Math.ceil(sz.h*ISO_HW+8),ay=Math.ceil(m.height+ISO_HH+12),w=ax+Math.ceil(sz.w*ISO_HW+8),h=ay+Math.ceil((sz.w+sz.h-1)*ISO_HH+8);
+    const cv=document.createElement('canvas');cv.width=w;cv.height=h;const g=cv.getContext('2d');
+    drawNoirBank144(dark?g:themeBuildingContext420(g),ax+(sz.w-sz.h)*ISO_HW/2,ay+(sz.w+sz.h-2)*ISO_HH/2,sz.w,sz.h,dark,v,r);
+    const sp={canvas:cv,w,h,ax,ay,noir138:dark,crimson129:false};
+    if(dark)noirTinted118.add(cv);bankSprites145.set(key,sp);return sp;
+  }
+  const spriteKeys57=new WeakMap();
+  const noirBuildings138=new Map();let noirBuildingBytes138=0;
+  // V149: retain the active painter's working set. Grow only when all eviction candidates
+  // are hot (current/previous foreground frame), never beyond 96 MiB of sprite backing pixels.
+  const noirBase149=48*1024*1024,noirHard149=96*1024*1024,noirStep149=8*1024*1024;
+  let noirBuildingLimit138=noirBase149,noirFrame149=0;
+  function noirTouch149(sp){sp.usedFrame149=noirFrame149;}
+  function noirRoom149(bytes){
+    while(noirBuildings138.size&&noirBuildingBytes138+bytes>noirBuildingLimit138){
+      let victim=null;
+      for(const [key,sp] of noirBuildings138){if((sp.usedFrame149??-Infinity)<noirFrame149-1){victim=key;break;}}
+      if(victim===null&&noirBuildingLimit138<noirHard149){noirBuildingLimit138=Math.min(noirHard149,noirBuildingLimit138+noirStep149);diagAdd148('grow149');continue;}
+      if(victim===null){victim=noirBuildings138.keys().next().value;diagAdd148('hotEvict149');}
+      const old=noirBuildings138.get(victim);noirBuildingBytes138-=old.canvas.width*old.canvas.height*4;
+      noirBuildings138.delete(victim);diagAdd148('evict149');
+    }
+  }
+  // Drop only the extra warm-cache headroom when returning to Pastel, to avoid
+  // retaining additional GPU/backing-store pressure in the ordinary city mode.
+  function noirTrim149(){noirBuildingLimit138=noirBase149;while(noirBuildings138.size&&noirBuildingBytes138>noirBase149){const k=noirBuildings138.keys().next().value,sp=noirBuildings138.get(k);noirBuildingBytes138-=sp.canvas.width*sp.canvas.height*4;noirBuildings138.delete(k);diagAdd148('evict149');}}
+  // V130: explicit glass-bearing building IDs only: luxury glass condos, residential towers, and selected commercial towers.
+  const crimsonTypes129=new Set(['luxury_condo','res_tower','office_tower','skyscraper','landmark_bitexco','landmark_vietcombank','tycoon_hq','mall','supermarket','shop_lv2','grand_hotel','boutique_hotel']);
+  function crimsonBuilding129(type,variant){return BUILDINGS[type]?.cat==='res'||(crimsonTypes129.has(type)&&(type!=='shop_lv2'||variant!==15));}
+  // V133: explicit surface colors, only used for noir sprite baking.
+  function noirHomePane133(seed){return (bHash(seed,133)%7===0)?'#353535':(bHash(seed,134)%3===0?'#85252f':'#6e1e26');}
+  function noirHomeGlass133(seed){return bHash(seed,134)%2?'#85252f':'#6e1e26';}
+  function noirTileRoof133(seed){return bHash(seed,135)%2?'#5c242c':'#4a1e24';}
+  function noirRoofTone133(c){return c==='#4a1e24'||c==='#5c242c';}
+  function noirHomeTone133(c){return c==='#6e1e26'||c==='#85252f';}
+  function getOrCreateBuildingSprite(tx, ty, cell, sz, isNight, cacheOnly58=false, motion70=false) {
+    if(cache192.has(cell.type))return sprite192(cell,isNight);
+    if(cell.type===NOIR_BANK144.id)return bankSprite145(cell,sz,cacheOnly58);
+    const cache138=tyMode110?noirBuildings138:buildingSpriteCache;
+    const scale138=tyMode110?Math.min(1,SPRITE_SCALE):SPRITE_SCALE;
+    // Memoize only the key, not the canvas: existing LRU owns the memory.
+    const m57=spriteKeys57.get(cell);
+    if(m57&&m57.angle===cell.pose?.angle&&m57.rev===shadowCityRevision39&&m57.road===trafficRoadRevision38&&m57.x===tx&&m57.y===ty&&m57.w===sz.w&&m57.h===sz.h&&m57.type===cell.type&&m57.rot===cell.rot&&m57.seed===cell.seed&&m57.variant===cell.variant&&m57.color===cell.color&&m57.structure===cell.structureOnly&&m57.night===isNight&&m57.cm===state.colorMode&&m57.motion70===motion70&&m57.hqMode===(tyMode110)){
+      const hit=cache138.get(m57.key);if(hit){cache138.delete(m57.key);cache138.set(m57.key,hit);if(tyMode110)noirTouch149(hit);return hit;}
+    }
+    const _rot = normalizeRot(cell.rot || 0);
+    const _ySeed = (typeof cell.seed === 'number') ? cell.seed : (((tx * 73856093) ^ (ty * 19349663)) >>> 0);
+    const _hasAdjE = (sz.w > 1 || sz.h > 1) && state.grid[ty]?.[tx + sz.w] ? 2 : 0;
+    const _hasAdjW = (sz.w > 1 || sz.h > 1) && state.grid[ty]?.[tx - 1] ? 1 : 0;
+    const _isResNbK = (gx, gy) => { const nt = state.grid[gy]?.[gx]?.type; return !!nt && BUILDINGS[nt]?.cat === 'res'; };
+    const _resNbMask = (cell.type === 'house')
+      ? ((_isResNbK(tx, ty - 1) ? 1 : 0) | (_isResNbK(tx + 1, ty) ? 2 : 0) | (_isResNbK(tx, ty + 1) ? 4 : 0) | (_isResNbK(tx - 1, ty) ? 8 : 0))
+      : 0;
+    const _var = utility69(cell.type)?utilVariant69(cell.variant):(typeof cell.variant === 'number') ? cell.variant : ((cell.type === 'shop_lv1' || cell.type === 'shop_lv2') ? (_ySeed % 20) : (FOOTBALL_TYPES.has(cell.type) ? 0 : ((cell.type === 'secondary_school' || cell.type === 'health_station' || cell.type === 'health_center' || cell.type === 'hospital' || cell.type === 'specialty_hospital' || cell.type === 'central_hospital' || cell.type === 'police_post' || cell.type === 'police_station' || cell.type === 'police_district' || cell.type === 'police_city' || cell.type === 'police_hq' || cell.type === 'fire_post' || cell.type === 'fire_station' || cell.type === 'fire_district' || cell.type === 'fire_rescue' || cell.type === 'fire_hq' || cell.type === 'recycling' || cell.type === 'waste_center' || cell.type === 'power_plant') ? (_ySeed % 5) : (_ySeed % 3))));
+    const _col = (typeof cell.color === 'number') ? cell.color : ((_ySeed >>> 3) % 14);
+    const useNativeYaw = !!cell.pose && nativeYawTypes.has(cell.type);
+    const _sTypeTag = (cell.type === 'water_tower') ? 'water_tower_v6' : (cell.type === 'chung_cu' ? 'chung_cu_v9' : cell.type);
+    const _mergeMask = computeCampusMergeMask(tx, ty, sz, cell.type);
+    const _mergeKey = _mergeMask ? _mergeMask.key : '0';
+    const _sKey = useNativeYaw ? ["free-original-v3",cell.type,sz.w,sz.h,cell.pose.angle,_rot,_ySeed,_var,_col,isNight,state.colorMode,scale138,tyMode110,cell.structureOnly?1:0].join("|") : `v${SPRITE_CACHE_VERSION}|${_sTypeTag}_${_var}_${_col}_${_rot}|wh${sz.w}x${sz.h}|s${_ySeed >>> 0}|c${state.colorMode ? 1 : 0}|n${isNight ? 1 : 0}|a${_hasAdjE | _hasAdjW}|nb${_resNbMask}|mg${_mergeKey}|struct${cell.structureOnly?1:0}|motion${motion70?1:0}${tyMode110?`|noir138:${scale138}`:(crimsonBuilding129(cell.type,_var)?'|crimson129:0':'')}`;
+    spriteKeys57.set(cell,{angle:cell.pose?.angle,rev:shadowCityRevision39,road:trafficRoadRevision38,x:tx,y:ty,w:sz.w,h:sz.h,type:cell.type,rot:cell.rot,seed:cell.seed,variant:cell.variant,color:cell.color,structure:cell.structureOnly,night:isNight,cm:state.colorMode,motion70,hqMode:tyMode110,key:_sKey});
+    let _sp = cache138.get(_sKey);
+    if (_sp) {
+      cache138.delete(_sKey);
+    cache138.set(_sKey, _sp);
+      if(tyMode110)noirTouch149(_sp);
+      return _sp;
+    }
+    if(cacheOnly58)return null;
+    diagAdd148('missBuild');
+    const bakeStart58=performance.now();
+    const sprite56=mark56();
+    const _origIso = gridToIso(tx, ty);
+    const _dim = Math.max(sz.w, sz.h);
+    const _halfW = useNativeYaw?Math.ceil(ISO_HW*(.65*Math.hypot(sz.w,sz.h)+Math.abs(sz.w-sz.h)/2)+(cell.type==="house"?16:5)):Math.round(74 + (_dim - 1) * 44);
+    const _topH = useNativeYaw?facadeProfile(cell).height+48:cell.type==='tycoon_hq'?300:Math.round(((cell.type === 'fb_complex' || cell.type === 'stadium') ? 260 : ((cell.type === 'fb_7v7' || cell.type === 'bm_hall' || cell.type === 'pb_club') ? 205 : (cell.type === 'waste_center' ? 265 : (cell.type === 'recycling' ? 220 : (cell.type === 'fire_hq' ? 328 : (cell.type === 'fire_rescue' ? 275 : (cell.type === 'fire_district' ? 235 : (cell.type === 'fire_station' ? 200 : (cell.type === 'fire_post' ? 180 : (cell.type === 'police_hq' ? 270 : (cell.type === 'police_city' ? 265 : (cell.type === 'police_district' ? 205 : (cell.type === 'police_station' ? 165 : (cell.type === 'police_post' ? 145 : (cell.type === 'central_hospital' ? 315 : (cell.type === 'specialty_hospital' ? 260 : (cell.type === 'hospital' ? 210 : (cell.type === 'health_center' ? 170 : (cell.type === 'health_station' ? 150 : (cell.type === 'secondary_school' ? 235 : (cell.type === 'landmark_vietcombank' ? 195 : (cell.type === 'shop_lv2' ? 230 : (cell.type === 'shop_lv1' ? 150 : (cell.type === 'landmark_bitexco' ? 185 : (cell.type === 'luxury_condo' ? 260 : (cell.type === 'chung_cu' ? 220 : (cell.type === 'house' ? 200 : (cell.type === 'primary_school' ? 190 : (cell.type === 'kindergarten' ? 170 : (cell.type === 'school_thcs' ? 130 : 145)))))))))))))))))))))))))))) + (_dim - 1) * 42)));
+    const _botH = useNativeYaw?Math.ceil(ISO_HH*((sz.w+sz.h-2)/2+.65*Math.hypot(sz.w,sz.h))+(cell.type==="house"?16:5)):cell.type === 'police_hq' ? 54 : Math.round(52 + (_dim - 1) * 28);
+    const _w = _halfW * 2, _h = _topH + _botH;
+    const _oc = document.createElement('canvas');
+    _oc.width = _w * scale138;
+    _oc.height = _h * scale138;
+    const _raw128 = _oc.getContext('2d');
+    const _direct128 = tyMode110 && crimsonBuilding129(cell.type,_var);
+    // V128: neutral vector base, explicit crimson glass painted over the facades.
+    const _octx = tyMode110 && cell.type!=='tycoon_hq' && cell.type!==NOIR_BANK144.id ? noirVectorContext118(_raw128,_direct128?'glass128':'gray') : (state.colorMode?themeBuildingContext420(_raw128,isNight):_raw128);
+    _octx.scale(scale138, scale138);
+    _octx.translate(_halfW - _origIso.x, _topH - _origIso.y);
+    const _cellCopy = { ...cell, seed: _ySeed, rot: _rot, variant: _var, color: _col };
+    const _priorStructure = constructionStructureOnly;
+    constructionStructureOnly = !!cell.structureOnly;
+    try {
+    if(useNativeYaw)drawFreeBuilding(_octx,tx,ty,_cellCopy,sz,isNight);
+    else if(cell.type==='tycoon_hq'){const mid=gridToIso(tx+(sz.w-1)/2,ty+(sz.h-1)/2);drawTycoonHQ118(_octx,mid.x,mid.y,sz.w,sz.h,_rot,isNight,tyMode110);}
+    else if(cell.type==='park'){const mid=gridToIso(tx+(sz.w-1)/2,ty+(sz.h-1)/2);drawPark181(_octx,mid.x,mid.y,_var,_rot,sz.w,sz.h,isNight);}
+    else if(cell.type==='tile_house'){const mid=gridToIso(tx+(sz.w-1)/2,ty+(sz.h-1)/2);drawResTileHouse(_octx,mid.x,mid.y,_ySeed,isNight,'#5A4A3F',_rot,_var,sz.w,sz.h);}
+    else if (cell.type === 'old_ktt') {
+      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
+      drawResOldKtt(_octx, _midIso.x, _midIso.y, _ySeed, isNight, state.colorMode ? '#5A4A3F' : '#161614', _rot, sz.w, sz.h, _var, _col);
+    } else if (cell.type === 'student_motel') {
+      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
+      drawResStudentMotel(_octx, _midIso.x, _midIso.y, _ySeed, isNight, state.colorMode ? '#5A4A3F' : '#161614', _rot, sz.w, sz.h, _var, _col);
+    } else if (cell.type === 'chung_cu') {
+      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
+      drawResChungCu(_octx, _midIso.x, _midIso.y, _ySeed, isNight, state.colorMode ? '#5C4C44' : '#161614', _rot, sz.w, sz.h, _var, _col);
+    } else if (cell.type === 'luxury_condo') {
+      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
+      drawResLuxuryCondo(_octx, _midIso.x, _midIso.y, _ySeed, isNight, state.colorMode ? '#5C4C44' : '#161614', _rot, sz.w, sz.h, _var, _col);
+    } else if (cell.type === 'kindergarten') {
+      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
+      drawCivicKindergarten(_octx, _midIso.x, _midIso.y, _ySeed, isNight, state.colorMode ? '#5C4C44' : '#161614', _rot, sz.w, sz.h, _var, _col);
+    } else if (cell.type === 'primary_school') {
+      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
+      drawCivicPrimarySchool(_octx, _midIso.x, _midIso.y, _ySeed, isNight, state.colorMode ? '#5C4C44' : '#161614', _rot, sz.w, sz.h, _var, _col);
+    } else if (cell.type === 'secondary_school') {
+      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
+      drawCivicSecondarySchool(_octx, _midIso.x, _midIso.y, _ySeed, isNight, state.colorMode ? '#1C1C1A' : '#161614', _rot, sz.w, sz.h, _var, _col, _mergeMask);
+    } else if (cell.type === 'school_thcs') {
+      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
+      drawSchoolThcs(_octx, _midIso.x, _midIso.y, _ySeed, isNight, state.colorMode ? '#1C1C1A' : '#161614', _rot, sz.w, sz.h, _var, _col);
+    } else if (cell.type === 'health_station' || cell.type === 'health_center' || cell.type === 'hospital' || cell.type === 'specialty_hospital' || cell.type === 'central_hospital') {
+      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
+      drawCivicHealthcareBuilding(_octx, _midIso.x, _midIso.y, _ySeed, isNight, '#1C1C1A', _rot, sz.w, sz.h, cell.type, _var, _col, _mergeMask);
+    } else if (cell.type === 'police_post' || cell.type === 'police_station' || cell.type === 'police_district' || cell.type === 'police_city' || cell.type === 'police_hq') {
+      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
+      drawCivicPoliceBuilding(_octx, _midIso.x, _midIso.y, _ySeed, isNight, '#1C1C1A', _rot, sz.w, sz.h, cell.type, _var, _col, _mergeMask);
+    } else if (cell.type === 'fire_post' || cell.type === 'fire_station' || cell.type === 'fire_district' || cell.type === 'fire_rescue' || cell.type === 'fire_hq') {
+      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
+      drawCivicFireBuilding(_octx, _midIso.x, _midIso.y, _ySeed, isNight, '#1C1C1A', _rot, sz.w, sz.h, cell.type, _var, _col, _mergeMask);
+    } else if (utility69(cell.type)) {
+      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
+      drawUtility69(_octx,_midIso.x,_midIso.y,cell.type,_rot,sz.w,sz.h,_var,isNight,motion70);
+    } else if (cell.type === 'recycling' || cell.type === 'waste_center') {
+      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
+      drawCivicWasteBuilding(_octx, _midIso.x, _midIso.y, _ySeed, isNight, '#1C1C1A', _rot, sz.w, sz.h, cell.type, _var, _col, _mergeMask);
+    } else if (cell.type === 'stadium' || cell.type === 'fb_street' || cell.type === 'fb_mini' || cell.type === 'fb_7v7' || cell.type === 'fb_complex' || cell.type === 'bm_outdoor' || cell.type === 'bm_covered' || cell.type === 'bm_hall' || cell.type === 'pb_single' || cell.type === 'pb_double' || cell.type === 'pb_club') {
+      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
+      drawSportsBuilding(_octx, _midIso.x, _midIso.y, _ySeed, isNight, '#1C1C1A', _rot, sz.w, sz.h, cell.type, _var);
+    } else if (cell.type === 'shop_lv1') {
+      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
+      _octx.save(); _octx.beginPath(); drawShopLv1(_octx, _midIso.x, _midIso.y, _ySeed, isNight, '#1C1C1A', _rot, _var); _octx.restore();
+    } else if (cell.type === 'shop_lv2') {
+      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
+      _octx.save(); _octx.beginPath(); drawShopLv2(_octx, _midIso.x, _midIso.y, _ySeed, isNight, '#1C1C1A', _rot, sz.w, sz.h, _var); _octx.restore();
+    } else if (sz.w > 1 || sz.h > 1) {
+      const _midIso = gridToIso(tx + (sz.w - 1) / 2, ty + (sz.h - 1) / 2);
+      const _scale = _dim === 2 ? 1.56 : (_dim >= 3 ? 1.98 : 1);
+      _octx.save();
+      _octx.translate(_midIso.x, _midIso.y);
+      _octx.scale(_scale, _scale);
+      _octx.translate(-_origIso.x, -_origIso.y);
+      drawIsoTile(_octx, tx, ty, _cellCopy, 0, isNight);
+      _octx.restore();
+      if (!cell.structureOnly) drawFootprintYardProps(_octx, tx, ty, sz.w, sz.h, cell.type, _ySeed, isNight, _rot);
+    } else {
+      drawIsoTile(_octx, tx, ty, _cellCopy, 0, isNight);
+    }
+    } finally { constructionStructureOnly = _priorStructure; }
+    const bytes138=_oc.width*_oc.height*4;
+    if(tyMode110){noirRoom149(bytes138);noirBuildingBytes138+=bytes138;}
+    else while(cache138.size>=220){cache138.delete(cache138.keys().next().value);diagAdd148('evict149');}
+    _sp = { canvas: _oc, w: _w, h: _h, ax: _halfW, ay: _topH, crimson129:_direct128,noir138:tyMode110 };
+    if (cell.structureOnly) {
+      _sp.buildTop=Math.max(0,_topH-40*_dim);_sp.buildBottom=_topH;
+      queueBounds116(_sp,_oc,scale138);
+    }
+    noirSourceKeys116.set(_oc,_sKey+'|'+_oc.width+'x'+_oc.height);
+    if(tyMode110){noirTinted118.add(_oc);noirTouch149(_sp);}
+    cache138.set(_sKey, _sp);add56('sprite',sprite56);
+    noteSpriteBake58(cell.type,performance.now()-bakeStart58);
+    return _sp;
+  }
+
+  // V72: world-space bridge ribbons. Cached by actual topology, never by zoom.
+  let bridgeCache72=null;
+  const bridgeTile72=(x,y)=>state.grid[y]?.[x]?.type==='bridge';
+  function bridgeTopology72(){
+    const rev=trafficRoadRevision38,city=shadowCityRevision39;
+    if(bridgeCache72?.rev===rev&&bridgeCache72.city===city&&bridgeCache72.grid===state.grid&&bridgeCache72.terrain===state.terrain)return bridgeCache72;
+    const by=new Map(),deckBy=new Map(),runs=[],near=[],ends=[],piers=[],water=new Path2D();
+    const key=(x,y)=>y*MAP_SIZE+x,inside=(x,y)=>x>=0&&y>=0&&x<MAP_SIZE&&y<MAP_SIZE;
+    const seen=new Set(),dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+    for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
+      if(isWaterTile(x,y)){const p=gridToIso(x,y);water.moveTo(p.x,p.y-ISO_HH);water.lineTo(p.x+ISO_HW,p.y);water.lineTo(p.x,p.y+ISO_HH);water.lineTo(p.x-ISO_HW,p.y);water.closePath();}
+      if(!bridgeTile72(x,y)||seen.has(key(x,y)))continue;
+      const cells=[[x,y]];seen.add(key(x,y));
+      for(let i=0;i<cells.length;i++){const [a,b]=cells[i];for(const [dx,dy] of dirs){const u=a+dx,v=b+dy,k=key(u,v);if(inside(u,v)&&bridgeTile72(u,v)&&!seen.has(k)){seen.add(k);cells.push([u,v]);}}}
+      // Prefer actual bank roads, then opposite dry banks, then longitudinal extent.
+      // Works for 1x1, square 2x2, and unequal parallel spans. Ties deterministic.
+      const score=h=>{let s=0;for(const [a,b] of cells){let connected=0;for(const sign of [-1,1]){const u=a+(h?sign:0),v=b+(h?0:sign);if(!inside(u,v))continue;if(bridgeTile72(u,v)){s+=1;connected++;}else if(isRoadType(state.grid[v]?.[u]?.type)&&!isWaterTile(u,v))s+=12;else if(!isWaterTile(u,v))s+=3;}if(connected===2)s+=1;}return s;};
+      const h=score(true)>=score(false),axis=h?'u':'v',rows=new Map();
+      for(const [a,b] of cells){const along=h?a:b,cross=h?b:a;if(!rows.has(along))rows.set(along,[]);rows.get(along).push(cross);}
+      // V174: weld staggered bridge lanes across matching dry approach tiles.
+      // Only extend over an existing parallel road, never create roads or cover a side junction.
+      const dryRoad=(a,c)=>{const X=h?a:c,Y=h?c:a;return inside(X,Y)&&!isWaterTile(X,Y)&&isDualRoadTile(X,Y);};
+      const roadAt=(a,c)=>{const X=h?a:c,Y=h?c:a;return inside(X,Y)&&isRoadType(state.grid[Y]?.[X]?.type);};
+      const pairedCross=[...new Set(cells.map(([X,Y])=>h?Y:X))].sort((a,b)=>a-b);
+      if(pairedCross.length===2&&pairedCross[1]===pairedCross[0]+1){
+        const [lo,hi]=pairedCross;
+        for(const [a,cs] of rows){
+          if(cs.length!==1)continue;
+          const c=cs[0]===lo?hi:lo,outer=c===lo?lo-1:hi+1;
+          if(dryRoad(a,c)&&roadAt(a-1,c)&&roadAt(a+1,c)&&!roadAt(a,outer))cs.push(c);
+        }
+      }
+      const stations=[...rows.keys()].sort((a,b)=>a-b),open=new Map();
+      for(const a of stations){const sorted=rows.get(a).sort((a,b)=>a-b),groups=[];for(const c of sorted){const last=groups[groups.length-1];if(last&&c===last[1]+1)last[1]=c;else groups.push([c,c]);}
+        const next=new Map();for(const [lo,hi] of groups){const id=lo+':'+hi;let run=open.get(id);if(!run||run.end!==a-1){run={h,axis,start:a,end:a,lo,hi,width:hi-lo+1};runs.push(run);}else run.end=a;next.set(id,run);
+          for(let c=lo;c<=hi;c++){const tx=h?a:c,ty=h?c:a;const at=k=>[h?k:c,h?c:k];const [sx,sy]=at(a-1),[ex,ey]=at(a+1);
+            const d={h,axis,along:a,cross:c,lo,hi,width:hi-lo+1,run,isBridgeStart:inside(sx,sy)&&!bridgeTile72(sx,sy)&&!isWaterTile(sx,sy),isBridgeEnd:inside(ex,ey)&&!bridgeTile72(ex,ey)&&!isWaterTile(ex,ey)};
+            deckBy.set(key(tx,ty),d);if(bridgeTile72(tx,ty))by.set(key(tx,ty),d);
+          }
+        }open.clear();for(const [k,v] of next)open.set(k,v);
+      }
+    }
+    const at=(r,a,c)=>{const x=r.h?a:c,y=r.h?c:a;return inside(x,y)?deckBy.get(key(x,y)):null;};
+    for(const r of runs){r.a=r.start-.5;r.b=r.end+.5;r.l=r.lo-.5;r.r=r.hi+.5;
+      // Joining a wider or narrower span is not a bank. No joints or end faces there.
+      for(const sign of [-1,1]){const a=sign<0?r.start:r.end,edge=sign<0?r.a:r.b;let first=null;
+        for(let c=r.lo;c<=r.hi+1;c++){const d=c<=r.hi?at(r,a,c):null,bank=!!(d&&!at(r,a+sign,c)&&(sign<0?d.isBridgeStart:d.isBridgeEnd));if(bank&&first===null)first=c;if(!bank&&first!==null){ends.push({run:r,at:edge,lo:first-.5,hi:c-.5,sign});first=null;}}
+      }
+      // Every 2 tiles, keep piers away from the land. For a 1-tile span abutments suffice.
+      const len=r.b-r.a;if(len>=2){const count=Math.max(1,Math.floor(len/2));for(let i=0;i<count;i++){const along=r.a+len*(i+.5)/count;if(Array.from({length:r.width},(_,j)=>r.lo+j).every(c=>isWaterTile(r.h?Math.round(along):c,r.h?c:Math.round(along))))piers.push({run:r,along});}}
+      // Split foreground rails into half-tile pieces for accurate painter order.
+      const n=Math.ceil((r.b-r.a)*2);for(let i=0;i<n;i++){const a=r.a+(r.b-r.a)*i/n,b=r.a+(r.b-r.a)*(i+1)/n,c=r.r-.055;if(at(r,Math.round((a+b)/2),r.hi+1))continue;const p=bridgeP72(r,(a+b)/2,c,0);near.push({kind:'bridge_rail72',run:r,a,b,c,sy:p.y+.6,x:p.x,y:p.y});}
+    }
+    return bridgeCache72={rev,city,grid:state.grid,terrain:state.terrain,by,deckBy,runs,ends,piers,near,water};
+  }

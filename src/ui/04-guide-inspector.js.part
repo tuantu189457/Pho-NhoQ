@@ -1,0 +1,677 @@
+  function stopChickenVoice104(owner){
+    if(owner && chickenOwner104!==owner)return;
+    chickenTicket104++; chickenOwner104='';
+    if(chickenSource104){try{chickenSource104.stop();}catch(_){} chickenSource104=null;}
+  }
+  async function playChickenVoice104(dark=false){
+    if(state.muted)return;
+    stopChickenVoice104();
+    const ticket=chickenTicket104; chickenOwner104=dark?'guide':'alert';
+    try{
+      const ac=ensureAudio(); if(!ac)return;
+      if(!chickenBuffer104){
+        if(!chickenDecode104){const raw=atob(chickenVoiceData104.split(',')[1]);const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));chickenDecode104=ac.decodeAudioData(bytes.buffer).then(v=>chickenBuffer104=v).catch(()=>{chickenDecode104=null;return null;});}
+        await chickenDecode104;
+      }
+      if(ticket!==chickenTicket104||state.muted||!chickenBuffer104||ac.state!=='running'||!sfxBus)return;
+      const src=ac.createBufferSource(), gain=ac.createGain();
+      src.buffer=chickenBuffer104;src.loop=true;src.playbackRate.value=dark?0.82:0.98;gain.gain.value=dark?0.10:0.12;
+      src.connect(gain).connect(sfxBus);chickenSource104=src;
+      src.onended=()=>{src.disconnect();gain.disconnect();if(chickenSource104===src)chickenSource104=null;};src.start();src.stop(ac.currentTime+chickenBuffer104.duration/src.playbackRate.value*(dark?9:4));
+    }catch(_){}
+  }
+  function playChickenAlertSound(){void playChickenVoice104(false);}
+  function closeChicken90(){
+    stopChickenVoice104('alert');
+    clearTimeout(chickenTimer93);chickenTimer93=null;
+    document.getElementById('power-chicken90').hidden=true;chickenNotice93='';
+  }
+  function showChicken93(line,kind){
+    closeChicken90();const vi=state.lang==='vi';chickenNotice93=kind;
+    document.getElementById('chicken-name90').textContent=vi?'Gà điện lực':'Power Chicken';
+    document.getElementById('chicken-line90').textContent=line;
+    if(!tyMode110&&kind==='warning')document.getElementById('chicken-line90').textContent+='\n'+publicHintText113();
+    const fund=document.getElementById('chicken-fund90');fund.hidden=kind!=='warning';fund.textContent=vi?'Bơm tiền ngay':'Fund now';
+    document.getElementById('chicken-close90').textContent=vi?'Đóng':'Close';
+    document.getElementById('power-chicken90').hidden=false;
+    playChickenAlertSound();
+    if(kind!=='warning')chickenTimer93=setTimeout(closeChicken90,6500);
+  }
+  function checkChicken90(){
+    const present=state.utilityFunding89?.present?.power===true;
+    if(!present){chickenTier94=null;closeChicken90();return;}
+    const f=funding89({type:'power_plant'});
+    const pct=f.pct;
+    const tier=pct<90?1:pct<120?2:3;
+    const prior=chickenTier94;
+    if(prior===tier)return;
+    chickenTier94=tier;
+    // A newly placed, adequately funded station establishes the baseline silently.
+    if(prior===null && tier!==1)return;
+    const vi=state.lang==='vi';
+    const lines=vi?[
+      ['Ngành điện đang bù lỗ nặng, vui lòng cấp thêm ngân sách ò ó o',
+       'Cảnh báo: tiền điện hụt hơi rồi, kéo thêm đi ngài thị trưởng kẻo dân kêu oai oái ò ó o!',
+       'Máy phát đang thở oxy bằng tiền lẻ rồi ngài ơi, rót thêm tí ngân sách cứu ngành điện đi ò ó o~'],
+      ['Điện đóm ổn áp rồi ngài ơi, tạm thời chưa phải đi vay nóng ò ó o.',
+       'Ngân sách vừa khít, ngành điện chạy êm ru — nhớ đừng xây thêm nhiều nhà quá kẻo hụt nha ò ó o!',
+       'Báo cáo: đủ điện dùng cho phố, cả trạm tạm yên tâm đi ngủ ò ó o~'],
+      ['Ngành điện từ lỗ thành lãi — cảm ơn ngài thị trưởng! Ò ó o',
+       'Tiền về rồi! Ngành điện thoát lỗ thành lãi, đội ơn ngài thị trưởng ò ó o~',
+       'Báo cáo: ngành điện hết lỗ rồi, giờ còn dư tiền đi xây sân pickleball. Cảm ơn ngài thị trưởng ò ó o!']
+    ]:[
+      ['The power company is running at a loss. Please increase funding!',
+       'Warning: the power budget is running short, Mayor!',
+       'Our generators are running on spare change. Please fund us, Mayor!'],
+      ['Power is stable, Mayor. No emergency loans for now!',
+       'The budget is just right. Careful when adding more houses!',
+       'Report: enough power for the city. The station can rest for now!'],
+      ['From loss to profit — thank you, Mayor! Cock-a-doodle-doo!',
+       'The money is here! We are profitable again. Thank you, Mayor!',
+       'Report: no more losses, and enough left for a pickleball court. Thank you, Mayor!']
+    ];
+    const emptyLine=vi?'Hết ngân sách để chạy rồi, hết sạch rồi ò ó o!':'No budget left to run. Not a penny!';
+    const choices=lines[tier-1].filter(line=>line!==chickenLastLine94);
+    const line=tier===1&&(pct===0||f.allocated<=0)&&chickenLastLine94!==emptyLine?emptyLine:choices[Math.floor(Math.random()*choices.length)];
+    chickenLastLine94=line;
+    showChicken93(line,tier===1?'warning':tier===2?'stable':'profit');
+  }
+  function nearestPower90(){
+    let best=null,dist=Infinity;
+    for(let y=0;y<state.grid.length;y++)for(let x=0;x<state.grid[y].length;x++){
+      const c=state.grid[y][x];if(!c||c.partOf||c.type!=='power_plant')continue;
+      const p=gridToIso(x+((c.w||1)-1)/2,y+((c.h||1)-1)/2);
+      const d=(p.x-state.cam.x)**2+(p.y-state.cam.y)**2;
+      if(d<dist){dist=d;best={x,y};}
+    }return best;
+  }
+  document.getElementById('chicken-x90').addEventListener('click',closeChicken90);
+  document.getElementById('chicken-close90').addEventListener('click',closeChicken90);
+  document.getElementById('chicken-fund90').addEventListener('click',()=>{
+    const p=nearestPower90();closeChicken90();if(!p)return;
+    closeDrawer();setTool('select');handleTileTap(p.x,p.y);
+  });
+
+  function selected81(){ const t=state.selectedTile; return t?getOrigin(t.tx,t.ty):null; }
+  let budgetDragging89=false;
+  function drawBudget81(cell,ratio=budget81(cell),preview){
+    const f=funding89(cell,preview), req=document.getElementById('budget-required89');
+    req.hidden=!f;
+    if(f){
+      const vi=state.lang==='vi',st=document.getElementById('budget-status81');
+      document.getElementById('budget-percent81').textContent=f.pct+'%';
+      document.getElementById('budget-cost81').textContent='$'+f.allocated+(vi?' / ngày':' / day');
+      req.textContent=(vi?'Cần: $':'Required: $')+f.required+(vi?' / ngày':' / day');
+      st.dataset.level=f.exact<100?'low':f.exact>=110?'high':'ok';
+      st.textContent=f.exact<100?(vi?'Thiếu hụt · giảm hiệu quả':'Shortfall · lower efficiency'):f.exact>=110?(vi?'Dự phòng mở rộng':'Expansion reserve'):(vi?'Đủ cho hiện tại':'Adequate for now');
+      return;
+    }
+    const vi=state.lang==='vi';
+    document.getElementById('budget-percent81').textContent=ratio+'%';
+    document.getElementById('budget-cost81').textContent='$'+upkeep81(cell,ratio)+(vi?' / ngày':' / day');
+    const st=document.getElementById('budget-status81');
+    st.dataset.level=ratio<100?'low':ratio>100?'high':'ok';
+    st.textContent=ratio<100?(vi?'Thiếu hụt · giảm hiệu quả':'Shortfall · lower efficiency'):ratio>100?(vi?'Dự phòng mở rộng':'Expansion reserve'):(vi?'Đủ cho hiện tại':'Adequate for now');
+  }
+  function layoutBudget88(cell){
+    const utility=utility69(cell?.type), slot=document.getElementById('utility-budget-slot88');
+    const section=document.getElementById('budget-section88'), panel=document.getElementById('insp-deep-panel80');
+    const target=utility?slot:panel;
+    if(section.parentElement!==target){if(utility)slot.appendChild(section);else panel.insertBefore(section,document.getElementById('mortgage-section81'));}
+    slot.hidden=!utility;
+    panel.classList.toggle('mortgage-only88',utility);
+  }
+  function syncDeep81(reset=false){
+    const panel=document.getElementById('insp-deep-panel80');if(!panel)return;
+    if(panel.hidden&&document.getElementById('utility-budget-slot88').hidden)return;
+    const orig=selected81();if(!orig)return;
+    const c=orig.cell,vi=state.lang==='vi', debt=debt81(c), value=mortgageValue81(c);
+    const slider=document.getElementById('budget-range81');
+    if(reset||(!budgetDragging89&&utilityKey89(c))){const f=funding89(c);slider.min=0;slider.max=f?f.max:200;slider.step=f?1:5;slider.value=f?Math.min(f.allocated,f.max):budget81(c);drawBudget81(c);}
+    document.getElementById('budget-label81').textContent=utility69(c.type)?(vi?'Chỉnh mức cấp ngân sách':'Adjust infrastructure funding'):(vi?'Ngân sách hạ tầng':'Infrastructure budget');
+    if(!document.getElementById('insp-manip98').hidden&&utility69(c.type))syncManip98(c);
+    if(panel.hidden)return;
+    const btn=document.getElementById('mortgage-btn81');
+    btn.textContent=debt?(vi?'Chuộc lại':'Redeem'):(vi?'Cầm cố':'Mortgage');
+    btn.disabled=debt?state.money<debt:!value;
+    document.getElementById('mortgage-info81').textContent=debt?((vi?'Cần trả: $':'Repay: $')+debt+(state.money<debt?(vi?' · Thiếu tiền':' · Insufficient funds'):'')):value?((vi?'Nhận ngay: +$':'Receive: +$')+value):(vi?'Không thể cầm cố':'Not eligible');
+  }
+  document.getElementById('budget-range81').addEventListener('input',e=>{const o=selected81();if(!o)return;budgetDragging89=true;const v=Number(e.target.value),f=funding89(o.cell,v);drawBudget81(o.cell,v,f?v:undefined);if(f)document.getElementById('insp-badges').innerHTML=utilityBudgetBadge86(o.cell,f.exact);});
+  document.getElementById('budget-range81').addEventListener('change',e=>{
+    budgetDragging89=false;const o=selected81();if(!o)return;const v=Number(e.target.value);if(!Number.isFinite(v))return;
+    const f=funding89(o.cell);
+    if(f?v!==f.allocated:v!==budget81(o.cell)){pushUndoSnapshot();if(f)state.allocatedBudget[f.k]=Math.max(0,Math.round(v));else o.cell.budgetRatio=v;recalcCity(false);saveGame();}syncUtilityBadge86(o.cell);syncDeep81(true);
+  });
+  document.getElementById('budget-range81').addEventListener('pointercancel',()=>{budgetDragging89=false;syncDeep81(true);});
+  function performMortgage98(){
+    const o=selected81();if(!o)return;const c=o.cell,d=debt81(c),v=mortgageValue81(c);
+    if(d?state.money<d:!v)return;
+    pushUndoSnapshot();
+    if(d){state.money-=d;c.isMortgaged=false;c.mortgageDebt=0;}else{state.money+=v;c.isMortgaged=true;c.mortgageDebt=v;}
+    updateHUD();saveGame();openInspector(o.x,o.y);syncDeep81(true);playSfx('click');
+  }
+  document.getElementById('mortgage-btn81').addEventListener('click',performMortgage98);
+
+  // V100: one-time guide, persisted independently of city saves.
+  let hasSeenManipulationChickenGuide=false;
+  try{hasSeenManipulationChickenGuide=localStorage.getItem('hasSeenManipulationChickenGuide')==='1';}catch(_){}
+  const guideLines101=[
+    'Chào ngài thị trưởng. Hết tiền mà vẫn muốn giữ ghế thì để tôi bày mưu cho ò ó o~',
+    '<b>Cắt điện luân phiên</b> — Hết tiền thì cúp điện, loa ngoài cứ bảo đang hưởng ứng Giờ Trái Đất bảo vệ thế giới xanh.',
+    '<b>Cầm cố</b> (Đang phát triển) — Đem nhà máy đi cắm tạm lấy tiền mặt xoay xở lúc kẹt vốn.',
+    '<b>Bán nhà máy</b> (Đang phát triển) — Thanh lý luôn công trình khi hết đường cứu vãn.'
+  ];
+  let hasSeenRollingBlackoutGuide=false;
+  try{hasSeenRollingBlackoutGuide=localStorage.getItem('hasSeenRollingBlackoutGuide')==='1';}catch(_){}
+  const blackoutGuideLines107=[
+    'Gốc <b>100%</b> là cấp đủ điện toàn phố. Kéo lùi xuống bao nhiêu thì bấy nhiêu % nhà sẽ tạm tắt điện luân phiên.',
+    'Hệ thống sẽ tự xoay vòng khu bị cắt mỗi chu kỳ để khỏi bắt một xóm chịu trận mãi — còn ngài thì đút túi phần tiền tiết kiệm được.',
+    'Khi nào giàu lại thì bấm <b>Khôi phục 100%</b> để trả đèn. Còn đang cắt thì cứ để loa ngoài lo vụ Giờ Trái Đất bảo vệ thế giới xanh.'
+  ];
+  let guideMode107='manip', guideStep101=0, guideTimer102=null, guideTyping102=false;
+  let hasSeenCorruptedCkeemGuide=false;
+  try{hasSeenCorruptedCkeemGuide=localStorage.getItem('hasSeenCorruptedCkeemGuide')==='1';}catch(_){}
+  // V137: fictional noir dialogue; the Phố Nhỏ intro has its own unchanged DEFAULT_LINES.
+  const ckeemLines114=[
+    'Cuối cùng chủ tịch cũng chịu lột mặt nạ xuống phố chia chác rồi đâym.',
+    'Ví đỏ còn trống mà đã mơ thâu tóm cả phố... lo bơm giá trước nhem.',
+    'Cứ thổi tin cho khéo là cá con tự nộp tiền ầm ầm luômn.',
+    'Đừng soi sếp lâu quá, vào việc rồi úp bô lẹ đi... gâum!'
+  ];
+  let ckeemVoice137=null;
+  // V140: reuse the embedded dog recording, only during the noir dialogue.
+  let ckeemBarkAt140=-Infinity;
+  function ckeemBark140(accent=false){
+    if(!tyMode110||guideMode107!=='ckeem'||ckeemVoice137||document.hidden||document.getElementById('chicken-guide100').hidden)return;
+    const now=performance.now();if(!accent&&now-ckeemBarkAt140<420)return;
+    if(window.playNoirBark140?.(accent))ckeemBarkAt140=now;
+  }
+  function stopCkeemVoice137(){
+    const u=ckeemVoice137;ckeemVoice137=null;
+    if(u)try{window.speechSynthesis.cancel();}catch(_){}
+    const b=document.getElementById('ckeem-voice137');if(b){b.setAttribute('aria-pressed','false');b.title='Đọc thoại';}
+  }
+  function toggleCkeemVoice137(){
+    if(!tyMode110||guideMode107!=='ckeem'||document.getElementById('chicken-guide100').hidden)return;
+    if(ckeemVoice137){stopCkeemVoice137();return;}
+    window.stopNoirBark140?.();
+    if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
+    const u=new SpeechSynthesisUtterance(ckeemLines114[guideStep101]);u.lang='vi-VN';u.rate=.93;u.pitch=.85;
+    const voices=window.speechSynthesis.getVoices();const vi=voices.find(v=>/^vi(?:[-_]|$)/i.test(v.lang));if(vi)u.voice=vi;
+    ckeemVoice137=u;const b=document.getElementById('ckeem-voice137');b.setAttribute('aria-pressed','true');b.title='Dừng đọc';
+    u.onend=u.onerror=()=>{if(ckeemVoice137===u){ckeemVoice137=null;b.setAttribute('aria-pressed','false');b.title='Đọc thoại';}};
+    try{window.speechSynthesis.speak(u);}catch(_){stopCkeemVoice137();}
+  }
+  document.getElementById('ckeem-voice137').addEventListener('click',toggleCkeemVoice137);
+  window.addEventListener('pagehide',stopCkeemVoice137);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCkeemVoice137();});
+  function activeGuideLines107(){return guideMode107==='ckeem'?ckeemLines114:guideMode107==='blackout'?blackoutGuideLines107:guideLines101;}
+  function showCkeemGuide114(force=false){
+    if(!tyMode110||tyTransitionBusy112||(!force&&hasSeenCorruptedCkeemGuide))return;
+    dismissOtherNpc113();closeInspector();closeChicken90();tyPanel110.hidden=true;tySyncButtons111();
+    hasSeenCorruptedCkeemGuide=true;try{localStorage.setItem('hasSeenCorruptedCkeemGuide','1');}catch(_){}
+    guideMode107='ckeem';guideStep101=0;const g=document.getElementById('chicken-guide100');g.classList.add('ckeem-guide114');document.getElementById('guide-name100').textContent='Sếp Ckeem · Hắc Hoá';document.getElementById('ckeem-voice137').hidden=!(window.speechSynthesis&&window.SpeechSynthesisUtterance);document.getElementById('guide-art100').hidden=true;document.getElementById('guide-ckeem-art114').hidden=false;g.hidden=false;syncMusic79();renderGuide101();
+  }
+  document.getElementById('ty-help114').addEventListener('click',()=>showCkeemGuide114(true));
+  function highlightCkeem114(step){
+    const keys=[]; // V137: no highlight of removed toolbar controls.
+    const active=guideMode107==='ckeem'&&keys.length>0;
+    for(const b of tyTools110.querySelectorAll('[data-ty]')){const on=active&&keys.includes(b.dataset.ty);b.classList.toggle('ck-focus114',on);b.classList.toggle('ck-dim114',active&&!on&&b.dataset.ty!=='exit');}
+    document.getElementById('personal-wallet108').classList.toggle('ck-focus114',active&&step===2);
+    if(active){const targets=[...tyTools110.querySelectorAll('.ck-focus114')];if(targets.length){const box=tyTools110.getBoundingClientRect(),a=targets[0].getBoundingClientRect(),b=targets.at(-1).getBoundingClientRect();if(a.left<box.left)tyTools110.scrollLeft+=a.left-box.left-3;else if(b.right>box.right)tyTools110.scrollLeft+=b.right-box.right+3;}}
+  }
+
+  function showBlackoutGuide107(force=false){
+    if(!tyMode110)return;
+    if(selected81()?.cell?.type!=='power_plant'||document.getElementById('blackout-panel106').hidden)return;
+    if(!force&&hasSeenRollingBlackoutGuide)return;
+    dismissOtherNpc113();closeGuide100();hasSeenRollingBlackoutGuide=true;
+    try{localStorage.setItem('hasSeenRollingBlackoutGuide','1');}catch(_){}
+    closeChicken90();guideMode107='blackout';guideStep101=0;document.getElementById('chicken-guide100').classList.add('blackout-guide107');document.getElementById('chicken-guide100').hidden=false;renderGuide101();
+  }
+  function stopGuideTyping102(){if(guideMode107==='ckeem')window.stopNoirBark140?.();if(guideTimer102!==null){clearInterval(guideTimer102);guideTimer102=null;}guideTyping102=false;}
+  function highlightGuide102(step){
+    highlightCkeem114(step);if(guideMode107==='ckeem')step=-1;
+    const bo=document.getElementById('blackout-panel106'), active=guideMode107==='blackout'&&step>=0;
+    bo.classList.toggle('guide-bo107',active);
+    const target=['bo-slider107','bo-stats107','bo-reset106'][step];
+    for(const id of ['bo-slider107','bo-stats107','bo-reset106','bo-back106','bo-apply106','bo-help107']){
+      const el=document.getElementById(id);el.classList.toggle('guide-focus102',active&&id===target);el.classList.toggle('guide-dim102',active&&id!==target);
+    }
+    if(guideMode107==='blackout')step=0;
+    ['manip-cut98','manip-mortgage98','manip-sell98'].forEach((id,i)=>{
+      const el=document.getElementById(id);
+      el.classList.toggle('guide-focus102',step>0&&i===step-1);
+      el.classList.toggle('guide-dim102',step>0&&i!==step-1);
+    });
+  }
+  function finishGuideTyping102(){
+    stopChickenVoice104('guide');stopGuideTyping102();
+    document.getElementById('guide-body100').innerHTML=activeGuideLines107()[guideStep101];
+  }
+  function startGuideTyping102(){
+    stopGuideTyping102();
+    const body=document.getElementById('guide-body100');
+    const reserve=document.createElement('span');reserve.className='guide-reserve102';reserve.setAttribute('aria-hidden','true');reserve.innerHTML=activeGuideLines107()[guideStep101];
+    const visible=document.createElement('span');visible.className='guide-visible102';visible.setAttribute('aria-hidden','true');
+    body.replaceChildren(reserve,visible);
+    const parts=[];
+    for(const node of reserve.childNodes){
+      const target=node.nodeType===1?document.createElement(node.tagName):visible;
+      if(target!==visible)visible.appendChild(target);
+      const textNode=document.createTextNode('');target.appendChild(textNode);
+      parts.push({node:textNode,chars:Array.from(node.textContent),index:0});
+    }
+    let part=0;guideTyping102=true;
+    guideTimer102=setInterval(()=>{
+      while(part<parts.length&&parts[part].index>=parts[part].chars.length)part++;
+      if(part>=parts.length){finishGuideTyping102();return;}
+      const p=parts[part];const ch=p.chars[p.index++];p.node.appendData(ch);if(guideMode107==='ckeem'&&/\p{L}/u.test(ch))ckeemBark140();
+      if(part===parts.length-1&&p.index===p.chars.length)finishGuideTyping102();
+    },25);
+  }
+  function positionGuide101(){
+    const guide=document.getElementById('chicken-guide100');if(guide.hidden)return;
+    let bottom=58;
+    for(const id of ['bl-time-bar',guideMode107!=='ckeem'&&innerHeight<=380&&innerWidth>=500?'money-pill':'personal-wallet108']){const el=document.getElementById(id);if(el&&el.getClientRects().length)bottom=Math.max(bottom,innerHeight-el.getBoundingClientRect().top+8);}
+    guide.style.bottom=bottom+'px';
+    dockGuideTab103();
+  }
+  function renderGuide101(){
+    stopCkeemVoice137();startGuideTyping102();highlightGuide102(guideStep101);if(guideMode107!=='ckeem')void playChickenVoice104(true);else{ckeemBarkAt140=-Infinity;ckeemBark140(true);}
+    const dots=document.getElementById('guide-dots101');dots.innerHTML=activeGuideLines107().map((_,i)=>'<span class="npc-dot'+(i===guideStep101?' active':'')+'" aria-hidden="true"></span>').join('');
+    dots.setAttribute('aria-label','Bước '+(guideStep101+1)+' trên '+activeGuideLines107().length);
+    document.getElementById('guide-ok100').textContent=guideMode107==='ckeem'?(guideStep101===activeGuideLines107().length-1?'Vào phố ▸':'Gâu tiếp ▸'):(guideStep101===activeGuideLines107().length-1?'Hiểu rồi ò ó o':'Gáy tiếp ▸');
+    positionGuide101();
+  }
+  function closeGuide100(){stopCkeemVoice137();document.getElementById('ckeem-voice137').hidden=true;stopChickenVoice104('guide');stopGuideTyping102();highlightGuide102(-1);guideMode107='manip';document.getElementById('guide-name100').textContent='Gà điện lực – Tha hoá';document.getElementById('guide-art100').hidden=false;document.getElementById('guide-ckeem-art114').hidden=true;document.getElementById('chicken-guide100').classList.remove('blackout-guide107','ckeem-guide114');document.getElementById('chicken-guide100').hidden=true;syncMusic79();const panel=document.getElementById('insp-manip98');panel.classList.remove('guide-docked103','guide-compact103');positionUtilityTabs99();}
+  function nextGuide101(){if(document.getElementById('chicken-guide100').hidden)return;if(guideTyping102){finishGuideTyping102();return;}if(guideStep101===activeGuideLines107().length-1)closeGuide100();else{guideStep101++;renderGuide101();}}
+  function showGuide100(force=false){
+    if(!tyMode110)return;
+    if(selected81()?.cell?.type!=='power_plant'||document.getElementById('insp-manip98').hidden)return;
+    if(!force&&hasSeenManipulationChickenGuide)return;
+    dismissOtherNpc113();closeGuide100();hasSeenManipulationChickenGuide=true;
+    try{localStorage.setItem('hasSeenManipulationChickenGuide','1');}catch(_){}
+    closeBlackout106(false);closeChicken90();guideMode107='manip';guideStep101=0;document.getElementById('chicken-guide100').hidden=false;renderGuide101();
+  }
+  document.getElementById('guide-x100').addEventListener('click',closeGuide100);
+  document.getElementById('guide-ok100').addEventListener('click',nextGuide101);
+  document.getElementById('guide-body100').addEventListener('click',nextGuide101);
+  document.getElementById('guide-help100').addEventListener('click',()=>showGuide100(true));
+  window.addEventListener('resize',positionGuide101,{passive:true});
+
+  let inspectorDeepOrigin80 = null;
+  // Only position visible popovers on UI events, never in the render loop.
+  function dockGuideTab103(){
+    if(tyMode110){layoutTyManip113();return;}
+    const guide=document.getElementById('chicken-guide100'), panel=document.getElementById('insp-manip98'), host=document.getElementById('inspector');
+    if(guide.hidden||panel.hidden||!host.classList.contains('show'))return;
+    const r=host.getBoundingClientRect(), g=guide.getBoundingClientRect(), name=document.getElementById('guide-name100').getBoundingClientRect();
+    const limit=Math.min(g.top,name.top)-8;
+    const safeTop=parseFloat(getComputedStyle(host).getPropertyValue('--safe-top'))||0;
+    const minY=safeTop+8;
+    panel.classList.add('guide-docked103');panel.classList.remove('guide-compact103');
+    panel.style.width=Math.min(200,innerWidth-24)+'px';panel.style.maxHeight='none';
+    let h=panel.getBoundingClientRect().height;
+    if(limit-minY<h){panel.classList.add('guide-compact103');h=panel.getBoundingClientRect().height;}
+    let x=Math.max(8,Math.min(r.right+6,innerWidth-panel.offsetWidth-12));
+    let y=Math.max(minY,Math.min(r.top,limit-h));
+    // Very short landscape: use the side of the dialogue if vertical space is insufficient.
+    if(y+h>limit){
+      const card=document.getElementById('guide-card101').getBoundingClientRect();
+      if(card.left-panel.offsetWidth>=8){x=Math.min(x,card.left-panel.offsetWidth-8);y=Math.max(minY,Math.min(r.top,g.bottom-h));}
+      else if(innerWidth-card.right>=panel.offsetWidth+12){x=card.right+6;y=Math.max(minY,Math.min(r.top,g.bottom-h));}
+    }
+    panel.style.left=(x-r.left-host.clientLeft)+'px';panel.style.top=(y-r.top-host.clientTop)+'px';panel.style.bottom='auto';
+  }
+  function positionUtilityTabs99(){
+    if(tyMode110){layoutTyManip113();return;}
+    if(!document.getElementById('chicken-guide100').hidden){dockGuideTab103();return;}
+    const host=document.getElementById('inspector');
+    if(!host.classList.contains('show')||!host.classList.contains('utility99'))return;
+    const panel=['insp-manip98','insp-actions87'].map(id=>document.getElementById(id)).find(el=>!el.hidden);
+    if(!panel)return;
+    const r=host.getBoundingClientRect(), footer=document.getElementById('insp-footer87').getBoundingClientRect();
+    const top=r.top, time=document.getElementById('bl-time-bar').getBoundingClientRect();
+    const limit=Math.min(innerHeight-8,time.top>top?time.top-6:innerHeight-8);
+    const side=innerWidth-r.right-14>= (panel.id==='insp-manip98'?166:150);
+    panel.style.width=side?(panel.id==='insp-manip98'?'166px':'150px'):Math.min(r.width-2,innerWidth-16)+'px';
+    panel.style.maxHeight=Math.max(64,limit-top)+'px';
+    const h=panel.getBoundingClientRect().height;
+    const y=side?Math.max(top,Math.min(footer.top,limit-h)):(limit-r.bottom>=h+6?r.bottom+6:Math.max(top,Math.min(footer.top-h-6,limit-h)));
+    panel.style.left=(side?r.width+5:0)+'px';
+    panel.style.top=(y-r.top-1)+'px';panel.style.bottom='auto';
+  }
+  window.addEventListener('resize',positionUtilityTabs99,{passive:true});
+  function bitexcoActions202(cell){
+    const panel=document.getElementById('bitexco-colors202');
+    if(!cell||cell.type!=='landmark_bitexco'){
+      panel.hidden=true;
+      panel.open=false;
+      return;
+    }
+    panel.hidden=false;
+    const origin=selected81();
+    const english=state.lang==='en';
+    panel.querySelector('summary').textContent=english?'Color scheme':'Phối màu / Phá cách';
+    for(const [key,palette,label] of [
+      ['glassTheme',bitexcoGlass202,english?'Glass':'Màu kính'],
+      ['roofTheme',bitexcoRoof202,english?'Roof & helipad':'Sân thượng & sân đáp']
+    ]){
+      const select=panel.querySelector('[name="'+key+'"]');
+      select.previousElementSibling.textContent=label;
+      select.replaceChildren(...palette.map((theme,index)=>new Option(theme[Number(english)],String(index))));
+      select.value=String(themeIndex202(cell[key],palette));
+      select.onchange=()=>{
+        const current=selected81();
+        if(!current||current.x!==origin?.x||current.y!==origin?.y||current.cell.type!=='landmark_bitexco')return;
+        const target=current.cell;
+        const next=themeIndex202(Number(select.value),palette);
+        if(next===themeIndex202(target[key],palette))return;
+        pushUndoSnapshot();
+        if(next)target[key]=next;
+        else delete target[key];
+        shadowCityRevision39++;
+        saveGame();
+      };
+    }
+  }
+  function visualNudgeActions233(){
+    const host=document.getElementById('insp-actions87');
+    let panel=document.getElementById('visual-nudge233');
+    const o=selected81();
+    if(!panel){
+      panel=document.createElement('div');panel.id='visual-nudge233';
+      panel.style.cssText='display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:8px 0';
+      const label=document.createElement('div');label.dataset.nudgeLabel='1';label.style.cssText='grid-column:1/-1;text-align:center;font-size:12px';panel.appendChild(label);
+      for(const [name,dx,dy] of [['↑',0,-1],['↓',0,1],['←',-1,0],['→',1,0],['Reset',0,0]]){
+        const b=document.createElement('button');b.type='button';b.textContent=name;
+        b.style.cssText='min-height:34px;font-weight:600;touch-action:manipulation';
+        if(name==='Reset')b.style.gridColumn='1/-1';
+        b.onclick=()=>{
+          const o=selected81();if(!o||isRoadType(o.cell.type)||!BUILDINGS[o.cell.type])return;
+          const c=o.cell,sz=c.w&&c.h?c:getBuildingSize(c.type);
+          const oldX=Number(c.visualOffsetX)||0,oldY=Number(c.visualOffsetY)||0;
+          const px=name==='Reset'?0:oldX+dx*VISUAL_NUDGE_PX,py=name==='Reset'?0:oldY+dy*VISUAL_NUDGE_PX;
+          if(px===oldX&&py===oldY)return;
+          if(!c.pose&&(Math.abs(px)>VISUAL_NUDGE_LIMIT||Math.abs(py)>VISUAL_NUDGE_LIMIT)){toast(state.lang==='vi'?'Đã hết khoảng vi chỉnh':'Nudge limit reached');return;}
+          if(c.type===MELINH234){
+            const trial={...c,visualOffsetX:px,visualOffsetY:py,mlIgnore235:{x:o.x,y:o.y}};
+            const fit=mlCoreFit235(mlGeometry234(trial,o.x,o.y));
+            if(!fit.ok){toast(placementReason223(fit.reason));return;}
+            pushUndoSnapshot();c.visualOffsetX=px;c.visualOffsetY=py;meLinhLayoutCache234.delete(c);
+            shadowCityRevision39++;roadYardDirty=true;saveGame();visualNudgeActions233();return;
+          }
+          const a=curbAutoOffset233(c,o.x,o.y),m=curbManual233(px,py),shift={dx:a.dx+m.dx,dy:a.dy+m.dy};
+          if(c.pose?Math.max(Math.abs(shift.dx),Math.abs(shift.dy))>.5:Math.hypot(shift.dx,shift.dy)>CORNER_AUTO_SHIFT_MAX+1e-6){toast(state.lang==='vi'?'Đã hết khoảng vi chỉnh':'Nudge limit reached');return;}
+          const chk=c.pose?buildingFit(o.x,o.y,sz.w,sz.h,c.type,c.rot,{...c.pose,...shift},o):curbFit227(o.x,o.y,c.rot,{x:o.x,y:o.y},c.type,shift,sz.w,sz.h);
+          if(!chk.ok){toast(state.lang==='vi'?'Vướng đường hoặc công trình':'Road or building overlap');return;}
+          pushUndoSnapshot();c.visualOffsetX=px;c.visualOffsetY=py;
+          if(c.pose)c.pose={...c.pose,...shift};
+          curbTrial227=null;shadowCityRevision39++;roadYardDirty=true;
+          saveGame();visualNudgeActions233();
+        };
+        panel.appendChild(b);
+      }
+      host.appendChild(panel);
+    }
+    panel.style.display=o&&!isRoadType(o.cell.type)&&BUILDINGS[o.cell.type]?'grid':'none';
+    if(o)panel.querySelector('[data-nudge-label]').textContent=(state.lang==='vi'?'Vi chỉnh 2px':'Nudge 2px')+' · '+(Number(o.cell.visualOffsetX)||0)+', '+(Number(o.cell.visualOffsetY)||0);
+  }
+  function meLinhActions234(){
+    const host=document.getElementById('insp-actions87'),o=selected81();
+    let panel=document.getElementById('me-linh-actions234');
+    if(!panel){panel=document.createElement('div');panel.id='me-linh-actions234';panel.style.cssText='display:grid;gap:7px;margin:8px 0;font-size:12px';host.appendChild(panel);}
+    if(o?.cell.type!==MELINH234){panel.style.display='none';return;}
+    panel.style.display='grid';panel.replaceChildren();
+    const vi=state.lang==='vi',g=mlGeometry234(o.cell,o.x,o.y);
+    const update=fn=>{const cur=selected81();if(!cur||cur.cell!==o.cell)return;
+      pushUndoSnapshot();fn(cur.cell);meLinhLayoutCache234.delete(cur.cell);roadYardDirty=true;shadowCityRevision39++;saveGame();meLinhActions234();positionUtilityTabs99();};
+    const button=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>update(fn);panel.appendChild(b);};
+    button(vi?'Xoay cạnh phẳng ↻ 45°':'Rotate frontage ↻ 45°',cell=>{cell.mlAngle234=(Math.atan2(g.n[1],g.n[0])+Math.PI/4)%(2*Math.PI);});
+    for(const [key,label,min,max,step,initial,unit] of [
+      ['mlRadius234',vi?'Bán kính vòng cung':'Arc radius',.70,8,.05,o.cell.mlRadius234??g.autoRadius,' ô'],
+      ['mlOpen234',vi?'Góc mở':'Opening angle',45,180,5,o.cell.mlOpen234??g.autoOpen,'°']
+    ]){
+      const l=document.createElement('label'),v=document.createElement('span'),input=document.createElement('input');
+      input.type='range';input.min=min;input.max=max;input.step=step;input.value=mlClamp234(initial,min,max);input.style.width='100%';
+      const refresh=()=>{v.textContent=label+' · '+Number(input.value).toFixed(step<1?2:0)+unit;};
+      refresh();input.oninput=refresh;input.onchange=()=>update(cell=>{cell[key]=Number(input.value);});l.append(v,input);panel.appendChild(l);
+    }
+    button(vi?'Tự động khớp đường':'Reset to road fit',cell=>{delete cell.mlAngle234;delete cell.mlRadius234;delete cell.mlOpen234;});
+  }
+  function setInspectorTools87(on) {
+    document.getElementById('insp-actions87').hidden = !on;
+    document.getElementById('insp-tools87').setAttribute('aria-expanded', String(on));
+    if(on){bitexcoActions202(selected81()?.cell);visualNudgeActions233();meLinhActions234();setInspectorDeep80(false);positionUtilityTabs99();}
+  }
+  document.getElementById('insp-tools87').addEventListener('click',()=>{
+    setInspectorTools87(document.getElementById('insp-actions87').hidden);
+    ensureAudio();playSfx('click');
+  });
+  function setInspectorDeep80(on) {
+    if(on)setInspectorTools87(false);
+    else {closeBlackout106(false);closeGuide100();}
+    const cell=selected81()?.cell, utility=utility69(cell?.type);
+    if(utility&&!tyMode110)on=false;
+    const panel=document.getElementById('insp-deep-panel80'), mini=document.getElementById('insp-manip98'), btn=document.getElementById('insp-deep80');
+    panel.hidden=!(on&&!utility);
+    mini.hidden=!(on&&utility);
+    btn.setAttribute('aria-expanded',String(on));
+    btn.setAttribute('aria-controls',utility?'insp-manip98':'insp-deep-panel80');
+    if(on){syncDeep81(true);if(utility){syncManip98(cell);positionUtilityTabs99();}else panel.scrollIntoView({block:'nearest'});}
+  }
+  document.getElementById('insp-deep80').addEventListener('click', () => {
+    setInspectorDeep80(document.getElementById('insp-deep80').getAttribute('aria-expanded')!=='true');
+    showGuide100();
+    ensureAudio(); playSfx('click');
+  });
+  document.getElementById('insp-deep-close80').addEventListener('click', () => setInspectorDeep80(false));
+  function syncManip98(cell){
+    const vi=state.lang==='vi', water=cell?.type!=='power_plant', debt=debt81(cell);
+    document.getElementById('guide-help100').hidden=water;
+    document.getElementById('manip-title98').textContent=vi?'Thao túng':'Advanced';
+    document.getElementById('manip-cut98').textContent=vi?(water?'Cắt nước luân phiên':'Cắt điện luân phiên'):(water?'Rotating water cuts':'Rolling blackouts');
+    const m=document.getElementById('manip-mortgage98');
+    m.textContent=debt?(vi?'Chuộc lại':'Redeem')+' ($'+debt+')':(vi?'Cầm cố':'Mortgage');
+    m.disabled=!!debt&&state.money<debt;
+    document.getElementById('manip-sell98').textContent=vi?'Bán nhà máy':'Sell plant';
+    refreshBlackout106();
+  }
+  function pendingManip98(){toast(state.lang==='vi'?'Tính năng đang phát triển':'Feature in development');}
+  let lastBlackoutToast106=-Infinity;
+  function refreshBlackout106(){
+    const panel=document.getElementById('blackout-panel106');if(panel.hidden)return;
+    const pct=blackoutPct106(Number(document.getElementById('bo-range106').value));
+    const plan=blackoutPlan106(state.blackout106?.consumers||[],state.utilityFunding89?.active.power?pct:100,state.day);
+    document.getElementById('bo-on106').textContent=pct+'%';
+    document.getElementById('bo-off106').textContent=(100-pct)+'% (~'+plan.count+' công trình)';
+    document.getElementById('bo-save106').textContent='+$'+blackoutSaving106(plan)+' / ngày';
+  }
+  function closeBlackout106(reposition=true){if(guideMode107==='blackout')closeGuide100();document.getElementById('blackout-panel106').hidden=true;document.getElementById('insp-manip98').classList.remove('blackout-open106');if(reposition)positionUtilityTabs99();}
+  function applyBlackout106(pct){
+    if(!tyMode110)return;
+    if(selected81()?.cell?.type!=='power_plant')return;
+    pct=blackoutPct106(pct);const old=blackoutPct106(state.rollingBlackoutPct);
+    if(old!==pct){pushUndoSnapshot();state.rollingBlackoutPct=pct;recalcCity(false);saveGame();
+      if(old===100&&pct<100&&performance.now()-lastBlackoutToast106>=5000){lastBlackoutToast106=performance.now();toast('Thành phố đang hưởng ứng Giờ Trái Đất — tạm ngắt điện để bảo vệ thế giới xanh.');}}
+    document.getElementById('bo-range106').value=pct;refreshBlackout106();
+  }
+  function onCutUtility98(){
+    if(!tyMode110)return;
+    if(selected81()?.cell?.type!=='power_plant'){pendingManip98();return;}
+    closeGuide100();document.getElementById('insp-manip98').classList.add('blackout-open106');document.getElementById('blackout-panel106').hidden=false;
+    document.getElementById('bo-range106').value=blackoutPct106(state.rollingBlackoutPct);refreshBlackout106();positionUtilityTabs99();showBlackoutGuide107();
+  }
+  document.getElementById('bo-help107').addEventListener('click',()=>showBlackoutGuide107(true));
+  document.getElementById('bo-back106').addEventListener('click',()=>closeBlackout106());
+  document.getElementById('bo-range106').addEventListener('input',refreshBlackout106);
+  document.getElementById('bo-apply106').addEventListener('click',()=>applyBlackout106(Number(document.getElementById('bo-range106').value)));
+  document.getElementById('bo-reset106').addEventListener('click',()=>applyBlackout106(100));
+  document.getElementById('manip-cut98').addEventListener('click',onCutUtility98);
+  document.getElementById('manip-sell98').addEventListener('click',pendingManip98);
+  document.getElementById('manip-mortgage98').addEventListener('click',()=>{
+    const o=selected81();if(!tyMode110||!o||!utility69(o.cell.type))return;
+    if(debt81(o.cell)>0){performMortgage98();syncManip98(o.cell);}else pendingManip98();
+  });
+  // V113: use the existing controls, state, dialogue and handlers in the private map only.
+  function publicHintText113(){return state.lang==='vi'?'Hết tiền rồi à ngài? Thử bấm quả địa cầu ngó vào Phố Hắc Hoá xem có đường lách không ò ó o~':'Short on funds, Mayor? Tap the globe to enter the other side of town.';}
+  function updatePublicHint113(){const el=document.getElementById('public-hint113'),c=selected81()?.cell;const short=state.money<=0||(state.utilityFunding89?.present?.power&&funding89({type:'power_plant'}).pct<90);el.hidden=tyMode110||c?.type!=='power_plant'||!short;const text=publicHintText113();if(el.textContent!==text)el.textContent=text;}
+  function dismissOtherNpc113(){const overlay=document.getElementById('npc-intro-overlay');if(overlay?.classList.contains('show'))document.getElementById('npc-skip-btn')?.click();}
+  function openTyManip113(o){
+    if(!tyMode110||!o||!utility69(o.cell.type))return;
+    const host=document.getElementById('inspector'),mini=document.getElementById('insp-manip98'),same=host.classList.contains('ty-manip113')&&state.selectedTile?.tx===o.x&&state.selectedTile?.ty===o.y&&!mini.hidden;
+    dismissOtherNpc113();tyPanel110.hidden=true;tySyncButtons111();
+    if(same){layoutTyManip113();return;}
+    closeInspector();state.selectedTile={tx:o.x,ty:o.y};openInspector(o.x,o.y);host.classList.add('ty-manip113');document.getElementById('ty-close113').hidden=false;setInspectorDeep80(true);showGuide100();layoutTyManip113();playSfx('click');
+  }
+  function layoutTyManip113(){
+    if(!tyMode110)return;
+    const host=document.getElementById('inspector'),panel=document.getElementById('insp-manip98');if(!host.classList.contains('ty-manip113')||panel.hidden)return;
+    const guide=document.getElementById('chicken-guide100'),show=!guide.hidden,W=innerWidth,H=innerHeight, gap=7;
+    const rect=id=>document.getElementById(id).getBoundingClientRect();
+    const bar=rect('ty-tools110'),l=rect('tt-tl-toprow'),right=rect('corner-tr'),time=rect('bl-time-bar'),wallet=rect('personal-wallet108');
+    const width=Math.min(210,W-16),bottom=Math.min(H-8,time.top-6,wallet.top-6),short=show&&W>=500&&H<=430;
+    let x=Math.max(8,Math.min(bar.left,W-width-8)),y=Math.max(bar.bottom+gap,l.bottom+gap,right.bottom+gap),limit=bottom;
+    if(show){const g=guide.getBoundingClientRect(),name=rect('guide-name100'),card=rect('guide-card101');limit=Math.min(bottom,g.top-8,name.top-8);if(short){x=8;y=Math.max(8,l.bottom+gap);if(bar.left<x+width&&bar.right>x)y=Math.max(y,bar.bottom+gap);if(card.left>=x+width+5)limit=Math.min(H-8,time.top-6);}}
+    host.style.setProperty('--ty-x113',Math.round(x)+'px');host.style.setProperty('--ty-y113',Math.round(y)+'px');host.style.setProperty('--ty-w113',width+'px');
+    const max=Math.max(45,Math.floor(limit-y));host.style.setProperty('--ty-h113',max+'px');panel.classList.remove('guide-docked103');panel.classList.toggle('guide-compact103',show&&max<245);
+    // In very short viewports the panel can scroll; keep the current tutorial target in view.
+    if(show){const focus=panel.querySelector('.guide-focus102');if(focus){const a=panel.getBoundingClientRect(),b=focus.getBoundingClientRect();if(b.top<a.top+5)panel.scrollTop+=b.top-a.top-5;else if(b.bottom>a.bottom-5)panel.scrollTop+=b.bottom-a.bottom+5;}}
+  }
+  document.getElementById('ty-close113').addEventListener('click',()=>closeInspector());
+  function utilityBudgetBadge86(cell,ratio=budget81(cell)) {
+    const vi=state.lang==='vi', enough=ratio>=100;
+    return `<span class="badge utility-budget86" data-level="${enough?'ok':'low'}">${vi?(enough?'Ngân sách: Đủ ✓':'Ngân sách: Thiếu!'):(enough?'Budget: Adequate ✓':'Budget: Shortfall!')}</span>`;
+  }
+  function syncUtilityBadge86(cell) {
+    if(utility69(cell?.type))document.getElementById('insp-badges').innerHTML=utilityBudgetBadge86(cell);
+  }
+
+  // V146 — fictional city simulation only; existing money/wallet/log are authoritative.
+  function normalizeBankMood146(m){return {delta:Math.max(-2,Math.min(2,Math.round(Number(m?.delta)||0))),until:walletAmount108(m?.until)};}
+  function bankMoodValue146(){const m=state.tycoonState?.bankMood146;return m&&state.day<m.until?m.delta:0;}
+  const BANK_ROUTES146 = [
+    {min:60,max:75,from:'Tiền ngân sách',to:'Tiền ăn chặn',labels:['Khảo sát & chè nước','Hợp đồng tư vấn ma','Qua trạm / bịt kiểm toán','Khấu hao máy đếm tiền']},
+    {min:35,max:50,from:'Tiền ăn chặn',to:'Tiền ngân sách',labels:['Chuyển vỏ quỹ từ thiện','Kiểm duyệt nguồn tiền lạ','PR chụp ảnh trao bằng khen']}
+  ];
+  var bankUI146=null,bankSession146=null,bankRollAt146=0;
+  function bankRoll146(dir){const r=BANK_ROUTES146[dir],fee=r.min+Math.floor(Math.random()*(r.max-r.min+1)),weights=r.labels.map(()=>.6+Math.random()*1.4),total=weights.reduce((a,b)=>a+b,0);let left=fee;const parts=weights.map((w,i)=>{const n=i===weights.length-1?left:Math.min(left-(weights.length-i-1),Math.max(1,Math.floor(fee*w/total)));left-=n;return n;});return {fee,parts};}
+  function bankBalance146(dir){const n=Number(dir?state.personalWallet:state.money);return Number.isFinite(n)?Math.max(0,Math.min(Number.MAX_SAFE_INTEGER,Math.floor(n))):0;}
+  function bankQuote146(amount,fee){const lost=Math.floor(amount/100)*fee+Math.floor((amount%100)*fee/100);return {amount,lost,net:amount-lost};}
+  function bankValid146(b){if(!b||!tyMode110)return false;const o=selected81();return !!o&&o.cell.type===NOIR_BANK144.id&&o.x===b.x&&o.y===b.y&&o.cell===b.cell;}
+  function bankSetText146(el,text){if(el.textContent!==text)el.textContent=text;}
+  function initBank146(){if(bankUI146)return bankUI146;const root=document.createElement('section');root.id='bank-exchange146';root.hidden=true;root.innerHTML=`
+    <div class="bk-tabs146" role="tablist" aria-label="Hướng chuyển tiền"><button type="button" role="tab" data-b="tab0">Ngân sách → Ăn chặn</button><button type="button" role="tab" data-b="tab1">Ăn chặn → Ngân sách</button></div>
+    <div class="bk-layout146"><div class="bk-route146"><div class="bk-line146"><b data-b="fee"></b><button type="button" data-b="roll">Dò tuyến khác</button></div><p data-b="comment" class="bk-comment146"></p><div data-b="layers" class="bk-layers146"></div></div>
+    <div class="bk-pay146"><div class="bk-line146 bk-source146"><span data-b="sourceLabel">Nguồn tiền (Tiền ngân sách)</span><b data-b="balance"></b></div><div class="bk-quick146">${[10,25,50,100].map(n=>`<button type="button" data-percent="${n}">${n===100?'MAX':n+'%'}</button>`).join('')}</div>
+    <label class="bk-line146" for="bk-range146"><span>Số tiền chọn</span><b data-b="chosen"></b></label><input id="bk-range146" data-b="range" type="range" min="0" max="100" step="1" value="0">
+    <div class="bk-totals146"><div><span data-b="outLabel">Chi ra (Tiền ngân sách)</span><b data-b="out"></b></div><div><span data-b="lossLabel">Tổng phế</span><b data-b="loss" class="bk-loss146"></b></div><div><span data-b="netLabel">Thực nhận (Tiền ăn chặn)</span><b data-b="net" class="bk-net146"></b></div></div>
+    <button type="button" data-b="confirm" class="bk-confirm146">Chuyển qua 4 lớp</button><div data-b="status" role="status" class="bk-status146"></div></div></div>
+    <footer class="bk-line146 bk-footer146"><span>Tiền ảo · Mô phỏng trong game</span></footer>`;
+    const host=document.getElementById('inspector');host.append(root);const u={root,host};for(const el of root.querySelectorAll('[data-b]'))u[el.dataset.b]=el;const remove=document.createElement('button');remove.type='button';remove.id='bk-remove146';remove.textContent='Tháo dỡ';remove.addEventListener('click',()=>{const b=bankSession146;if(bankValid146(b)&&!b.busy&&demolishAt(b.x,b.y))closeInspector();});host.querySelector('.insp-head').insertBefore(remove,document.getElementById('insp-close'));u.remove=remove;u.quick=[...root.querySelectorAll("[data-percent]")];u.tabButtons=[u.tab0,u.tab1];bankUI146=u;
+    root.addEventListener('click',e=>{const btn=e.target.closest('button');const b=bankSession146;if(!btn||!bankValid146(b)||b.busy)return;const k=btn.dataset.b;if(btn.dataset.percent){b.percent=Number(btn.dataset.percent);refreshBank146(true);return;}if(k==='tab0'||k==='tab1'){const d=Number(k.slice(-1));if(d!==b.dir){b.dir=d;b.percent=0;b.status='';paintBankRoute146();refreshBank146(true);}return;}if(k==='roll'){if(performance.now()<bankRollAt146)return;bankRollAt146=performance.now()+1500;b.routes[b.dir]=bankRoll146(b.dir);b.status='';paintBankRoute146();refreshBank146(true);clearTimeout(b.rollTimer);b.rollTimer=setTimeout(()=>{if(bankSession146===b)refreshBank146();},1510);return;}if(k==='confirm')startBankTransfer146();else if(k==='remove'){if(demolishAt(b.x,b.y))closeInspector();}});
+    u.range.addEventListener('input',()=>{const b=bankSession146;if(bankValid146(b)&&!b.busy){b.percent=Number(u.range.value);refreshBank146(true);}});return u;
+  }
+  function openBank146(o){const u=initBank146();if(bankSession146&&bankValid146(bankSession146)){refreshBank146();return;}closeBank146();setInspectorTools87(false);setInspectorDeep80(false);u.host.classList.remove('ty-manip113','utility99');u.host.classList.add('bank-active146','show');document.getElementById('insp-title').textContent=NOIR_BANK144.name;u.root.hidden=false;bankSession146={x:o.x,y:o.y,cell:o.cell,dir:0,percent:0,routes:[bankRoll146(0),bankRoll146(1)],busy:false,timers:[],status:'',key:''};paintBankRoute146();refreshBank146(true);}
+  function clearBankSteps147(){if(!bankUI146)return;for(const el of bankUI146.layers.children)el.classList.remove('done146');bankUI146.root.classList.remove('bk-running147');}
+  function closeBank146(){const b=bankSession146;if(b){for(const t of b.timers)clearTimeout(t);clearTimeout(b.rollTimer);clearBankSteps147();}bankSession146=null;if(b)document.querySelectorAll('.bk-float146').forEach(el=>el.remove());if(bankUI146){bankUI146.root.hidden=true;bankUI146.host.classList.remove('bank-active146');}}
+  function paintBankRoute146(){const b=bankSession146,u=bankUI146;if(!b||!u)return;const r=BANK_ROUTES146[b.dir],q=b.routes[b.dir],offset=q.fee-r.min,tier=offset<=4?0:offset<=10?1:2;bankSetText146(u.sourceLabel,'Nguồn tiền ('+r.from+')');bankSetText146(u.outLabel,'Chi ra ('+r.from+')');bankSetText146(u.netLabel,'Thực nhận ('+r.to+')');u.tab0.setAttribute('aria-selected',String(!b.dir));u.tab1.setAttribute('aria-selected',String(!!b.dir));u.fee.textContent='Phế '+q.fee+'%';u.comment.dataset.tier=String(tier);u.comment.textContent=['Đường dây thông thoáng, kiểm toán đang nghỉ trưa.','Qua hơi nhiều tay, hao hụt ở mức tạm được.','Kẹt trạm dày đặc, rớt gần hết dọc đường đấy.'][tier];u.layers.replaceChildren(...r.labels.map((label,i)=>{const el=document.createElement('div');el.className='bk-layer146';const a=document.createElement('span'),c=document.createElement('b');a.textContent=(i+1)+'. '+label;c.textContent=q.parts[i]+'%';el.append(a,c);return el;}));}
+  function refreshBank146(force=false){const b=bankSession146,u=bankUI146;if(!b||!u)return;if(!bankValid146(b)){closeBank146();return;}const bal=bankBalance146(b.dir),p=b.routes[b.dir],amount=b.busy?b.pending.amount:Math.floor(bal/100)*b.percent+Math.floor((bal%100)*b.percent/100),q=bankQuote146(amount,p.fee),cool=performance.now()<bankRollAt146,dest=Number(b.dir?state.money:state.personalWallet);const valid=amount>0&&amount<=bal&&q.net>0&&Number.isFinite(dest)&&dest<=Number.MAX_SAFE_INTEGER-q.net;const key=[bal,b.dir,b.percent,p.fee,b.busy,cool,valid,b.status].join('|');if(b.key===key)return;b.key=key;const fmt=fullWallet109;bankSetText146(u.balance,fmt(bal));bankSetText146(u.chosen,fmt(amount));bankSetText146(u.out,'−'+fmt(q.amount));bankSetText146(u.lossLabel,'Tổng phế ('+p.fee+'%)');bankSetText146(u.loss,'−'+fmt(q.lost));bankSetText146(u.net,'+'+fmt(q.net));bankSetText146(u.confirm,b.busy?'Đang chuyển…':'Chuyển qua '+p.parts.length+' lớp');bankSetText146(u.roll,cool?'Đang dò…':'Dò tuyến khác');bankSetText146(u.status,b.status||(!bal?'Nguồn tiền đang trống.':''));if(u.range.value!==String(b.percent))u.range.value=String(b.percent);const disable=(el,on)=>{if(el.disabled!==on)el.disabled=on;};disable(u.confirm,b.busy||!valid);disable(u.roll,b.busy||cool);disable(u.remove,b.busy);disable(u.range,b.busy||!bal);for(const el of u.tabButtons)disable(el,b.busy);for(const el of u.quick){disable(el,b.busy||!bal);const pressed=String(Number(el.dataset.percent)===b.percent);if(el.getAttribute('aria-pressed')!==pressed)el.setAttribute('aria-pressed',pressed);}const fill=b.percent+'%';if(u.range.style.getPropertyValue('--bk-fill147')!==fill)u.range.style.setProperty('--bk-fill147',fill);}
+  function startBankTransfer146(){const b=bankSession146,u=bankUI146;if(!bankValid146(b)||b.busy||u.confirm.disabled)return;const bal=bankBalance146(b.dir),p=b.routes[b.dir],amount=Math.floor(bal/100)*b.percent+Math.floor((bal%100)*b.percent/100);if(!amount)return;b.pending={...bankQuote146(amount,p.fee),fee:p.fee,dir:b.dir};b.busy=true;u.root.classList.add('bk-running147');b.status='Đang qua các lớp…';refreshBank146(true);const rows=[...u.layers.children];rows.forEach(el=>el.classList.remove('done146'));rows.forEach((el,i)=>b.timers.push(setTimeout(()=>{if(bankSession146===b){el.classList.add('done146');b.status='Lớp '+(i+1)+' ✓';refreshBank146(true);}},Math.round(500*(i+1)/rows.length))));b.timers.push(setTimeout(()=>finishBankTransfer146(b),620));}
+  function finishBankTransfer146(b){if(bankSession146!==b||!bankValid146(b))return;clearBankSteps147();b.timers.length=0;const q=b.pending,dir=q.dir,bal=bankBalance146(dir),dest=Number(dir?state.money:state.personalWallet);if(q.amount>bal||q.net<=0||!Number.isFinite(dest)||dest>Number.MAX_SAFE_INTEGER-q.net){b.busy=false;b.status='Số dư đã thay đổi; chưa chuyển tiền.';refreshBank146(true);return;}
+    pushUndoSnapshot();const fmt=fullWallet109,route=dir?'Ăn chặn→Ngân sách':'Ngân sách→Ăn chặn',reason='Trung gian: '+route+' · Chi '+fmt(q.amount)+' · Nhận '+fmt(q.net)+' · Phế '+q.fee+'%';
+    // Both debits and credits are committed in one synchronous turn, before any HUD/save refresh.
+    if(dir){state.personalWallet-=q.amount;state.money+=q.net;}else{state.money-=q.amount;state.personalWallet+=q.net;}
+    const delta=dir?1:(q.amount>bal*.05?-1:0);if(delta){state.tycoonState.bankMood146={delta:Math.max(-2,Math.min(2,bankMoodValue146()+delta)),until:state.day+1};recalcCity(false);}
+    recordTycoon109(dir?-q.amount:q.net,reason);b.busy=false;b.percent=0;b.status='Xong! Nhận '+fmt(q.net);updateHUD();saveGame();refreshBank146(true);bankFloat146([ '−'+fmt(q.amount)+' '+(dir?'Ăn chặn':'Ngân sách'), '+'+fmt(q.net)+' '+(dir?'Ngân sách':'Ăn chặn'), 'Rơi −'+fmt(q.lost)]);if(dir)toast('Nhà tài trợ ẩn danh · Vui +1 (tạm thời)');else if(delta)toast('Ngân sách hao hụt · Vui −1 (tạm thời)');}
+  function bankFloat146(lines){const u=bankUI146;if(!u)return;const rect=u.confirm.getBoundingClientRect();for(let i=0;i<lines.length;i++){while(document.querySelectorAll('.bk-float146').length>=12)document.querySelector('.bk-float146')?.remove();const el=document.createElement('span');el.className='bk-float146';el.textContent=lines[i];el.style.left=(rect.left+rect.width*(.24+.26*i))+'px';el.style.top=rect.top+'px';el.style.setProperty('--bx',(i-1)*34+'px');el.style.color=['#fbbf24','#a7f3d0','#f87171'][i];document.body.append(el);el.addEventListener('animationend',()=>el.remove(),{once:true});setTimeout(()=>el.remove(),1000);}}
+
+  function openInspector(tx, ty) {
+    const orig = getOrigin(tx, ty);
+    if (!orig) return;
+    document.getElementById('height243').textContent='Tầng '+(orig.cell.base243||0).toFixed(2)+' ↕';
+    if(orig.cell.type!=='landmark_bitexco')bitexcoActions202(null);
+    const deepOrigin80 = `${orig.x},${orig.y}`;
+    const newOrigin87 = inspectorDeepOrigin80 !== deepOrigin80;
+    if(newOrigin87){
+      budgetDragging89=false;
+      document.getElementById('inspector').classList.remove('ty-manip113');
+      document.getElementById('ty-close113').hidden=true;
+    }
+    if (newOrigin87) {setInspectorDeep80(false);setInspectorTools87(false);for(const id of ['insp-manip98','insp-actions87']){const el=document.getElementById(id);for(const prop of ['width','maxHeight','left','top','bottom'])el.style[prop]='';}}
+    inspectorDeepOrigin80 = deepOrigin80;
+    const cell = orig.cell;
+    if(tyMode110&&cell.type===NOIR_BANK144.id){openBank146(orig);return;}
+    closeBank146();
+    document.getElementById('insp-asset131').hidden=!(tyMode110&&tyFind110(orig.x,orig.y));
+    document.getElementById('inspector').classList.toggle('utility99',utility69(cell.type));
+    const manip136=document.getElementById('insp-manip136');
+    manip136.hidden=!(tyMode110&&utility69(cell.type));
+    manip136.textContent=state.lang==='vi'?'Thao túng ▸':'Advanced ▸';
+    layoutBudget88(cell);
+    updatePublicHint113();
+    document.getElementById('insp-deep80').setAttribute('aria-controls',utility69(cell.type)?'insp-manip98':'insp-deep-panel80');
+    if(utility69(cell.type))syncManip98(cell);
+    const def = BUILDINGS[cell.type];
+    const _sl2m = cell.type === 'shop_lv2' ? getShopLv2Meta(cell.variant || 0) : null;
+    const _inspNm = utility69(cell.type)?`${bName(def.id)} · ${state.lang==='vi'?utilMeta69(cell.type,cell.variant)[0]:'Variant '+(utilVariant69(cell.variant)+1)} (${cell.w||1}×${cell.h||1})`:_sl2m ? `${bName(def.id)} · ${_sl2m.name} (${cell.w || _sl2m.w}×${cell.h || _sl2m.h})` : bName(def.id);
+    document.getElementById('insp-title').innerHTML = `${toolSvg(cell.type).replace('<svg ', '<svg style="width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2" ')}${_inspNm}`;
+
+    const isVi = state.lang === 'vi';
+    const isLm = isLandmarkItem(def.id);
+    const badges = [];
+    if (utility69(cell.type)) {
+      badges.push(utilityBudgetBadge86(cell));
+    } else if (isLm) {
+      badges.push(`<span class="badge ${cell.roadOk ? '' : 'off'}">${isVi ? 'Đường' : 'Road'} ${cell.roadOk ? '✓' : '✗'}</span>`);
+    } else {
+      if (!isRoadType(def.id) && def.cat !== 'special' && !POWER_SOURCES.has(def.id) && !WATER_SOURCES.has(def.id)) {
+        badges.push(`<span class="badge ${cell.roadOk ? '' : 'off'}">${isVi ? 'Đường' : 'Road'} ${cell.roadOk ? '✓' : '✗'}</span>`);
+      }
+      if (def.power < 0) badges.push(`<span class="badge ${cell.powerOk ? '' : 'off'}">${isVi ? 'Điện' : 'Pwr'} ${cell.powerOk ? '✓' : '✗'}</span>`);
+      if (def.water < 0) badges.push(`<span class="badge ${cell.waterOk ? '' : 'off'}">${isVi ? 'Nước' : 'H2O'} ${cell.waterOk ? '✓' : '✗'}</span>`);
+    }
+    if(!utility69(cell.type)&&debt81(cell)>0)badges.push(`<span class="badge mortgage-badge81">${isVi?'Đang cầm cố':'Mortgaged'}</span>`);
+    document.getElementById('insp-badges').innerHTML = badges.join('');
+
+    const stats = [];
+    if (utility69(cell.type)) {
+      const power=cell.type==='power_plant';
+      const desc=isVi?(power?'⚡ Điện vô hạn — Chỉ cần cấp đủ ngân sách là chạy.':'💧 Nước vô hạn — Chỉ cần cấp đủ ngân sách là chạy.'):(power?'Unlimited power — Just fund the infrastructure.':'Unlimited water — Just fund the infrastructure.');
+      stats.push(`<div class="utility-desc86">${desc}${cell.construction?`<small>${isVi?'Đang xây':'Under construction'}</small>`:''}</div>`);
+    } else if (isLm && Array.isArray(def.landmarkInfo)) {
+      def.landmarkInfo.forEach(line => {
+        const sep = line.indexOf(':');
+        if (sep > 0) {
+          const k = line.slice(0, sep + 1);
+          const vTxt = line.slice(sep + 1).trim();
+          stats.push(`<div style="grid-column:1 / -1"><span>${k}</span> ${vTxt}</div>`);
+        } else {
+          stats.push(`<div style="grid-column:1 / -1">${line}</div>`);
+        }
+      });
+    } else {
+      stats.push(`<div><span>${isVi ? 'Thu:' : 'Income:'}</span> +$${def.income}</div>`);
+      stats.push(`<div><span>${isVi ? 'Chi:' : 'Maint:'}</span> -$${def.maint}</div>`);
+      if (def.popCap) stats.push(`<div><span>${isVi ? 'Dân:' : 'Pop:'}</span> ${def.popCap}</div>`);
+      if (def.jobs) stats.push(`<div><span>${isVi ? 'Việc:' : 'Jobs:'}</span> ${def.jobs}</div>`);
+      if (def.power) stats.push(`<div><span>${isVi ? 'Điện:' : 'Power:'}</span> ${utility69(def.id)&&def.power>0?(cell.construction?(isVi?'Đang xây':'Building'):'∞'):(def.power > 0 ? '+' : '')+def.power}</div>`);
+      if (def.water) stats.push(`<div><span>${isVi ? 'Nước:' : 'Water:'}</span> ${utility69(def.id)&&def.water>0?(cell.construction?(isVi?'Đang xây':'Building'):'∞'):(def.water > 0 ? '+' : '')+def.water}</div>`);
+      if (def.happy) stats.push(`<div><span>${isVi ? 'Vui:' : 'Happy:'}</span> ${def.happy > 0 ? '+' : ''}${def.happy}</div>`);
+      if (def.poll) stats.push(`<div><span>${isVi ? 'Ô nhiễm:' : 'Pollut:'}</span> ${def.poll > 0 ? '+' : ''}${def.poll}</div>`);
+    }
+    document.getElementById('insp-stats').innerHTML = (tyMode110 ? stats.map(row=>row.replace(/(<\/span>\s*)([+-]?\$?\d+(?:[.,]\d+)*)(<\/div>)$/,(_,prefix,value,end)=>`${prefix}<strong class="noir-stat132 ${value[0]==='+'?(/(?:Ô nhiễm|Pollut):/.test(row)?'neg132':'pos132'):value[0]==='-'?'neg132':''}">${value}</strong>${end}`)) : stats).join('');
+
+    const _isRd = isRoadType(def.id);
+    const _rotBtn = document.getElementById('insp-rotate');
+    const _mvBtn = document.getElementById('insp-move');
+    if (_rotBtn) _rotBtn.style.display = _isRd ? 'none' : '';
+    if (_mvBtn) _mvBtn.style.display = _isRd ? 'none' : '';
+
+    document.getElementById('inspector').classList.add('show');
+    syncDeep81(true);
+    if(newOrigin87)document.getElementById('insp-body87').scrollTop=0;
+    positionUtilityTabs99();
+  }
+

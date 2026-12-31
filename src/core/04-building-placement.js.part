@@ -1,0 +1,1612 @@
+  function buildingCurveReserve223(x,y,type){return !!state.curveRoads?.length&&(curbCompact232(type)?curveTopology215().compactOccupied225:curveTopology215().buildingOccupied).has(y*MAP_SIZE+x);}
+  // V226: actual Vietcombank ground blocks (drawShop192, 34 units/tile).
+  // Other buildings retain their full plot; occupied grid-road cells stay exclusive.
+  function moveRects226(x,y,w,h,type,rot=0,includeOverhang=false){
+    if(!curbCompact232(type)||w!==1||h!==1)return [[x-.5,y-.5,x+w-.5,y+h-.5]];
+    const r=normalizeRot(rot||0);
+    const plan=type===HILTON232?hiltonPlan232():null;
+    const roundedRects=(box,R)=>{
+      const [a,b,c,d]=box,rects=[[a,b+R,c,d-R]];
+      for(let i=0;i<5;i++){
+        const t=i*R/5,T=(i+1)*R/5,inset=R-Math.sqrt(Math.max(0,R*R-(R-T)**2));
+        rects.push([a+inset,b+t,c-inset,b+T],[a+inset,d-T,c-inset,d-t]);
+      }
+      return rects;
+    };
+    const blocks=plan?roundedRects(includeOverhang?plan.canopy:plan.podium,includeOverhang?plan.canopyRadius:plan.radius):[[6,5,22,28],[22,5,29,26]];
+    if(!plan&&includeOverhang&&r<2)blocks.push([6,28,22,32]);
+    return blocks.map(([a,b,c,d])=>{
+      const p=[[a,b],[a,d],[c,b],[c,d]].map(([u,v])=>[[u,v,34-u,34-v][r]/34+x-.5,[v,34-u,34-v,u][r]/34+y-.5]);
+      return [Math.min(...p.map(q=>q[0])),Math.min(...p.map(q=>q[1])),Math.max(...p.map(q=>q[0])),Math.max(...p.map(q=>q[1]))];
+    });
+  }
+  function movePolyHits226(rects,p){
+    return rects.some(([a,b,c,d])=>curveQuadHits215(p,(a+c)/2,(b+d)/2,(c-a)/2,(d-b)/2));
+  }
+  function moveStrip226(ax,ay,bx,by,w){
+    const n=Math.hypot(bx-ax,by-ay),u=-(by-ay)*w/n,v=(bx-ax)*w/n;
+    return [[ax-u,ay-v],[bx-u,by-v],[bx+u,by+v],[ax+u,ay+v]];
+  }
+  function moveActive226(type,ignore){
+    const m=state.movingFrom;
+    return !!(state.tool==='move'&&m&&ignore&&m.type===type&&m.tx===ignore.x&&m.ty===ignore.y&&!isRoadType(type)&&type!=='forest');
+  }
+  function moveRoadFit226(x,y,w,h,type,rot,override=null){
+    if(!override&&curbCompact232(type)&&w===1&&h===1)return curbFit227(x,y,rot,null,type);
+    const rects=override||moveRects226(x,y,w,h,type,rot),edges=new Set();
+    const topo=state.curveRoads?.length?curveTopology215():null;
+    let curb=false;
+    for(let yy=y;yy<y+h;yy++)for(let xx=x;xx<x+w;xx++){
+      const k=yy*MAP_SIZE+xx;
+      for(const p of topo?.moveCore226.get(k)||[])if(movePolyHits226(rects,p))return {ok:false,reason:'road'};
+      for(const p of topo?.moveOuter226.get(k)||[])if(movePolyHits226(rects,p))curb=true;
+      // A diagonal flank is not a road tile. Preserve only pre-existing links
+      // that pass the geometric check. Complex mixed junctions stay protected.
+      for(const dx of [-1,1])for(const dy of [-1,1]){
+        const ax=xx+dx,ay=yy,bx=xx,by=yy+dy;
+        if(!diagLink204(ax,ay,bx,by))continue;
+        const key=moveDiagKey226(ax,ay,bx,by);if(edges.has(key))continue;
+        const simple=[ [ax,ay],[bx,by] ].every(([u,v])=>{
+          if(!diagAxis204(diagCell204(u,v)))return false;
+          const arms=diagDirs204.filter(([i,j])=>diagNeighbor204(u,v,u+i,v+j));
+          return arms.length<=2&&arms.every(([i,j])=>i&&j);
+        });
+        if(!simple){
+          // Mixed junctions may be wider than a nominal diagonal ribbon.
+          const surface=diagScope212().surface;
+          if(!surface|| (surface.asphalt.get(k)||[]).some(p=>movePolyHits226(rects,p)))return {ok:false,reason:'road'};
+        }else if(movePolyHits226(rects,moveStrip226(ax,ay,bx,by,.16)))return {ok:false,reason:'road'};
+        if(movePolyHits226(rects,moveStrip226(ax,ay,bx,by,.32)))curb=true;
+        edges.add(key);
+      }
+    }
+    return {ok:true,curb,diagKeys:[...edges]};
+  }
+  // V227: use the entire rotated model, including annex and canopy. The
+  // road raster, plot ownership and grid origin remain untouched.
+  let curbTrial227=null;
+  const curbLegacy227=new WeakMap();
+  const curbZero227=Object.freeze({dx:0,dy:0});
+  function curbShiftRects227(rects,dx,dy,pad=0){
+    return rects.map(([a,b,c,d])=>[a+dx-pad,b+dy-pad,c+dx+pad,d+dy+pad]);
+  }
+  // Exact overlap with concave ribbons, not their convex hull.
+  function curbRectPoly231(r,p){
+    const [a,b,c,d]=r,x=(a+c)/2,y=(b+d)/2;let inside=false;
+    for(let i=0,j=p.length-1;i<p.length;j=i++){
+      const [u,v]=p[j],[X,Y]=p[i],dx=X-u,dy=Y-v;
+      if(X>a&&X<c&&Y>b&&Y<d)return true;
+      let lo=0,hi=1,ok=true;
+      for(const [o,k,min,max] of [[u,dx,a,c],[v,dy,b,d]]){
+        if(Math.abs(k)<1e-10){if(o<=min||o>=max){ok=false;break;}}
+        else{const t=(min-o)/k,z=(max-o)/k;lo=Math.max(lo,Math.min(t,z));hi=Math.min(hi,Math.max(t,z));}
+      }
+      if(ok&&hi-lo>1e-9)return true;
+      if((v>y)!==(Y>y)&&x<(X-u)*(y-v)/(Y-v)+u)inside=!inside;
+    }
+    return inside;
+  }
+  function curbFit227(x,y,rot,ignore=null,type='landmark_vietcombank',forced=null,w=1,h=1){
+    rot=normalizeRot(rot||0);
+    const scope=diagScope212(),surface=scope.surface,topo=state.curveRoads?.length?curveTopology215():null;
+    const rev=trafficRoadRevision38;
+    const key=[type,x,y,rot,rev,shadowCityRevision39,ignore?.x,ignore?.y,w,h].join(':');
+    if(!forced&&curbTrial227?.key===key&&curbTrial227.grid===state.grid&&curbTrial227.surface===surface)return curbTrial227.result;
+    const done=result=>{if(!forced)curbTrial227={key,grid:state.grid,surface,result};return result;};
+    const rects=moveRects226(x,y,w,h,type,rot,true),asphalt=new Set(),outer=new Set(),edges=new Set();
+    const add=(set,index,k)=>{for(const p of index?.get(k)||[])set.add(p);};
+    for(let yy=y-2;yy<=y+h+1;yy++)for(let xx=x-2;xx<=x+w+1;xx++){
+      if(!isInBounds(xx,yy))continue;
+      const k=junctionKey212(xx,yy);
+      add(asphalt,topo?.moveAsphalt227,k);add(outer,topo?.moveOuter226,k);
+      add(asphalt,surface?.asphalt,k);add(outer,surface?.outer,k);
+    }
+    // The fallback is needed when the shared junction cache is being rebuilt.
+    for(const dx of [-1,1])for(const dy of [-1,1]){
+      const ax=x+dx,ay=y,bx=x,by=y+dy;
+      if(!diagLink204(ax,ay,bx,by))continue;
+      edges.add(moveDiagKey226(ax,ay,bx,by));
+      if(!surface){asphalt.add(moveStrip226(ax,ay,bx,by,.195));outer.add(moveStrip226(ax,ay,bx,by,.32));}
+    }
+    const hits=(rs,set)=>{for(const p of set)if(rs.some(r=>curbRectPoly231(r,p)))return true;return false;};
+    const near=hits(curbShiftRects227(rects,0,0,.25),outer)||hits(curbShiftRects227(rects,0,0,.30),asphalt);
+    const free=(rs)=>{
+      for(const [a,b,c,d] of rs){
+        if(a<-.5||b<-.5||c>MAP_SIZE-.5||d>MAP_SIZE-.5)return false;
+        for(let yy=Math.floor(b+.5);yy<=Math.floor(d+.5);yy++)for(let xx=Math.floor(a+.5);xx<=Math.floor(c+.5);xx++){
+          if(xx===x&&yy===y)continue;
+          if(c<=xx-.5+1e-7||a>=xx+.5-1e-7||d<=yy-.5+1e-7||b>=yy+.5-1e-7)continue;
+          if(!isInBounds(xx,yy)||isWaterTile(xx,yy))return false;
+          const cell=state.grid[yy]?.[xx];
+          if(cell&&!canClearNatural95(cell)){
+            // Only shared ordinary/diagonal road cells have exact asphalt coverage.
+            if(diagRoad207(cell)&&surface&&scope.cells.has(junctionKey212(xx,yy)))continue;
+            const o=getOrigin(xx,yy);
+            if(!(ignore&&o&&o.x===ignore.x&&o.y===ignore.y))return false;
+          }
+        }
+      }
+      for(let yy=y-2;yy<=y+h+1;yy++)for(let xx=x-2;xx<=x+w+1;xx++){
+        if(!isInBounds(xx,yy)||(xx===x&&yy===y)||(ignore&&xx===ignore.x&&yy===ignore.y))continue;
+        const cell=state.grid[yy]?.[xx];
+        if(!cell||cell.partOf||isRoadType(cell.type)||(!cell.curbMove226&&!cell.visualOffsetX&&!cell.visualOffsetY))continue;
+        const off=curbStoredOffset233(cell),sz=cell.w&&cell.h?cell:getBuildingSize(cell.type);
+        const other=curbShiftRects227(moveRects226(xx,yy,sz.w,sz.h,cell.type,cell.rot,true),off.dx,off.dy);
+        if(rs.some(([a,b,c,d])=>other.some(([e,f,g,h])=>a<g&&c>e&&b<h&&d>f)))return false;
+      }
+      return true;
+    };
+    const tryFit=(dx,dy)=>{
+      const rs=curbShiftRects227(rects,dx,dy);
+      if(!free(rs)||hits(rs,asphalt))return null;
+      return {ok:true,curb:near||edges.size>0||Math.hypot(dx,dy)>1e-7,diagKeys:[...edges],dx,dy};
+    };
+    if(forced)return tryFit(forced.dx,forced.dy)||{ok:false,reason:'road'};
+    const unshifted=tryFit(0,0);
+    if(!near&&unshifted)return done(unshifted);
+    // Score distance from the actual asphalt boundary, not plot centre.
+    // No collision padding; the 1 px gap is a visual preference only.
+    const target=CURB_PULLBACK_PX;
+    let best=null,bestScore=Infinity;
+    function consider(dx,dy){
+      const fit=tryFit(dx,dy);if(!fit)return;
+      const rs=curbShiftRects227(rects,dx,dy);
+      let lo=0,hi=.40;
+      if(asphalt.size&&hits(curbShiftRects227(rs,0,0,hi),asphalt)){
+        for(let j=0;j<5;j++){
+          const mid=(lo+hi)*.5;
+          if(hits(curbShiftRects227(rs,0,0,mid),asphalt))hi=mid;else lo=mid;
+        }
+      }else lo=hi;
+      const gap=(lo+hi)*.5*ISO_HH;
+      const move=Math.hypot((dx-dy)*ISO_HW,(dx+dy)*ISO_HH);
+      const score=Math.abs(gap-target)+move*.07+(hits(rs,outer)?0:2);
+      if(score<bestScore){best=fit;bestScore=score;}
+    }
+    consider(0,0);
+    for(let r=.05;r<=CORNER_AUTO_SHIFT_MAX+1e-6;r+=.05){
+      // Far shifts only if the compact search cannot reach a curb.
+      if(r>CURB_MAX_SHIFT_TILE+1e-6&&best&&bestScore<2)break;
+      for(let i=0;i<16;i++){
+        const a=i*Math.PI/8;consider(Math.cos(a)*r,Math.sin(a)*r);
+      }
+    }
+    if(best){
+      const {dx,dy}=best;
+      for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){
+        const u=dx+i*.0125,v=dy+j*.0125;
+        if(Math.hypot(u,v)<=CORNER_AUTO_SHIFT_MAX+1e-6)consider(u,v);
+      }
+    }
+    return done(best||{ok:false,reason:'road'});
+  }
+  function curbManual233(px,py){
+    return {dx:(px/ISO_HW+py/ISO_HH)*.5,dy:(py/ISO_HH-px/ISO_HW)*.5};
+  }
+  function curbStoredOffset233(cell){
+    const m=curbManual233(Number(cell.visualOffsetX)||0,Number(cell.visualOffsetY)||0);
+    return {dx:(Number(cell.curbDX227)||0)+m.dx,dy:(Number(cell.curbDY227)||0)+m.dy};
+  }
+  function curbAutoOffset233(cell,x,y){
+    if(!curbCompact232(cell?.type))return curbZero227;
+    const saved={dx:Number(cell.curbDX227)||0,dy:Number(cell.curbDY227)||0};
+    if(cell.curbSnap233===1)return saved;
+    const scope=diagScope212();
+    if(scope.cells.size&&!scope.surface)return saved; // Wait for actual shared road polygons.
+    const rev=trafficRoadRevision38,old=curbLegacy227.get(cell);
+    if(old?.rev===rev&&old.surface===scope.surface&&old.x===x&&old.y===y)return old.offset;
+    const fit=curbFit227(x,y,cell.rot,{x,y},cell.type);
+    const offset=fit.ok?{dx:fit.dx,dy:fit.dy}:saved;
+    if(fit.ok){
+      cell.curbDX227=offset.dx;cell.curbDY227=offset.dy;
+      cell.curbMove226=fit.curb||cell.curbMove226===true;
+      cell.curbDiag226=[...new Set([...(cell.curbDiag226||[]),...fit.diagKeys])];
+      cell.curbSnap233=1;
+    }
+    curbLegacy227.set(cell,{rev,surface:scope.surface,x,y,offset});
+    return offset;
+  }
+  function curbOffset227(cell,x,y){
+    if(!cell)return curbZero227;
+    const a=curbAutoOffset233(cell,x,y);
+    const m=curbManual233(Number(cell.visualOffsetX)||0,Number(cell.visualOffsetY)||0);
+    return {dx:a.dx+m.dx,dy:a.dy+m.dy};
+  }
+  function curbIso227(x,y,cell){
+    const o=curbOffset227(cell,x,y);return gridToIso(x+o.dx,y+o.dy);
+  }
+  function placementCell223(tx,ty,type,ignoreOrigin=null,relaxCurve=false){
+    if(!isInBounds(tx,ty))return {ok:false,reason:'bounds'};
+    if(isMountainTile379(tx,ty))return {ok:false,reason:'mountain'};
+    if(isWaterTile(tx,ty)&&!isRoadType(type))return {ok:false,reason:'water'};
+    if(!isRoadType(type)&&lanes237.reserved(tx,ty))return {ok:false,reason:'road'};
+    const reserved=isRoadType(type)?(curveReserve215(tx,ty)&&(type!=='road'||isWaterTile(tx,ty))):buildingCurveReserve223(tx,ty,type);
+    if(!relaxCurve&&(diagReserve204(tx,ty)||reserved))return {ok:false,reason:'road'};
+    if(!curbCompact232(type)&&curbSpill231(tx,ty,ignoreOrigin))return {ok:false,reason:'occupied'};
+    const existing=state.grid[ty][tx];
+    if(existing&&!canClearNatural95(existing)){
+      const exOrig=getOrigin(tx,ty);
+      if(!(ignoreOrigin&&exOrig&&exOrig.x===ignoreOrigin.x&&exOrig.y===ignoreOrigin.y))return {ok:false,reason:isRoadType(existing.type)?'road':'occupied'};
+    }
+    return {ok:true};
+  }
+  function placementReason223(reason){return (state.lang==='vi'?{bounds:'Ngoài bản đồ',mountain:'Địa hình núi · cần đất phẳng',water:'Vướng mặt nước',road:'Vướng lòng đường',occupied:'Vướng công trình',need_road:'Cần sát đường'}:{bounds:'Outside map',mountain:'Mountain terrain',water:'Water',road:'Road overlap',occupied:'Building overlap',need_road:'Road required'})[reason]||(state.lang==='vi'?'Không hợp lệ':'Invalid location');}
+  let placementHint223=null;
+  function placementContext225(pt){
+    if(!pt)return null;
+    if(pt.tool==='move'&&state.tool==='move'&&state.movingFrom&&!movingTree165()){
+      const m=state.movingFrom;return {type:m.type,sz:{w:m.w,h:m.h},ignore:{x:m.tx,y:m.ty}};
+    }
+    if(!BUILDINGS[pt.tool]||isRoadType(pt.tool)||isStreetFixture(pt.tool)||pt.tool!==state.tool)return null;
+    return {type:pt.tool,sz:getBuildingFootprint(pt.tool,pt.previewState?.variant??state.pendingBuild?.variant,normalizeRot(state.pendingRot||0)),ignore:null};
+  }
+  function syncPlacementHint223(){
+    const pt=state.pendingTile,el=document.getElementById('mode-banner-text'),confirm=document.getElementById('btn-confirm-pending');
+    if(!el||!confirm)return;
+    let button=document.getElementById('btn-placement-hint223');
+    if(!button){
+      button=document.createElement('button');button.id='btn-placement-hint223';button.type='button';button.className='hud-btn banner-btn';button.style.cssText='display:none;flex-shrink:0';button.textContent='↪';
+      button.addEventListener('click',e=>{e.stopPropagation();const h=placementHint223,p=state.pendingTile,c=placementContext225(p);if(!h||!c||h.tool!==c.type)return;if(!canPlaceFootprint(h.tx,h.ty,c.sz.w,c.sz.h,c.type,c.ignore).ok)return;p.tx=h.tx;p.ty=h.ty;syncConfirmBtnState(p.tx,p.ty,p.tool,state.pendingRot);});
+      confirm.before(button);
+    }
+    button.style.display='none';button.classList.remove('show');placementHint223=null;
+    let base=el.textContent.split(' · ⛔ ')[0];
+    const draft=buildingDraft();
+    if(draft){
+      base=base.replace(/^(?:\d+(?:\.\d+)?° · )?/,'').replace(/ \[(Góc|Angle) .*?\]$/,'');
+      base=(Math.round((draft.rot*90+(draft.pose?.angle||0))*10)%3600/10)+'° · '+base;
+    }
+    if(el.textContent!==base)el.textContent=base;
+    const c=placementContext225(pt);if(!c)return;
+    const {type,sz,ignore}=c;
+    const check=canPlaceFootprint(pt.tx,pt.ty,sz.w,sz.h,type,ignore);if(check.ok)return;
+    el.textContent=base+' · ⛔ '+placementReason223(check.reason);
+    if(type===MELINH234||draft?.pose)return; // Never suggest a rectangular footprint.
+    let best=null;
+    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+      if(!dx&&!dy)continue;const tx=pt.tx+dx,ty=pt.ty+dy,d=dx*dx+dy*dy;
+      if(best&&d>=best.d)continue;if(!canPlaceFootprint(tx,ty,sz.w,sz.h,type,ignore).ok)continue;
+      if(BUILDINGS[type].needsRiver&&!isAdjacentToWater(tx,ty))continue;best={tx,ty,d,tool:type,w:sz.w,h:sz.h};
+    }
+    if(best){placementHint223=best;button.title=state.lang==='vi'?'Chuyển tới ô xanh gợi ý':'Move to suggested green tile';button.setAttribute('aria-label',button.title);button.style.display='inline-flex';button.classList.add('show');}
+  }
+  // Building placement uses the existing integer owner/partOf records.
+  // Only the optional pose and visual offsets travel with the origin cell.
+  const freeTypes = new Set(['house','tile_house','townhouse','villa','duplex','bungalow',
+    'low_apt','apartment','res_tower','chung_cu','luxury_condo','shop_lv1','shop_lv2','old_ktt','student_motel']);
+  // Only these original renderers support continuous yaw. All other buildings use their own original model at the grid rotation, never a placeholder tower.
+  const nativeYawTypes = new Set(['house','old_ktt','chung_cu']);
+  const modelYaw = (type,angle) => (!type||nativeYawTypes.has(type))?(Number(angle)||0):0;
+  function activePose(type){
+    const p=state.tool==='move'?state.movingFrom:state.pendingTile?.previewState;
+    return p?.type===type && freeTypes.has(type) ? p.pose : null;
+  }
+  function buildingPlan(x,y,w,h,pose,rot,type=null){
+    const a=(modelYaw(type,pose.angle)+90*normalizeRot(rot))*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    // Old KTT retains the legacy 87% rectangular model footprint.
+    const u=(rot%2?h:w)*(type==='old_ktt'?.435:type==='chung_cu'?.445:.405),v=(rot%2?w:h)*(type==='old_ktt'?.435:type==='chung_cu'?.445:.425);
+    const cx=x+(w-1)/2+pose.dx,cy=y+(h-1)/2+pose.dy;
+    const point=(i,j)=>[cx+c*u*i+s*v*j,cy-s*u*i+c*v*j];
+    return {point,ring:[point(-1,-1),point(1,-1),point(1,1),point(-1,1)]};
+  }
+  // One geometry for the placement fill, outline, and saved-building selection.
+  function poseFootprintPath(ctx,x,y,w,h,pose,rot,type){
+    if(!pose){isoFootprintPath(ctx,x,y,w,h,0);return;}
+    const {ring}=buildingPlan(x,y,w,h,pose,rot,type);
+    ctx.beginPath();
+    ring.forEach(([i,j],k)=>{const p=gridToIso(i,j);if(k)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);});
+    ctx.closePath();
+  }
+  function savedFootprintPath(ctx,x,y,w,h,cell){
+    const pose=cell?.pose;
+    poseFootprintPath(ctx,x,y,w,h,pose?{...pose,...curbOffset227(cell,x,y)}:null,cell?.rot||0,cell?.type);
+  }
+  function plotOverlap(a,b){
+    for(const poly of [a,b])for(let i=0;i<poly.length;i++){
+      const p=poly[i],q=poly[(i+1)%poly.length],nx=q[1]-p[1],ny=p[0]-q[0];
+      if(Math.abs(nx)+Math.abs(ny)<1e-8)continue;
+      const dot=r=>nx*r[0]+ny*r[1],A=a.map(dot),B=b.map(dot);
+      if(Math.max(...A)<=Math.min(...B)+1e-7||Math.max(...B)<=Math.min(...A)+1e-7)return false;
+    }
+    return true;
+  }
+  function plotBox(x,y,X,Y){return [[x,y],[X,y],[X,Y],[x,Y]];}
+  function buildingFit(x,y,w,h,type,rot,pose,ignore){
+    const plan=buildingPlan(x,y,w,h,pose,rot,type),ring=plan.ring;
+    const road={ok:false,reason:'road'},busy={ok:false,reason:'occupied'};
+    const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]);
+    const loX=Math.round(Math.min(...xs)),hiX=Math.round(Math.max(...xs));
+    const loY=Math.round(Math.min(...ys)),hiY=Math.round(Math.max(...ys));
+    const net=zoneNetwork();
+    const seen=new Set();
+    // Keep grid storage exclusive. Test the actual rotated outline beyond it.
+    for(let j=Math.min(y,loY)-3;j<=Math.max(y+h-1,hiY)+3;j++)
+    for(let i=Math.min(x,loX)-3;i<=Math.max(x+w-1,hiX)+3;i++){
+      const owned=i>=x&&i<x+w&&j>=y&&j<y+h;
+      const hit=i>=loX&&i<=hiX&&j>=loY&&j<=hiY&&curveQuadHits215(ring,i,j);
+      const inside=isInBounds(i,j);
+      if(owned||hit){
+        if(!inside)return {ok:false,reason:'bounds'};
+        if(isWaterTile(i,j))return {ok:false,reason:'water'};
+        if(isMountainTile379(i,j))return {ok:false,reason:'mountain'};
+        const k=j*MAP_SIZE+i;
+        if(net.rails.has(k))return road;
+        for(const poly of net.decks.get(k)||[])if(plotOverlap(ring,poly))return road;
+      }
+      if(!state.grid[j]?.[i])continue;
+      const o=getOrigin(i,j);
+      if(!o||(ignore&&ignore.x===o.x&&ignore.y===o.y))continue;
+      const b=o.cell;
+      if(canClearNatural95(b)&&owned)continue;
+      if(owned)return isRoadType(b.type)?road:busy;
+      if(isRoadType(b.type)){if(hit)return road;continue;}
+      if(seen.has(b))continue;
+      seen.add(b);
+      const shift=curbOffset227(b,o.x,o.y);
+      if(b.pose){
+        if(plotOverlap(ring,buildingPlan(o.x,o.y,b.w,b.h,{...b.pose,...shift},b.rot,b.type).ring))return busy;
+      }else for(const [l,t,r,d] of moveRects226(o.x,o.y,b.w||1,b.h||1,b.type,b.rot,true)){
+        if(plotOverlap(ring,plotBox(l+shift.dx,t+shift.dy,r+shift.dx,d+shift.dy)))return busy;
+      }
+    }
+    return {ok:true,dx:pose.dx,dy:pose.dy};
+  }
+  function poseFields(pose){
+    const p=gridToIso(pose.dx,pose.dy);
+    return {pose:{...pose},visualOffsetX:p.x,visualOffsetY:p.y};
+  }
+  function buildingDraft(){
+    const pt=state.pendingTile;
+    const draft=pt?.tool==='move'?state.movingFrom:pt?.previewState;
+    return freeTypes.has(draft?.type)?draft:null;
+  }
+  function turnDraft(){
+    const b=buildingDraft();if(!b||!nativeYawTypes.has(b.type))return false;
+    const p=b.pose||{dx:0,dy:0,angle:0};
+    b.pose={...p,angle:(p.angle+15)%360};
+    if(!b.pose.angle&&!p.dx&&!p.dy&&state.tool!=='move')b.pose=null;
+    state.pendingRotManual=true;
+    const t=state.pendingTile;
+    syncConfirmBtnState(t.tx,t.ty,t.tool,b.rot);
+    playSfx('click');return true;
+  }
+  function dragPlot(world,fallback){
+    const b=buildingDraft();if(!b)return fallback;
+    const sz=b.w?b:getBuildingFootprint(b.type,b.variant,b.rot);
+    const p=curbManual233(world.x,world.y);
+    const aligned=state.pendingRotManual?null:snapHouse(b,p.dx,p.dy);
+    if(aligned)return aligned;
+    const x=p.dx-(sz.w-1)/2,y=p.dy-(sz.h-1)/2,tx=Math.round(x),ty=Math.round(y);
+    if(isInBounds(tx,ty)){
+      const snap=v=>Math.round(v*32)/32;
+      b.pose={angle:modelYaw(b.type,b.pose?.angle),dx:snap(x-tx),dy:snap(y-ty)};
+    }
+    return {tx,ty};
+  }
+  // Demo: preserve the original two narrow Vietnamese houses on a freely rotated lot.
+  function tubePairModel(b){
+    const vnTubePals = [
+        { front: '#F0CF78', side: '#CEAC59', top: '#F6E3AF', trim: '#B89444' }, // vàng nắng ấm
+        { front: '#F4E3A8', side: '#D3C187', top: '#F9F0CE', trim: '#BDA96E' }, // vàng kem bơ
+        { front: '#F6F2E8', side: '#D9D5C9', top: '#FCF9F2', trim: '#C1BAAB' }, // cam đào / cam gạch tươi
+        { front: '#F4E6B9', side: '#D8C797', top: '#FCF2D8', trim: '#C0AA73' }, // hồng phấn đất
+        { front: '#DC8E80', side: '#BA6E61', top: '#EBBAB0', trim: '#A35A4E' }, // đỏ gạch dịu
+        { front: '#F8F5EB', side: '#DDD8CA', top: '#FEFCF6', trim: '#C0BAAB' }, // xanh ngọc mint rõ sắc
+        { front: '#D7E5EA', side: '#B8CBD1', top: '#EBF2F2', trim: '#9FAFB6' }, // xanh dương biển dịu
+        { front: '#F0E6CC', side: '#D4C7AE', top: '#F8F1DF', trim: '#BDAE91' }, // xanh coban nhạt
+        { front: '#D9E4C9', side: '#BBCBA8', top: '#EDF3E3', trim: '#A2B38C' }, // xanh rêu ấm
+        { front: '#F4F0E5', side: '#D7D1C5', top: '#FCF9F1', trim: '#BFB6A7' }, // tím oải hương / khói nhạt
+        { front: '#F5EFE2', side: '#D5CFC2', top: '#FAF7F0', trim: '#BEB7A8' }, // trắng sữa
+        { front: '#E8E4DD', side: '#CDC7BD', top: '#F4F1EB', trim: '#B4AEA2' }, // xám xanh
+        { front: '#DFC8AA', side: '#BEA789', top: '#EDE0CD', trim: '#A68F72' }, // be cà phê sữa
+        { front: '#F2D9C4', side: '#D7BDA5', top: '#F9EBDC', trim: '#BEA088' }, // xanh bơ nhạt
+      ];
+    const mix=i=>Math.abs(Math.imul(((b.seed>>>0)+1)^((i+1)*83492791),2654435761))>>>0;
+    const a=mix(0),d=mix(1);
+    const pick=sd=>{const n=bHash(sd,7)%100;return n<15?1:n<35?2:n<55?3:n<80?4:5;};
+    const fa=pick(a);let fb=pick(d);if(fa===fb)fb=fa>=4?fa-1:fa+1;
+    const ia=bHash(a,3)%vnTubePals.length;
+    const ib=(ia+2+bHash(d,5)%(vnTubePals.length-3))%vnTubePals.length;
+    return [{sd:a,floors:fa,pal:vnTubePals[ia]},{sd:d,floors:fb,pal:vnTubePals[ib]}];
+  }
+  function drawFreeTubePair(ctx,tx,ty,b,sz,isNight){
+    const seed=typeof b.seed==='number'?b.seed:(((tx*73856093)^(ty*19349663))>>>0);
+      // CẶP NHÀ ỐNG VIỆT NAM (giữ form 2 căn sát vách 1-5 tầng, nét vẽ tay ấm #5A4A3F, 14 màu tươi dịu & nóc đa dạng)
+      const pen = state.colorMode ? '#5A4A3F' : '#161614';
+      const winBlue = tyMode110 ? '#6e1e26' : (state.colorMode ? '#DCE6E8' : '#e6e6de');
+      const winCream = state.colorMode ? '#F0E8D6' : '#ecebe3';
+      const winNight = tyMode110 ? '#85252f' : '#ffec9c';
+      const pickWinCol = (sd) => tyMode110 ? noirHomePane133(sd) : (isNight ? (state.colorMode?['#34475A','#FFE5A2','#FFF4B5','#FFDF91',winNight][bHash(sd,454)%5]:winNight) : (bChance(sd, 9, 0.72) ? winBlue : winCream));
+
+      // 14 màu phố Việt hài hòa, sáng tươi hơn khi bật Màu dịu (mặt tiền sáng hơn vách hông ~15-20%)
+      const vnTubePals = [
+        { front: '#F0CF78', side: '#CEAC59', top: '#F6E3AF', trim: '#B89444' }, // vàng nắng ấm
+        { front: '#F4E3A8', side: '#D3C187', top: '#F9F0CE', trim: '#BDA96E' }, // vàng kem bơ
+        { front: '#F6F2E8', side: '#D9D5C9', top: '#FCF9F2', trim: '#C1BAAB' }, // cam đào / cam gạch tươi
+        { front: '#F4E6B9', side: '#D8C797', top: '#FCF2D8', trim: '#C0AA73' }, // hồng phấn đất
+        { front: '#DC8E80', side: '#BA6E61', top: '#EBBAB0', trim: '#A35A4E' }, // đỏ gạch dịu
+        { front: '#F8F5EB', side: '#DDD8CA', top: '#FEFCF6', trim: '#C0BAAB' }, // xanh ngọc mint rõ sắc
+        { front: '#D7E5EA', side: '#B8CBD1', top: '#EBF2F2', trim: '#9FAFB6' }, // xanh dương biển dịu
+        { front: '#F0E6CC', side: '#D4C7AE', top: '#F8F1DF', trim: '#BDAE91' }, // xanh coban nhạt
+        { front: '#D9E4C9', side: '#BBCBA8', top: '#EDF3E3', trim: '#A2B38C' }, // xanh rêu ấm
+        { front: '#F4F0E5', side: '#D7D1C5', top: '#FCF9F1', trim: '#BFB6A7' }, // tím oải hương / khói nhạt
+        { front: '#F5EFE2', side: '#D5CFC2', top: '#FAF7F0', trim: '#BEB7A8' }, // trắng sữa
+        { front: '#E8E4DD', side: '#CDC7BD', top: '#F4F1EB', trim: '#B4AEA2' }, // xám xanh
+        { front: '#DFC8AA', side: '#BEA789', top: '#EDE0CD', trim: '#A68F72' }, // be cà phê sữa
+        { front: '#F2D9C4', side: '#D7BDA5', top: '#F9EBDC', trim: '#BEA088' }, // xanh bơ nhạt
+      ];
+      // Mái hiên sọc: đỏ-trắng, xanh-trắng, vàng-trắng, cam-kem, rêu đậm
+      const awningCols = [
+        { a: '#C95E55', b: '#F8F2E7' },
+        { a: '#5E92B0', b: '#F6F4EE' },
+        { a: '#DFB155', b: '#FAF5E8' },
+        { a: '#D98552', b: '#F7EFE0' },
+        { a: '#587A56', b: '#F1EDE2' },
+      ];
+      const shutterCols = ['#5E855B', '#8D694D', '#527B9B', '#B06256'];
+      const signPals = [
+        { bg: '#BE554B', fg: '#FAE7B0' },
+        { bg: '#4E7FA0', fg: '#F6F4EC' },
+        { bg: '#D17E4B', fg: '#FAF1E0' },
+        { bg: '#588263', fg: '#F4F1E6' },
+        { bg: '#846591', fg: '#F5EEF8' },
+      ];
+      // Mái ngói / mái Thái: đỏ gạch, xanh rêu đậm, xanh than/xám đá, nâu đất
+      const tileRoofCols = ['#C06E5B', '#B85D4A', '#CD795F', '#9A725A', '#688766', '#637380'];
+      const tumRoofCols = ['#EDEDE5', '#DADDD8', '#BB6050', '#CC725B', '#E8E8E1', '#839A83', '#8EA0AA', '#A6A7A0'];
+
+      // Hash độc lập cho từng căn con dựa trên seed đã khóa của công trình (KHÔNG phụ thuộc tọa độ tx, ty)
+      const mixSeed = (subIdx) => Math.abs(Math.imul(((seed >>> 0) + 1) ^ ((subIdx + 1) * 83492791), 2654435761)) >>> 0;
+      const seedA = mixSeed(0);
+      const seedB = mixSeed(1);
+
+      const pickFloors = (sd) => {
+        const r = bHash(sd, 7) % 100;
+        if (r < 15) return 1;
+        if (r < 35) return 2;
+        if (r < 55) return 3;
+        if (r < 80) return 4;
+        return 5;
+      };
+      const flA = pickFloors(seedA);
+      let flB = pickFloors(seedB);
+      if (flB === flA) flB = (flA >= 4) ? flA - 1 : flA + 1;
+
+      const idxA = bHash(seedA, 3) % vnTubePals.length;
+      const idxB = (idxA + 2 + (bHash(seedB, 5) % (vnTubePals.length - 3))) % vnTubePals.length;
+
+      // Chọn kiểu mái chính khác nhau giữa 2 căn trong cùng ô
+      const pickRoofKind = (floors, sd) => {
+        if (floors === 1) return bChance(sd, 81, 0.80) ? 'gable' : 'metal';
+        if (floors === 2) {
+          const r = bHash(sd, 82) % 100;
+          if (r < 38) return 'gable';
+          if (r < 62) return 'hip';
+          return 'flat';
+        }
+        // Nhà 3-5 tầng: ~32% mái ngói / mái Thái (chữ A / chóp 4 mặt / tum ngói), còn lại mái bằng sân thượng
+        const r = bHash(sd, 83) % 100;
+        if (r < 12) return 'gable';
+        if (r < 24) return 'hip';
+        if (r < 34) return 'tum_tile';
+        return 'flat';
+      };
+      const roofKindA = pickRoofKind(flA, seedA);
+      let roofKindB = pickRoofKind(flB, seedB);
+      if (roofKindB === roofKindA) {
+        if (flB >= 3) roofKindB = (roofKindA === 'flat') ? 'hip' : 'flat';
+        else if (flB === 2) roofKindB = (roofKindA === 'flat') ? 'gable' : 'flat';
+      }
+
+      // Only the projection changes: the legacy facade, roof and seeded details remain intact.
+      const plan=buildingPlan(tx,ty,sz.w,sz.h,{...b.pose,dx:0,dy:0},b.rot);
+      const screen=(u,v)=>{const p=gridToIso(...plan.point(u,v));return [p.x,p.y];};
+      const up=screen(1,0),um=screen(-1,0),vp=screen(0,1),vm=screen(0,-1);
+      const faceV=vp[1]>=vm[1]?1:-1;
+      const nearU=up[1]>=um[1]?1:-1;
+      const A=screen(nearU,faceV),B=screen(-nearU,faceV),D=screen(nearU,-faceV);
+      const dxD=D[0]-A[0],dyD=D[1]-A[1];
+      const sgn=(B[0]-A[0])>=0?1:-1;
+      const backFace=faceV<0;
+      const _sideBlocked=false;
+      const fPt=(u,z)=>[A[0]+(B[0]-A[0])*u,A[1]+(B[1]-A[1])*u-z];
+      const drawQuad = (p0, p1, p2, p3, fill, lw = 0.85, strokeCol = pen) => {
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = lw;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]);
+        ctx.lineTo(p2[0], p2[1]); ctx.lineTo(p3[0], p3[1]);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      };
+
+      const drawCozyWindow = (p0, p1, p2, p3, glassFill, hasSill = true) => {
+        drawQuad(p0, p1, p2, p3, glassFill, 0.7, pen);
+        const mxB = (p0[0] + p1[0]) * 0.5, myB = (p0[1] + p1[1]) * 0.5;
+        const mxT = (p2[0] + p3[0]) * 0.5, myT = (p2[1] + p3[1]) * 0.5;
+        const mxL = (p0[0] + p3[0]) * 0.5, myL = (p0[1] + p3[1]) * 0.5;
+        const mxR = (p1[0] + p2[0]) * 0.5, myR = (p1[1] + p2[1]) * 0.5;
+        ctx.strokeStyle = pen;
+        ctx.lineWidth = 0.48;
+        ctx.beginPath();
+        ctx.moveTo(mxB, myB); ctx.lineTo(mxT, myT);
+        ctx.moveTo(mxL, myL); ctx.lineTo(mxR, myR);
+        ctx.stroke();
+        if (hasSill) {
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(p0[0] - sgn * 0.6, p0[1] + 0.35);
+          ctx.lineTo(p1[0] + sgn * 0.6, p1[1] + 0.35);
+          ctx.stroke();
+        }
+      };
+
+      const drawGableTileRoof = (p0h, p1h, b0h, b1h, uSeed, isMetal) => {
+        const rfCol = tyMode110&&!isMetal ? noirTileRoof133(uSeed) : (state.colorMode
+          ? (roofTone193(isMetal ? (tyMode110||isNight?'#8CA0AA':['#F1F0E9','#DFE2DE','#B85A48','#C96C54','#E9EAE4','#859B84','#7896A8','#A6A6A0'][bHash(uSeed,71)%8]) : tileRoofCols[bHash(uSeed, 42) % tileRoofCols.length],isNight))
+          : '#b8b8b0');
+        const peakOff = isMetal ? 3.5 : 7.0;
+        const rM0 = [p0h[0] + dxD * 0.5, p0h[1] + dyD * 0.5 - peakOff];
+        const rM1 = [p1h[0] + dxD * 0.5, p1h[1] + dyD * 0.5 - peakOff];
+        // Mái dốc trước & sau
+        drawQuad(p0h, p1h, rM1, rM0, rfCol, 0.85, pen);
+        drawQuad(rM0, rM1, b1h, b0h, tyMode110&&noirRoofTone133(rfCol) ? '#4a1e24' : (state.colorMode ? coolShadeHex(rfCol, 0.16) : '#a4a49c'), 0.78, pen);
+        if(!tyMode110&&!isNight&&state.colorMode)roofRibs193(ctx,[rM0,rM1,b1h,b0h],5);
+        // Nét kẻ ngói mảnh
+        ctx.strokeStyle = isMetal ? 'rgba(62, 72, 78, 0.3)' : 'rgba(60, 44, 36, 0.34)';
+        ctx.lineWidth = 0.44;
+        const cols = tyMode110||isNight?(isMetal?2:3):(isMetal?5:4);
+        for (let k = 1; k <= cols; k++) {
+          const fk = k / (cols + 1);
+          ctx.beginPath();
+          ctx.moveTo(p0h[0] + (p1h[0] - p0h[0]) * fk, p0h[1] + (p1h[1] - p0h[1]) * fk);
+          ctx.lineTo(rM0[0] + (rM1[0] - rM0[0]) * fk, rM0[1] + (rM1[1] - rM0[1]) * fk);
+          ctx.stroke();
+        }
+        if (!isMetal) {
+          for (let r = 1; r <= 2; r++) {
+            const fr = r / 3;
+            ctx.beginPath();
+            ctx.moveTo(p0h[0] + (rM0[0] - p0h[0]) * fr, p0h[1] + (rM0[1] - p0h[1]) * fr);
+            ctx.lineTo(p1h[0] + (rM1[0] - p1h[0]) * fr, p1h[1] + (rM1[1] - p1h[1]) * fr);
+            ctx.stroke();
+          }
+        }
+        ctx.strokeStyle = pen; ctx.lineWidth = 0.92;
+        ctx.beginPath(); ctx.moveTo(rM0[0], rM0[1]); ctx.lineTo(rM1[0], rM1[1]); ctx.stroke();
+      };
+
+      // Mái chóp 4 mặt (Mái Thái)
+      const drawHipTileRoof = (p0h, p1h, b0h, b1h, uSeed) => {
+        const rfCol = tyMode110 ? noirTileRoof133(uSeed) : (state.colorMode ? roofTone193(tileRoofCols[bHash(uSeed, 44) % tileRoofCols.length],isNight) : '#b2b2aa');
+        const peak = [(p0h[0] + p1h[0] + b0h[0] + b1h[0]) * 0.25, (p0h[1] + p1h[1] + b0h[1] + b1h[1]) * 0.25 - 8.8];
+        const drawTri = (a, b, c, fill) => {
+          ctx.fillStyle = fill; ctx.strokeStyle = pen; ctx.lineWidth = 0.8; ctx.lineJoin = 'round';
+          ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        };
+        drawTri(b0h, b1h, peak, tyMode110&&noirRoofTone133(rfCol) ? '#4a1e24' : (state.colorMode ? coolShadeHex(rfCol, 0.22) : '#9c9c94'));
+        drawTri(p1h, b1h, peak, tyMode110&&noirRoofTone133(rfCol) ? '#4a1e24' : (state.colorMode ? coolShadeHex(rfCol, 0.14) : '#a8a8a0'));
+        drawTri(p0h, b0h, peak, tyMode110&&noirRoofTone133(rfCol) ? '#4a1e24' : (state.colorMode ? coolShadeHex(rfCol, 0.10) : '#adadA5'));
+        drawTri(p0h, p1h, peak, rfCol);
+        if(!tyMode110&&!isNight&&state.colorMode)roofRibs193(ctx,[p0h,p1h,peak,peak],5);
+        // Nét ngói mảnh trên mặt trước
+        ctx.strokeStyle = 'rgba(60, 44, 36, 0.34)'; ctx.lineWidth = 0.44;
+        for (let r = 1; r <= 2; r++) {
+          const fr = r / 3;
+          ctx.beginPath();
+          ctx.moveTo(p0h[0] + (peak[0] - p0h[0]) * fr, p0h[1] + (peak[1] - p0h[1]) * fr);
+          ctx.lineTo(p1h[0] + (peak[0] - p1h[0]) * fr, p1h[1] + (peak[1] - p1h[1]) * fr);
+          ctx.stroke();
+        }
+        // Chóp nhỏ trên đỉnh mái Thái
+        ctx.fillStyle = pen;
+        ctx.beginPath(); ctx.arc(peak[0], peak[1] - 0.6, 0.8, 0, Math.PI * 2); ctx.fill();
+      };
+
+      // Chậu cây đất nung nhỏ gọn có viền ấm (chỉ đặt góc mái hoặc cạnh tường)
+      const drawRoofPot = (px, py, pSeed) => {
+        ctx.save();
+        ctx.fillStyle = state.colorMode ? '#BE8368' : '#c0beb6';
+        ctx.strokeStyle = pen; ctx.lineWidth = 0.65;
+        ctx.beginPath();
+        ctx.moveTo(px - 1.7, py - 0.4); ctx.lineTo(px + 1.7, py - 0.4);
+        ctx.lineTo(px + 1.15, py + 1.5); ctx.lineTo(px - 1.15, py + 1.5);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = state.colorMode ? bPick(pSeed, 3, ['#6F9A5E', '#83AD6B', '#5C854E']) : '#b6b6ae';
+        ctx.beginPath(); ctx.arc(px, py - 2.1, 1.9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      };
+
+      const drawSubUnit = (u0, u1, floors, pal, uSeed, isFrontUnit, neighborH, roofKind) => {
+        const floorH = 10.6;
+        const h = (floors === 1) ? 13.5 : (floors * floorH + 2.6);
+        const fCol = state.colorMode ? pal.front : '#f0efe7';
+        const sCol = state.colorMode ? pal.side : '#d6d6ce';
+        const tCol = state.colorMode ? pal.top : '#e8e7df';
+        const trCol = state.colorMode ? pal.trim : '#cecdc5';
+        const winCol = pickWinCol(uSeed);
+
+        const p00 = fPt(u0, 0), p10 = fPt(u1, 0), p1h = fPt(u1, h), p0h = fPt(u0, h);
+        const b00 = [p00[0] + dxD, p00[1] + dyD];
+        const b0h = [p0h[0] + dxD, p0h[1] + dyD];
+        const b1h = [p1h[0] + dxD, p1h[1] + dyD];
+
+        ctx.save();
+        if(!isNight)base194(ctx,b00,p00,p10);
+        drawQuad(p00, b00, b0h, p0h, face194(sCol,sgn<0,isNight), 0.9, pen);
+        drawQuad(p00, p10, p1h, p0h, face194(fCol,sgn>0,isNight), 0.96, pen);
+        drawQuad(p0h, p1h, b1h, b0h, tCol, 0.85, pen);
+
+        // Vách hông lộ: chỉ phân tầng ngang mảnh, ống nước, mảng sơn viền cổ điển, 1-2 ô thoáng / cửa sổ chớp lệch tầng
+        const sStartZ = isFrontUnit ? 0 : Math.max(0, neighborH);
+        const sExposed = isFrontUnit ? !_sideBlocked : (h > neighborH + 6);
+        ctx.strokeStyle = 'rgba(90, 74, 63, 0.28)'; ctx.lineWidth = 0.58;
+        for (let fl = 1; fl < floors; fl++) {
+          const zL = fl * floorH + 1.0;
+          const lf0 = fPt(u0, zL), lf1 = fPt(u1, zL);
+          ctx.beginPath(); ctx.moveTo(lf0[0], lf0[1]); ctx.lineTo(lf1[0], lf1[1]); ctx.stroke();
+          if (zL > sStartZ + 1) {
+            ctx.beginPath(); ctx.moveTo(lf0[0], lf0[1]); ctx.lineTo(lf0[0] + dxD, lf0[1] + dyD); ctx.stroke();
+          }
+        }
+        // Mảng sơn viền cổ điển / chống thấm nhẹ trên vách hông
+        if (sExposed && bChance(uSeed, 19, 0.52)) {
+          const pz0 = sStartZ + 2, pz1 = Math.min(h - 2, pz0 + 11.5);
+          const sp0 = [fPt(u0, pz0)[0] + dxD * 0.14, fPt(u0, pz0)[1] + dyD * 0.14];
+          const sp1 = [fPt(u0, pz0)[0] + dxD * 0.78, fPt(u0, pz0)[1] + dyD * 0.78];
+          const sp2 = [fPt(u0, pz1)[0] + dxD * 0.78, fPt(u0, pz1)[1] + dyD * 0.78];
+          const sp3 = [fPt(u0, pz1)[0] + dxD * 0.14, fPt(u0, pz1)[1] + dyD * 0.14];
+          drawQuad(sp0, sp1, sp2, sp3, state.colorMode ? 'rgba(246, 240, 228, 0.28)' : 'rgba(180, 180, 172, 0.16)', 0.45, 'rgba(90, 74, 63, 0.26)');
+        }
+        // Ống thoát nước chạy dọc góc tường
+        if (isFrontUnit && floors >= 2 && bChance(uSeed, 21, 0.75)) {
+          const d0 = fPt(u0, 0), dh = fPt(u0, h - 0.6);
+          ctx.strokeStyle = state.colorMode ? '#7A6D62' : '#707068';
+          ctx.lineWidth = 1.0;
+          ctx.beginPath(); ctx.moveTo(d0[0] + dxD * 0.06, d0[1] + dyD * 0.06); ctx.lineTo(dh[0] + dxD * 0.06, dh[1] + dyD * 0.06); ctx.stroke();
+        }
+        // 1-2 ô thoáng / cửa sổ chớp lệch tầng trên vách hông lộ
+        if (sExposed && floors >= 2) {
+          const sideWinSlots = [];
+          const zW1 = Math.max(sStartZ + 3.4, 13.5);
+          if (zW1 + 5.0 < h) sideWinSlots.push({ z: zW1, dA: 0.20 + (bHash(uSeed, 25) % 2) * 0.14 });
+          const zW2 = zW1 + 11.4;
+          if (floors >= 3 && zW2 + 5.0 < h) sideWinSlots.push({ z: zW2, dA: 0.50 - (bHash(uSeed, 26) % 2) * 0.18 });
+          sideWinSlots.forEach((slot, si) => {
+            const dB = slot.dA + 0.22;
+            const sw0 = [fPt(u0, slot.z)[0] + dxD * slot.dA, fPt(u0, slot.z)[1] + dyD * slot.dA];
+            const sw1 = [fPt(u0, slot.z)[0] + dxD * dB, fPt(u0, slot.z)[1] + dyD * dB];
+            const sw2 = [fPt(u0, slot.z + 4.8)[0] + dxD * dB, fPt(u0, slot.z + 4.8)[1] + dyD * dB];
+            const sw3 = [fPt(u0, slot.z + 4.8)[0] + dxD * slot.dA, fPt(u0, slot.z + 4.8)[1] + dyD * slot.dA];
+            if (bChance(uSeed, 27 + si, 0.72)) {
+              drawCozyWindow(sw0, sw1, sw2, sw3, winCol, false);
+            } else {
+              drawQuad(sw0, sw1, sw2, sw3, state.colorMode ? '#E4DDD0' : '#dcdcd4', 0.62, pen);
+              ctx.strokeStyle = 'rgba(90, 74, 63, 0.5)'; ctx.lineWidth = 0.42;
+              ctx.beginPath();
+              ctx.moveTo((sw0[0] + sw3[0]) * 0.5, (sw0[1] + sw3[1]) * 0.5);
+              ctx.lineTo((sw1[0] + sw2[0]) * 0.5, (sw1[1] + sw2[1]) * 0.5);
+              ctx.moveTo(sw0[0] + (sw1[0] - sw0[0]) * 0.33, sw0[1] + (sw1[1] - sw0[1]) * 0.33);
+              ctx.lineTo(sw3[0] + (sw2[0] - sw3[0]) * 0.33, sw3[1] + (sw2[1] - sw3[1]) * 0.33);
+              ctx.moveTo(sw0[0] + (sw1[0] - sw0[0]) * 0.67, sw0[1] + (sw1[1] - sw0[1]) * 0.67);
+              ctx.lineTo(sw3[0] + (sw2[0] - sw3[0]) * 0.67, sw3[1] + (sw2[1] - sw3[1]) * 0.67);
+              ctx.stroke();
+            }
+          });
+        }
+
+        // Gờ mái mảnh trên mặt tiền
+        const p0p = fPt(u0, h - 1.25), p1p = fPt(u1, h - 1.25);
+        ctx.strokeStyle = trCol; ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.moveTo(p0p[0], p0p[1]); ctx.lineTo(p1p[0], p1p[1]); ctx.stroke();
+
+        if (backFace) {
+          // MẶT HẬU (LƯNG NHÀ) cho 2 góc xoay ra sau (rot = 2 NE / rot = 3 NW):
+          // Không dán lại mặt tiền! Chỉ vẽ tường hậu, phào phân tầng, cửa hậu nhỏ, ô thoáng/cửa sổ lệch tầng, ống nước, điều hòa & giàn phơi
+          const bkDu0 = u0 + 0.14, bkDu1 = u1 - 0.14;
+          if (bChance(uSeed, 91, 0.58)) {
+            // Cửa hậu gỗ/kim loại nhỏ gọn
+            const backDoorCol = state.colorMode ? bPick(uSeed, 92, ['#8F7C6C', '#9BA1A3', '#7E8C84']) : '#96968e';
+            drawQuad(fPt(bkDu0, 0), fPt(bkDu1, 0), fPt(bkDu1, 7.6), fPt(bkDu0, 7.6), backDoorCol, 0.68, pen);
+            // Tay nắm cửa hậu
+            const knob = fPt(bkDu0 + 0.05, 3.6);
+            ctx.fillStyle = pen;
+            ctx.beginPath(); ctx.arc(knob[0], knob[1], 0.55, 0, Math.PI * 2); ctx.fill();
+          } else {
+            // Ô gạch bông gió nhỏ phía sau tầng trệt
+            const v0 = fPt(u0 + 0.16, 4.2), v1 = fPt(u1 - 0.16, 4.2), v2 = fPt(u1 - 0.16, 6.8), v3 = fPt(u0 + 0.16, 6.8);
+            drawQuad(v0, v1, v2, v3, state.colorMode ? '#E4DDD0' : '#dcdcd4', 0.58, pen);
+            ctx.strokeStyle = 'rgba(90, 74, 63, 0.48)'; ctx.lineWidth = 0.42;
+            ctx.beginPath();
+            ctx.moveTo((v0[0] + v3[0]) * 0.5, (v0[1] + v3[1]) * 0.5);
+            ctx.lineTo((v1[0] + v2[0]) * 0.5, (v1[1] + v2[1]) * 0.5);
+            ctx.stroke();
+          }
+          // Ống thoát nước mưa chạy dọc mép tường hậu
+          if (floors >= 2 && bChance(uSeed, 93, 0.8)) {
+            const pDrainU = isFrontUnit ? (u1 - 0.04) : (u0 + 0.04);
+            const pd0 = fPt(pDrainU, 0), pdh = fPt(pDrainU, h - 0.8);
+            ctx.strokeStyle = state.colorMode ? '#74685E' : '#6e6e66';
+            ctx.lineWidth = 1.05;
+            ctx.beginPath(); ctx.moveTo(pd0[0], pd0[1]); ctx.lineTo(pdh[0], pdh[1]); ctx.stroke();
+          }
+          // Các tầng trên mặt hậu: cửa sổ nhỏ lệch tầng, ô gạch thông gió, cục nóng điều hòa, giàn phơi đồ nhỏ
+          for (let fl = 1; fl < floors; fl++) {
+            const z0 = fl * floorH + 2.2;
+            const z1 = z0 + 4.8;
+            const sideShift = ((fl + bHash(uSeed, 94)) % 2 === 0) ? 0.04 : 0.14;
+            const wu0 = u0 + sideShift, wu1 = u0 + sideShift + 0.24;
+            const flWinCol = pickWinCol(uSeed + fl * 23);
+            if (bChance(uSeed, 95 + fl, 0.65)) {
+              drawCozyWindow(fPt(wu0, z0), fPt(wu1, z0), fPt(wu1, z1), fPt(wu0, z1), flWinCol, true);
+            } else {
+              // Ô gạch thông gió vuông
+              drawQuad(fPt(wu0, z0 + 0.8), fPt(wu1 - 0.04, z0 + 0.8), fPt(wu1 - 0.04, z1 - 0.4), fPt(wu0, z1 - 0.4), state.colorMode ? '#E6DFD2' : '#dcdcd4', 0.56, pen);
+            }
+            // Cục nóng điều hòa nhỏ mặt sau
+            if (bChance(uSeed, 97 + fl * 3, 0.55)) {
+              const acU = (sideShift < 0.1) ? (u1 - 0.08) : (u0 + 0.08);
+              const acPt = fPt(acU, z0 + 1.4);
+              ctx.fillStyle = state.colorMode ? '#E4DFD5' : '#deded6';
+              ctx.strokeStyle = pen; ctx.lineWidth = 0.5;
+              ctx.fillRect(acPt[0] - 1.5, acPt[1] - 1.1, 3.0, 2.2);
+              ctx.strokeRect(acPt[0] - 1.5, acPt[1] - 1.1, 3.0, 2.2);
+              ctx.beginPath(); ctx.arc(acPt[0] - 0.35, acPt[1], 0.65, 0, Math.PI * 2); ctx.stroke();
+            }
+            // Giàn phơi đồ pastel nhỏ ở 1 tầng sau
+            if (fl === 1 && bChance(uSeed, 99, 0.5)) {
+              const l0 = fPt(u0 + 0.08, z0 - 0.4), l1 = fPt(u1 - 0.08, z0 - 0.4);
+              ctx.strokeStyle = 'rgba(90, 74, 63, 0.62)'; ctx.lineWidth = 0.45;
+              ctx.beginPath(); ctx.moveTo(l0[0], l0[1]); ctx.lineTo(l1[0], l1[1]); ctx.stroke();
+              if (state.colorMode) {
+                const lx = (l0[0] + l1[0]) * 0.5, ly = (l0[1] + l1[1]) * 0.5;
+                ctx.fillStyle = bPick(uSeed, 100, ['#E5B8BD', '#AFCDE0', '#E8D6A4']);
+                ctx.strokeStyle = pen; ctx.lineWidth = 0.38;
+                ctx.fillRect(lx - 1.3, ly + 0.1, 2.4, 2.0);
+                ctx.strokeRect(lx - 1.3, ly + 0.1, 2.4, 2.0);
+              }
+            }
+          }
+        } else {
+        // TẦNG TRỆT: bậc tam cấp + cửa cuốn / sắt kéo / cửa gỗ đôi / tiệm nhỏ biển hiệu + mái hiên sọc đa dạng
+        const doorStyle = bHash(uSeed, 31) % 4;
+        const du0 = u0 + 0.06, du1 = u1 - 0.06;
+        if (!backFace) {
+          // Bậc tam cấp nhỏ sát mặt đất
+          const st0 = fPt(du0 - 0.01, -0.3), st1 = fPt(du1 + 0.01, -0.3);
+          drawQuad(st0, st1, [st1[0] + sgn * 1.4, st1[1] + 0.85], [st0[0] + sgn * 1.4, st0[1] + 0.85], state.colorMode ? '#E4DDD2' : '#deded6', 0.48, pen);
+        }
+        if (doorStyle === 0) {
+          drawQuad(fPt(du0, 0), fPt(du1, 0), fPt(du1, 8.8), fPt(du0, 8.8), state.colorMode ? '#C8C7C2' : '#c6c6be', 0.72, pen);
+          ctx.strokeStyle = 'rgba(90, 74, 63, 0.42)'; ctx.lineWidth = 0.45;
+          for (let ry = 1.9; ry <= 7.5; ry += 1.8) {
+            const r0 = fPt(du0 + 0.01, ry), r1 = fPt(du1 - 0.01, ry);
+            ctx.beginPath(); ctx.moveTo(r0[0], r0[1]); ctx.lineTo(r1[0], r1[1]); ctx.stroke();
+          }
+        } else if (doorStyle === 1) {
+          drawQuad(fPt(du0, 0), fPt(du1, 0), fPt(du1, 8.8), fPt(du0, 8.8), state.colorMode ? '#83B5AB' : '#bfc4c0', 0.72, pen);
+          ctx.strokeStyle = 'rgba(46, 68, 64, 0.45)'; ctx.lineWidth = 0.45;
+          for (let f = 0.2; f <= 0.8; f += 0.2) {
+            const uu = du0 + (du1 - du0) * f;
+            ctx.beginPath(); ctx.moveTo(fPt(uu, 0.2)[0], fPt(uu, 0.2)[1]); ctx.lineTo(fPt(uu, 8.6)[0], fPt(uu, 8.6)[1]); ctx.stroke();
+          }
+        } else if (doorStyle === 2) {
+          drawQuad(fPt(du0, 0), fPt(du1, 0), fPt(du1, 8.9), fPt(du0, 8.9), state.colorMode ? '#966F52' : '#64645c', 0.72, pen);
+          const dm0 = fPt((du0 + du1) * 0.5, 0), dm1 = fPt((du0 + du1) * 0.5, 8.9);
+          ctx.strokeStyle = pen; ctx.lineWidth = 0.55;
+          ctx.beginPath(); ctx.moveTo(dm0[0], dm0[1]); ctx.lineTo(dm1[0], dm1[1]); ctx.stroke();
+          if (state.colorMode) {
+            drawQuad(fPt(du0 + 0.03, 4.4), fPt((du0 + du1) * 0.5 - 0.02, 4.4), fPt((du0 + du1) * 0.5 - 0.02, 7.6), fPt(du0 + 0.03, 7.6), isNight ? winNight : winBlue, 0.48, pen);
+            drawQuad(fPt((du0 + du1) * 0.5 + 0.02, 4.4), fPt(du1 - 0.03, 4.4), fPt(du1 - 0.03, 7.6), fPt((du0 + du1) * 0.5 + 0.02, 7.6), isNight ? winNight : winBlue, 0.48, pen);
+          }
+        } else {
+          drawCozyWindow(fPt(du0, 0.3), fPt(du1, 0.3), fPt(du1, 7.9), fPt(du0, 7.9), isNight ? winNight : winBlue, false);
+          const sp = signPals[bHash(uSeed, 33) % signPals.length];
+          drawQuad(fPt(u0 + 0.04, 8.4), fPt(u1 - 0.04, 8.4), fPt(u1 - 0.04, 11.2), fPt(u0 + 0.04, 11.2), state.colorMode ? sp.bg : '#c8c8c0', 0.62, pen);
+          const t0 = fPt(u0 + 0.09, 9.8), t1 = fPt(u1 - 0.09, 9.8);
+          ctx.strokeStyle = state.colorMode ? sp.fg : '#f5f5ef'; ctx.lineWidth = 0.95;
+          ctx.beginPath(); ctx.moveTo(t0[0], t0[1]); ctx.lineTo(t1[0], t1[1]); ctx.stroke();
+        }
+        // Mái hiên bạt sọc 5 cặp màu tươi dịu
+        if (!backFace && (floors === 1 || doorStyle === 3 || bChance(uSeed, 35, 0.62))) {
+          const awPair = awningCols[bHash(uSeed, 37) % awningCols.length];
+          const awZ = (doorStyle === 3) ? 8.3 : 9.6;
+          const awOffX = sgn * (floors === 1 ? 3.5 : 2.8), awOffY = (floors === 1 ? 2.1 : 1.7);
+          for (let s = 0; s < 4; s++) {
+            const su0 = u0 + 0.02 + (u1 - u0 - 0.04) * (s / 4);
+            const su1 = u0 + 0.02 + (u1 - u0 - 0.04) * ((s + 1) / 4);
+            const a0 = fPt(su0, awZ), a1 = fPt(su1, awZ);
+            drawQuad(a0, a1, [a1[0] + awOffX, a1[1] + awOffY], [a0[0] + awOffX, a0[1] + awOffY], state.colorMode ? (s % 2 === 0 ? awPair.a : awPair.b) : (s % 2 === 0 ? '#c8c8c0' : '#f4f4ec'), 0.48, pen);
+          }
+        }
+        // Xe máy hoặc bộ bàn ghế nhựa tí hon trước cửa
+        if (!backFace) {
+          const propR = bHash(uSeed, 39) % 10;
+          if (propR < 3) {
+            const mp = fPt((u0 + u1) * 0.5, -0.4);
+            ctx.fillStyle = state.colorMode ? bPick(uSeed, 40, ['#C96F6B', '#6FA1B8', '#7FA579', '#DFB672']) : '#babab2';
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.55;
+            ctx.beginPath(); ctx.roundRect(mp[0] + sgn * 1.4 - 2.4, mp[1] - 1.4, 4.8, 2.4, 0.8); ctx.fill(); ctx.stroke();
+          } else if (propR === 3 && doorStyle === 3) {
+            const sp = fPt(u1 - 0.14, -0.2);
+            ctx.fillStyle = state.colorMode ? '#D66B62' : '#bebeb6';
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.45;
+            ctx.fillRect(sp[0] + sgn * 1.1 - 1.0, sp[1] - 0.8, 2.0, 1.5);
+            ctx.strokeRect(sp[0] + sgn * 1.1 - 1.0, sp[1] - 0.8, 2.0, 1.5);
+            ctx.fillStyle = state.colorMode ? '#6FA2BD' : '#c8c8c0';
+            ctx.fillRect(sp[0] + sgn * 2.8 - 0.8, sp[1] - 0.5, 1.6, 1.2);
+            ctx.strokeRect(sp[0] + sgn * 2.8 - 0.8, sp[1] - 0.5, 1.6, 1.2);
+          }
+        }
+
+        // CÁC TẦNG TRÊN (2-5 tầng): trộn cửa chớp màu, cửa vòm, ban công lồi + hoa, ô gạch bông gió vuông, cục nóng điều hòa
+        for (let fl = 1; fl < floors; fl++) {
+          const z0 = fl * floorH + 1.6;
+          const z1 = z0 + 6.4;
+          const wu0 = u0 + 0.085, wu1 = u1 - 0.085;
+          const wStyle = bHash(uSeed, 43 + fl * 11) % 5;
+          const flWinCol = pickWinCol(uSeed + fl * 17);
+          if (wStyle === 0) {
+            const shCol = state.colorMode ? shutterCols[bHash(uSeed, 47 + fl) % shutterCols.length] : '#8a8a82';
+            drawCozyWindow(fPt(wu0, z0 + 0.7), fPt(wu1, z0 + 0.7), fPt(wu1, z1), fPt(wu0, z1), flWinCol, true);
+            drawQuad(fPt(wu0 - 0.036, z0 + 0.7), fPt(wu0, z0 + 0.7), fPt(wu0, z1), fPt(wu0 - 0.036, z1), shCol, 0.52, pen);
+            drawQuad(fPt(wu1, z0 + 0.7), fPt(wu1 + 0.036, z0 + 0.7), fPt(wu1 + 0.036, z1), fPt(wu1, z1), shCol, 0.52, pen);
+          } else if (wStyle === 1) {
+            drawCozyWindow(fPt(wu0, z0 + 0.5), fPt(wu1, z0 + 0.5), fPt(wu1, z1), fPt(wu0, z1), flWinCol, false);
+            if (!backFace) {
+              const bl0 = fPt(u0 + 0.035, z0), bl1 = fPt(u1 - 0.035, z0);
+              const boX = sgn * 2.4, boY = 1.2;
+              drawQuad(bl0, bl1, [bl1[0] + boX, bl1[1] + boY], [bl0[0] + boX, bl0[1] + boY], state.colorMode ? '#EFE8DB' : '#e6e5dc', 0.62, pen);
+              ctx.strokeStyle = pen; ctx.lineWidth = 0.55;
+              ctx.beginPath();
+              ctx.moveTo(bl0[0] + boX, bl0[1] + boY - 2.6); ctx.lineTo(bl1[0] + boX, bl1[1] + boY - 2.6);
+              ctx.moveTo(bl0[0] + boX, bl0[1] + boY); ctx.lineTo(bl0[0] + boX, bl0[1] + boY - 2.6);
+              ctx.moveTo(bl1[0] + boX, bl1[1] + boY); ctx.lineTo(bl1[0] + boX, bl1[1] + boY - 2.6);
+              ctx.stroke();
+              if (state.colorMode && bChance(uSeed, 51 + fl, 0.62)) {
+                const fx = (bl0[0] + bl1[0]) * 0.5 + boX, fy = (bl0[1] + bl1[1]) * 0.5 + boY - 1.5;
+                ctx.fillStyle = '#739A60'; ctx.strokeStyle = pen; ctx.lineWidth = 0.48;
+                ctx.beginPath(); ctx.arc(fx, fy, 1.35, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = bPick(uSeed, 53 + fl, ['#DF8D9E', '#E8B86D', '#E6A0A0']);
+                ctx.beginPath(); ctx.arc(fx + 0.7, fy + 0.7, 0.75, 0, Math.PI * 2); ctx.fill();
+              } else if (state.colorMode) {
+                const lx0 = bl0[0] + boX * 0.8, ly0 = bl0[1] + boY - 2.2;
+                const lx1 = bl1[0] + boX * 0.8, ly1 = bl1[1] + boY - 2.2;
+                ctx.strokeStyle = 'rgba(90, 74, 63, 0.55)'; ctx.lineWidth = 0.45;
+                ctx.beginPath(); ctx.moveTo(lx0, ly0); ctx.lineTo(lx1, ly1); ctx.stroke();
+                ctx.fillStyle = bPick(uSeed, 52 + fl, ['#E2B9BC', '#B6CEDB', '#E8D5A3']);
+                ctx.strokeStyle = pen; ctx.lineWidth = 0.4;
+                ctx.fillRect((lx0 + lx1) * 0.5 - 1.2, (ly0 + ly1) * 0.5, 2.4, 2.0);
+                ctx.strokeRect((lx0 + lx1) * 0.5 - 1.2, (ly0 + ly1) * 0.5, 2.4, 2.0);
+              }
+            }
+          } else if (wStyle === 2) {
+            drawCozyWindow(fPt(wu0, z0 + 0.6), fPt(wu1, z0 + 0.6), fPt(wu1, z1), fPt(wu0, z1), flWinCol, true);
+            if (!backFace) {
+              const cxOff = sgn * 2.0, cyOff = 1.0;
+              const c0 = fPt(u0 + 0.04, z0 + 0.35), c1 = fPt(u1 - 0.04, z0 + 0.35);
+              const c2 = fPt(u1 - 0.04, z1 + 0.25), c3 = fPt(u0 + 0.04, z1 + 0.25);
+              ctx.strokeStyle = state.colorMode ? 'rgba(90, 74, 63, 0.72)' : pen;
+              ctx.lineWidth = 0.48;
+              ctx.beginPath();
+              ctx.moveTo(c0[0] + cxOff, c0[1] + cyOff); ctx.lineTo(c1[0] + cxOff, c1[1] + cyOff);
+              ctx.lineTo(c2[0] + cxOff, c2[1] + cyOff); ctx.lineTo(c3[0] + cxOff, c3[1] + cyOff); ctx.closePath();
+              for (let k = 1; k <= 2; k++) {
+                const fk = k / 3;
+                const vx0 = c0[0] + (c1[0] - c0[0]) * fk + cxOff, vy0 = c0[1] + (c1[1] - c0[1]) * fk + cyOff;
+                const vx1 = c3[0] + (c2[0] - c3[0]) * fk + cxOff, vy1 = c3[1] + (c2[1] - c3[1]) * fk + cyOff;
+                ctx.moveTo(vx0, vy0); ctx.lineTo(vx1, vy1);
+              }
+              ctx.stroke();
+            }
+          } else if (wStyle === 3) {
+            const aL = fPt(wu0 + 0.015, z0 + 0.7), aR = fPt(wu1 - 0.015, z0 + 0.7);
+            const aTL = fPt(wu0 + 0.015, z1 - 2.1), aTR = fPt(wu1 - 0.015, z1 - 2.1);
+            const aTop = fPt((wu0 + wu1) * 0.5, z1 + 0.55);
+            ctx.fillStyle = flWinCol; ctx.strokeStyle = pen; ctx.lineWidth = 0.7;
+            ctx.beginPath();
+            ctx.moveTo(aL[0], aL[1]); ctx.lineTo(aR[0], aR[1]);
+            ctx.lineTo(aTR[0], aTR[1]);
+            ctx.quadraticCurveTo(aTop[0], aTop[1], aTL[0], aTL[1]);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+            ctx.lineWidth = 0.46;
+            const amB = [(aL[0] + aR[0]) * 0.5, (aL[1] + aR[1]) * 0.5];
+            const amT = [(aTL[0] + aTR[0]) * 0.5, (aTL[1] + aTR[1]) * 0.5 - 0.7];
+            ctx.beginPath();
+            ctx.moveTo(amB[0], amB[1]); ctx.lineTo(amT[0], amT[1]);
+            ctx.moveTo(aTL[0], aTL[1]); ctx.lineTo(aTR[0], aTR[1]);
+            ctx.stroke();
+          } else {
+            // Cửa sổ nhỏ + ô gạch bông gió vuông trang trí
+            drawCozyWindow(fPt(wu0, z0 + 1.0), fPt(wu1 - 0.12, z0 + 1.0), fPt(wu1 - 0.12, z1 - 0.2), fPt(wu0, z1 - 0.2), flWinCol, true);
+            const b0 = fPt(wu1 - 0.08, z0 + 1.4), b1 = fPt(wu1 + 0.02, z0 + 1.4);
+            const b2 = fPt(wu1 + 0.02, z1 - 0.6), b3 = fPt(wu1 - 0.08, z1 - 0.6);
+            drawQuad(b0, b1, b2, b3, state.colorMode ? '#EFE8DA' : '#dcdcd4', 0.55, pen);
+            ctx.strokeStyle = 'rgba(90, 74, 63, 0.48)'; ctx.lineWidth = 0.4;
+            ctx.beginPath();
+            ctx.moveTo((b0[0] + b3[0]) * 0.5, (b0[1] + b3[1]) * 0.5);
+            ctx.lineTo((b1[0] + b2[0]) * 0.5, (b1[1] + b2[1]) * 0.5);
+            ctx.stroke();
+          }
+          // Cục nóng điều hòa + ống đồng nhỏ
+          if (bChance(uSeed, 55 + fl * 5, 0.48)) {
+            const acPt = fPt(fl % 2 === 1 ? u1 - 0.055 : u0 + 0.055, z0 + 2.5);
+            ctx.fillStyle = state.colorMode ? '#E7E2D8' : '#deded6';
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.52;
+            ctx.fillRect(acPt[0] - 1.5, acPt[1] - 1.2, 3.0, 2.2);
+            ctx.strokeRect(acPt[0] - 1.5, acPt[1] - 1.2, 3.0, 2.2);
+            ctx.strokeStyle = state.colorMode ? '#A87658' : pen; ctx.lineWidth = 0.42;
+            ctx.beginPath(); ctx.moveTo(acPt[0] + sgn * 1.4, acPt[1]); ctx.lineTo(acPt[0] + sgn * 1.4, acPt[1] - 2.2); ctx.stroke();
+          }
+        }
+
+        }
+        // XỬ LÝ NÓC NHÀ: mái ngói chữ A / mái Thái chóp 4 mặt / tum ngói / mái bằng sân thượng 4 góc + 1-2 đồ đa dạng
+        const rCx = (p0h[0] + p1h[0] + b0h[0] + b1h[0]) * 0.25;
+        const rCy = (p0h[1] + p1h[1] + b0h[1] + b1h[1]) * 0.25;
+
+        if (roofKind === 'gable') {
+          drawGableTileRoof(p0h, p1h, b0h, b1h, uSeed, false);
+          ctx.restore();
+          return;
+        }
+        if (roofKind === 'metal') {
+          drawGableTileRoof(p0h, p1h, b0h, b1h, uSeed, true);
+          ctx.restore();
+          return;
+        }
+        if (roofKind === 'hip') {
+          drawHipTileRoof(p0h, p1h, b0h, b1h, uSeed);
+          ctx.restore();
+          return;
+        }
+
+        // Lan can sắt mảnh đủ 4 cạnh HOẶC tường chắn thấp + 4 trụ cột góc nổi rõ
+        if(!isNight)roofDeck193(ctx,[p0h,p1h,b1h,b0h]);
+        const hasPillars = (roofKind === 'flat') && bChance(uSeed, 60, 0.52);
+        const railH = hasPillars ? 2.4 : 2.2;
+        if (hasPillars) {
+          // Tường chắn gạch thấp dọc mép trước & mép hông
+          drawQuad(p0h, p1h, [p1h[0], p1h[1] - 1.8], [p0h[0], p0h[1] - 1.8], fCol, 0.62, pen);
+          drawQuad(p0h, b0h, [b0h[0], b0h[1] - 1.8], [p0h[0], p0h[1] - 1.8], sCol, 0.58, pen);
+          // 4 trụ cột nhỏ nổi rõ ở 4 góc mái
+          const corners = [p0h, p1h, b1h, b0h];
+          corners.forEach((cp, ci) => {
+            ctx.fillStyle = state.colorMode ? trCol : '#cacac2';
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.56;
+            ctx.fillRect(cp[0] - 1.0, cp[1] - 3.6, 2.0, 3.6);
+            ctx.strokeRect(cp[0] - 1.0, cp[1] - 3.6, 2.0, 3.6);
+            if (ci === 0 && bChance(uSeed, 66, 0.55)) {
+              drawRoofPot(cp[0], cp[1] - 3.8, uSeed + 13);
+            } else {
+              // Chỏm trụ vuông mảnh
+              ctx.fillStyle = state.colorMode ? '#EFE7D8' : '#deded6';
+              ctx.fillRect(cp[0] - 1.25, cp[1] - 4.1, 2.5, 0.8);
+              ctx.strokeRect(cp[0] - 1.25, cp[1] - 4.1, 2.5, 0.8);
+            }
+          });
+        } else {
+          // Lan can sắt mảnh chạy đủ 4 cạnh
+          ctx.strokeStyle = pen; ctx.lineWidth = 0.52;
+          ctx.beginPath();
+          ctx.moveTo(p0h[0], p0h[1] - railH); ctx.lineTo(p1h[0], p1h[1] - railH);
+          ctx.lineTo(b1h[0], b1h[1] - railH); ctx.lineTo(b0h[0], b0h[1] - railH); ctx.closePath();
+          for (let r = 0; r <= 3; r++) {
+            const f = r / 3;
+            ctx.moveTo(p0h[0] + (p1h[0] - p0h[0]) * f, p0h[1] + (p1h[1] - p0h[1]) * f);
+            ctx.lineTo(p0h[0] + (p1h[0] - p0h[0]) * f, p0h[1] + (p1h[1] - p0h[1]) * f - railH);
+          }
+          ctx.moveTo(b0h[0], b0h[1]); ctx.lineTo(b0h[0], b0h[1] - railH);
+          ctx.moveTo(b1h[0], b1h[1]); ctx.lineTo(b1h[0], b1h[1] - railH);
+          ctx.stroke();
+        }
+
+        // Pool đồ sân thượng phong phú (1-2 món khác nhau, XÓA hẳn "2 cục xanh xanh trơn")
+        const drawRoofProp = (kind, ox, oy, pSd) => {
+          const px = rCx + ox, py = rCy + oy;
+          if(!isNight)roofShade193(ctx,[px,py],kind===7?4.2:2.75);
+          if (kind === 0) {
+            // Bồn nước inox trên chân thép nâng cao
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.58;
+            ctx.beginPath();
+            ctx.moveTo(px - 2.4, py + 1.0); ctx.lineTo(px - 2.4, py - 2.6);
+            ctx.moveTo(px + 2.4, py + 1.0); ctx.lineTo(px + 2.4, py - 2.6);
+            ctx.moveTo(px - 2.4, py - 0.6); ctx.lineTo(px + 2.4, py - 0.6);
+            ctx.stroke();
+            ctx.fillStyle = state.colorMode ? '#DCE6E8' : '#dcdcd4';
+            ctx.beginPath(); ctx.roundRect(px - 3.4, py - 5.2, 6.8, 2.9, 1.3); ctx.fill(); ctx.stroke();
+          } else if (kind === 1) {
+            // Máy nước nóng năng lượng mặt trời nghiêng xanh đen + bình trụ
+            drawQuad([px - 3.2, py + 0.4], [px + 2.6, py - 0.8], [px + 3.2, py - 3.8], [px - 2.6, py - 2.6], state.colorMode ? '#435E73' : '#70706a', 0.62, pen);
+            ctx.fillStyle = state.colorMode ? '#DCE6E8' : '#dcdcd4';
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.56;
+            ctx.beginPath(); ctx.roundRect(px - 3.0, py - 5.0, 6.4, 2.0, 0.9); ctx.fill(); ctx.stroke();
+          } else if (kind === 2) {
+            // Giàn mái tôn / khung lam sắt che nắng
+            const cCol = state.colorMode ? 'rgba(149, 188, 200, 0.78)' : 'rgba(206, 206, 198, 0.75)';
+            const ch = 4.6;
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.55;
+            ctx.beginPath();
+            ctx.moveTo(px - 3.8, py + 0.8); ctx.lineTo(px - 3.8, py - ch + 0.8);
+            ctx.moveTo(px + 3.8, py - 0.8); ctx.lineTo(px + 3.8, py - ch - 0.8);
+            ctx.stroke();
+            drawQuad([px - 4.6, py - ch + 0.9], [px + 4.2, py - ch - 1.0], [px + 5.2, py - ch + 0.6], [px - 3.6, py - ch + 2.5], cCol, 0.6, pen);
+          } else if (kind === 3) {
+            // Bồn cây xây gạch dọc mép có tán lá viền đậm & hoa nhỏ
+            drawQuad([px - 3.6, py + 0.4], [px + 3.2, py - 1.0], [px + 3.2, py - 2.6], [px - 3.6, py - 1.2], state.colorMode ? '#C48A6E' : '#b8b8b0', 0.58, pen);
+            ctx.fillStyle = state.colorMode ? '#6F995D' : '#a8a8a0';
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.55;
+            ctx.beginPath(); ctx.arc(px - 1.4, py - 2.8, 1.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = state.colorMode ? '#83AD6B' : '#b6b6ae';
+            ctx.beginPath(); ctx.arc(px + 1.0, py - 3.4, 1.65, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            if (state.colorMode) {
+              ctx.fillStyle = bPick(pSd, 9, ['#E496A4', '#F0C36B']);
+              ctx.beginPath(); ctx.arc(px + 0.2, py - 3.6, 0.6, 0, Math.PI * 2); ctx.fill();
+            }
+          } else if (kind === 4) {
+            // Dây phơi đồ pastel nhỏ trên 2 cọc sắt mảnh
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.5;
+            ctx.beginPath();
+            ctx.moveTo(px - 3.0, py + 0.5); ctx.lineTo(px - 3.0, py - 3.2);
+            ctx.moveTo(px + 3.0, py - 0.5); ctx.lineTo(px + 3.0, py - 4.2);
+            ctx.moveTo(px - 3.0, py - 2.8); ctx.lineTo(px + 3.0, py - 3.8);
+            ctx.stroke();
+            if (state.colorMode) {
+              ctx.fillStyle = '#E8B6BC'; ctx.fillRect(px - 1.8, py - 3.0, 1.6, 1.8); ctx.strokeRect(px - 1.8, py - 3.0, 1.6, 1.8);
+              ctx.fillStyle = '#A9CDE0'; ctx.fillRect(px + 0.4, py - 3.4, 1.6, 1.7); ctx.strokeRect(px + 0.4, py - 3.4, 1.6, 1.7);
+            }
+          } else if (kind === 5) {
+            // Ống thông gió / ống khói mảnh có chụp mũ
+            ctx.fillStyle = state.colorMode ? '#9BA0A3' : '#b4b4ac';
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.55;
+            ctx.fillRect(px - 1.0, py - 5.2, 2.0, 5.2);
+            ctx.strokeRect(px - 1.0, py - 5.2, 2.0, 5.2);
+            ctx.fillRect(px - 1.7, py - 5.9, 3.4, 0.9);
+            ctx.strokeRect(px - 1.7, py - 5.9, 3.4, 0.9);
+          } else if (kind === 6) {
+            // Giếng trời kính đóng khung gọn
+            drawQuad([px - 3.4, py + 0.6], [px + 3.0, py - 0.8], [px + 1.4, py - 2.8], [px - 4.8, py - 1.4], state.colorMode ? '#C6DDE6' : '#e2e2da', 0.65, pen);
+            ctx.strokeStyle = pen; ctx.lineWidth = 0.45;
+            ctx.beginPath(); ctx.moveTo(px - 0.2, py - 0.1); ctx.lineTo(px - 1.7, py - 2.1); ctx.stroke();
+          } else {
+            // Tum thang lợp ngói / tôn
+            const tumCol = tyMode110&&roofKind==='tum_tile' ? noirTileRoof133(pSd) : (state.colorMode ? (roofKind === 'tum_tile' ? roofTone193(tileRoofCols[bHash(pSd, 64) % tileRoofCols.length],isNight) : tumRoofCols[bHash(pSd, 63) % tumRoofCols.length]) : '#cacac2');
+            const th = 5.6;
+            ctx.fillStyle = fCol; ctx.strokeStyle = pen; ctx.lineWidth = 0.72;
+            ctx.fillRect(px - 4.2, py - th, 8.4, th + 0.4);
+            ctx.strokeRect(px - 4.2, py - th, 8.4, th + 0.4);
+            ctx.fillStyle = tumCol;
+            ctx.beginPath();
+            ctx.moveTo(px - 5.2, py - th); ctx.lineTo(px + 5.2, py - th - 1.6);
+            ctx.lineTo(px + 5.2, py - th + 0.4); ctx.lineTo(px - 5.2, py - th + 2.0);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+          }
+        };
+
+        if (roofKind === 'tum_tile') {
+          drawRoofProp(7, 0, 0.2, uSeed);
+        } else {
+          const prop1 = bHash(uSeed, 61) % 8;
+          drawRoofProp(prop1, -0.6, 0.3, uSeed);
+          if (floors >= 3 && bChance(uSeed, 67, 0.58)) {
+            const prop2 = (prop1 + 2 + (bHash(uSeed, 68) % 5)) % 7;
+            drawRoofProp(prop2, sgn * 3.0, -1.6, uSeed + 19);
+          }
+        }
+        // Cột ăng-ten hoặc chảo parabol tí hon trên nhà 4-5 tầng
+        if (floors >= 4 && bChance(uSeed, 71, 0.6)) {
+          const ax = rCx + 3.2, ay = rCy - 1.4;
+          ctx.strokeStyle = pen; ctx.lineWidth = 0.58;
+          if (bChance(uSeed, 72, 0.6)) {
+            ctx.beginPath();
+            ctx.moveTo(ax, ay); ctx.lineTo(ax, ay - 10.5);
+            ctx.moveTo(ax - 2.2, ay - 9.2); ctx.lineTo(ax + 2.2, ay - 9.2);
+            ctx.moveTo(ax - 1.4, ay - 7.8); ctx.lineTo(ax + 1.4, ay - 7.8);
+            ctx.stroke();
+          } else {
+            ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax, ay - 3.6); ctx.stroke();
+            ctx.fillStyle = state.colorMode ? '#E8E4DA' : '#dcdcd4';
+            ctx.beginPath(); ctx.ellipse(ax + 0.8, ay - 4.4, 2.2, 1.3, -0.45, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          }
+        }
+        ctx.restore();
+      };
+
+      const hA = (flA === 1) ? 13.5 : (flA * 10.6 + 2.6);
+      const hB = (flB === 1) ? 13.5 : (flB * 10.6 + 2.6);
+      if (backFace) {
+        drawSubUnit(0.50, 1.00, flA, vnTubePals[idxA], seedA, false, hB, roofKindA);
+        drawSubUnit(0.00, 0.50, flB, vnTubePals[idxB], seedB, true, hA, roofKindB);
+      } else {
+        drawSubUnit(0.50, 1.00, flB, vnTubePals[idxB], seedB, false, hA, roofKindB);
+        drawSubUnit(0.00, 0.50, flA, vnTubePals[idxA], seedA, true, hB, roofKindA);
+        // Chậu cây nhỏ trước cửa tầng trệt
+        const pp = fPt(0.08, -0.3);
+        drawPottedPlant(ctx, pp[0] + sgn * 1.1, pp[1] + 0.3, seed + 30);
+      }
+  }
+  function facadeProfile(b){
+    const seed=((b.seed>>>0)%16+3*(b.variant||0))%16;
+    if(b.type==='old_ktt')return {seed,tower:false,floors:3,height:46};
+    if(b.type==='chung_cu'){const v=Number.isFinite(b.variant)?b.variant:(b.seed>>>0)%3;const floors=((v%3+3)%3===1)?6:5;return {seed,tower:false,floors,height:12.6+(floors-1)*9+8.2};}
+    if(b.type==='house'){const floors=Math.max(...tubePairModel(b).map(m=>m.floors));return {seed,tower:false,floors,height:(floors===1?13.5:floors*10.6+2.6)+7};}
+    const tower=['apartment','res_tower','chung_cu','luxury_condo'].includes(b.type)||b.type==='shop_lv2'&&b.variant===16;
+    const floors=tower?9+seed%7+(b.type==='luxury_condo'?4:0):
+      b.type==='low_apt'?5:b.type==='bungalow'?1:b.type==='shop_lv1'?1:2+seed%3;
+    return {seed,tower,floors,height:12+floors*8};
+  }
+  function drawFreeBuilding(g,x,y,b,sz,night){
+    if(b.type==='house'){drawFreeTubePair(g,x,y,b,sz,night);return;}
+    if(b.type==='chung_cu'){
+      const total=normalizeRot(b.rot)*90+(Number(b.pose.angle)||0),quarter=Math.round(total/90),yaw=(total-quarter*90)*Math.PI/180;
+      const mid=gridToIso(x+(sz.w-1)/2,y+(sz.h-1)/2);
+      drawResChungCu(g,mid.x,mid.y,b.seed,night,state.colorMode?'#5C4C44':'#161614',normalizeRot(quarter),sz.w,sz.h,b.variant,b.color,yaw);
+      return;
+    }
+    if(b.type==='old_ktt'){
+      // Reproject the original facade, roof, balconies and seeded variants; never use the generic block.
+      const total=normalizeRot(b.rot)*90+(Number(b.pose.angle)||0),quarter=Math.round(total/90),angle=(total-quarter*90)*Math.PI/180;
+      const base=getBuildingSize(b.type,b.variant),w=quarter%2?base.h:base.w,h=quarter%2?base.w:base.h;
+      const mid=gridToIso(x+(sz.w-1)/2,y+(sz.h-1)/2);
+      drawResOldKtt(g,mid.x,mid.y,b.seed,night,state.colorMode?'#5A4A3F':'#161614',normalizeRot(quarter),w,h,b.variant,b.color,angle);
+      return;
+    }
+    // All other types are rendered by the original sprite dispatch above.
+  }
+
+  let plotTrial=null;
+  function nearFreeBuilding(x,y,w,h,ignore){
+    for(let j=y-3;j<y+h+3;j++)for(let i=x-3;i<x+w+3;i++){
+      if(!state.grid[j]?.[i])continue;
+      const o=getOrigin(i,j),b=o?.cell;
+      if(!b?.pose||ignore&&o.x===ignore.x&&o.y===ignore.y)continue;
+      const ring=buildingPlan(o.x,o.y,b.w,b.h,b.pose,b.rot,b.type).ring;
+      if(curveQuadHits215(ring,x+(w-1)/2,y+(h-1)/2,w/2,h/2))return true;
+    }
+    return false;
+  }
+  function canPlaceFootprint(ox, oy, w, h, type, ignoreOrigin = null, rotation = null) {
+    const pose=activePose(type);
+    if(pose){
+      const rot=rotation??buildingDraft()?.rot??0;
+      const key=[ox,oy,w,h,type,rot,pose.angle,pose.dx,pose.dy,ignoreOrigin?.x,ignoreOrigin?.y,
+        shadowCityRevision39,trafficRoadRevision38].join('|');
+      if(plotTrial?.key===key&&plotTrial.grid===state.grid&&plotTrial.lanes===state.lanes237&&
+          plotTrial.surface===diagScope212().surface&&plotTrial.curves===state.curveRoads)return plotTrial.fit;
+      const fit=buildingFit(ox,oy,w,h,type,rot,pose,ignoreOrigin);
+      plotTrial={key,fit,grid:state.grid,lanes:state.lanes237,surface:diagScope212().surface,curves:state.curveRoads};
+      return fit;
+    }
+    if(ZONABLE_TYPES.has(type)&&!curbCompact232(type)){
+      const net=zoneNetwork(),box=plotBox(ox-.5,oy-.5,ox+w-.5,oy+h-.5);
+      for(let j=oy;j<oy+h;j++)for(let i=ox;i<ox+w;i++){
+        if(net.rails.has(j*MAP_SIZE+i)||(net.decks.get(j*MAP_SIZE+i)||[]).some(p=>plotOverlap(box,p)))return {ok:false,reason:'road'};
+      }
+    }
+    if(!isRoadType(type)&&!isStreetFixture(type)&&nearFreeBuilding(ox,oy,w,h,ignoreOrigin))return {ok:false,reason:'occupied'};
+    if(type===MELINH234)return mlTrial235(ox,oy,normalizeRot(rotation??(ignoreOrigin?state.movingFrom?.rot:state.pendingRot)??0),ignoreOrigin);
+    if (isStreetFixture(type)) {
+      if (!isInBounds(ox, oy)) return { ok: false, reason: 'bounds' };
+      if (isWaterTile(ox, oy)) return { ok: false, reason: 'water' };
+      const anc = selectSlot186(ox,oy,type,null,null);
+      if (!anc) return { ok: false, reason: 'need_road' };
+      if(anc.occupied)return {ok:false,reason:'occupied'};
+      if (type === 'sidewalk_parking') return canPlaceSidewalkParking(ox, oy, anc);
+      return { ok: true };
+    }
+    const compact=curbCompact232(type)&&w===1&&h===1;
+    const moving=moveActive226(type,ignoreOrigin),relaxed=compact||moving;
+    const rot=normalizeRot((rotation??(moving?state.movingFrom.rot:state.pendingRot))||0);
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        const tx = ox + dx, ty = oy + dy;
+        const chk=placementCell223(tx,ty,type,ignoreOrigin,relaxed);if(!chk.ok)return chk;
+      }
+    }
+    return compact?curbFit227(ox,oy,rot,ignoreOrigin,type):moving?moveRoadFit226(ox,oy,w,h,type,rot):{ok:true};
+  }
+
+  function ensureUndergroundTile(x, y) {
+    if (x < 0 || y < 0 || x >= MAP_SIZE || y >= MAP_SIZE) return;
+    if (!state.underground[y]) state.underground[y] = [];
+    state.underground[y][x] = { ...(state.underground[y][x] || {}), power: true, water: true };
+  }
+
+  function writeFootprint(ox, oy, w, h, cellData, batch=false) {
+    state.grid[oy][ox] = { ...cellData, w, h };
+    ensureUndergroundTile(ox, oy);
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        ensureUndergroundTile(ox + dx, oy + dy);
+        if (dx === 0 && dy === 0) continue;
+        state.grid[oy + dy][ox + dx] = { partOf: { x: ox, y: oy }, type: cellData.type };
+      }
+    }
+    if(!batch)invalidateRoadMaskCache();
+  }
+
+  function clearFootprint(ox, oy, w, h) {
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        const tx = ox + dx, ty = oy + dy;
+        if (tx >= 0 && ty >= 0 && tx < MAP_SIZE && ty < MAP_SIZE) {
+          if(state.grid[ty][tx]?.type==='road'&&state.metro187){
+            for(const k of [key187('u',ty,tx),key187('u',ty-1,tx),key187('v',tx,ty),key187('v',tx-1,ty)])delete state.metro187[k];
+          }
+          state.grid[ty][tx] = null;
+        }
+      }
+    }
+    invalidateRoadMaskCache();
+  }
+
+  function footprintHasRoadAccess(ox, oy, w, h) {
+    const c=state.grid[oy]?.[ox];
+    if(c&&ZONABLE_TYPES.has(c.type))return frontAccess(ox,oy,w,h,c);
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        if (hasRoadAccess(ox + dx, oy + dy)) return true;
+      }
+    }
+    return false;
+  }
+
+  function footprintHasConduit(ox, oy, w, h, condGrid) {
+    const d4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        const cx = ox + dx, cy = oy + dy;
+        if (condGrid[cy]?.[cx]) return true;
+        for (const [ex, ey] of d4) {
+          if (condGrid[cy + ey]?.[cx + ex]) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function isoFootprintPath(ctx, ox, oy, w, h, pad = 0) {
+    const pN = gridToIso(ox - 0.5 + pad, oy - 0.5 + pad);
+    const pE = gridToIso(ox + w - 0.5 - pad, oy - 0.5 + pad);
+    const pS = gridToIso(ox + w - 0.5 - pad, oy + h - 0.5 - pad);
+    const pW = gridToIso(ox - 0.5 + pad, oy + h - 0.5 - pad);
+    ctx.beginPath();
+    ctx.moveTo(pN.x, pN.y);
+    ctx.lineTo(pE.x, pE.y);
+    ctx.lineTo(pS.x, pS.y);
+    ctx.lineTo(pW.x, pW.y);
+    ctx.closePath();
+  }
+
+  const CATEGORIES = [
+    { id: 'roads', label: 'Roads', items: ['dirt_road', 'road', 'street_alley', 'metro_rail', 'metro_station', 'narrow_asphalt', 'alley', 'bridge', ...fixtureIds185] },
+    {id:'terrain201',label:'Terrain',items:[]},
+    { id: 'res', label: 'Res', items: ['house', 'tile_house', 'student_motel', 'old_ktt', 'chung_cu', 'luxury_condo'] },
+    { id:'com', label:'Com', items:['shop_lv1','shop_lv2',...shops192.map(a=>a[0]),'tycoon_hq'] },
+    { id:'ind', label:'Ind', items:['factory'] },
+    { id:'places', label:'Landmarks', items:LANDMARK_IDS },
+    { id: 'util', label: 'Util', items: ['wind_turbine', 'solar_panel', 'power_plant', 'substation', 'water_tower', 'water_pump'] },
+    { id: 'service', label: 'Serv', items: ['fire_post', 'fire_station', 'fire_district', 'fire_rescue', 'fire_hq', 'police_post', 'police_station', 'police_district', 'police_city', 'police_hq', 'health_station', 'health_center', 'hospital', 'specialty_hospital', 'central_hospital', 'kindergarten', 'primary_school', 'secondary_school', 'school', 'university', 'recycling', 'waste_center'] },
+    { id: 'special', label: 'Parks', items: ['forest', 'park', 'plaza', 'fountain_park', 'playground', 'fb_street', 'fb_mini', 'fb_7v7', 'stadium', 'fb_complex', 'bm_outdoor', 'bm_covered', 'bm_hall', 'pb_single', 'pb_double', 'pb_club'] },
+  ];
+
+  const TOOLBAR_ORDER = Object.keys(BUILDINGS);
+  const ROAD_TYPES = new Set(['road_diag204','dirt_road', 'alley', 'narrow_asphalt', 'road', 'avenue', 'one_way', 'roundabout', 'traffic_light', 'highway', 'bridge']);
+  const POWER_SOURCES = new Set(['wind_turbine', 'solar_panel', 'power_plant', 'substation']);
+  const SPORTS_TYPES = new Set(['stadium', 'fb_street', 'fb_mini', 'fb_7v7', 'fb_complex', 'bm_outdoor', 'bm_covered', 'bm_hall', 'pb_single', 'pb_double', 'pb_club']);
+  const FOOTBALL_TYPES = new Set(['fb_street', 'fb_mini', 'fb_7v7', 'stadium', 'fb_complex']);
+  const WATER_SOURCES = new Set(['water_tower', 'water_pump']);
+  const COVERAGE_TYPES = new Set([
+    'power_plant', 'wind_turbine', 'solar_panel', 'substation',
+    'water_tower', 'water_pump', 'school', 'university',
+    'health_station', 'health_center', 'hospital', 'specialty_hospital', 'central_hospital', 'fire_post', 'fire_station', 'fire_district', 'fire_rescue', 'fire_hq', 'police_post', 'police_station', 'police_district', 'police_city', 'police_hq',
+    'park', 'fountain_park', 'playground', 'plaza', 'stadium', 'fb_street', 'fb_mini', 'fb_7v7', 'fb_complex', 'bm_outdoor', 'bm_covered', 'bm_hall', 'pb_single', 'pb_double', 'pb_club', 'recycling', 'waste_center'
+  ]);
+  const isRoadType = (t) => ROAD_TYPES.has(t);
+  const isAlleyLike = (t) => (t === 'alley' || t === 'narrow_asphalt');
+  // V204: diagonal roads are opt-in, old road IDs and saves remain unchanged.
+  const diagType204='road_diag204';
+  const diagAxis204=c=>c?.type===diagType204?(c.axis204===-1?-1:1):0;
+  const diagCell204=(x,y)=>state.grid[y]?.[x];
+  const diagDirs204=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]];
+  // V207: explicit diagonal edge bits preserve the drawn route through existing roads.
+  const diagBit207=(dx,dy)=>dx===1?(dy===1?1:4):(dy===-1?2:8);
+  const diagRoad207=c=>c?.type==='road'||c?.type===diagType204;
+  function moveDiagKey226(ax,ay,bx,by){
+    const a=ay*MAP_SIZE+ax,b=by*MAP_SIZE+bx;return Math.min(a,b)+':'+Math.max(a,b);
+  }
+  function diagFlank207(x,y,get=diagCell204,edge=null){
+    if(!isInBounds(x,y)||isWaterTile(x,y))return false;
+    const c=get(x,y);if(!c||diagRoad207(c))return true;
+    const o=c.partOf?get(c.partOf.x,c.partOf.y):c;
+    return !!edge&&Array.isArray(o?.curbDiag226)&&o.curbDiag226.includes(edge);
+  }
+  function diagLink204(x,y,nx,ny,get=diagCell204){
+    const dx=nx-x,dy=ny-y;
+    if(Math.abs(dx)!==1||Math.abs(dy)!==1)return false;
+    const a=get(x,y),b=get(nx,ny),axis=dx*dy;
+    if(!diagRoad207(a)||!diagRoad207(b))return false;
+    const ma=a.diagEdges207,mb=b.diagEdges207;
+    if(ma!=null&&!(ma&diagBit207(dx,dy)))return false;
+    if(mb!=null&&!(mb&diagBit207(-dx,-dy)))return false;
+    if(ma==null&&mb==null){
+      const aa=diagAxis204(a),bb=diagAxis204(b);
+      if((aa!==axis&&bb!==axis)||(aa!==axis&&a.type!=='road')||(bb!==axis&&b.type!=='road'))return false;
+    }
+    const edge=moveDiagKey226(x,y,nx,ny);
+    return diagFlank207(nx,y,get,edge)&&diagFlank207(x,ny,get,edge);
+  }
+  function diagMask207(x,y,get=diagCell204){
+    const c=get(x,y);if(c?.diagEdges207!=null)return c.diagEdges207;
+    let m=0;for(const [dx,dy] of diagDirs204.slice(4))if(diagLink204(x,y,x+dx,y+dy,get))m|=diagBit207(dx,dy);return m;
+  }
+  function diagReserve204(x,y,get=diagCell204){
+    for(const dx of [-1,1])for(const dy of [-1,1])if(diagLink204(x+dx,y,x,y+dy,get))return true;
+    return false;
+  }
+  function diagCardinal204(x,y,nx,ny,get=diagCell204){
+    const a=get(x,y),b=get(nx,ny);
+    if(!isRoadType(a?.type)||!isRoadType(b?.type))return false;
+    if(!diagAxis204(a)&&!diagAxis204(b))return true;
+    if(diagAxis204(a)&&diagAxis204(b))return false;
+    const ax=diagAxis204(a)?x:nx,ay=diagAxis204(a)?y:ny,rx=diagAxis204(a)?nx:x,ry=diagAxis204(a)?ny:y;
+    const other=get(rx,ry);
+    if(other.type==='bridge'||other.type==='highway')return false;
+    // Remove triangle shortcuts beside the actual diagonal-to-normal junction.
+    for(const [dx,dy] of diagDirs204.slice(4)){
+      const ex=ax+dx,ey=ay+dy;
+      if(Math.abs(ex-rx)+Math.abs(ey-ry)===1&&get(ex,ey)?.type==='road'&&diagLink204(ax,ay,ex,ey,get))return false;
+    }
+    return true;
+  }
+  function diagNeighbor204(x,y,nx,ny,get=diagCell204){
+    return Math.abs(nx-x)+Math.abs(ny-y)===1?diagCardinal204(x,y,nx,ny,get):diagLink204(x,y,nx,ny,get);
+  }
+  function diagPlan204(x0,y0,x1,y1){
+    const dx=x1-x0,dy=y1-y0,empty={tiles:[],totalCost:0};
+    if(!dx&&!dy)return empty;
+    const sx=Math.sign(dx)||1,sy=Math.sign(dy)||1,axis=sx*sy;
+    const n=Math.max(1,Math.round((Math.abs(dx)+Math.abs(dy))/2)),tiles=[],planned=new Map();
+    for(let i=0;i<=n;i++){
+      const x=x0+i*sx,y=y0+i*sy,c=diagCell204(x,y);
+      if(!isInBounds(x,y)||isWaterTile(x,y)||(c&&!diagRoad207(c)))return empty;
+      const oldMask=diagMask207(x,y),mask=oldMask|(i>0?diagBit207(-sx,-sy):0)|(i<n?diagBit207(sx,sy):0);
+      if(!c||mask!==oldMask){const p={tx:x,ty:y,actualId:diagType204,axis204:axis,diagEdges207:mask,cost:c?0:BUILDINGS[diagType204].cost};tiles.push(p);}
+      planned.set(y*MAP_SIZE+x,{...(c||{type:diagType204,axis204:axis}),diagEdges207:mask});
+    }
+    const get=(x,y)=>isInBounds(x,y)?(planned.get(y*MAP_SIZE+x)||diagCell204(x,y)):null;
+    for(let i=0;i<n;i++){
+      const x=x0+i*sx,y=y0+i*sy;
+      if(!diagLink204(x,y,x+sx,y+sy,get))return empty;
+    }
+    return {tiles,totalCost:tiles.reduce((sum,p)=>sum+p.cost,0)};
+  }
+  function diagMixed206(x,y,get=diagCell204){
+    if(get(x,y)?.type!=='road')return false;
+    return diagDirs204.some(([dx,dy])=>Math.abs(dx)+Math.abs(dy)===2?diagLink204(x,y,x+dx,y+dy,get):diagAxis204(get(x+dx,y+dy))&&diagNeighbor204(x,y,x+dx,y+dy,get));
+  }
+  // V209: shared world-space widths; old road IDs and topology are untouched.
+  function diagWidths209(){
+    const unit=Math.hypot(ISO_HW,ISO_HH),curb=CONFIG.map.roadInset/2;
+    const bevel=CONFIG.map.curbBevelWidth*BOULEVARD.outerRibbonWidthFactor/unit;
+    const gutter=CONFIG.map.gutterWidth*BOULEVARD.outerRibbonWidthFactor/unit;
+    const asphalt=Math.max(.07,curb-bevel-gutter);
+    return {outer:.5,curb,gutter:curb-bevel,asphalt,edge:asphalt-BOULEVARD.lanePaintInsetPx/TILE_SIZE};
+  }
+  function diagAffected209(x,y,get=diagCell204){return !!diagAxis204(get(x,y))||diagMixed206(x,y,get);}
+  // V211: detect the double-road corridor independently of the strict
+  // legacy pair test, which deliberately fails at crossings with extra arms.
+  function diagPairRaw211(h,f,k){
+    return h?isDualRoadTile(k,f)&&isDualRoadTile(k,f+1):
+      isDualRoadTile(f,k)&&isDualRoadTile(f+1,k);
+  }
+  function diagPairCore211(h,f,k){
+    if(!diagPairRaw211(h,f,k))return false;
+    const mixed=t=>h?diagMixed206(t,f)||diagMixed206(t,f+1):
+      diagMixed206(f,t)||diagMixed206(f+1,t);
+    // Also open a single section trapped between two mixed junction cells.
+    return mixed(k)||(mixed(k-1)&&mixed(k+1));
+  }
+  function diagPairSupported211(h,f,k){
+    if(!diagPairRaw211(h,f,k))return false;
+    const exact=t=>h?isExactHPair(t,f):isExactVPair(f,t);
+    let continued=false,strict=exact(k);
+    for(const dir of [-1,1])for(let n=1;n<=3;n++){
+      const t=k+n*dir;
+      if(!diagPairRaw211(h,f,t))break;
+      continued=true;strict=strict||exact(t);
+    }
+    return continued&&strict;
+  }
+  // V212: the same ownership set is used by surface, median, markings and furniture.
+  // It is invalidated with the road topology, never on animation frames.
+  let junctionScope212=null;
+  const junctionKey212=(x,y)=>y*MAP_SIZE+x;
+  // V230: snap a terminal to the actual curve mouth, even if the
+  // projected grid axis just misses its centerline. Keep the capture local.
+  function curveTerminal222(x,y,ux,uy,items){
+    let best=null;
+    for(const {g} of items){
+      const limit=g.outer+.48, lateral=Math.min(.32,g.asphalt+.08);
+      for(let i=1;i<g.nodes.length;i++){
+        const A=g.nodes[i-1],B=g.nodes[i],a=A.p,b=B.p;
+        const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);
+        if(len<1e-8)continue;
+        const ax=a[0]-x,ay=a[1]-y,den=ux*dy-uy*dx;
+        const offer=(u,exact)=>{
+          if(u< -1e-7||u>1+1e-7)return;
+          u=Math.max(0,Math.min(1,u));
+          const p=[a[0]+dx*u,a[1]+dy*u],px=p[0]-x,py=p[1]-y;
+          const t=px*ux+py*uy,d=Math.abs(ux*py-uy*px);
+          const s=A.s+(B.s-A.s)*u,end=s<.10||g.total-s<.10;
+          if(t<0||t>limit||d>(exact?1e-5:lateral))return;
+          // A parallel neighboring road is not a junction unless its end
+          // is actually close to the approach. Do not bridge buildings/water.
+          if(!exact){
+            if(!end&&Math.abs(den)/len<.25)return;
+            if(end&&t> .72&&d>.12)return;
+            for(let k=1;k<=Math.ceil(Math.hypot(px,py)/.10);k++){
+              const f=k/Math.ceil(Math.hypot(px,py)/.10),gx=Math.round(x+px*f),gy=Math.round(y+py*f);
+              const c=diagCell204(gx,gy);
+              if(!isInBounds(gx,gy)||isWaterTile(gx,gy)||(c&&!diagRoad207(c)))return;
+            }
+          }
+          const score=t+d*2+(exact?0:.12);
+          if(!best||score<best.score)best={g,p,s,t,score};
+        };
+        if(Math.abs(den)>1e-8)offer((ax*uy-ay*ux)/den,true);
+        // Segment endpoints and the closest point to the terminal are
+        // enough to detect a near miss of the finite centerline.
+        offer(0,false);offer(1,false);
+        offer(Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(len*len))),false);
+      }
+    }
+    return best;
+  }
+  function diagScope212(){
+    if(junctionScope212?.rev===trafficRoadRevision38&&junctionScope212.grid===state.grid&&junctionScope212.curveRef===state.curveRoads&&junctionScope212.streetRef===state.lanes237)return junctionScope212;
+    const cells=new Map(),pairs=new Map(),pairCells=new Set();
+    const add=(x,y)=>{if(isInBounds(x,y)&&diagRoad207(diagCell204(x,y)))cells.set(junctionKey212(x,y),{x,y});};
+    const seeds=[];
+    for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
+      if(diagCell204(x,y)?.type==='road'&&!diagCell204(x,y).base243&&!computeDualRoadInfo(x,y))add(x,y);
+      if(!diagAffected209(x,y))continue;
+      add(x,y);seeds.push({x,y});
+    }
+    // V216: acquire only ordinary/diagonal tiles touched by a saved curve.
+    // One connected approach tile provides the original legacy-width seam.
+    if(state.curveRoads?.length){
+      const topology=curveTopology215(),touched=topology.occupied;
+      // A cap can end in the neighboring tile without its center being
+      // included in the curve footprint. Acquire these terminals as well.
+      const near=new Set();
+      for(const k of touched){
+        const x=k%MAP_SIZE,y=Math.floor(k/MAP_SIZE);
+        for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)
+          if(isInBounds(x+dx,y+dy))near.add(junctionKey212(x+dx,y+dy));
+      }
+      for(const k of near){
+        const x=k%MAP_SIZE,y=Math.floor(k/MAP_SIZE);
+        if(!diagRoad207(diagCell204(x,y)))continue;
+        const arms=diagDirs204.filter(([dx,dy])=>diagNeighbor204(x,y,x+dx,y+dy));
+        if(arms.length!==1)continue;
+        const [dx,dy]=arms[0],n=Math.hypot(dx,dy);
+        if(curveTerminal222(x,y,-dx/n,-dy/n,topology.items)!==null){add(x,y);seeds.push({x,y});}
+      }
+      for(const k of touched){
+        const x=k%MAP_SIZE,y=Math.floor(k/MAP_SIZE);
+        if(!diagRoad207(diagCell204(x,y)))continue;
+        add(x,y);seeds.push({x,y});
+      }
+    }
+    // Own the first ordinary approach tile too, including a nearby bend or
+    // the other half of a wide road. Do not take over unrelated grid roads.
+    for(const {x,y} of seeds)for(const [dx,dy] of diagDirs204.slice(0,4))
+      if(diagCell204(x+dx,y+dy)?.type==='road'&&(diagNeighbor204(x,y,x+dx,y+dy)||diagMixed206(x+dx,y+dy)))add(x+dx,y+dy);
+    const put=(h,f,k)=>{
+      if(!diagPairRaw211(h,f,k))return;
+      const ax=h?k:f,ay=h?f:k,bx=ax+Number(!h),by=ay+Number(h);
+      if(!diagRoad207(diagCell204(ax,ay))||!diagRoad207(diagCell204(bx,by)))return;
+      const id=h+':'+f+':'+k;
+      pairs.set(id,{x:h?k:f+.5,y:h?f+.5:k,h,f,k,before:diagPairRaw211(h,f,k-1),after:diagPairRaw211(h,f,k+1)});
+      add(ax,ay);add(bx,by);pairCells.add(junctionKey212(ax,ay));pairCells.add(junctionKey212(bx,by));
+    };
+    for(const {x,y} of [...cells.values()]){
+      if(diagCell204(x,y)?.type!=='road')continue;
+      for(const h of [true,false]){
+        const k=h?x:y,c=h?y:x;
+        for(const f of [c-1,c])if(diagPairSupported211(h,f,k))put(h,f,k);
+      }
+    }
+    return junctionScope212={rev:trafficRoadRevision38,grid:state.grid,curveRef:state.curveRoads,streetRef:state.lanes237,cells,pairs,pairCells,surface:null};
+  }
+  function junctionOwned212(x,y){return isInBounds(x,y)&&diagScope212().cells.has(junctionKey212(x,y));}
+  function junctionPair212(h,f,k){return diagScope212().pairs.has(h+':'+f+':'+k);}
+  // Spatial buckets keep the geometry queries local even on a large city.
+  function junctionIndex212(){return new Map();}
+  function junctionInsert212(index,points){
+    const minX=Math.max(0,Math.floor(Math.min(...points.map(p=>p[0]))+.5)),maxX=Math.min(MAP_SIZE-1,Math.floor(Math.max(...points.map(p=>p[0]))+.5));
+    const minY=Math.max(0,Math.floor(Math.min(...points.map(p=>p[1]))+.5)),maxY=Math.min(MAP_SIZE-1,Math.floor(Math.max(...points.map(p=>p[1]))+.5));
+    for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){
+      const k=junctionKey212(x,y);if(!index.has(k))index.set(k,[]);index.get(k).push(points);
+    }
+  }
+  function junctionContains212(index,x,y){
+    if(!index||!isInBounds(Math.round(x),Math.round(y)))return false;
+    for(const p of index.get(junctionKey212(Math.round(x),Math.round(y)))||[]){
+      let inside=false;
+      for(let i=0,j=p.length-1;i<p.length;j=i++){
+        const a=p[i],b=p[j];
+        if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+      }
+      if(inside)return true;
+    }return false;
+  }
+  function junctionSidewalk212(x,y){
+    const scope=diagScope212(),surface=scope.surface;
+    if(!surface)return false;
+    // Keep a small margin on both sides of a prop foot.
+    for(const [dx,dy] of [[0,0],[.014,0],[-.014,0],[0,.014],[0,-.014]]){
+      if(!junctionContains212(surface.outer,x+dx,y+dy)||junctionContains212(surface.gutter,x+dx,y+dy)||junctionContains212(surface.asphalt,x+dx,y+dy))return false;
+    }return true;
+  }
+  // V214: find only bounded empty components in the actual asphalt union.
+  // Sparse world-space mask, 8-connected exterior, baked per topology revision.
+  // Open V wedges are exterior, regardless of how narrow their mouth looks.
+  function junctionHoles214(index,centers){
+    const R=24,N=MAP_SIZE*R,tiles=new Set(),empty=new Set(),result=[];
+    for(const c of centers)for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+      const x=Math.round(c.x)+dx,y=Math.round(c.y)+dy;
+      if(isInBounds(x,y))tiles.add(junctionKey212(x,y));
+    }
+    for(const k of tiles){
+      const x=k%MAP_SIZE,y=Math.floor(k/MAP_SIZE);
+      for(let j=0;j<R;j++)for(let i=0;i<R;i++){
+        const u=x*R+i,v=y*R+j;
+        if(!junctionContains212(index,(u+.5)/R-.5,(v+.5)/R-.5))empty.add(v*N+u);
+      }
+    }
+    for(const start of empty){
+      empty.delete(start);
+      const q=[start];let exterior=false,minX=N,minY=N,maxX=0,maxY=0;
+      for(let head=0;head<q.length;head++){
+        const k=q[head],x=k%N,y=Math.floor(k/N);
+        minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+        for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+          if(!dx&&!dy)continue;
+          const u=x+dx,v=y+dy;
+          if(u<0||v<0||u>=N||v>=N||!tiles.has(junctionKey212(Math.floor(u/R),Math.floor(v/R)))){exterior=true;continue;}
+          const id=v*N+u;if(empty.delete(id))q.push(id);
+        }
+      }
+      const width=(maxX-minX+1)/R,height=(maxY-minY+1)/R;
+      // Threshold is relative to the full road+curb width (.64 world tiles).
+      if(exterior||Math.min(width,height)>=1.2*.64||Math.max(width,height)>1.12)continue;
+      const rows=new Map();
+      for(const k of q){const y=Math.floor(k/N),x=k%N;if(!rows.has(y))rows.set(y,[]);rows.get(y).push(x);}
+      const rects=[],pad=.055;
+      for(const [y,xx] of rows){
+        xx.sort((a,b)=>a-b);let a=xx[0],b=a;
+        const emit=()=>{const x0=a/R-.5-pad,x1=(b+1)/R-.5+pad,y0=y/R-.5-pad,y1=(y+1)/R-.5+pad;rects.push([[x0,y0],[x1,y0],[x1,y1],[x0,y1]]);};
+        for(let i=1;i<xx.length;i++){if(xx[i]===b+1)b=xx[i];else{emit();a=b=xx[i];}}emit();
+      }
+      result.push({rects,x0:minX/R-.5,y0:minY/R-.5,x1:(maxX+1)/R-.5,y1:(maxY+1)/R-.5});
+    }
+    return result;
+  }
+  // V215: round only the *outside sidewalk* concavities of a paired
+  // junction. Work on the real outer-ribbon union, not on the asphalt.
+  // The two exposed boundary rays must bound an open exterior wedge.
+  // Cache the resulting polygons with the same topology revision as V214.
+
+  const islands432=createIslands432(ClipperLib,gridToIso,forestSprite162,treeMetrics169);
+  let triStyle='vn',triDebug=false;
+  let islandCache432={lots:[],sprites:[]};
+  let islandShadowRev445=0;
+
+  // V448: manual authorization is scoped to an exact island, separate from the world save.
+  let mode448='green',choices448=Object.create(null),armed448='',ui448=null,pointer448=null;
+  const kinds448=new Set(['tube','tile','shop','prow','coffee','kiosk']);

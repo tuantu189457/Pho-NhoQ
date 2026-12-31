@@ -1,0 +1,577 @@
+  /* =====================================================================
+     7. PARTICLES & EFFECTS
+     ===================================================================== */
+  function spawnDust(tx, ty, count = 10) {
+    const iso = gridToIso(tx, ty);
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 10 + Math.random() * 24;
+      particles.push({
+        x: iso.x + (Math.random() - 0.5) * 28,
+        y: iso.y + (Math.random() - 0.5) * 12,
+        vx: Math.cos(a) * spd,
+        vy: -12 - Math.random() * 18,
+        r: 3.2 + Math.random() * 4.6,
+        life: 0.55 + Math.random() * 0.45,
+        max: 1.0
+      });
+    }
+  }
+
+  /* =====================================================================
+     8. DRAWING BUILDINGS (Pure B&W Hand-Drawn Notebook Sketches)
+     ===================================================================== */
+  function drawTileBuilding(ctx, tx, ty, cell, animTime, isNight) {
+    const x = tx * TILE_SIZE;
+    const y = ty * TILE_SIZE;
+    const cx = x + TILE_SIZE / 2;
+    const cy = y + TILE_SIZE / 2;
+    const seed = tx * 31 + ty * 97;
+
+    ctx.strokeStyle = '#161614';
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const t = cell.type;
+
+    if(utility69(t)){
+      const sz=cell.w&&cell.h?{w:cell.w,h:cell.h}:getBuildingFootprint(t,cell.variant,currentDrawRot);
+      const mid=gridToIso(tx+(sz.w-1)/2,ty+(sz.h-1)/2);
+      drawUtility69(ctx,mid.x,mid.y,t,currentDrawRot,sz.w,sz.h,cell.variant,isNight);return;
+    }
+    if (isRoadType(t)) {
+      const m = roadMask(tx, ty);
+      const w = 28;
+      const half = w / 2;
+      const roadFill = state.colorMode
+        ? (t === 'dirt_road' ? '#ddd2be' : (t === 'highway' ? '#c8c8c2' : (t === 'bridge' ? '#e6dfd0' : '#d5d5d0')))
+        : (t === 'dirt_road' ? '#ebe6d8' : (t === 'highway' ? '#d8d8d0' : (t === 'bridge' ? '#f4f0e4' : '#e8e8e0')));
+      ctx.fillStyle = roadFill;
+      ctx.fillRect(cx - half, cy - half, w, w);
+      if (m & 1) ctx.fillRect(cx - half, y, w, TILE_SIZE / 2);
+      if (m & 4) ctx.fillRect(cx - half, cy, w, TILE_SIZE / 2);
+      if (m & 8) ctx.fillRect(x, cy - half, TILE_SIZE / 2, w);
+      if (m & 2) ctx.fillRect(cx, cy - half, TILE_SIZE / 2, w);
+
+      // Sketchy curb outlines
+      ctx.strokeStyle = '#161614';
+      ctx.lineWidth = 1.7;
+      if (!(m & 1)) wobbleLine(ctx, cx - half, cy - half, cx + half, cy - half, seed + 1, 0.7);
+      else {
+        wobbleLine(ctx, cx - half, y, cx - half, cy - half, seed + 2, 0.6);
+        wobbleLine(ctx, cx + half, y, cx + half, cy - half, seed + 3, 0.6);
+      }
+      if (!(m & 4)) wobbleLine(ctx, cx - half, cy + half, cx + half, cy + half, seed + 4, 0.7);
+      else {
+        wobbleLine(ctx, cx - half, cy + half, cx - half, y + TILE_SIZE, seed + 5, 0.6);
+        wobbleLine(ctx, cx + half, cy + half, cx + half, y + TILE_SIZE, seed + 6, 0.6);
+      }
+      if (!(m & 8)) wobbleLine(ctx, cx - half, cy - half, cx - half, cy + half, seed + 7, 0.7);
+      else {
+        wobbleLine(ctx, x, cy - half, cx - half, cy - half, seed + 8, 0.6);
+        wobbleLine(ctx, x, cy + half, cx - half, cy + half, seed + 9, 0.6);
+      }
+      if (!(m & 2)) wobbleLine(ctx, cx + half, cy - half, cx + half, cy + half, seed + 10, 0.7);
+      else {
+        wobbleLine(ctx, cx + half, cy - half, x + TILE_SIZE, cy - half, seed + 11, 0.6);
+        wobbleLine(ctx, cx + half, cy + half, x + TILE_SIZE, cy + half, seed + 12, 0.6);
+      }
+
+      // Dashed center line
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = state.colorMode ? ((t === 'avenue' || t === 'highway') ? '#f7df7a' : '#f8f8f2') : '#686860';
+      if (m & 1) { ctx.beginPath(); ctx.moveTo(cx, y); ctx.lineTo(cx, cy); ctx.stroke(); }
+      if (m & 4) { ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, y + TILE_SIZE); ctx.stroke(); }
+      if (m & 8) { ctx.beginPath(); ctx.moveTo(x, cy); ctx.lineTo(cx, cy); ctx.stroke(); }
+      if (m & 2) { ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x + TILE_SIZE, cy); ctx.stroke(); }
+      ctx.restore();
+      // Special road overlays (bridges, avenues, one-way, roundabouts, traffic lights, highways)
+      if (t === 'bridge') {
+        ctx.strokeStyle = '#161614'; ctx.lineWidth = 2.2;
+        wobbleLine(ctx, x, cy - 15, x + TILE_SIZE, cy - 15, seed + 40, 0.5);
+        wobbleLine(ctx, x, cy + 15, x + TILE_SIZE, cy + 15, seed + 41, 0.5);
+        for (let px = 8; px < TILE_SIZE; px += 12) {
+          wobbleLine(ctx, x + px, cy - 15, x + px, cy - 21, seed + px, 0.3);
+          wobbleLine(ctx, x + px, cy + 15, x + px, cy + 21, seed + px + 1, 0.3);
+        }
+      } else if (t === 'avenue') {
+        ctx.strokeStyle = '#161614'; ctx.lineWidth = 1.1;
+        wobbleCircle(ctx, cx, cy, 3.8, seed + 45, '#e8f0e4', 0.4);
+      } else if (t === 'one_way') {
+        ctx.strokeStyle = '#161614'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(cx - 6, cy); ctx.lineTo(cx + 6, cy); ctx.lineTo(cx + 2, cy - 4); ctx.moveTo(cx + 6, cy); ctx.lineTo(cx + 2, cy + 4); ctx.stroke();
+      } else if (t === 'roundabout') {
+        wobbleCircle(ctx, cx, cy, 19, seed + 50, '#e8e8e0', 0.6);
+        wobbleCircle(ctx, cx, cy, 8, seed + 51, '#e6f0e2', 0.5);
+      } else if (t === 'traffic_light') {
+        const green = Math.floor(animTime * 0.9) % 2 === 0;
+        ctx.fillStyle = '#161614'; ctx.fillRect(cx + 12, cy - 18, 5, 11);
+        ctx.fillStyle = green ? '#fdfdf9' : '#666'; ctx.beginPath(); ctx.arc(cx + 14.5, cy - 15, 1.7, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = green ? '#666' : '#fdfdf9'; ctx.beginPath(); ctx.arc(cx + 14.5, cy - 10, 1.7, 0, Math.PI * 2); ctx.fill();
+      } else if (t === 'highway') {
+        ctx.strokeStyle = '#161614'; ctx.lineWidth = 2.6;
+        wobbleLine(ctx, x, cy - 16, x + TILE_SIZE, cy - 16, seed + 60, 0.3);
+        wobbleLine(ctx, x, cy + 16, x + TILE_SIZE, cy + 16, seed + 61, 0.3);
+      }
+      return;
+    }
+
+    // Soft pencil contact shadow under buildings
+    ctx.save();
+    ctx.fillStyle = 'rgba(22,22,20,0.08)';
+    ctx.beginPath();
+    ctx.ellipse(cx + 2, y + TILE_SIZE - 8, 20, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    if (t === 'house') {
+      // Cozy hand-drawn house
+      wobbleRect(ctx, x + 12, y + 24, 32, 23, seed, wc('rgba(247,239,226,0.92)', '#ffffff'), 1.0);
+      // Hatched pastel terracotta / peach roof
+      ctx.beginPath();
+      ctx.moveTo(x + 8, y + 26);
+      ctx.lineTo(cx + jit(seed + 4, 1.0), y + 9);
+      ctx.lineTo(x + 48, y + 26);
+      ctx.closePath();
+      ctx.fillStyle = wc('rgba(226,165,140,0.82)', '#e2e2da');
+      ctx.fill();
+      ctx.stroke();
+      // Roof lines
+      wobbleLine(ctx, x + 17, y + 18, x + 39, y + 18, seed + 8, 0.5);
+      // Chimney
+      wobbleRect(ctx, x + 34, y + 11, 6, 9, seed + 9, '#ffffff', 0.5);
+      // Door
+      wobbleRect(ctx, cx - 4, y + 34, 8, 13, seed + 12, '#3a3a35', 0.5);
+      // Windows
+      const winFill = isNight ? '#ffffff' : '#dcdcd2';
+      wobbleRect(ctx, x + 16, y + 30, 6, 6, seed + 15, winFill, 0.4);
+      wobbleRect(ctx, x + 34, y + 30, 6, 6, seed + 18, winFill, 0.4);
+      // Cute tiny chimney puff
+      const puffY = y + 6 - ((animTime * 9 + seed) % 10);
+      ctx.save();
+      ctx.globalAlpha = 0.38 * (1 - ((animTime * 9 + seed) % 10) / 10);
+      ctx.lineWidth = 1.1;
+      wobbleCircle(ctx, x + 37 + Math.sin(animTime * 2 + seed) * 2, puffY, 2.5, seed + 25, null, 0.4);
+      ctx.restore();
+    } else if (t === 'apartment') {
+      // Tall multi-story sketched flat
+      wobbleRect(ctx, x + 10, y + 8, 36, 40, seed, wc('rgba(246,232,190,0.86)', '#ffffff'), 1.1);
+      // Rooftop rim & antenna
+      wobbleRect(ctx, x + 8, y + 6, 40, 4, seed + 5, wc('rgba(226,165,140,0.8)', '#d8d8d0'), 0.6);
+      wobbleLine(ctx, x + 40, y + 6, x + 40, y + 1, seed + 9, 0.3);
+      // Windows grid
+      const wf = isNight ? '#ffffff' : '#dcdcd4';
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          const lit = isNight && hash(tx + c, ty + r, 5) > 0.25;
+          wobbleRect(ctx, x + 15 + c * 10, y + 15 + r * 9, 6, 5.5, seed + r * 5 + c, lit ? '#ffffff' : wf, 0.3);
+        }
+      }
+      // Entrance
+      wobbleRect(ctx, cx - 5, y + 40, 10, 8, seed + 30, '#2a2a26', 0.4);
+    } else if (t === 'commercial') {
+      // Corner shop with striped awning
+      wobbleRect(ctx, x + 9, y + 18, 38, 29, seed, wc('rgba(235,245,249,0.9)', '#ffffff'), 1.0);
+      // Awning
+      ctx.beginPath();
+      ctx.moveTo(x + 6, y + 23);
+      ctx.lineTo(x + 11, y + 15);
+      ctx.lineTo(x + 45, y + 15);
+      ctx.lineTo(x + 50, y + 23);
+      ctx.closePath();
+      ctx.fillStyle = wc('rgba(183,220,235,0.88)', '#ffffff');
+      ctx.fill();
+      ctx.stroke();
+      for (let sx = 12; sx < 46; sx += 7) {
+        wobbleLine(ctx, x + sx, y + 15, x + sx - 2, y + 23, seed + sx, 0.4);
+      }
+      // Big display window
+      wobbleRect(ctx, x + 14, y + 28, 17, 13, seed + 14, isNight ? '#ffffff' : '#e6e6de', 0.5);
+      wobbleLine(ctx, x + 17, y + 31, x + 22, y + 38, seed + 16, 0.3);
+      // Door
+      wobbleRect(ctx, x + 34, y + 31, 9, 16, seed + 19, '#3a3a35', 0.4);
+      // Signboard
+      wobbleRect(ctx, x + 18, y + 7, 20, 7, seed + 22, '#f4f4ee', 0.5);
+      ctx.font = 'bold 6px sans-serif';
+      ctx.fillStyle = '#161614';
+      ctx.textAlign = 'center';
+      ctx.fillText('SHOP', cx, y + 12.5);
+    } else if (t === 'factory') {
+      // Sawtooth roof factory + tall smokestacks
+      wobbleRect(ctx, x + 7, y + 23, 42, 24, seed, wc('rgba(201,179,160,0.78)', '#ecece4'), 1.0);
+      // Sawtooth roof
+      ctx.beginPath();
+      ctx.moveTo(x + 7, y + 23);
+      ctx.lineTo(x + 16, y + 13);
+      ctx.lineTo(x + 16, y + 23);
+      ctx.lineTo(x + 27, y + 13);
+      ctx.lineTo(x + 27, y + 23);
+      ctx.lineTo(x + 36, y + 13);
+      ctx.lineTo(x + 36, y + 23);
+      ctx.closePath();
+      ctx.fillStyle = '#d4d4cc';
+      ctx.fill();
+      ctx.stroke();
+      // Smokestack
+      wobbleRect(ctx, x + 38, y + 6, 8, 19, seed + 7, '#ffffff', 0.6);
+      wobbleLine(ctx, x + 38, y + 11, x + 46, y + 11, seed + 9, 0.3);
+      // Hatching on wall
+      ctx.save();
+      ctx.strokeStyle = '#999990';
+      ctx.lineWidth = 0.8;
+      drawHatch(ctx, x + 9, y + 26, 38, 18, 8, seed);
+      ctx.restore();
+      wobbleRect(ctx, x + 14, y + 34, 12, 13, seed + 19, '#2a2a26', 0.4);
+      // Animated smoke clouds
+      for (let i = 0; i < 3; i++) {
+        const prog = ((animTime * 0.55 + i * 0.33 + seed * 0.01) % 1);
+        const sx = x + 42 + prog * 12 + Math.sin(animTime * 3 + i) * 2;
+        const sy = y + 4 - prog * 18;
+        ctx.save();
+        ctx.globalAlpha = (1 - prog) * 0.55;
+        ctx.lineWidth = 1.2;
+        wobbleCircle(ctx, sx, sy, 3.2 + prog * 4.2, seed + i * 11, '#f4f4ee', 0.6);
+        ctx.restore();
+      }
+    } else if (t === 'park') {
+      // Grass patch with swaying doodle trees + bench
+      ctx.save();
+      ctx.strokeStyle = '#a0a098';
+      ctx.lineWidth = 1.0;
+      for (let i = 0; i < 5; i++) {
+        const gx = x + 8 + hash(tx, ty, i + 1) * 38;
+        const gy = y + 12 + hash(tx, ty, i + 11) * 34;
+        wobbleLine(ctx, gx, gy, gx - 2, gy - 4, seed + i, 0.3);
+        wobbleLine(ctx, gx, gy, gx + 2, gy - 4, seed + i + 5, 0.3);
+      }
+      ctx.restore();
+      // Little swaying trees
+      const trees = [[x + 17, y + 24, 9], [x + 37, y + 21, 10], [x + 27, y + 36, 7]];
+      if (state.colorMode) wcWash(ctx, x + 6, y + 8, 44, 38, 'rgba(183,216,181,0.55)', seed);
+      trees.forEach(([txp, typ, r], i) => {
+        const sway = Math.sin(animTime * 1.8 + seed + i * 2) * (state.weather === 'rain' ? 2.4 : 1.0);
+        wobbleLine(ctx, txp, typ + 4, txp, typ + 13, seed + i * 4, 0.5);
+        wobbleCircle(ctx, txp + sway, typ, r, seed + i * 7, wc('rgba(183,216,181,0.88)', '#ffffff'), 1.1);
+        ctx.save();
+        ctx.strokeStyle = '#77776f';
+        ctx.lineWidth = 0.8;
+        drawHatch(ctx, txp + sway - r + 2, typ - r + 2, r * 2 - 4, r * 2 - 4, 5, seed + i);
+        ctx.restore();
+      });
+    } else if (t === 'school') {
+      wobbleRect(ctx, x + 7, y + 18, 42, 28, seed, wc('rgba(220,232,248,0.88)', '#ffffff'), 1.0);
+      // Bell tower
+      wobbleRect(ctx, cx - 7, y + 8, 14, 12, seed + 5, wc('rgba(184,205,232,0.86)', '#e6e6de'), 0.6);
+      ctx.beginPath();
+      ctx.moveTo(cx - 9, y + 10);
+      ctx.lineTo(cx, y + 2);
+      ctx.lineTo(cx + 9, y + 10);
+      ctx.closePath();
+      ctx.fillStyle = '#dcdcd4';
+      ctx.fill();
+      ctx.stroke();
+      // Clock circle
+      wobbleCircle(ctx, cx, y + 14, 3.3, seed + 12, '#ffffff', 0.3);
+      // Door & windows
+      wobbleRect(ctx, cx - 5, y + 34, 10, 12, seed + 15, '#2d2d28', 0.4);
+      wobbleRect(ctx, x + 11, y + 25, 7, 7, seed + 18, isNight ? '#ffffff' : '#e2e2da', 0.3);
+      wobbleRect(ctx, x + 38, y + 25, 7, 7, seed + 19, isNight ? '#ffffff' : '#e2e2da', 0.3);
+      // Flag
+      wobbleLine(ctx, x + 11, y + 18, x + 11, y + 6, seed + 25, 0.3);
+      ctx.beginPath();
+      ctx.moveTo(x + 11, y + 7);
+      ctx.lineTo(x + 19, y + 9 + Math.sin(animTime * 4 + seed) * 1.2);
+      ctx.lineTo(x + 11, y + 12);
+      ctx.closePath();
+      ctx.fillStyle = '#161614';
+      ctx.fill();
+    } else if (t === 'hospital') {
+      wobbleRect(ctx, x + 7, y + 11, 42, 36, seed, wc('rgba(246,210,210,0.86)', '#ffffff'), 1.0);
+      // Cross badge
+      wobbleCircle(ctx, cx, y + 22, 7.5, seed + 4, wc('rgba(240,184,184,0.9)', '#ffffff'), 0.4);
+      ctx.lineWidth = 2.6;
+      wobbleLine(ctx, cx, y + 17.5, cx, y + 26.5, seed + 6, 0.2);
+      wobbleLine(ctx, cx - 4.5, y + 22, cx + 4.5, y + 22, seed + 8, 0.2);
+      ctx.lineWidth = 1.8;
+      // Entrance
+      wobbleRect(ctx, cx - 6, y + 36, 12, 11, seed + 14, '#dcdcd4', 0.4);
+      wobbleLine(ctx, cx, y + 36, cx, y + 47, seed + 15, 0.2);
+      // Side windows
+      wobbleRect(ctx, x + 11, y + 34, 6, 6, seed + 20, '#ffffff', 0.3);
+      wobbleRect(ctx, x + 39, y + 34, 6, 6, seed + 21, '#ffffff', 0.3);
+    } else if (t === 'power_plant') {
+      // Generator hall + animated doodle lightning / wind turbine
+      wobbleRect(ctx, x + 8, y + 24, 30, 23, seed, wc('rgba(246,224,142,0.82)', '#e8e8e0'), 1.0);
+      // Lightning bolt emblem
+      ctx.beginPath();
+      ctx.moveTo(x + 25, y + 27);
+      ctx.lineTo(x + 19, y + 36);
+      ctx.lineTo(x + 24, y + 36);
+      ctx.lineTo(x + 21, y + 44);
+      ctx.lineTo(x + 29, y + 34);
+      ctx.lineTo(x + 24, y + 34);
+      ctx.closePath();
+      ctx.fillStyle = '#161614';
+      ctx.fill();
+      // Spinning windmill/turbine on the right
+      const px = x + 42, py = y + 16;
+      wobbleLine(ctx, px, py, px, y + 46, seed + 10, 0.4);
+      const ang = animTime * 3.0 + seed;
+      ctx.lineWidth = 2.1;
+      for (let i = 0; i < 3; i++) {
+        const a = ang + (i * Math.PI * 2) / 3;
+        wobbleLine(ctx, px, py, px + Math.cos(a) * 11, py + Math.sin(a) * 11, seed + i, 0.4);
+      }
+      ctx.lineWidth = 1.8;
+      wobbleCircle(ctx, px, py, 2.5, seed + 15, '#161614', 0.2);
+    } else if (t === 'water_tower') {
+      // TRẠM CẤP NƯỚC MINI (1x1 isometric gọn đẹp, dễ đọc: bể chứa hộp + nhà bơm nhỏ mái tôn xanh + ống PVC vuông góc, KHÔNG shadowBlur)
+      const pen = state.colorMode ? '#5C4C44' : '#161614';
+      const wtRot = normalizeRot(cell.rot || 0);
+      const wtCol = (typeof cell.color === 'number') ? (Math.abs(cell.color) % 2) : (bHash(seed, 6) % 2);
+      const slabTop = state.colorMode ? '#ECE5D8' : '#e4e3da';
+      const slabEdge = state.colorMode ? '#CFC6B6' : '#c6c5bc';
+
+      // Reservoir tank palette (soft cream-white / pale gray)
+      const tankFront = state.colorMode ? '#F3EFE7' : '#ecebe3';
+      const tankSide = state.colorMode ? '#DFD9CE' : '#dcdad2';
+      const tankTop = state.colorMode ? '#EAE4DA' : '#e6e5dc';
+      const hatchCol = state.colorMode ? '#4E7FA8' : '#7b8790';
+
+      // Pump house palette (pale yellow or pale gray-white)
+      const pumpFront = state.colorMode ? (wtCol === 0 ? '#F6EBC4' : '#EAE7E0') : '#ecebe3';
+      const pumpSide = state.colorMode ? (wtCol === 0 ? '#E0D19E' : '#D4D0C7') : '#d6d4cc';
+      const pumpRoof = state.colorMode ? '#8FB6CE' : '#b8b8b0';
+      const doorCol = state.colorMode ? '#84A690' : '#969c94';
+      const pvcCol = state.colorMode ? '#62A0C4' : '#8ea4b0';
+
+      ctx.save();
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+
+      const iw = ISO_HW * 0.74, ih = ISO_HH * 0.74;
+      const wp = (u, v, z = 0) => [
+        cx + (u - v) * iw,
+        cy + (u + v) * ih - z
+      ];
+      const dQuad = (a, b, c, d, fill, lw = 0.80) => {
+        ctx.fillStyle = fill; ctx.strokeStyle = pen; ctx.lineWidth = lw;
+        ctx.beginPath();
+        ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+        ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      };
+      const dLineW = (a, b, col, lw) => {
+        ctx.strokeStyle = col; ctx.lineWidth = lw;
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      };
+      const drawIsoBlock = (u0, v0, u1, v1, z0, z1, cLeft, cRight, cTop, lw = 0.82) => {
+        dQuad(wp(u0, v1, z0), wp(u1, v1, z0), wp(u1, v1, z1), wp(u0, v1, z1), cLeft, lw);
+        dQuad(wp(u1, v0, z0), wp(u1, v1, z0), wp(u1, v1, z1), wp(u1, v0, z1), cRight, lw);
+        dQuad(wp(u0, v0, z1), wp(u1, v0, z1), wp(u1, v1, z1), wp(u0, v1, z1), cTop, lw);
+      };
+
+      // 1. Concrete base plinth (flat cream-gray pad inside 1x1)
+      const zPad = 2.1;
+      drawIsoBlock(-0.92, -0.92, 0.92, 0.92, 0, zPad, slabEdge, slabEdge, slabTop, 0.80);
+
+      const flip = (wtRot % 2 === 1);
+      // Helper to mirror u/v coordinates cleanly when rotated
+      const mBlock = (u0, v0, u1, v1, z0, z1, cL, cR, cT, lw = 0.82) => {
+        if (!flip) drawIsoBlock(u0, v0, u1, v1, z0, z1, cL, cR, cT, lw);
+        else drawIsoBlock(v0, u0, v1, u1, z0, z1, cR, cL, cT, lw);
+      };
+      const mp = (u, v, z = 0) => flip ? wp(v, u, z) : wp(u, v, z);
+
+      // 2. Rectangular concrete water reservoir tank (back/left half, clean medium height)
+      const tH = 22.0;
+      const tU0 = -0.78, tV0 = -0.78, tU1 = 0.22, tV1 = 0.34;
+      mBlock(tU0, tV0, tU1, tV1, zPad, zPad + tH, tankFront, tankSide, tankTop, 0.86);
+
+      // Subtle horizontal concrete band seam on tank
+      dLineW(mp(tU0, tV1, zPad + tH * 0.56), mp(tU1, tV1, zPad + tH * 0.56), 'rgba(92,76,68,0.28)', 0.55);
+      dLineW(mp(tU1, tV0, zPad + tH * 0.56), mp(tU1, tV1, zPad + tH * 0.56), 'rgba(92,76,68,0.28)', 0.55);
+      // Thin top cornice rim
+      mBlock(tU0 - 0.03, tV0 - 0.03, tU1 + 0.03, tV1 + 0.03, zPad + tH, zPad + tH + 1.4, tankSide, tankSide, tankTop, 0.72);
+
+      // Square dark muted blue inspection hatch on tank roof
+      const hZ = zPad + tH + 1.4;
+      const hU0 = -0.44, hV0 = -0.42, hU1 = -0.04, hV1 = -0.02;
+      mBlock(hU0, hV0, hU1, hV1, hZ, hZ + 1.2, '#3E6B8F', '#3E6B8F', hatchCol, 0.68);
+
+      // Slim iron maintenance ladder climbing up the tank front-left wall
+      const lU0 = -0.56, lU1 = -0.34, lV = tV1 + 0.025;
+      dLineW(mp(lU0, lV, zPad + 0.5), mp(lU0, lV, zPad + tH + 1.8), pen, 0.92);
+      dLineW(mp(lU1, lV, zPad + 0.5), mp(lU1, lV, zPad + tH + 1.8), pen, 0.92);
+      for (let r = 1; r <= 6; r++) {
+        const rz = zPad + (tH / 7) * r;
+        dLineW(mp(lU0, lV, rz), mp(lU1, lV, rz), pen, 0.62);
+      }
+
+      // 3. Small neat pump house right next to the reservoir tank
+      const pH = 12.6;
+      const pU0 = 0.24, pV0 = -0.18, pU1 = 0.78, pV1 = 0.74;
+      mBlock(pU0, pV0, pU1, pV1, zPad, zPad + pH, pumpFront, pumpSide, pumpRoof, 0.84);
+
+      // Small moss-green iron door on pump house front wall
+      dQuad(
+        mp(pU0 + 0.14, pV1, zPad),
+        mp(pU1 - 0.14, pV1, zPad),
+        mp(pU1 - 0.14, pV1, zPad + 8.6),
+        mp(pU0 + 0.14, pV1, zPad + 8.6),
+        doorCol, 0.68
+      );
+      const dh = mp((pU0 + pU1) * 0.5 + 0.06, pV1, zPad + 4.3);
+      ctx.fillStyle = '#5C4C44';
+      ctx.beginPath(); ctx.arc(dh[0], dh[1], 0.58, 0, Math.PI * 2); ctx.fill();
+
+      // Small louver vent on pump house side wall
+      dQuad(
+        mp(pU1, pV0 + 0.20, zPad + 5.8),
+        mp(pU1, pV1 - 0.22, zPad + 5.8),
+        mp(pU1, pV1 - 0.22, zPad + 9.2),
+        mp(pU1, pV0 + 0.20, zPad + 9.2),
+        state.colorMode ? '#C2D0D8' : '#d8d8d0', 0.60
+      );
+      dLineW(mp(pU1, pV0 + 0.20, zPad + 7.5), mp(pU1, pV1 - 0.22, zPad + 7.5), 'rgba(92,76,68,0.52)', 0.45);
+
+      // Sloped pastel-blue corrugated metal roof on pump house
+      const rZBack = zPad + pH + 2.8, rZFront = zPad + pH + 0.2;
+      const ov = 0.05;
+      dQuad(
+        mp(pU0 - ov, pV0 - ov, rZBack),
+        mp(pU1 + ov, pV0 - ov, rZBack),
+        mp(pU1 + ov, pV1 + ov, rZFront),
+        mp(pU0 - ov, pV1 + ov, rZFront),
+        pumpRoof, 0.80
+      );
+      // Subtle corrugation ribs
+      for (let k = 1; k <= 4; k++) {
+        const uRib = pU0 + (pU1 - pU0) * (k / 5);
+        dLineW(mp(uRib, pV0 - ov, rZBack), mp(uRib, pV1 + ov, rZFront), 'rgba(92,76,68,0.22)', 0.44);
+      }
+
+      // 4. Orthogonal blue PVC pipes connecting pump house -> reservoir tank -> concrete pad
+      const pipe1A = mp(0.24, 0.16, zPad + 6.4);
+      const pipe1B = mp(0.08, 0.34, zPad + 6.4);
+      const pipe1C = mp(0.08, 0.34, zPad + 0.2);
+      // Horizontal transfer pipe from tank to pump
+      dLineW(mp(tU1, 0.06, zPad + 9.2), mp(tU1, 0.44, zPad + 9.2), pen, 2.3);
+      dLineW(mp(tU1, 0.06, zPad + 9.2), mp(tU1, 0.44, zPad + 9.2), pvcCol, 1.3);
+      // Vertical riser straight down into pad
+      dLineW(mp(tU1, 0.44, zPad + 9.2), mp(tU1, 0.44, zPad + 0.3), pen, 2.3);
+      dLineW(mp(tU1, 0.44, zPad + 9.2), mp(tU1, 0.44, zPad + 0.3), pvcCol, 1.3);
+      // Secondary short intake pipe from tank side straight down
+      dLineW(pipe1A, pipe1B, pen, 1.9);
+      dLineW(pipe1A, pipe1B, pvcCol, 1.0);
+      dLineW(pipe1B, pipe1C, pen, 1.9);
+      dLineW(pipe1B, pipe1C, pvcCol, 1.0);
+      // Tiny flange collar dot
+      const fc = mp(tU1, 0.44, zPad + 5.0);
+      ctx.fillStyle = '#4A7F9F';
+      ctx.fillRect(fc[0] - 1.2, fc[1] - 0.6, 2.4, 1.2);
+
+      // 5. 1–2 tiny round cozy bushes at concrete pad corners
+      if (state.colorMode) {
+        const b1 = mp(-0.74, 0.66, zPad + 0.3);
+        const b2 = mp(0.68, -0.66, zPad + 0.3);
+        ctx.fillStyle = '#A8C794'; ctx.strokeStyle = pen; ctx.lineWidth = 0.68;
+        ctx.beginPath(); ctx.arc(b1[0], b1[1], 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#96B982';
+        ctx.beginPath(); ctx.arc(b2[0], b2[1], 2.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+    } else if (t === 'water_pump') {
+      wobbleRect(ctx, x + 9, y + 18, 38, 28, seed, wc('rgba(181,228,239,0.86)', '#d4eefc'), 0.8);
+      wobbleCircle(ctx, cx, y + 32, 8, seed + 3, '#ffffff', 0.4);
+      ctx.font = 'bold 7px sans-serif'; ctx.fillStyle = '#161614'; ctx.textAlign = 'center'; ctx.fillText('H2O', cx, y + 34.5);
+    } else if (t === 'fire_station' || t === 'police_station' || t === 'clinic' || t === 'university') {
+      const lbl = t === 'fire_station' ? 'FIRE' : (t === 'police_station' ? 'POL' : (t === 'clinic' ? '+' : 'UNI'));
+      const svcCol = (t === 'fire_station' || t === 'clinic') ? 'rgba(240,184,184,0.82)' : 'rgba(184,205,232,0.84)';
+      wobbleRect(ctx, x + 8, y + 14, 40, 32, seed, wc(svcCol, '#ffffff'), 0.9);
+      wobbleRect(ctx, x + 12, y + 8, 32, 9, seed + 2, '#161614', 0.4);
+      ctx.font = 'bold 7px sans-serif'; ctx.fillStyle = '#fdfdf9'; ctx.textAlign = 'center'; ctx.fillText(lbl, cx, y + 15);
+      wobbleRect(ctx, cx - 7, y + 30, 14, 16, seed + 5, '#e2e2da', 0.3);
+    } else if (t === 'forest') {
+      [[x + 16, y + 20, 8], [x + 36, y + 18, 9], [x + 26, y + 34, 10]].forEach(([txp, typ, r], i) => {
+        const sw = Math.sin(animTime * 1.6 + seed + i) * 1.2;
+        wobbleLine(ctx, txp, typ + 3, txp, typ + 12, seed + i, 0.3);
+        wobbleCircle(ctx, txp + sw, typ, r, seed + i * 3, '#eaf2e6', 0.9);
+      });
+    } else if (t === 'plaza') {
+      wobbleRect(ctx, x + 6, y + 10, 44, 36, seed, '#efefea', 0.7);
+      wobbleLine(ctx, x + 28, y + 10, x + 28, y + 46, seed + 2, 0.3);
+      wobbleLine(ctx, x + 6, y + 28, x + 50, y + 28, seed + 3, 0.3);
+      wobbleCircle(ctx, cx, cy, 6, seed + 4, '#ffffff', 0.4);
+    } else if (t === 'fountain_park') {
+      wobbleCircle(ctx, cx, cy + 2, 16, seed, '#d4eefc', 0.7);
+      const sp = 3 + Math.sin(animTime * 6 + seed) * 1.5;
+      wobbleCircle(ctx, cx, cy + 2, sp + 2, seed + 3, '#ffffff', 0.4);
+    } else if (t === 'playground') {
+      wobbleRect(ctx, x + 7, y + 12, 42, 34, seed, '#f6f2e8', 0.7);
+      wobbleLine(ctx, x + 14, y + 36, x + 24, y + 20, seed + 2, 0.4);
+      wobbleLine(ctx, x + 24, y + 20, x + 34, y + 36, seed + 3, 0.4);
+      wobbleLine(ctx, x + 38, y + 22, x + 44, y + 38, seed + 4, 0.4);
+    } else if (t === 'stadium') {
+      ctx.beginPath(); ctx.ellipse(cx, cy + 2, 24, 18, 0, 0, Math.PI * 2); ctx.fillStyle = '#e8e8e0'; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(cx, cy + 2, 15, 10, 0, 0, Math.PI * 2); ctx.fillStyle = '#eaf2e6'; ctx.fill(); ctx.stroke();
+      ctx.font = 'bold 6px sans-serif'; ctx.fillStyle = '#161614'; ctx.textAlign = 'center'; ctx.fillText('ARENA', cx, cy + 4);
+    }
+
+    // Blinking warning icons for missing road, power, or water
+    const missingRoad = cell.roadOk === false && !isRoadType(t) && BUILDINGS[t]?.cat !== 'special' && !POWER_SOURCES.has(t) && !WATER_SOURCES.has(t);
+    const missingPower = cell.powerOk === false;
+    const missingWater = cell.waterOk === false;
+    if (missingRoad || missingPower || missingWater) {
+      const blink = 0.55 + 0.45 * Math.sin(animTime * 7 + seed * 0.2);
+      const bob = Math.sin(animTime * 5 + seed) * 2;
+      const icons = [];
+      if (missingRoad) icons.push('R');
+      if (missingPower) icons.push('P');
+      if (missingWater) icons.push('W');
+      const totalW = icons.length * 16;
+      icons.forEach((ic, idx) => {
+        const ix = cx - totalW / 2 + 8 + idx * 16;
+        const iy = y + 2 + bob;
+        ctx.save();
+        ctx.globalAlpha = blink;
+        wobbleCircle(ctx, ix, iy, 7.5, seed + 99 + idx, ic === 'W' ? '#eef6fa' : '#161614', 0.35);
+        ctx.strokeStyle = '#161614';
+        ctx.lineWidth = 1.4;
+        if (ic === 'P') {
+          // Crisp ink lightning bolt
+          ctx.fillStyle = '#fdfdf9';
+          ctx.beginPath();
+          ctx.moveTo(ix + 1, iy - 4.5);
+          ctx.lineTo(ix - 3, iy + 0.5);
+          ctx.lineTo(ix, iy + 0.5);
+          ctx.lineTo(ix - 1, iy + 4.5);
+          ctx.lineTo(ix + 3, iy - 0.5);
+          ctx.lineTo(ix, iy - 0.5);
+          ctx.closePath();
+          ctx.fill();
+        } else if (ic === 'W') {
+          // Crisp water droplet
+          ctx.fillStyle = '#161614';
+          ctx.beginPath();
+          ctx.moveTo(ix, iy - 4.5);
+          ctx.quadraticCurveTo(ix + 4, iy + 1, ix, iy + 4);
+          ctx.quadraticCurveTo(ix - 4, iy + 1, ix, iy - 4.5);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#fdfdf9';
+          ctx.font = 'bold 9.5px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('R', ix, iy + 0.5);
+        }
+        ctx.restore();
+      });
+    }
+  }
+
+  // --- [HẾT 4. SIMULATION / LOGIC] ---
+

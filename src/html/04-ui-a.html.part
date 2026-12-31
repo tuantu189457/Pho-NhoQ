@@ -1,0 +1,406 @@
+<script>
+(function(){
+  var failed=false;
+  window.addEventListener('error',function(e){
+    if(failed || !document.body.classList.contains('is-loading')) return;
+    var src=(e.target && e.target.tagName==='SCRIPT' ? e.target.src : e.filename)||'';
+    if(!/\/js\/(engine|splash|dialogue)\.js(?:[?#]|$)/.test(src))return;
+    failed=true;
+    var el=document.getElementById('boot-error151');
+    document.getElementById('boot-error-text151').textContent=e.message||'Không tải được tài nguyên JavaScript. Kiểm tra mạng rồi tải lại.';
+    el.hidden=false;el.style.display='grid';
+  },true);
+})();
+</script>
+
+<div id="game-wrap">
+  <canvas id="city-canvas"></canvas>
+  <button type="button" id="city-view-exit173" hidden aria-label="Quay lại giao diện game">×</button>
+  <div id="fps-badge" style="position:fixed;top:52px;left:64px;z-index:25;display:none;padding:2px 8px;border-radius:999px;background:rgba(250,245,235,0.9);border:1px solid rgba(90,74,63,0.35);color:#4A3F35;font-size:11px;font-weight:700;pointer-events:none;font-variant-numeric:tabular-nums;">FPS --</div>
+
+  <!-- a) TOP-LEFT CLUSTER: Hammer Build + City Pill + 4 Vertical Tool Buttons -->
+  <div id="tt-tl">
+    <div id="tt-tl-toprow">
+      <button class="tt-btn" data-act="build" id="strip-build" title="Xây dựng" aria-label="Xây dựng">
+        <!-- Chunky Retro Hammer Icon -->
+        <svg viewBox="0 0 24 24" fill="none" stroke="#101A26" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M5 19l8-8 2 2-8 8-2-2z" fill="#D49A62"/>
+          <path d="M11 6l3-3 6 6-3 3-2-2-1 1-3-3 1-1-1-1z" fill="#DCE6F0"/>
+          <path d="M14 4l5 5" stroke="#FFFFFF" stroke-width="1.3"/>
+        </svg>
+      </button>
+      <button type="button" class="tt-btn noir-build143" id="noir-build143" title="Xây dựng" aria-label="Xây dựng Phố Hắc Hoá" aria-expanded="false" aria-controls="noir-bank-drawer144">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 19l8-8 2 2-8 8zM11 6l3-3 6 6-3 3-2-2-1 1-3-3 1-1z"/><path d="M14 4l5 5"/></svg>
+      </button>
+      <div class="tt-pill" id="tl-city-pill">
+        <span id="tl-city-name">PHỐ NHỎ</span>
+        <span class="tl-stat" title="Dân số">
+          <svg viewBox="0 0 24 24" fill="#5B86A8" stroke="#2C3F50" stroke-width="1.4"><circle cx="12" cy="7.5" r="4"/><path d="M4.5 20c0-4.2 3.4-7 7.5-7s7.5 2.8 7.5 7z"/></svg>
+          <span id="tl-pop">6/12</span>
+        </span>
+        <span class="tl-stat" title="Hài lòng">
+          <svg id="tl-happy-ico" viewBox="0 0 24 24" fill="#6EE87E" stroke="#101A26" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.2" fill="#101A26" stroke="none"/><circle cx="15" cy="10" r="1.2" fill="#101A26" stroke="none"/><path id="tl-happy-mouth" d="M8.5 14.5c1 1.7 6 1.7 7 0" fill="none" stroke="#101A26" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span id="tl-happy">71%</span>
+        </span>
+      </div>
+      <div class="tt-ur-group">
+        <button type="button" class="tt-ur-btn" id="btn-undo" title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác" disabled>↶</button>
+        <button type="button" class="tt-ur-btn" id="btn-redo" title="Làm lại (Ctrl+Y)" aria-label="Làm lại" disabled>↷</button>
+        <button type="button" class="tt-ur-btn" id="btn-build-grid360" title="Lưới xây dựng" aria-label="Lưới xây dựng" aria-pressed="true" style="touch-action:manipulation">▦</button>
+      </div>
+    </div>
+
+    <div id="left-strip">
+      <!-- 1. Yellow Bulldozer (Erase) -->
+      <button class="strip-btn" data-act="erase" id="strip-erase" title="Phá dỡ / Xóa" aria-label="Phá dỡ">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#101A26" stroke-width="1.5" stroke-linejoin="round">
+          <rect x="3" y="15" width="14" height="5" rx="2.5" fill="#5A636C"/>
+          <circle cx="6.5" cy="17.5" r="1.1" fill="#DCE4EC" stroke="none"/>
+          <circle cx="10" cy="17.5" r="1.1" fill="#DCE4EC" stroke="none"/>
+          <circle cx="13.5" cy="17.5" r="1.1" fill="#DCE4EC" stroke="none"/>
+          <path d="M4 15v-4.5h4.5L10.5 7H15v8H4z" fill="#FFD24C"/>
+          <rect x="10.5" y="8.4" width="3.2" height="3.2" rx="0.5" fill="#7FB8E0" stroke-width="1"/>
+          <path d="M17.5 16l2.5-6.5h1.5v10h-2.5L17.5 16z" fill="#E8B229"/>
+        </svg>
+      </button>
+      <!-- 2. Magnifying Glass (Inspect) -->
+      <button class="strip-btn active" data-act="select" id="strip-select" title="Xem thông tin / Inspect" aria-label="Inspect">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#101A26" stroke-width="1.6" stroke-linecap="round">
+          <path d="M14.5 14.5L20 20" stroke="#D49A62" stroke-width="4"/>
+          <path d="M14.5 14.5L20 20" stroke="#101A26" stroke-width="1.2"/>
+          <circle cx="10.5" cy="10.5" r="6.2" fill="#9FD3F7" stroke="#EAF2FA" stroke-width="2.2"/>
+          <circle cx="10.5" cy="10.5" r="6.8" stroke="#101A26" stroke-width="1.3"/>
+          <path d="M7.5 8.2a3.6 3.6 0 014.4-.5" stroke="#FFFFFF" stroke-width="1.4"/>
+        </svg>
+      </button>
+      <!-- 3. Orange-White Traffic Cone (Overlays & Utility Tools) -->
+      <button class="strip-btn" data-act="overlay" id="strip-overlay" title="Lớp phủ & Công cụ" aria-label="Lớp phủ">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#101A26" stroke-width="1.5" stroke-linejoin="round">
+          <rect x="4" y="18.2" width="16" height="3" rx="1" fill="#F28335"/>
+          <path d="M10.4 4h3.2l4.4 14.2H6L10.4 4z" fill="#F28335"/>
+          <path d="M9.1 8.5h5.8l1.1 3.4H8l1.1-3.4z" fill="#FFFFFF" stroke-width="1"/>
+          <path d="M7.2 14.4h9.6l0.7 2.2H6.5l0.7-2.2z" fill="#FFFFFF" stroke-width="1"/>
+        </svg>
+      </button>
+      <!-- 4. 3-Bar RCI Demand Chart (Blue - Green - Yellow) -->
+      <button class="strip-btn" data-act="stats" id="strip-stats" title="Nhu cầu R/C/I & Thống kê" aria-label="Thống kê">
+        <span class="tt-rci-bars">
+          <span class="tt-rci-b r" id="tt-rci-r" style="height:60%"></span>
+          <span class="tt-rci-b c" id="tt-rci-c" style="height:40%"></span>
+          <span class="tt-rci-b i" id="tt-rci-i" style="height:30%"></span>
+        </span>
+      </button>
+    </div>
+  </div>
+
+  <!-- b) TOP-RIGHT: Floating Level Number + Rank + Alert Badges -->
+  <div id="corner-tr">
+    <div id="tr-alerts">
+      <button type="button" class="tr-alert-btn" id="tl-alert" style="display:none;" title="Cảnh báo thiếu điện / nước">⚡</button>
+      <button type="button" class="tr-alert-btn quest" id="btn-quests-tr" style="display:none;" title="Nhiệm vụ & Câu chuyện mới">NEW!</button>
+    </div>
+    <div id="tr-level-wrap">
+      <span id="tr-level-num">1</span>
+      <span id="tr-level-name">Làng nhỏ</span>
+    </div>
+  </div>
+
+  <!-- OVERLAY & UTILITY MENU (from Cone button) -->
+  <div id="overlay-menu">
+    <button type="button" data-ov="none" id="ov-none">👁 Bình thường</button>
+    <button type="button" data-ov="happy" id="ov-happy">😊 Độ hài lòng</button>
+    <button type="button" data-ov="poll" id="ov-poll">🌫 Ô nhiễm</button>
+    <button type="button" data-ov="under" id="ov-under">🔌 Đường ngầm (Điện/Nước)</button>
+    <div class="tt-menu-sep"></div>
+    <button type="button" id="btn-quests">📋 Nhiệm vụ &amp; Câu chuyện</button>
+    <button type="button" id="btn-expand">📐 Mở rộng bản đồ</button>
+  </div>
+
+  <!-- GLOBE / DISPLAY QUICK MENU -->
+  <div id="globe-menu">
+    <button type="button" id="btn-color-bl">🎨 Màu dịu</button>
+    <button type="button" id="btn-fullscreen">⛶ Toàn màn hình</button>
+    <div class="tt-menu-sep"></div>
+    <div class="tt-menu-row2">
+      <button type="button" id="btn-zoom-in" title="Phóng to">＋</button>
+      <button type="button" id="btn-zoom-out" title="Thu nhỏ">－</button>
+      <button type="button" id="btn-center" title="Về giữa">◎</button>
+    </div>
+  </div>
+
+  <!-- COLLAPSIBLE BUILD DRAWER (Bottom edge, hidden by default) -->
+  <div id="build-drawer">
+    <div class="drawer-head">
+      <button class="hud-btn" id="drawer-back" style="display:none;padding:3px 8px;font-size:11px;">←</button>
+      <span id="drawer-title-text" style="display:none;">Xây dựng</span>
+      <div class="drawer-cats-row" id="drawer-cats-row"></div>
+      <button class="hud-btn" id="drawer-close" aria-label="Đóng">×</button>
+    </div>
+    <div class="drawer-grid" id="drawer-grid"></div>
+  </div>
+
+  <section id="noir-bank-drawer144" hidden aria-label="Công cụ Phố Hắc Hoá">
+    <button id="noir-bank-close144" type="button" aria-label="Đóng">×</button>
+    <button id="noir-bank-card144" type="button"><canvas id="noir-bank-icon144" width="112" height="92" aria-hidden="true"></canvas><span id="noir-bank-name144">Ngân hàng trung gian</span><small id="noir-bank-cost144"></small></button>
+  </section>
+  <!-- c) BOTTOM-LEFT: Globe + Settings stacked above Time & Speed Bar -->
+  <div id="corner-bl">
+    <div id="bl-btns">
+      <button class="tt-btn" id="btn-globe" title="Vào Phố Hắc Hoá" aria-label="Vào Phố Hắc Hoá" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#101A26" stroke-width="1.4">
+          <circle cx="12" cy="12" r="9" fill="#5DA9E9"/>
+          <path d="M7.5 7.5c1.8-1 3.8-.5 4.2 1.2s-1.5 2.4-.8 4.2 2.4 1.8 2.2 3.8c-.1 1-1 2.2-2.2 2.6-3.2-.6-5.7-3.4-5.9-6.8-.1-2 .8-3.9 2.5-5z" fill="#77C97E" stroke-width="1"/>
+          <path d="M15.5 6.8c2 .8 3.6 2.6 4.1 4.9-1.2.4-2.5.1-3.3-.8s-.8-2.6-.8-4.1z" fill="#77C97E" stroke-width="1"/>
+          <ellipse cx="12" cy="12" rx="9" ry="3.8" stroke="rgba(255,255,255,0.45)" stroke-width="1"/>
+        </svg>
+      </button>
+      <button class="tt-btn" id="btn-settings" title="Cài đặt" aria-label="Cài đặt">
+        <svg viewBox="0 0 24 24" fill="#DCE6F0" stroke="#101A26" stroke-width="1.5" stroke-linejoin="round">
+          <path d="M12 8.8a3.2 3.2 0 100 6.4 3.2 3.2 0 000-6.4z"/>
+          <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" fill="#C9D7E5"/>
+          <circle cx="12" cy="12" r="3" fill="#233C59"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="tt-pill" id="bl-time-bar">
+      <button type="button" id="btn-weather-bl" title="Đổi thời tiết">
+        <svg viewBox="0 0 24 24" fill="#EAF2FA" stroke="#101A26" stroke-width="1.5">
+          <circle cx="12" cy="12" r="9"/>
+          <path d="M12 7v5.2l3.4 2" fill="none" stroke="#101A26" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span id="bl-day">Ngày 1 08:00</span>
+        <span id="bl-weather-ico">☀</span>
+      </button>
+      <span class="tt-speed-sep"></span>
+      <button type="button" class="spd-btn" data-spd="0" title="Tạm dừng">||</button>
+      <button type="button" class="spd-btn active" data-spd="1" title="1x">▸</button>
+      <button type="button" class="spd-btn" data-spd="2" title="2x">▸▸</button>
+      <button type="button" class="spd-btn" data-spd="3" title="3x">▸▸▸</button>
+    </div>
+  </div>
+
+  <!-- d) BOTTOM-RIGHT: Money Pill ONLY (NO MINIMAP!) -->
+  <style>
+
+html body #game-wrap #corner-br{align-items:flex-end!important;gap:4px!important;}
+html body #game-wrap #personal-wallet108{position:relative;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:6px;height:36px;min-width:0;padding:0 10px;border:1px solid rgba(196,150,92,.65);border-radius:11px;background:rgba(36,32,36,.94);color:#F2DFB3;font:inherit;font-size:13.5px;font-weight:900;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:0 2px 5px #21191b30;}
+#personal-wallet108 svg{flex:none;}
+html body.ty-mode110 #game-wrap #personal-wallet108{background:rgba(216,209,194,.96)!important;color:#65504A!important;border-color:rgba(144,86,73,.80)!important;box-shadow:0 0 0 1px rgba(144,86,73,.24)!important;}
+html body.ty-mode110 #game-wrap #wallet-float108{color:#F2DFB3;}
+ #wallet-float108{position:absolute;bottom:100%;right:6px;pointer-events:none;opacity:0;color:#F2DFB3;text-shadow:0 1px 3px #242024;font-size:12px;white-space:nowrap;}
+#wallet-float108.rise108{animation:walletRise108 1.3s ease-out both;}@keyframes walletRise108{0%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(-24px)}}
+html body #game-wrap #inspector #insp-manip98.blackout-open106{background:rgba(235,229,217,.98)!important;}
+html body #game-wrap #inspector #blackout-panel106 .bo-stats106:not(.guide-focus102){background:rgba(235,229,217,.98)!important;}
+@media(max-width:440px),(max-height:430px){html body #game-wrap #personal-wallet108{height:34px;border-radius:10px;}}
+@media(prefers-reduced-motion:reduce){#wallet-float108.rise108{animation:none;}}
+  
+</style>
+  <div id="corner-br">
+    <button id="personal-wallet108" type="button" aria-label="Ví cá nhân" aria-expanded="false" aria-controls="ty-panel110"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="3"/><path d="M4 8V5l13-3v3M21 10h-6a3 3 0 0 0 0 6h6"/><circle cx="15.5" cy="13" r=".7" fill="currentColor"/></svg><span id="wallet-money108">$0</span><span id="wallet-float108" aria-hidden="true"></span></button>
+    <div id="money-pill">
+      <svg class="coin-ico" viewBox="0 0 24 24" fill="none" stroke="#4D3500" stroke-width="1.6">
+        <circle cx="12" cy="12" r="9.5" fill="#FFD447"/>
+        <circle cx="12" cy="12" r="6.8" fill="#F2B824" stroke="#FFE98A" stroke-width="1.2"/>
+        <text x="12" y="15.8" text-anchor="middle" font-size="11" font-weight="900" fill="#5A3C00" stroke="none">$</text>
+      </svg>
+      <span id="br-money">$950</span>
+      <span id="br-net">(+$10)</span>
+    </div>
+  </div>
+
+  <style>
+
+    /* V60: static opaque settings panel; do not composite the animated world through it. */
+    #settings-backdrop > .ink-box { background:#EDF3F7 !important; }
+    body.settings-open60 #profile56 { display:none !important; }
+    #profile56 { contain:layout paint; }
+  
+/* V83 — Matte architectural paper. UI only. */
+:root, body.color-mode {
+ --paper:rgba(232,226,214,.86) !important; --paper-dim:rgba(226,219,205,.90) !important; --ink:#46403A !important; --ink-soft:#6E675F !important; --ink-muted:#6E675F !important; --ink-faint:#C4BAA7 !important;
+ --tt-surface:rgba(232,226,214,.86) !important; --tt-surface-solid:rgba(232,226,214,.86) !important; --tt-frame-top:rgba(232,226,214,.86) !important; --tt-frame-bot:rgba(226,219,205,.90) !important; --tt-tray:rgba(216,209,194,.91) !important; --tt-card:rgba(232,226,214,.86) !important; --tt-border:rgba(86,80,72,.52) !important; --tt-border-soft:rgba(86,80,72,.30) !important; --tt-ink:#46403A !important; --tt-ink-soft:#6E675F !important; --tt-active-bg:#929FA3 !important; --tt-active-soft:rgba(128,146,138,.78) !important; --tt-shadow:0 0 0 .5px rgba(86,80,72,.16),0 1.5px 0 rgba(86,80,72,.12) !important; --tt-inset:0 0 0 transparent !important; --tt-gold-txt:#665634 !important; --tt-green-txt:#465D46 !important; --tt-red-txt:#92584D !important;
+ --hud-bg-pill:rgba(232,226,214,.86); --hud-bg-panel:rgba(232,226,214,.86); --hud-bg-tray:rgba(216,209,194,.91); --hud-bg-card:rgba(226,219,205,.90); --hud-border:rgba(86,80,72,.52); --hud-shadow-soft:0 0 0 .5px rgba(86,80,72,.16),0 1.5px 0 rgba(86,80,72,.12);
+}
+/* Deliberately scoped to DOM UI, not the city canvas or the illustrated portrait. */
+html body #game-wrap :is(.ink-box,.tt-panel,.tt-pill,.tt-btn,.strip-btn,.hud-btn,.tool-btn,.icon-btn,.tt-ur-btn,.spd-btn,.banner-btn,.cat-tab,.drawer-card,.d-info-btn,.badge,.tr-alert-btn,.modal-tab,.stat-card,.ach-item,.em-item,.em-detail,.em-close,.insp-close,.toast,.d-zone-badge,.d-lock-badge,#strip-build,#tl-city-pill,#tr-level-wrap,#bl-time-bar,#money-pill,#mode-banner,#fps-badge,#overlay-menu,#globe-menu,#build-drawer,#inspector,#insp-deep-panel80,#insp-deep80,#mortgage-btn81,#erase-modal,#modal-box,#drawer-close,#drawer-back,#em-confirm-btn,#btn-switch-erase),
+html body :is(.npc-card,.npc-name-badge,.npc-next-btn,.npc-skip-btn,#npc-sound-btn) {
+ background:rgba(232,226,214,.86) !important; border:1px solid rgba(86,80,72,.52) !important; border-radius:8px !important; color:#46403A !important; box-shadow:0 0 0 .5px rgba(86,80,72,.16),0 1.5px 0 rgba(86,80,72,.12) !important; backdrop-filter:none !important; -webkit-backdrop-filter:none !important; text-shadow:none !important;
+}
+html body #game-wrap :is(#build-drawer,#overlay-menu,#globe-menu,#inspector,#modal-box,#erase-modal,#settings-backdrop) :is(button,.drawer-card,.cat-tab,.em-item,.em-detail,.stat-card,.ach-item,.badge,.d-info-btn,.d-zone-badge,.d-lock-badge,.modal-tab) {border:1px solid rgba(86,80,72,.52) !important;border-radius:7px !important;box-shadow:0 0 0 .5px rgba(86,80,72,.16),0 1.5px 0 rgba(86,80,72,.12) !important;color:#46403A !important;background:rgba(226,219,205,.90) !important;}
+html body #game-wrap :is(#build-drawer .drawer-grid,.bar-track,.ach-check,.modal-tabs,.em-thumb,#insp-deep-panel80) {background:rgba(216,209,194,.91) !important;border:1px solid rgba(86,80,72,.52) !important;border-radius:7px !important;box-shadow:none !important;}
+html body #game-wrap :is(#build-drawer .drawer-head,.modal-head,.em-head,.menu-row) {border-bottom:1px solid rgba(86,80,72,.25) !important;}
+html body #game-wrap .menu-row:last-child {border-bottom:none !important;}
+html body #game-wrap :is(.insp-head,#mortgage-section81) {border-color:rgba(86,80,72,.52) !important;border-width:1px !important;border-style:dashed !important;border-left:0 !important;border-right:0 !important;}
+html body #game-wrap .insp-head {border-top:0 !important;}
+html body #game-wrap #mortgage-section81 {border-bottom:0 !important;}
+html body #game-wrap :is(.tt-menu-sep,.tt-speed-sep) {background:rgba(86,80,72,.25) !important;}
+html body #game-wrap :is(.tt-btn,.strip-btn,.hud-btn,.tool-btn,.spd-btn,.modal-tab,.cat-tab,.drawer-card,.em-item).active,
+html body #game-wrap #build-drawer .cat-tab.active[data-cat],
+html body #game-wrap #build-drawer .drawer-card.active,
+html body #game-wrap #erase-modal .em-item.active,
+html body #game-wrap #insp-deep80[aria-expanded="true"] {background:rgba(128,146,138,.78) !important;color:#46403A !important;border-color:rgba(86,80,72,.52) !important;box-shadow:0 0 0 .5px rgba(86,80,72,.16),0 1.5px 0 rgba(86,80,72,.12) !important;filter:none !important;}
+/* Darken slate a little for readable cream play glyphs. */
+html body #game-wrap .spd-btn.active {background:rgba(128,146,138,.86) !important;color:#F0EAE0 !important;}
+html body #game-wrap :is(#money-pill,#tr-level-wrap,.tr-alert-btn.quest,#em-confirm-btn,#mode-banner .banner-rotate) {background:rgba(214,200,148,.88) !important;}
+html body #game-wrap :is(#insp-demolish,#mortgage-btn81,#mode-banner .banner-cancel,#drawer-close,.em-close,#tl-alert,.badge.off,.mortgage-badge81) {background:#C5A095 !important;color:#46403A !important;}
+html body #game-wrap #mode-banner .banner-confirm,html body .npc-next-btn {background:rgba(128,146,138,.78) !important;color:#46403A !important;}
+html body #game-wrap #mode-banner .banner-shuffle {background:#929FA3 !important;}
+html body #game-wrap :is(.tt-btn,.strip-btn,.hud-btn,.tt-ur-btn,.spd-btn,.banner-btn,.cat-tab,.drawer-card,.em-item,.modal-tab,button):not(:disabled):active,html body :is(.npc-next-btn,.npc-skip-btn,#npc-sound-btn):active {transform:translateY(1px) !important;box-shadow:0 .5px 0 rgba(86,80,72,.10) !important;}
+html body #game-wrap :is(.tt-btn,.strip-btn,.hud-btn,.tt-ur-btn,.spd-btn):not(.active):not(:disabled):hover {filter:brightness(.97);}
+html body #game-wrap :is(#tl-city-name,#tr-level-name,#tr-level-num,.tl-stat,#bl-day,#bl-weather,#mode-banner-text,.insp-title,.insp-stats,.em-title,.modal-head h2),html body .npc-text {color:#46403A !important;}
+html body #game-wrap :is(.insp-stats div span,.stat-card .lbl,.ach-desc,#mortgage-info81,#budget-cost81,.menu-row div > div) {color:#6E675F !important;}
+html body #game-wrap :is(#br-money,#build-drawer .drawer-card .d-cost) {color:#665634 !important;}
+html body #game-wrap #build-drawer .drawer-card .d-name {color:#46403A !important;}
+html body #game-wrap :is(#br-net,#tl-happy) {color:#465D46 !important;}
+html body #game-wrap :is(#br-net.neg,#tl-happy.bad,#budget-status81[data-level="low"]) {color:#92584D !important;}
+html body #game-wrap #tl-happy.warn {color:#805B20 !important;}
+html body #game-wrap #budget-status81[data-level="high"] {color:#465D46 !important;}
+html body #game-wrap #budget-status81[data-level="ok"] {color:#465D46 !important;}
+html body #game-wrap input[type="range"] {accent-color:rgba(128,146,138,.78) !important;}
+html body #game-wrap :is(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),select,textarea) {background:rgba(226,219,205,.90) !important;color:#46403A !important;border-color:rgba(86,80,72,.52) !important;box-shadow:none !important;}
+html body #game-wrap :is(#settings-backdrop,#modal-backdrop,#erase-modal-backdrop) {background:rgba(38,35,33,.36) !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;}
+html body #game-wrap :is(.bar-fill,.ach-item.done .ach-check) {background:rgba(128,146,138,.78) !important;color:#46403A !important;}
+html body #game-wrap .tt-rci-b {border:1px solid rgba(86,80,72,.52) !important;}
+html body #game-wrap .tt-rci-b.r {background:rgba(128,146,138,.78) !important;} html body #game-wrap .tt-rci-b.c {background:#929FA3 !important;} html body #game-wrap .tt-rci-b.i {background:rgba(214,200,148,.88) !important;}
+html body #game-wrap #fps-badge {border-radius:6px !important;box-shadow:none !important;}
+html body .npc-name-badge {background:rgba(214,200,148,.88) !important;} html body .npc-dot {background:rgba(216,209,194,.91) !important;border:1px solid rgba(86,80,72,.52) !important;} html body .npc-dot.active {background:rgba(128,146,138,.78) !important;}
+/* HUD icon strokes and fills are recolored by attribute, preserving holes and silhouettes. */
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[stroke="#101A26" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [stroke="#101A26" i] {stroke:#524C45 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#D49A62" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#D49A62" i] {fill:#C5A095 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#DCE6F0" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#DCE6F0" i] {fill:#E8E2D6 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[stroke="#FFFFFF" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [stroke="#FFFFFF" i] {stroke:rgba(226,219,205,.90) !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#5B86A8" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#5B86A8" i] {fill:#929FA3 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[stroke="#2C3F50" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [stroke="#2C3F50" i] {stroke:#524C45 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#6EE87E" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#6EE87E" i] {fill:#80928A !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#101A26" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#101A26" i] {fill:#46403A !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#5A636C" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#5A636C" i] {fill:#B9B1A1 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#DCE4EC" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#DCE4EC" i] {fill:#E8E2D6 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#FFD24C" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#FFD24C" i] {fill:#D6C894 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#7FB8E0" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#7FB8E0" i] {fill:#929FA3 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#E8B229" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#E8B229" i] {fill:#D6C894 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[stroke="#D49A62" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [stroke="#D49A62" i] {stroke:#524C45 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#9FD3F7" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#9FD3F7" i] {fill:#B6C4C7 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[stroke="#EAF2FA" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [stroke="#EAF2FA" i] {stroke:rgba(226,219,205,.90) !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#F28335" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#F28335" i] {fill:#C5A095 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#FFFFFF" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#FFFFFF" i] {fill:#E8E2D6 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#5DA9E9" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#5DA9E9" i] {fill:#929FA3 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#77C97E" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#77C97E" i] {fill:#80928A !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#C9D7E5" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#C9D7E5" i] {fill:#B6C4C7 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#233C59" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#233C59" i] {fill:#46403A !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#EAF2FA" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#EAF2FA" i] {fill:#E8E2D6 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[stroke="#4D3500" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [stroke="#4D3500" i] {stroke:#524C45 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#FFD447" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#FFD447" i] {fill:#D6C894 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#F2B824" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#F2B824" i] {fill:#D6C894 !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[stroke="#FFE98A" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [stroke="#FFE98A" i] {stroke:rgba(226,219,205,.90) !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg[fill="#5A3C00" i],html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg [fill="#5A3C00" i] {fill:#46403A !important;}
+
+
+/* V84: static paper grain, scoped to existing UI surfaces. */
+:root { --paper-grain84:url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAFOElEQVR4nF1XOdLzKhBsEFpOolwRAeL0FAFn0QVstPACdX/m/a5yScJogOllxqbVA9GHJZV8A7DRB8P7AcAVfbCp5AbgBjBGH74AZj5fACYAJ97PlEo+Oe9MJZvoQ2OsO5U8Mv4HgIk+WLR6mFYPu2/rtG+r27d1bPUw+7a6Vo9l31bT6jG0ekytHq7VY+T4vG8rurm21WNgDMM5Q6vHxHnzvq3jvq1D9+xMq4eJPrRU8shTDNGHD4ARQMP/Pw/HHACkkgHAArijDxdPjFTyzJMbAJ9U8hJ9uFPJjRm4GM+ZVo+FQVv0wTKtDwDDgFcq2XJjLZXsOPdOJQ/Rh5twDNyMYTybShZcjzbAOAOAD4DJAqjRB53sTCU/qeSBizQujujDBcBFH+7ow8n7iwsPAK5U8snTPeQCog9/meMBG/lgU8nGtHqM3FHj6ZVim0r+diSyqeS7C+IAfFPJE9N+cbEJQGP2nlQy+Lshqe8OUicSjiTPTEIO+nYkGzjXcN7QkVdjuk4kq9u31TK23tf9sm+rNfu2LsRGkrl5OqVK6RtIvCv6MDNbIFwAcBKyie8OTH2lLMEsNkrUAbgdGSwSQQzlZoT/zN++0YeB+Iq4jyCjcs7og+vgm7RZEvTk/BvAYxl4InEsXjN6OC7ZPNzoyEVBEs54zQeU8YmffKWKyveV1YlccNEHa1PJZ/ThS4KdDGhSyS76YLpAkpFjEMtNKwvg5j5dhkZ+HRUCZY6kHM2+rRMfTi7WuDDwSkunfvjiA2AB8Ik+OKYV3NBJb7jEDcY6qYZF99yIAe3VdlY579u6kNELx0Fm21YP7NsKjjkqqLfmsdVjkUJaPWbOGTubHxVXmDsy9v7HQC6ODfh5hNxuiD7IoB6OjXy+CKVgNXidtZGYJ7kx2OhDpVSEr0slV2J34SdPXUcGG1k1R3Lj5Ob6uZapt4TRUX6yY2O5qBHbow+Wp787fKFM8ISGnJhSyVVjlPBIWRuOi3RnJ01x5wZxmuRQdDaVUsdyuhA3R1eUI8pFDbEWVxbey0EHYm678jzu2zrKQD7U+MP0z9EHnUSecJHRf67GLEk9D+Gp9AfVFwtgIFwT3iq4sD48Fm+pnInXSAJ+8dZxVbaHRB1oOiBvLKUlyV2M82dIlPiHC1ZiXzlm0EnHUWKWElIax66QjPqdqbRdR7V0xccSEr0zdjD0V2f2bZ1pDpb9n+2aDEcC9sXl1nPH8JOnVR85M+Wy4DP6MHGdgSr4ppKdUVNKnB8Gmzr2C8eHKQf1fXVSHQF8OU+8+rK2OADfbg056Nv4kMGW9Vl13HZ13MoJWfdd55SW7/fMFtuXrmk1fSPK67xv66wdNnYvcrW/npBXR+YDr1GpfD9stYG3PgA/xwQzNjPtC7N70/zOVDLUhDpiLxWoit3ES/8BIA6w4MyUZmVqT3LD8kCGsru7TSGVPIkvptVj4WRLecjlLH6+/0iO+HW54GIPNyHiTiSn3BHEvOKV6MP4rxVzolJjog8j/VrZUflU0QJ+/cHJdIrxKlpfvDXi5qIna4eK1qR3HHc40XzA9Kl+Ozpgby4XIXJcbMZPguor5Hima2r+ihN+3dcjWV18eWHa1B+iI9/UNSraaEslX7TvP/LyHS0uaesPi/hkog+jafX4UwF+5RPcIXhidU0Xut6ww191QR9ZsKFRPfj5hfzmjd/Z59J5gCrb3NntQj3LamXFTp7AKuj+qagz57g+Fr+zOlU1DJKa1KAW+pLEhHvXFzhCdnPeQxJf7C3UoA78t9TYGd0A2n9NbwWyuUpc2AAAAABJRU5ErkJggg=="); }
+html body #game-wrap :is(.ink-box,.tt-panel,.tt-pill,.tt-btn,.strip-btn,.hud-btn,.tt-ur-btn,.spd-btn,.banner-btn,.cat-tab,.drawer-card,.badge,.modal-tab,.em-item,.em-detail,#tl-city-pill,#tr-level-wrap,#bl-time-bar,#money-pill,#mode-banner,#fps-badge,#overlay-menu,#globe-menu,#build-drawer,#inspector,#insp-deep-panel80,#insp-deep80,#mortgage-btn81) {
+ background-image:var(--paper-grain84) !important; background-repeat:repeat !important; backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
+}
+html body #game-wrap #bl-time-bar .spd-btn {background-color:rgba(232,226,214,.86) !important;color:#46403A !important;border:1px solid rgba(86,80,72,.52) !important;}
+html body #game-wrap #bl-time-bar .spd-btn.active {background-color:rgba(111,133,123,.94) !important;color:#F0EAE0 !important;border:1px solid rgba(78,73,66,.62) !important;box-shadow:0 0 0 .5px rgba(86,80,72,.16),0 1px 0 rgba(86,80,72,.12) !important;}
+html body #game-wrap #bl-time-bar .spd-btn.active:active {box-shadow:none !important;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg {opacity:.88;stroke-linecap:round;stroke-linejoin:round;}
+html body :is(#tt-tl,#corner-tr,#corner-bl,#corner-br) svg :is(path,line,rect,circle,polyline,polygon,ellipse) {stroke-linecap:round;stroke-linejoin:round;}
+html body #game-wrap .tt-ur-btn:not(:disabled) {border-color:rgba(78,73,66,.62) !important;color:#46403A !important;}
+html body #game-wrap .tt-ur-btn:not(:disabled) svg {opacity:.98;}
+html body #game-wrap #fps-badge {border:1px solid rgba(86,80,72,.52) !important;color:#46403A !important;}
+/* V85: compact inspector and collision-free HUD. Layout only. */
+html body #game-wrap #inspector {
+  left:calc(60px + var(--safe-left)) !important;
+  bottom:calc(56px + var(--safe-bottom)) !important;
+  top:auto !important;
+  width:clamp(220px,28vw,265px) !important;
+  max-width:calc(100vw - 70px - var(--safe-left) - var(--safe-right)) !important;
+  max-height:calc(100vh - 126px - var(--safe-top) - var(--safe-bottom)) !important;
+  max-height:calc(100dvh - 126px - var(--safe-top) - var(--safe-bottom)) !important;
+  z-index:32 !important;
+  overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain;
+  touch-action:pan-y;
+}
+html body #game-wrap #inspector .insp-head {align-items:flex-start;gap:6px;}
+html body #game-wrap #inspector .insp-title {align-items:flex-start;line-height:1.3;white-space:normal;word-break:normal;overflow-wrap:anywhere;}
+html body #game-wrap #inspector .insp-head .insp-close {flex:none;}
+html body #game-wrap #inspector .insp-info80 {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin-bottom:8px;}
+html body #game-wrap #inspector .insp-stats {grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px;margin-bottom:0;}
+html body #game-wrap #inspector #insp-deep80 {width:100%;max-width:none;min-height:34px;white-space:normal;}
+html body #game-wrap #inspector #insp-deep-panel80 {width:100%;max-width:none;margin:0 0 8px;}
+html body #game-wrap #inspector .insp-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
+html body #game-wrap #inspector .insp-actions button {min-width:0;min-height:34px;white-space:normal;}
+html body #game-wrap #fps-badge {left:auto !important;right:calc(8px + var(--safe-right)) !important;top:calc(64px + var(--safe-top)) !important;pointer-events:none !important;}
+/* Keep the upper strip within the space above globe/settings. */
+#tt-tl {max-height:calc(100vh - 156px - var(--safe-top) - var(--safe-bottom));max-height:calc(100dvh - 156px - var(--safe-top) - var(--safe-bottom));}
+#tt-tl-toprow {flex:none;}
+#left-strip {min-height:0;flex:0 1 auto;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-y; padding-bottom:3px !important;}
+#left-strip::-webkit-scrollbar {display:none;}
+#left-strip .strip-btn {flex-shrink:0;}
+@media(max-height:430px) and (orientation:landscape) {
+  #left-strip {gap:4px !important;}
+  #left-strip .strip-btn {height:34px !important;width:36px !important;}
+  #left-strip .strip-btn svg {width:20px !important;height:20px !important;}
+  #bl-btns {gap:4px;}
+  #bl-btns .tt-btn {height:34px;width:36px;}
+  #tt-tl {max-height:calc(100dvh - 142px - var(--safe-top) - var(--safe-bottom));}
+}
+@media(max-width:520px) {
+ html body #game-wrap #inspector {left:calc(54px + var(--safe-left)) !important;width:265px !important;max-height:calc(100dvh - 146px - var(--safe-top) - var(--safe-bottom)) !important;max-width:calc(100vw - 64px - var(--safe-left) - var(--safe-right)) !important;}
+}
+/* Allow native vertical scrolling only in the UI, keep canvas gestures unchanged. */
+html,body {touch-action:auto;}
+#city-canvas {touch-action:none;}
+
+
+/* V87 inspector layout only; V84 surfaces retained. */
+html body #game-wrap #inspector {top:calc(64px + var(--safe-top)) !important; bottom:auto !important; max-height:calc(100vh - 124px - var(--safe-top) - var(--safe-bottom)) !important; max-height:calc(100dvh - 124px - var(--safe-top) - var(--safe-bottom)) !important; overflow:visible; flex-direction:column; touch-action:auto;}
+html body #game-wrap #inspector.show {display:flex;}
+html body #game-wrap #inspector .insp-head {flex:none;}
+html body #game-wrap #inspector .insp-title {min-width:0;}
+html body #game-wrap #inspector .insp-title svg {flex:none;}
+#insp-body87 {flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; touch-action:pan-y; scrollbar-width:thin;}
+#insp-footer87 {flex:none; display:grid; grid-template-columns:minmax(0,1fr); gap:5px; margin-top:7px;}
+html body #game-wrap #inspector #insp-tools87 {min-height:34px;width:100%;font-size:11px;}
+html body #game-wrap #inspector #insp-tools87[aria-expanded="true"] {background:rgba(128,146,138,.78)!important;color:#46403A!important;}
+html body #game-wrap #inspector #insp-actions87 {position:absolute;left:calc(100% + 6px);bottom:0;width:150px;padding:8px; margin:0;z-index:1;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
+html body #game-wrap #inspector #insp-actions87[hidden] {display:none!important;}
+@media(max-width:520px){html body #game-wrap #inspector {top:calc(98px + var(--safe-top)) !important;max-height:calc(100dvh - 158px - var(--safe-top) - var(--safe-bottom)) !important;}html body #game-wrap #inspector #insp-actions87 {position:static;width:100%;margin-top:6px;flex:none;}}
+@media(max-height:350px){html body #game-wrap #inspector {top:calc(58px + var(--safe-top)) !important;max-height:calc(100dvh - 114px - var(--safe-top) - var(--safe-bottom)) !important;} #insp-footer87 {grid-template-columns:repeat(2,minmax(0,1fr));}}
+
+/* V88: utility budget in main inspector; original single control. */
+#utility-budget-slot88[hidden]{display:none!important;}
+#utility-budget-slot88{margin:0 0 8px;padding:7px 8px;border:1px solid rgba(86,80,72,.35);border-radius:7px;background:rgba(223,214,195,.30);color:#46403A;font-size:11px;}
+#utility-budget-slot88 .budget81{display:grid;gap:5px;min-width:0;}
+#utility-budget-slot88 .budget-row81{display:flex;justify-content:space-between;flex-wrap:wrap;gap:3px;align-items:center;}
+#utility-budget-slot88 #budget-label81{font-weight:700;color:#46403A;}
+#utility-budget-slot88 #budget-range81{accent-color:#80928A;touch-action:pan-x;}
+#insp-deep-panel80.mortgage-only88 #mortgage-section81{border-top:0;margin-top:0;padding-top:0;}
+
+/* V98: utility-only floating manipulation tab. */
+html body #game-wrap #inspector #insp-manip98 {position:absolute;left:calc(100% + 6px);bottom:0;width:166px;max-width:calc(100vw - 12px);padding:8px;margin:0;z-index:2;display:grid;gap:6px;box-sizing:border-box;max-height:calc(100dvh - 120px);overflow-y:auto;touch-action:pan-y;}
+html body #game-wrap #inspector #insp-manip98[hidden]{display:none!important;}
+#insp-manip98 .manip-head98{font-size:11px;font-weight:800;color:#46403A;line-height:1.4;}
+html body #game-wrap #inspector #insp-manip98 button{width:100%;min-height:32px;font-size:11px;line-height:1.35;white-space:normal;padding:5px 7px;}
+html body #game-wrap #inspector #manip-sell98{background:rgba(210,164,151,.9)!important;color:#69463D!important;}
+html body #game-wrap #inspector #insp-body87{padding-top:3px;padding-bottom:4px;scroll-padding-top:3px;}
+#utility-budget-slot88 .budget-row81{line-height:1.5;min-height:19px;padding:2px 0;overflow:visible;}
+#utility-budget-slot88 .budget-row81 > *{line-height:1.5;}
+@media(max-width:520px){html body #game-wrap #inspector #insp-manip98{position:static;width:100%;max-width:100%;flex:none;margin-top:6px;max-height:min(166px,32dvh);}}
+
+/* V103: corrupted NPC only; ordinary dialogues keep their original palette. */
+html body #chicken-guide100.dialogue-corrupted .npc-card{background:rgba(34,31,35,.96)!important;border:1px solid rgba(185,92,82,.55)!important;box-shadow:0 5px 16px rgba(20,15,19,.35)!important;color:#ECE6DC!important;}
+html body #chicken-guide100.dialogue-corrupted .npc-name-badge{background:#2A2326!important;color:#F0C6C0!important;border:1px solid #985b55!important;box-shadow:0 2px 4px #21191b88!important;}
+html body #chicken-guide100.dialogue-corrupted .npc-text{color:#ECE6DC!important;}
+html body #chicken-guide100.dialogue-corrupted .npc-text b{color:#F2C97D!important;}
+html body #chicken-guide100.dialogue-corrupted .npc-dot{background:#3e393e!important;border:1px solid #76646a!important;}
+html body #chicken-guide100.dialogue-corrupted .npc-dot.active{background:#C96A60!important;border-color:#C96A60!important;}
+html body #chicken-guide100.dialogue-corrupted :is(.npc-next-btn,.npc-skip-btn){background:#3B3237!important;border:1px solid #80605f!important;color:#ECE6DC!important;box-shadow:0 1px 2px #17121688!important;}
+html body #chicken-guide100.dialogue-corrupted :is(.npc-next-btn,.npc-skip-btn):is(:hover,:active){background:#584047!important;border-color:#C96A60!important;}
+/* Guide layout is independent of the ordinary inspector flow. */
+html body #game-wrap #inspector.utility99 #insp-manip98.guide-docked103{position:absolute!important;margin:0!important;bottom:auto!important;max-height:none!important;overflow:visible!important;grid-template-rows:auto repeat(3,auto);}
+html body #game-wrap #inspector.utility99 #insp-manip98.guide-docked103.guide-compact103{padding:5px!important;gap:3px!important;}
+html body #game-wrap #inspector.utility99 #insp-manip98.guide-compact103 button:not(#guide-help100){min-height:24px!important;padding:3px 5px!important;}
+
+</style>

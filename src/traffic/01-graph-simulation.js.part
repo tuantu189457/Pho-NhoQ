@@ -1,0 +1,494 @@
+  /* =====================================================================
+     6. CITIZENS & VEHICLES
+     ===================================================================== */
+  // V56: row-major occupied-cell index, invalidated by existing geometry revisions.
+  let occupied56=null, neighbors56=null;
+  function occupiedCells56(){
+    const rev=shadowCityRevision39,road=trafficRoadRevision38;
+    if(occupied56?.rev===rev&&occupied56.road===road&&occupied56.grid===state.grid)return occupied56.cells;
+    const cells=[],sites=[];
+    for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
+      const c=state.grid[y]?.[x];if(c&&(!c.partOf||isRoadType(c.type)||c.construction)){const pos={x,y};cells.push(pos);if(c.construction)sites.push(pos);}
+    }
+    occupied56={rev,road,grid:state.grid,cells,sites};return cells;
+  }
+  function sites464(){occupiedCells56();return occupied56.sites;}
+  let roadList47=null;
+  function getRoadTiles() {
+    if(roadList47 && roadList47.rev===trafficRoadRevision38 && roadList47.city===shadowCityRevision39 && roadList47.grid===state.grid)return roadList47.roads;
+    const out = [];
+    for (let y = 0; y < MAP_SIZE; y++) {
+      for (let x = 0; x < MAP_SIZE; x++) {
+        if (isRoadType(state.grid[y][x]?.type)) out.push({ x, y });
+      }
+    }
+    roadList47={rev:trafficRoadRevision38,city:shadowCityRevision39,grid:state.grid,roads:out,cars:out.filter(r=>!isAlleyLike(state.grid[r.y]?.[r.x]?.type))};
+    return out;
+  }
+
+  function getNeighbors(tx, ty) {
+    const rev=trafficRoadRevision38,city=shadowCityRevision39;
+    if(!neighbors56||neighbors56.rev!==rev||neighbors56.city!==city||neighbors56.grid!==state.grid)neighbors56={rev,city,grid:state.grid,byTile:new Map()};
+    const key=ty*MAP_SIZE+tx, cached=neighbors56.byTile.get(key);if(cached)return cached;
+    const res = [];
+    const dirs = (diagAxis204(diagCell204(tx,ty))||diagCell204(tx,ty)?.type==='road')?diagDirs204:[[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (const [dx, dy] of dirs) {
+      const nx = tx + dx, ny = ty + dy;
+      if (nx >= 0 && ny >= 0 && nx < MAP_SIZE && ny < MAP_SIZE && isRoadType(state.grid[ny][nx]?.type)) {
+        if((Math.abs(dx)+Math.abs(dy)===2||diagAxis204(diagCell204(tx,ty))||diagAxis204(diagCell204(nx,ny)))&&!diagNeighbor204(tx,ty,nx,ny))continue;
+        const a=bridgeInfo72(tx,ty),b=bridgeInfo72(nx,ny);
+        if((a&&(a.h?dy!==0:dx!==0))||(b&&(b.h?dy!==0:dx!==0)))continue;
+        res.push({ x: nx, y: ny });
+      }
+    }
+    neighbors56.byTile.set(key,res);return res;
+  }
+
+  // Spatial buckets for the original sequential traffic simulation. Move a car
+  // between buckets immediately after its turn, including early-continue paths.
+  function vehicleIndex56(list){
+    const buckets=new Map(),poses=new Map(),span=3;
+    const key=(x,y)=>Math.floor(y/span)*MAP_SIZE+Math.floor(x/span);
+    const add=(v,k)=>{let a=buckets.get(k);if(!a)buckets.set(k,a=new Set());a.add(v);};
+    for(const v of list)add(v,key(v.tx,v.ty));
+    return {
+      key,
+      near(v){const out=[];const x=Math.floor(v.tx/span),y=Math.floor(v.ty/span);
+        for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+          const a=buckets.get((y+dy)*MAP_SIZE+x+dx);if(a)for(const o of a)if(o!==v&&Math.abs(o.tx-v.tx)<=2&&Math.abs(o.ty-v.ty)<=2)out.push(o);
+        }return out;},
+      pose(v){let p=poses.get(v);if(!p){const q=trafficPose(v,false);p={gx:q.gx,gy:q.gy,h:q.h||0};poses.set(v,p);}return p;},
+      moved(v,old){poses.delete(v);const k=key(v.tx,v.ty);if(k!==old){buckets.get(old)?.delete(v);add(v,k);}}
+    };
+  }
+
+  // V220: analytic, directed vehicle lanes for free curves. Only actual
+  // cut endpoints are linked; touching sidewalk/caps never bridges a gap.
+  const curveTrafficCaches221=[null,null];
+  const curveTrafficEdgeKey220=(px,py,x,y)=>px+','+py+'>'+x+','+y;
+  function curveTrafficLane220(g,sign,walk=false){
+    const offset=sign*(walk?(g.roadType==='double'?.85:.36):(g.roadType==='double'?.30:.13)),length=curveAt215(g,0,offset).total;
+    const point=t=>{const a=curveAt215(g,(sign>0?t:1-t)*length,offset);return {p:a.p,dir:a.dir.map(v=>v*sign)};};
+    return {kind:'lane',g,sign,length,centerStart:sign>0?g.p0:g.p2,centerEnd:sign>0?g.p2:g.p0,
+      start:point(0),end:point(1),links:[],canExit:false,
+      sample(t){const a=point(t);return {gx:a.p[0],gy:a.p[1],hx:a.dir[0],hy:a.dir[1]};}};
+  }
+  function curveTrafficJoin220(a,b,onRoad,limit=.95,turn=false){
+    const d=Math.hypot(b.p[0]-a.p[0],b.p[1]-a.p[1]);
+    if(d>limit||(!turn&&a.dir[0]*b.dir[0]+a.dir[1]*b.dir[1]<-.30))return null;
+    // Try the normal tangent join first. At a tight road mouth a shorter
+    // handle can stay entirely on the real paved surface when the first
+    // cubic overshoots. Never bridge an unpaved gap.
+    const base=turn?.13:Math.min(.32,d*.38);
+    let pts,cum,n;
+    for(const factor of [1,.55,.2,0]){
+      const r=base*factor,c=a.p.map((v,i)=>v+a.dir[i]*r),e=b.p.map((v,i)=>v-b.dir[i]*r);
+      const trial=[],lengths=[0],count=Math.max(8,Math.ceil((d+2*r)/.025));let valid=true;
+      for(let i=0;i<=count;i++){
+        const t=i/count,u=1-t,p=a.p.map((v,k)=>u*u*u*v+3*u*u*t*c[k]+3*u*t*t*e[k]+t*t*t*b.p[k]);
+        if(!onRoad(p[0],p[1])){valid=false;break;}
+        if(i)lengths.push(lengths[i-1]+Math.hypot(p[0]-trial[i-1][0],p[1]-trial[i-1][1]));
+        trial.push(p);
+      }
+      if(valid){pts=trial;cum=lengths;n=count;break;}
+    }
+    if(!pts)return null;
+    const total=cum[n];
+    return {kind:'join',length:Math.max(.025,total),sample(t){
+      if(total<1e-7)return {gx:b.p[0],gy:b.p[1],hx:b.dir[0],hy:b.dir[1]};
+      const d=t*total;let i=1;while(i<n&&cum[i]<d)i++;
+      const p=pts[i-1],q=pts[i],f=(d-cum[i-1])/Math.max(1e-9,cum[i]-cum[i-1]);
+      return {gx:p[0]+(q[0]-p[0])*f,gy:p[1]+(q[1]-p[1])*f,hx:q[0]-p[0],hy:q[1]-p[1]};
+    }};
+  }
+  function curveTrafficConnect220(lanes,onRoad,walk=false){
+    for(const a of lanes)for(const b of lanes){
+      if(a===b||a.g===b.g||Math.hypot(a.centerEnd[0]-b.centerStart[0],a.centerEnd[1]-b.centerStart[1])>.075)continue;
+      const leg=curveTrafficJoin220(a.end,b.start,onRoad,walk?.65:.48);
+      if(leg)a.links.push({leg,lane:b});
+    }
+    // A cut single-road stub may turn back, but never jump to the far side
+    // of a missing interval or U-turn across a double-road planted median.
+    for(const a of lanes){
+      if(walk||a.g.roadType==='double'||a.links.length||!(a.sign>0?a.g.capEnd:a.g.capStart))continue;
+      const b=lanes.find(b=>b.g===a.g&&b.sign===-a.sign);
+      if(b){const leg=curveTrafficJoin220(a.end,b.start,onRoad,.35,true);if(leg)a.links.push({leg,lane:b});}
+    }
+  }
+  function curveTrafficReach220(lanes){
+    for(const a of lanes)a.canExit=!!a.s||a.links.some(l=>!!l.grid);
+    for(let i=0;i<lanes.length;i++){
+      let changed=false;
+      for(const a of lanes)if(!a.canExit&&a.links.some(l=>l.lane?.canExit)){a.canExit=true;changed=true;}
+      if(!changed)break;
+    }
+  }
+  // V221: distinguish the true grid surface from the curved union. The
+  // curve end must actually contact a grid road; a nearby cap or island
+  // cannot invent an edge. Include the original approach beyond the
+  // shared renderer's ownership boundary.
+  function curveTrafficGraph220(walk=false){
+    const slot=Number(walk),cache=curveTrafficCaches221[slot];
+    const single=walk?null:state.lanes237;
+    if(!state.curveRoads?.length&&!single?.length){curveTrafficCaches221[slot]=null;return null;}
+    if(cache?.single===single&&cache?.surface237===!!diagScope212().surface&&cache?.ref===state.curveRoads&&cache.rev===trafficRoadRevision38&&cache.grid===state.grid)return cache;
+    const scope=diagScope212(),surface=scope.surface||{};if(!scope.surface&&!single?.length)return null;
+    const actual=walk?surface.outer:surface.asphalt,grid=scope.gridAsphalt221;
+    const legacy=diagWidths209();
+    function eligible(x,y,highway){
+      const cell=diagCell204(x,y);
+      return highway?isRoadType(cell?.type):diagRoad207(cell);
+    }
+    function legacyContains(x,y,w,highway=false){
+      const cx=Math.round(x),cy=Math.round(y);
+      for(let j=cy-1;j<=cy+1;j++)for(let i=cx-1;i<=cx+1;i++){
+        if(!eligible(i,j,highway))continue;
+        for(const b of getNeighbors(i,j)){
+          if(!eligible(b.x,b.y,highway))continue;
+          // Shared nodes already have exact polygons; only recover the
+          // unowned legacy approach at the cache boundary.
+          if(!highway&&scope.cells.has(junctionKey212(i,j))&&scope.cells.has(junctionKey212(b.x,b.y)))continue;
+          const dx=b.x-i,dy=b.y-j,len=dx*dx+dy*dy;
+          if(!len)continue;
+          const t=Math.max(0,Math.min(1,((x-i)*dx+(y-j)*dy)/len));
+          if(Math.hypot(x-i-t*dx,y-j-t*dy)<=w)return true;
+        }
+      }return false;
+    }
+    const covered=(index,x,y,tol)=>junctionContains212(index,x,y)||
+      [[tol,0],[-tol,0],[0,tol],[0,-tol]].some(([dx,dy])=>junctionContains212(index,x+dx,y+dy));
+    const onRoad=(x,y)=>covered(actual,x,y,walk?.085:.025)||legacyContains(x,y,walk?legacy.outer:legacy.asphalt);
+    // Old grid cars use a .13 offset, slightly outside the diagonal asphalt half-width.
+    const laneContact=(x,y)=>onRoad(x,y)||legacyContains(x,y,Math.max(legacy.asphalt,trafficK.lane)+.002,true);
+    const gridContact=p=>covered(grid,p[0],p[1],.045)||legacyContains(p[0],p[1],legacy.asphalt);
+    // Virtual lane slices expose mid-curve T joins to traffic without
+    // changing the saved curve, its ID, its shape or its render footprint.
+    const laneCuts=single?.length?lanes237.cuts():null;
+    const pieces=curveTopology215().items.flatMap(({g,c})=>{
+      g.base243=c.base243||0;
+      if(g.roadType==='double'&&!laneCuts?.has(g))return [g];
+      const cuts=(g.roadType==='double'?[]:scope.curveJoins230||[]).filter(j=>j.g===g&&j.s>.14&&j.s<g.total-.14).map(j=>j.s);
+      if(laneCuts?.has(g))cuts.push(...laneCuts.get(g));
+      cuts.sort((a,b)=>a-b);
+      const ends=[0];for(const s of cuts)if(s-ends[ends.length-1]>.14)ends.push(s);
+      if(ends.length===1)return [g];
+      ends.push(g.total);
+      const base=g.base||g,offset=g.clip?.[0]||0,out=[];
+      for(let i=1;i<ends.length;i++){
+        const part=curveClip219(base,offset+ends[i-1],offset+ends[i],false);
+        if(part)out.push({...part,base243:g.base243,capStart:i===1&&!!g.capStart,capEnd:i===ends.length-1&&!!g.capEnd});
+      }
+      return out.length?out:[g];
+    });
+    const lanes=pieces.flatMap(g=>[curveTrafficLane220(g,1,walk),curveTrafficLane220(g,-1,walk)]);
+    const entry=new Map(),candidates=[];
+    curveTrafficConnect220(lanes,onRoad,walk);
+    if(single?.length)lanes237.extend(lanes);
+    const flow=d=>d.axis==='u'?(d.side==='S'?[-1,0]:[1,0]):(d.side==='E'?[0,1]:[0,-1]);
+    function legal(px,py,x,y){
+      if(walk)return true;
+      const a=getDualRoadInfo(px,py),b=getDualRoadInfo(x,y),dx=x-px,dy=y-py;
+      for(const d of [a,b])if(d){const f=flow(d);if(dx===-f[0]&&dy===-f[1])return false;}
+      if(a&&!a.isStart&&!a.isEnd&&!a.isGap){
+        const across=a.axis==='u'?(a.side==='S'?dy===1:dy===-1):(a.side==='E'?dx===1:dx===-1);
+        if(across)return false;
+      }return true;
+    }
+    function edges(p,highway,visit){
+      if(!gridContact(p)&&!(highway&&legacyContains(...p,legacy.asphalt,true)))return;
+      const cx=Math.round(p[0]),cy=Math.round(p[1]);
+      for(let y=cy-1;y<=cy+1;y++)for(let x=cx-1;x<=cx+1;x++){
+        if(!eligible(x,y,highway))continue;
+        for(const b of getNeighbors(x,y)){
+          const nx=b.x,ny=b.y;if(!eligible(nx,ny,highway)||!legal(x,y,nx,ny))continue;
+          const dx=nx-x,dy=ny-y,len=Math.hypot(dx,dy);
+          for(const side of walk?[-1,1]:[1]){
+            const q=trafficEdge(x,y,dx,dy,walk,side),a={p:[q.x,q.y],dir:[dx/len,dy/len]};
+            if(Math.hypot(q.x-p[0],q.y-p[1])>(walk?1.35:1.10))continue;
+            visit(x,y,nx,ny,a,side);
+          }
+        }
+      }
+    }
+    for(const lane of lanes){
+      const fits=(a,b)=>walk||lane.g.roadType!=='double'||a.dir[0]*b.dir[0]+a.dir[1]*b.dir[1]>.25;
+      if((!lane.merge||lane.merge.incoming)&&!lane.s?.h0)edges(lane.centerStart,!!lane.s,(px,py,x,y,a,side)=>{
+        if(!fits(a,lane.start))return;
+        if(lane.s&&(!lanes237.matches(a,lane.start,lane.s)||!laneContact(...lane.start.p)))return;
+        const leg=curveTrafficJoin220(a,lane.start,lane.s?laneContact:onRoad,lane.s ? .82 : walk?1.15:1.10,walk);
+        if(leg)candidates.push({key:curveTrafficEdgeKey220(px,py,x,y),leg,lane,side,px,py,x,y});
+      });
+      if(!lane.merge?.incoming&&!lane.s?.h1)edges(lane.centerEnd,!!lane.s,(px,py,x,y,b,side)=>{
+        if(!fits(lane.end,b))return;
+        if(lane.s&&(!lanes237.matches(b,lane.end,lane.s)||!laneContact(...lane.end.p)))return;
+        const leg=curveTrafficJoin220(lane.end,b,lane.s?laneContact:onRoad,lane.s ? .82 : walk?1.15:1.10,walk);if(!leg)return;
+        const nexts=getNeighbors(x,y).filter(next=>eligible(next.x,next.y,!!lane.s)&&legal(x,y,next.x,next.y));
+        const onward=nexts.filter(next=>next.x!==px||next.y!==py);
+        for(const next of onward.length?onward:nexts){
+          lane.links.push({leg,grid:{px,py,tx:x,ty:y,nx:next.x,ny:next.y,...(walk?{side}: {})}});
+        }
+      });
+    }
+    curveTrafficReach220(lanes);
+    for(const a of candidates)if(a.lane.canExit){
+      if(!entry.has(a.key))entry.set(a.key,[]);
+      entry.get(a.key).push(a);
+    }
+    // Nearest valid connector first, rather than randomly taking a long
+    // cross-lane detour. The graph is rebuilt only on topology changes.
+    for(const list of entry.values())list.sort((a,b)=>a.leg.length-b.leg.length);
+    return curveTrafficCaches221[slot]={single,surface237:!!scope.surface,ref:state.curveRoads,rev:trafficRoadRevision38,grid:state.grid,lanes,entry,walk};
+  }
+  function curveTrafficSet220(v,graph,leg,after=null){
+    v._curve220={graph,leg,after};v.t=0;v.isUturn=false;
+    const q=leg.sample(0);v.tx=v.nx=Math.round(q.gx);v.ty=v.ny=Math.round(q.gy);
+  }
+  function curveTrafficEnter220(v,graph){
+    if(!graph)return false;
+    const links=(graph.entry.get(curveTrafficEdgeKey220(v.tx,v.ty,v.nx,v.ny))||[]).filter(a=>!graph.walk||a.side===(v.side<0?-1:1));
+    if(!links.length)return false;
+    const onward=getNeighbors(v.nx,v.ny).some(p=>p.x!==v.tx||p.y!==v.ty);
+    const active=(graph.walk?citizens:vehicles).some(e=>e._curve220?.graph===graph);
+    if(active&&onward&&Math.random()>.55)return false;
+    const a=links[0];
+    curveTrafficSet220(v,graph,a.leg,{lane:a.lane});return true;
+  }
+  function curveTrafficAdvance220(v,dt,slow,index,near){
+    const r=v._curve220,leg=r.leg;
+    const speed=(leg.highway||leg.s?.roadClass==='highway')&&!r.graph.walk?HIGHWAY_SPEED:1;
+    let t=Math.min(1,v.t+dt*v.spd*speed*slow/leg.length);
+    if(!r.graph.walk&&r.after?.grid&&(leg.sample(v.t).h??0)>-.25&&ROAD_CONTROL.enableVehicleStopAtRed){
+      const g=r.after.grid,axis=g.tx!==g.px?0:1;
+      if(rcHasSignal(g.tx,g.ty)&&!rcNoPower(g.tx,g.ty)&&rcPhase(g.tx,g.ty,axis)!==2&&v.t<=.82)t=Math.min(t,.82);
+    }
+    const a=leg.sample(v.t),b=leg.sample(t);
+    for(const o of near){
+      const p=index.pose(o);
+      if(Math.abs((b.h||0)-(p.h||0))>.52)continue;
+      if(lanes237.parallel(leg,o._curve220?.leg))continue;
+      if(lanes237.yieldTo(v,o,leg,t)){t=v.t;break;}
+      if(lanes237.yieldTo(o,v,o._curve220?.leg||{},o.t))continue;
+      const before=Math.hypot(a.gx-p.gx,a.gy-p.gy),after=Math.hypot(b.gx-p.gx,b.gy-p.gy),limit=v.isMoto&&o.isMoto?.12:.18;
+      if(after<limit&&after<before-1e-5){t=v.t;break;}
+    }
+    v._trafficMoving=t>v.t;v.t=t;
+    const q=leg.sample(t);v.tx=v.nx=Math.round(q.gx);v.ty=v.ny=Math.round(q.gy);
+    if(t<1)return;
+    if(leg.kind==='lane'){
+      const options=leg.links.filter(l=>l.grid||l.lane?.canExit),curves=options.filter(l=>l.lane&&l.lane.g!==leg.g);
+      const pool=curves.length&&Math.random()<.8?curves:options;
+      if(!pool.length){r.done=true;return;}
+      const link=pool[Math.floor(Math.random()*pool.length)];curveTrafficSet220(v,r.graph,link.leg,link);return;
+    }
+    if(r.after?.lane){curveTrafficSet220(v,r.graph,r.after.lane);return;}
+    if(r.after?.grid){
+      const g=r.after.grid;delete v._curve220;Object.assign(v,g);v.t=0;v.isUturn=false;return;
+    }
+    r.done=true;
+  }
+
+  function syncEntities(dt) {
+    const roads = getRoadTiles();
+    if (roads.length === 0 && !state.lanes237.length && !state.curveRoads?.length) {
+      citizens = [];
+      vehicles = [];
+      return;
+    }
+    const curveGraph220=curveTrafficGraph220(),walkGraph221=curveTrafficGraph220(true);
+    trafficPrune(citizens,walkGraph221); trafficPrune(vehicles,curveGraph220);
+    const street453=lanes237.walkRoutes453(),streetWalk=street453.routes;
+    const maxWalkers=Math.min(TRAFFIC_V7.maxPeople,Math.max(4,Math.ceil((roads.length+street453.roadLength)*.28),Math.floor(Math.sqrt(state.pop)*1.7)));
+    const streetTarget=streetWalk.length?Math.min(maxWalkers,Math.max(2,Math.round(maxWalkers*street453.roadLength/Math.max(1,roads.length+street453.roadLength)))):0;
+    let streetCount=citizens.filter(c=>c._street453).length;
+    while(streetCount>streetTarget){const i=citizens.findIndex(c=>c._street453);citizens.splice(i,1);streetCount--;}
+    while(streetCount<streetTarget){const route=streetWalk[streetCount%streetWalk.length];if(citizens.length>=maxWalkers){const i=citizens.findIndex(c=>!c._street453);if(i<0)break;citizens.splice(i,1);}
+      const c={_street453:{cache:street453,route,dist:Math.random()*route.length,dir:Math.random()<.5?1:-1},spd:.38+Math.random()*.20,phase:Math.random()*6.28,hairStyle:['short','nonla','cap','bun','ponytail'][streetCount%5],outfitStyle:streetCount%3===0?'shirt':'tee',topCol:TRAFFIC_V7.shirts[streetCount%5]};citizens.push(c);streetCount++;}
+    // V178: Noir adds 25% total vehicles, within the existing spawn/spacing and render LOD rules.
+    const noirDensity178=tyMode110?1.25:1;
+    const targetVehicles=Math.min(Math.round(TRAFFIC_V7.maxCars*noirDensity178),Math.max(roads.length>=2||state.lanes237.length?1:0,Math.ceil((roads.length+street453.roadLength)*.32),Math.floor(((state.pop*.16)+(state.counts.commercial||0)*.5+(state.counts.factory||0)*.7)*noirDensity178)));
+
+    while (roads.length && citizens.length < maxWalkers) {
+      // Spread walkers evenly across distinct road tiles (prefer least-occupied tiles)
+      const tileCounts = new Map();
+      for (const ec of citizens) {
+        const k = `${ec.tx},${ec.ty}`;
+        tileCounts.set(k, (tileCounts.get(k) || 0) + 1);
+      }
+      let minCnt = Infinity;
+      const candidates = [];
+      for (const r of roads) {
+        const cnt = tileCounts.get(`${r.x},${r.y}`) || 0;
+        if (cnt < minCnt) { minCnt = cnt; candidates.length = 0; candidates.push(r); }
+        else if (cnt === minCnt) candidates.push(r);
+      }
+      const rt = candidates[Math.floor(Math.random() * candidates.length)] || roads[Math.floor(Math.random() * roads.length)];
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const hairStyles = ['short', 'bob', 'ponytail', 'bun', 'nonla', 'cap'];
+      const hairCols = ['#3B2F2F', '#5A4032', '#7A543E'];
+      const outfitStyles = ['tee', 'dress', 'aodai', 'shirt'];
+      const topCols = ['#F4BFC4', '#B8D8EC', '#F6E2A3', '#CFE3C7', '#FFF8EC', '#F8C9B0'];
+      const botCols = ['#7B93A8', '#9BA88F', '#D4A5A5', '#E8D5B7'];
+      citizens.push({
+        tx: rt.x, ty: rt.y, nx: rt.x, ny: rt.y, t: 1,
+        spd: 0.42 + Math.random() * 0.25,
+        side, lastNx: 0.45, lastNy: 0.89,
+        phase: Math.random() * Math.PI * 2,
+        hairStyle: hairStyles[Math.floor(Math.random() * hairStyles.length)],
+        hairCol: hairCols[Math.floor(Math.random() * hairCols.length)],
+        outfitStyle: outfitStyles[Math.floor(Math.random() * outfitStyles.length)],
+        topCol: topCols[Math.floor(Math.random() * topCols.length)],
+        botCol: botCols[Math.floor(Math.random() * botCols.length)]
+      });
+    }
+    if (citizens.length > maxWalkers) citizens.length = maxWalkers;
+
+    lanes237.spawn(curveGraph220,targetVehicles);
+    const carRoads = roadList47.cars;
+    const maxAllowedVeh = carRoads.length > 0 ? targetVehicles : Math.min(targetVehicles, Math.max(0, Math.floor(roads.length * 0.6)));
+    while (vehicles.length < maxAllowedVeh) {
+      const spec = _pickVehicleSpec(carRoads.length > 0);
+      const poolRoads = spec.isMoto ? roads : carRoads;
+      const busy56=new Set();for(const v of vehicles){busy56.add(v.ty*MAP_SIZE+v.tx);busy56.add(v.ny*MAP_SIZE+v.nx);}
+      const vacant = poolRoads.filter(r => !busy56.has(r.y*MAP_SIZE+r.x));
+      if (!vacant.length) break;
+      const rt = vacant[Math.floor(Math.random() * vacant.length)];
+      let approach=null;
+      if(curveGraph220?.entry.size&&!vehicles.some(v=>v._curve220)){
+        const spots=new Set(vacant.map(r=>r.y*MAP_SIZE+r.x));
+        for(const list of curveGraph220.entry.values()){
+          const a=list[0];if(spots.has(a.py*MAP_SIZE+a.px)&&!busy56.has(a.y*MAP_SIZE+a.x)){approach=a;break;}
+        }
+      }
+      vehicles.push({
+        tx: approach?.px??rt.x, ty: approach?.py??rt.y, nx: approach?.x??rt.x, ny: approach?.y??rt.y,
+        px: approach?2*approach.px-approach.x:rt.x, py: approach?2*approach.py-approach.y:rt.y, t: approach?.x!==undefined?0:1,
+        spd: spec.spd,
+        isMoto: spec.isMoto,
+        kind: spec.vKind,
+        vKind: spec.vKind,
+        vColor: spec.vColor,
+        vVariant: spec.vVariant,
+        vShirt: spec.vShirt,
+        vHelmet: spec.vHelmet
+      });
+    }
+    if (vehicles.length > targetVehicles) vehicles.length = targetVehicles;
+
+    const trafficSlow = 1 - (state.metrics.traffic / 240);
+
+    for(let ci=citizens.length-1;ci>=0;ci--){
+      const c=citizens[ci];
+      if(c._street453){const w=c._street453;w.dist+=dt*c.spd*w.dir;if(w.dist>=w.route.length){w.dist=w.route.length;w.dir=-1;}else if(w.dist<=0){w.dist=0;w.dir=1;}c.phase+=dt*7;continue;}
+      if(lanes237.pedestrianBlocked(c,dt)){citizens.splice(ci,1);continue;}
+      if(c._curve220){c.phase+=dt*7;curveTrafficAdvance220(c,dt,state.weather==='rain'?.85:1,null,[]);continue;}
+      c.t += dt * c.spd * (state.weather === 'rain' ? 0.85 : 1) / trafficGetPath(c,true).length;
+      c.phase += dt * 7;
+      if (c.t >= 1) {
+        if(curveTrafficEnter220(c,walkGraph221))continue;
+        const curX = c.nx, curY = c.ny;
+        const nb = getNeighbors(curX, curY);
+        if (nb.length === 0) { c.t = 0; continue; }
+        const pick = nb[Math.floor(Math.random() * nb.length)];
+        c.px=c.tx; c.py=c.ty; c.tx = curX; c.ty = curY; c.nx = pick.x; c.ny = pick.y; c.t = 0;
+      }
+    }
+
+    const _dualFlow = (d) => {
+      if (d.axis === 'u') return d.side === 'S' ? [-1, 0] : [1, 0];
+      return d.side === 'E' ? [0, 1] : [0, -1];
+    };
+    const _dualOppOffset = (d) => {
+      if (d.axis === 'u') return d.side === 'S' ? [0, 1] : [0, -1];
+      return d.side === 'E' ? [1, 0] : [-1, 0];
+    };
+    const index56=vehicleIndex56(vehicles);
+    for (let vi = 0; vi < vehicles.length; vi++) {
+      const v = vehicles[vi],oldKey56=index56.key(v.tx,v.ty),near56=index56.near(v);
+      try {
+      if(v._curve220){curveTrafficAdvance220(v,dt,trafficSlow,index56,near56);continue;}
+      // Minimum following distance in the same lane so vehicles queue cleanly instead of stacking
+      let blocked = false;
+      for (const o of near56) {
+        if(o._curve220)continue;
+        if (o.tx === v.tx && o.ty === v.ty && o.nx === v.nx && o.ny === v.ny) {
+          const gap = o.t - v.t;
+          if (gap > 0 && gap < TRAFFIC_V7.gap) { blocked = true; break; }
+        } else if (o.tx === v.nx && o.ty === v.ny && o.t < 0.24 && v.t > 0.72) {
+          blocked = true; break;
+        }
+      }
+      const path = trafficGetPath(v,false);
+      const nextT = rcStopT(v,Math.min(1,v.t + (dt*v.spd*trafficSlow*(v.isUturn?.68:1))/path.length));
+      // Check physical proximity at intersections and across tile boundaries.
+      const now = trafficPose(v,false); const gx=now.gx,gy=now.gy;
+      const future=trafficPose(v,false,nextT); const fx=future.gx,fy=future.gy;
+      if(!blocked) for(const o of near56){
+        const op=index56.pose(o);if(Math.abs(op.h)>.52)continue;
+        const oldD=Math.hypot(gx-op.gx,gy-op.gy),newD=Math.hypot(fx-op.gx,fy-op.gy);
+        const limit=(v.isMoto&&o.isMoto)?.12:.18;
+        if(newD<limit&&newD<oldD-1e-5){blocked=true;break;}
+      }
+      v._trafficMoving=!blocked && nextT>v.t;
+      if(!blocked)v.t=nextT;
+      if (v.t >= 1) {
+        if(curveTrafficEnter220(v,curveGraph220))continue;
+        const curX = v.nx, curY = v.ny;
+        let nb = getNeighbors(curX, curY);
+        if (!v.isMoto) {
+          nb = nb.filter(p => !isAlleyLike(state.grid[p.y]?.[p.x]?.type));
+        }
+        if (nb.length === 0) { v.t = 0; v.isUturn = false; continue; }
+
+        const dCur = getDualRoadInfo(curX, curY);
+        if (dCur) {
+          const [fdx, fdy] = _dualFlow(dCur);
+          const [odx, ody] = _dualOppOffset(dCur);
+          // 1) Never cross median mid-segment; follow strict 1-way right-hand direction
+          const legal = nb.filter(p => {
+            const dx = p.x - curX, dy = p.y - curY;
+            if (dx === -fdx && dy === -fdy) return false; // forbid wrong-way
+            if (dx === odx && dy === ody && !dCur.isStart && !dCur.isEnd && !dCur.isGap) return false; // forbid crossing median
+            return true;
+          });
+          // Prefer straight forward along the dual-road lane (or turning off at an open side road)
+          const forward = legal.filter(p => (p.x - curX) === fdx && (p.y - curY) === fdy);
+          const nonUturn = legal.filter(p => !(p.x - curX === odx && p.y - curY === ody));
+          let pick = null;
+          let uturn = false;
+          if (forward.length > 0 && (Math.random() < 0.80 || nonUturn.length === forward.length)) {
+            pick = forward[0];
+          } else if (nonUturn.length > 0) {
+            pick = nonUturn[Math.floor(Math.random() * nonUturn.length)];
+          } else {
+            // Reached the open end of the dual road: smooth U-turn arc to opposite half!
+            const opp = nb.find(p => p.x === curX + odx && p.y === curY + ody);
+            if (opp && (dCur.isStart || dCur.isEnd || dCur.isGap)) { pick = opp; uturn = true; }
+          }
+          if (pick) {
+            v.px = v.tx; v.py = v.ty;
+            v.tx = curX; v.ty = curY; v.nx = pick.x; v.ny = pick.y;
+            v.t = 0; v.isUturn = uturn;
+            continue;
+          }
+          if(!dCur.isStart&&!dCur.isEnd&&!dCur.isGap){v.t=1;v._trafficMoving=false;continue;}
+        }
+        // Standard single road / intersection choice (never enter a dual road against its 1-way flow)
+        const filtered = nb.filter(p => {
+          const dp = getDualRoadInfo(p.x, p.y);
+          if (!dp) return true;
+          const [fdx, fdy] = _dualFlow(dp);
+          return !(p.x - curX === -fdx && p.y - curY === -fdy);
+        });
+        const basePool = filtered;
+        if(!basePool.length){v.t=1;v._trafficMoving=false;continue;}
+        const nonBack = basePool.filter(p => !(p.x === v.tx && p.y === v.ty));
+        const pool = nonBack.length > 0 ? nonBack : basePool;
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        v.px = v.tx; v.py = v.ty;
+        v.tx = curX; v.ty = curY; v.nx = pick.x; v.ny = pick.y;
+        v.t = 0; v.isUturn = false;
+      }
+      } finally {index56.moved(v,oldKey56);}
+    }
+  }
+

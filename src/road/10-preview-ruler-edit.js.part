@@ -1,0 +1,1027 @@
+    function localSources278(candidate){
+      const list=state.lanes237,cell=4;
+      const cells=(b,pad,visit)=>{
+        for(let x=Math.floor((b[0]-pad)/cell);x<=Math.floor((b[2]+pad)/cell);x++)
+          for(let y=Math.floor((b[1]-pad)/cell);y<=Math.floor((b[3]+pad)/cell);y++)visit(x+':'+y);
+      };
+      if(sourceBuckets278?.list!==list){
+        const index=new Map();
+        for(const e of list)cells(sourceBounds278(e),1,k=>{if(!index.has(k))index.set(k,[]);index.get(k).push(e);});
+        sourceBuckets278={list,index};
+      }
+      const near=new Set();
+      cells(sourceBounds278(candidate),5,k=>{for(const e of sourceBuckets278.index.get(k)||[])near.add(e);});
+      return [...near];
+    }
+    let loopMemo278=null;
+    function route247(a,b,previewOnly=false){
+      const start=performance.now();
+      try{
+        const originalChord=delta(a.p,b.p);
+        const through283=q=>{
+          if(!q.s||Math.abs(q.h-sourcePoint247(q.s,q.t).h)>1e-6)return false;
+          if(q.t>1e-5&&q.t<.99999)return true;
+          const incoming=state.lanes237.some(e=>e.h1===q.h&&close245(e.to,q.p)&&dot(endDir244(e),q.tangent)>.90);
+          const outgoing=state.lanes237.some(e=>e.h0===q.h&&close245(e.from,q.p)&&dot(startDir244(e),q.tangent)>.90);
+          return incoming&&outgoing;
+        };
+        const mouth=(q,side)=>side?add(q.p,normal(q.tangent),side*width(q.s)*(count(q.s)-1)/(2*count(q.s))):q.p;
+        const outSide=through283(a)?Math.sign(dot(originalChord,normal(a.tangent))):0,inSide=through283(b)?-Math.sign(dot(originalChord,normal(b.tangent))):0;
+        const physicalA=mouth(a,outSide),physicalB=mouth(b,inSide);
+        const chord=delta(physicalA,physicalB),length=norm(chord);
+        if(length<.08)return {error:'Hai điểm quá gần',a,b};
+        // Hover keys use quarter-tile XY, exact tier and source identity.
+        const key=[...a.p.map(v=>Math.round(v*4)),a.h,...b.p.map(v=>Math.round(v*4)),b.h,laneCount,autoRadius245].join(':');
+        if(previewOnly&&loopMemo278?.list===state.lanes237&&loopMemo278.a===a.s&&loopMemo278.b===b.s&&loopMemo278.key===key)
+          return loopMemo278.plan;
+        const finish=plan=>{
+          if(previewOnly)loopMemo278={list:state.lanes237,a:a.s,b:b.s,key,plan};
+          return plan;
+        };
+        const minRadius=Math.max(2.5,Math.min(3.5,2.5+(autoRadius245-1.5)/10.5),laneCount===2?1.5:1);
+        const forward=unit(chord);
+        const rotate=(d,v)=>[d[0]*Math.cos(v)-d[1]*Math.sin(v),d[0]*Math.sin(v)+d[1]*Math.cos(v)];
+        const angle=15*radians244;
+        const sideA=outSide,sideB=-inSide;
+        const ta=sideA?rotate(a.tangent,sideA*angle):a.tangent;
+        const tb=sideB?rotate(b.tangent,sideB*angle):b.tangent;
+        const choices=[];let gradeBlocked332=false;
+        // Choose a broad single G2 curve, never concatenate straight chords.
+        for(const f of [.18,.25,.34,.43,.55,.72,.95,1.2]){
+          for(const g of [f,f*.75,f*1.3]){
+            const u=Math.max(minRadius*.32,length*f),v=Math.max(minRadius*.32,length*g);
+            const cp=[[0,0],add([0,0],ta,u/2),add([0,0],ta,u),add(chord,tb,-v),add(chord,tb,-v/2),chord];
+            const arc242={axis:ta,origin:physicalA,lo:0,hi:1,turn:1,degrees:90,radius:minRadius,loop278:cp};
+            const e={from:physicalA,to:physicalB,h0:a.h,h1:b.h,laneCount,oneWay:true,roadClass:'highway',axis244:true,arc242};
+            if(outSide&&a.s)e.edgeFrom283={p:a.p,h:a.h,side:outSide};
+            if(inSide&&b.s)e.edgeTo283={p:b.p,h:b.h,side:inSide};
+            const p=loopProfile278(arc242);
+            if(!p.valid||p.minRadius<minRadius||!normalize([e]).length)continue;
+            if(grade246(e)>GRADE_WARN246+1e-9){gradeBlocked332=true;continue;}
+            choices.push({e,length:p.length});
+          }
+        }
+        choices.sort((x,y)=>x.length-y.length);
+        if(!choices.length)return finish({error:gradeBlocked332?'Độ dốc quá lớn · Cần kéo dài đoạn nối (ngưỡng '+(GRADE_WARN246*100).toFixed(0)+'%)':'Cần thêm chỗ để bo vòng',a,b});
+        // The hover path is geometry only. Exact collision validation is
+        // mandatory on tap before any saved road or history is mutated.
+        let error='Không đủ chỗ để nối';
+        for(const {e} of (previewOnly?choices.slice(0,1):choices.slice(0,5))){
+          const base=splitPoints247(previewOnly?localSources278(e):state.lanes237,[a,b]);
+          const list=base.concat(e);
+          const built283=build(list).lanes;
+          const bad=invalid(e,base,built283);
+          if(bad){error=bad;continue;}
+          const linked=built283.find(l=>l.source===e);
+          if(!linked||e.edgeFrom283&& !linked.a.edgeJoin283||e.edgeTo283&& !linked.b.edgeJoin283){error='Chọn sườn ngoài trên thân đường thông suốt';continue;}
+          const path277=new Path2D(),pts=ribbon274(e,Math.max(8,Math.ceil(spanLength246(e)/.20)));
+          path277.moveTo(...project(e.from,e.h0));
+          for(const q of pts)path277.lineTo(...project(q.p,q.h));
+          return finish({list,pieces:[e],a,b,path277});
+        }
+        return finish({error,a,b});
+      }finally{if(previewOnly)perfPrev278=performance.now()-start;}
+    }
+    function connectCandidate252(q){
+      const hit=closest247(q.s,q.p);return {...hit,h:quant248(hit.h)};
+    }
+    function connectTap247(world,chosen=null){
+      if(manualMerge301)return manualTarget301(world,chosen);
+      const start278=performance.now();try{
+      const hit=chosen?connectCandidate252(chosen):connectHit247(world);
+      if(!hit){toast('Chạm đầu hoặc thân cao tốc');return;}
+      if(!connectA247){connectA247=hit;connectPreview247=null;sync();return;}
+      const plan=route247(connectA247,hit);
+      connectPreview247=plan;
+      if(plan.error){sync();toast(plan.error);return;}
+      const before=state.lanes237;
+      const price=buildPrice354(plan.list);if(price==null)return;
+      stack.push({s:plan.pieces.at(-1),before,pen:connectA247,auto:true,after:plan.list,price});
+      pen={p:plan.pieces.at(-1).to,h:hit.h,tangent:endDir244(plan.pieces.at(-1))};
+      connectA247=connectPreview247=null;connectMode247=false;pendingSlope='flat';
+      commit(plan.list,stack.at(-1));toast('Đã nối đường');
+      }finally{perfPlace278=performance.now()-start278;}
+    }
+    function activeOutline252(ctx){
+      if(state.tool==='lane237'&&!connectMode247)return;
+      const q=picker252?.list[picker252.index]||(state.tool==='select'?edit:state.tool==='lane237'?pen:null);
+      let source=state.tool==='select'?selected:state.tool==='lane237'?(connectMode247?picker252?.list[picker252.index]?.s||connectA247?.s:pen?.s):null;
+      if(picker252?.list[picker252.index]?.s)source=picker252.list[picker252.index].s;
+      if(!picker252&&state.tool==='erase')return;
+      if(!source&&q?.curve&&state.curveRoads.includes(q.curve)){
+        const item=curveTopology215().items.find(it=>it.c===q.curve);
+        if(item)curvePoly215(ctx,curveRibbon215(item.g,-item.g.outer,item.g.outer),SIDEWALK_ELEV+q.h*rise,'rgba(255,224,120,.14)','#ffe37a');
+      }
+      if(!source||!state.lanes237.includes(source))return;
+      if(routeOutline252?.list!==state.lanes237||routeOutline252.source!==source)routeOutline252={list:state.lanes237,source,lanes:network().lanes.filter(l=>l.source===source)};
+      ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+      const paths=routeOutline252.paths??=routeOutline252.lanes.map(l=>{
+        const r=width(l.s)/2+.03,fill=new Path2D(),edge=new Path2D();
+        const sides=[-r,r].map(k=>l.pts.map(q=>project(section(l,q,k),q.h)));
+        for(const side of sides)side.forEach((p,i)=>i?edge.lineTo(...p):edge.moveTo(...p));
+        sides[0].concat(sides[1].reverse()).forEach((p,i)=>i?fill.lineTo(...p):fill.moveTo(...p));
+        fill.closePath();return {fill,edge};
+      });
+      ctx.fillStyle='rgba(255,221,110,.12)';ctx.strokeStyle='rgba(255,227,122,.65)';ctx.lineWidth=1.3/state.cam.zoom;
+      for(const p of paths){ctx.fill(p.fill);ctx.stroke(p.edge);}
+      ctx.restore();
+    }
+    // V316: length is measured on the real arc; guides are never collision candidates.
+    function sampleArc316(s){
+      const n=Math.max(24,Math.min(96,Math.ceil(spanLength246(s)/.16)));
+      return Array.from({length:n+1},(_,i)=>sourcePoint247(s,i/n));
+    }
+    function flipArc316(which){
+      if(!pen||connectMode247)return;
+      const axis=aimDirection349();if(!exitDirection())pen.tangent=axis.slice();
+      if(edgeEnabled354&&pen.edge354)release366();
+      if(lastTurnDir305===null||straight309(axis,unit(step(lastTurnDir305)))){
+        let best=-Infinity;
+        for(const i of [1,3,5,7]){
+          const score=dot(normal(axis),unit(step(i)));
+          if(score>best){best=score;lastTurnDir305=i;}
+        }
+      }
+      if(which==='axis')axisFlip316*=-1;else arcFlip316*=-1;
+      preTurnDir305=null;arcMemo281=ghostMemo305=feedbackMemo311=null;
+      rejectedArc310=null;previewUntil305=Infinity;sliderDirty311=true;dirty313=true;
+      flipButtons316();
+    }
+    function flipButtons316(){
+      if(!hud)return;
+      for(const b of hud.querySelectorAll('[data-flip316]')){
+        const axis=b.dataset.flip316==='axis';
+        b.disabled=!pen||connectMode247;
+        b.setAttribute('aria-pressed',String((axis?axisFlip316:arcFlip316)<0));
+        b.textContent=axis?'⇄':arcFlip316<0?'↻':'↺';
+      }
+    }
+
+
+    // V349: transient aiming only. No save-schema fields and no per-frame ray queries.
+    let aim349=null,elevation349=null;
+    function getTierColor(h){
+      const e=.005;
+      if(h< -e)return '#a855f7';
+      if(h<=e)return '#f8fafc';
+      if(h<1-e)return '#2dd4bf';
+      if(h<=1+e)return '#38bdf8';
+      if(h<2-e)return '#facc15';
+      if(h<=2+e)return '#f97316';
+      if(h<3-e)return '#fb7185';
+      return '#e879f9';
+    }
+    function aimDirection349(){return exitDirection()||unit(step(lastTurnDir305??1));}
+    function clearAim349(){aim349=null;elevation349=null;}
+    function rayHits349(origin,run,edges=false,tap357=false,ignore359=null,nearSources=null){
+      const limit=14,far=add(origin,run,limit),near=origin;
+      const query={from:near,to:far,h0:0,h1:0,laneCount:2},bounds=sourceBounds278(query),net=network(),seen=new Set(),hits=[];
+      const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
+      let road357=null,pier357=null;
+      function offer357(source,lane,center,pier=false){
+        if(!center||(!lid340&&center.h<=ROOF340)||!Number.isFinite(center.h))return;
+        const hit={source,lane,center,h:center.h,pier357:pier};
+        if(pier){if(!pier357||center.t<pier357.center.t)pier357=hit;}
+        else if(!road357||center.t<road357.center.t)road357=hit;
+      }
+      function near357(q,r){
+        const v=delta(origin,q.p),t=dot(v,run);
+        return t>.045&&t<=limit&&Math.abs(cross(v,run))<=r?{t,p:q.p,h:q.h}:null;
+      }
+      function hitEdge(a,b,ha,hb){
+        const v=delta(a,b),w=delta(origin,a),d=cross(run,v);
+        if(Math.abs(d)<1e-9)return null;
+        const t=cross(w,v)/d,k=cross(w,run)/d;
+        if(k< -1e-7||k>1.0000001||t<.01||t>limit)return null;
+        return {t,p:add(origin,run,t),h:ha+(hb-ha)*clamp247(k)};
+      }
+      for(const source of nearSources||localSources278(query)){
+        const b=sourceBounds278(source),pad=width(source)/2+1;
+        if(b[0]-pad>bounds[2]||b[1]-pad>bounds[3]||b[2]+pad<bounds[0]||b[3]+pad<bounds[1])continue;
+        for(const l of net.bySource296.get(source)||[]){
+          if(seen.has(l))continue;seen.add(l);
+          if(!lid340&&Math.max(l.s.h0,l.s.h1)<=ROOF340)continue;
+          if(ignore359&&(source===ignore359||l.source===ignore359))continue;
+          if(!tap357&&(l.source===pen?.s||source===pen?.s||pen?.source251===laneKey250(source)))continue;
+          if(tap357){
+            for(const q of l.pillars||[])offer357(source,l,near357(q,.38),true);
+            for(const q of [l.pts[0],l.pts.at(-1)])if(q)offer357(source,l,near357(q,.24));
+          }
+          for(let i=1;i<l.pts.length;i++){
+            const a=l.pts[i-1],b=l.pts[i],center=hitEdge(a.p,b.p,a.h,b.h);
+            if(edges){
+              const n=normal(unit(delta(a.p,b.p))),half=width(l.s)/2;
+              for(const side of [-half,0,half]){
+                const hit=side?hitEdge(add(a.p,n,side),add(b.p,n,side),a.h,b.h):center;
+                if(hit&&hit.t<=2.200001)hits.push({source,lane:l,center:hit,h:hit.h});
+              }
+              continue;
+            }
+            if(tap357){
+              if(center)offer357(source,l,center);
+              else {
+                const n=normal(unit(delta(a.p,b.p))),half=width(l.s)/2;
+                for(const k of [-half,half])offer357(source,l,hitEdge(add(a.p,n,k),add(b.p,n,k),a.h,b.h));
+              }
+              continue;
+            }
+            if(!center||(!lid340&&center.h<=ROOF340))continue;
+            if(!hits.length||center.t<hits[0].center.t)hits[0]={source,lane:l,center,h:center.h};
+          }
+        }
+      }
+      if(tap357){const hit=pier357&&(!road357||pier357.center.t<=road357.center.t+.8)?pier357:road357;return hit?[hit]:[];}
+      return edges?hits.sort((a,b)=>a.center.t-b.center.t):hits;
+    }
+    function updateAim349(g){
+      if(!pen||connectMode247||activeDraft.p2?.pairEnd514){aim349=null;return;}
+      if(g?.trim?.ray354){aim349={list:state.lanes237,hits:[g.trim.ray354]};return;}
+      if(g?.crossing&&!g.trim){
+        const {target:source,q}=g.crossing;
+        aim349={list:state.lanes237,hits:[{source,h:q.h,center:q}]};return;
+      }
+      const origin=g?.end?.p||pen.p,run=unit(g?.end?.tangent||aimDirection349().map(v=>v*axisFlip316));
+      const key=[...origin,...run,...pen.p,pen.h,lid340,laneCount].join(':');
+      if(aim349?.list===state.lanes237&&aim349.key===key)return;
+      aim349={list:state.lanes237,key,hits:rayHits349(origin,run,false,true,pen.s||pen.edge354?.s)};
+    }
+    function selectedAim349(){return aim349?.list===state.lanes237?aim349.hits[0]||null:null;}
+    function syncAimChip349(){
+      const chip=hud.querySelector('[data-apply349]'),hit=selectedAim349();
+      chip.hidden=!hit;
+      if(!hit)return;
+      const text='Ngắm '+fmt(hit.h);
+      chip.title='Cao độ tuyến được tia ngắm phát hiện; chạm để áp dụng';
+      if(chip.textContent!==text){
+        chip.textContent=text;
+        chip.style.color=chip.style.borderColor=getTierColor(hit.h);
+      }
+    }
+    function applyAimHeight349(){
+      if(activeDraft.p2?.pairEnd514)return toast('Cao độ đầu nối đã khóa · kéo P2 ra để chỉnh');
+      const hit=selectedAim349();if(!hit||!pen)return;
+      const g=activeDraft.shape||(draft353?cleanGhost348:null);
+      if(g?.stroke?.arc242?.accel299)return toast('Đoạn nhập làn khóa cao độ · chỉnh điểm nối trước');
+      if(g?.stroke&&!activeDraft.three)gradeDraft477(g,hit.h);
+      draft353=true;elevation349={pen,h:hit.h,source:hit.source};
+      pendingSlope=hit.h>pen.h+.005?'up':hit.h<pen.h-.005?'down':'flat';
+      arcMemo281=ghostMemo305=feedbackMemo311=null;rejectedArc310=null;matchTrim314=null;
+      previewUntil305=Infinity;sync();
+    }
+    function dot349(ctx,p,color,u,r=3.3,ready=false){
+      ctx.beginPath();ctx.arc(p[0],p[1],r*u,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+      ctx.strokeStyle=ready?'#f8fafc':'#0f172a';ctx.lineWidth=(ready?1.7:1.25)*u;ctx.stroke();
+    }
+
+    // V484: elevation-only ruler. No horizontal distance overlay.
+    let ruler481=1;
+    function paintMeasure481(ctx,g,u){
+      if(!ruler481||cityView173||!Number.isFinite(u)||u<=0)return;
+      const s=g?.stroke,q=s?sourcePoint247(s,1):(g?.end||activeDraft.p2||pen);
+      if(!q?.p||!Number.isFinite(q.h))return;
+      const h=q.h,p=project(q.p,h),base=project(q.p,0),detail=ruler481===2;
+      const x=18*u,top=add(p,[1,0],x),foot=add(base,[1,0],x);
+      const line=(a,b)=>{ctx.moveTo(...a);ctx.lineTo(...b);};
+      const tier=v=>'T'+(Math.abs(v)<.005?0:v).toFixed(2);
+      const label=(a,t)=>{const w=ctx.measureText(t).width+10*u;ctx.fillStyle='#172b35';ctx.beginPath();ctx.roundRect(a[0],a[1]-8*u,w,16*u,4*u);ctx.fill();ctx.fillStyle='#eafff7';ctx.fillText(t,a[0]+5*u,a[1]);};
+      ctx.save();ctx.globalAlpha=1;ctx.setLineDash([]);ctx.lineCap='round';ctx.lineJoin='round';ctx.font='bold '+10*u+'px system-ui';ctx.textAlign='left';ctx.textBaseline='middle';
+      // World-space plumb line, offset sideways so the road end handle remains draggable.
+      ctx.beginPath();line(p,top);line(base,foot);line(top,foot);
+      line(add(top,[-1,0],5*u),add(top,[1,0],5*u));
+      line(add(foot,[-1,0],5*u),add(foot,[1,0],5*u));
+      ctx.strokeStyle='#172b35';ctx.lineWidth=3*u;ctx.stroke();ctx.strokeStyle='#ffda8a';ctx.lineWidth=1.3*u;ctx.stroke();
+      const lo=Math.min(0,h),hi=Math.max(0,h),unitPx=Math.abs(project(q.p,1)[1]-base[1])/u;
+      const inc=unitPx>=24?.25:unitPx>=12?.5:unitPx>=6?1:2;
+      ctx.beginPath();
+      for(let z=Math.ceil(lo/inc)*inc;z<=hi+1e-7;z+=inc){
+        if(Math.abs(z-h)<1e-7||Math.abs(z)<1e-7)continue;
+        const v=add(project(q.p,z),[1,0],x),major=Math.abs(z-Math.round(z))<1e-7;
+        line(add(v,[-1,0],(major?5:3)*u),add(v,[1,0],(major?5:3)*u));
+      }
+      ctx.strokeStyle='#ffda8a';ctx.lineWidth=1*u;ctx.stroke();
+      // Show actual elevation, not the quarter-tier-rounded HUD value.
+      const labelY=h>=0?Math.max(top[1]+10*u,(top[1]+foot[1])/2):top[1]+10*u;
+      label([top[0]+9*u,labelY],tier(h));
+      if(detail&&Math.abs(top[1]-foot[1])>=32*u){
+        label([foot[0]+9*u,foot[1]+9*u],'T0.00');
+        for(let z=Math.ceil(lo);z<=hi;z++){
+          if(z===0||Math.abs(z-h)<.15)continue;
+          const v=project(q.p,z);if(Math.abs(v[1]-labelY)<18*u||Math.abs(v[1]-foot[1])<18*u||unitPx<18)continue;
+          ctx.fillStyle='#fff0cf';ctx.fillText('T'+z,top[0]+9*u,v[1]);
+        }
+      }
+      ctx.restore();
+    }
+    let cleanGhost348=null;
+    function ghost(ctx,night,live368=false){
+      if(activeDraft.layer&&!live368&&state.tool==='lane237')return;
+      if(!state.undergroundView&&!activeDraft.layer&&!activeDraft.drag)paintRuler365(ctx);
+      if(!state.undergroundView&&!reshape356)activeOutline252(ctx);
+      if(state.undergroundView)return;
+      if(state.tool==='select'&&edit?.s&&!menu.hidden){
+        paintLocalGrid360(ctx,reshape356?.g?.end||edit);
+        if(mirror370){const u=1/state.cam.zoom;
+          if(mirror370.gs){for(const g of mirror370.gs)paintArc310(ctx,g,u);dot349(ctx,project(mirror370.I,0),'#fff',u,5,true);}
+          return;}
+        if(reshape356){const r=reshape356,u=1/state.cam.zoom;paintLoop365(ctx,r,u);paintDiameter371(ctx,r.g?.stroke,false,r.plan?.chain||null);if(r.swipe&&r.drag?.points.length){ctx.save();ctx.strokeStyle='#22d3ee88';ctx.lineWidth=6*u;ctx.lineCap='round';ctx.beginPath();r.drag.points.forEach((p,i)=>{const q=project(p,r.drag.h);if(i)ctx.lineTo(...q);else ctx.moveTo(...q);});ctx.stroke();ctx.restore();}return;}
+        const q=edit.target351;
+        drawGaugeWorld303(ctx,edit,q&&{center:q});
+        paintDiameter371(ctx,edit.s);
+        return;
+      }
+      if(state.tool!=='lane237'||!pen)return;
+      if(activeDraft.three){if(!activeDraft.layer||live368)paintTap355(ctx,true);paintMeasure481(ctx,activeDraft.shape,1/state.cam.zoom);return;}
+      paintLocalGrid360(ctx,activeDraft.shape&&!activeDraft.imported?activeDraft.shape.end:cleanGhost348?.end||pen);
+      if(activeDraft.shape&&!activeDraft.imported){
+        paintTap355(ctx,false);paintAim359(ctx,activeDraft.shape.end,activeDraft.shape.end.tangent,selectedAim349(),activeDraft.shape.stroke);paintMeasure481(ctx,activeDraft.shape,1/state.cam.zoom);paintPadHandles476(ctx,1/state.cam.zoom);return;
+      }
+      if(connectMode247){
+        if(connectPreview247?.path277){ctx.save();ctx.globalAlpha=.65;ctx.strokeStyle='#79e69b';ctx.lineWidth=1/state.cam.zoom;ctx.stroke(connectPreview247.path277);ctx.restore();}
+        paintPadHandles476(ctx,1/state.cam.zoom);
+        return;
+      }
+      const u=1/state.cam.zoom;
+      if(cleanGhost348?.edge354){
+        const e=cleanGhost348.edge354;
+        ctx.save();ctx.lineJoin='round';ctx.strokeStyle='#081421';ctx.lineWidth=3*u;ctx.stroke(e.path);
+        ctx.strokeStyle='#22d3ee';ctx.lineWidth=1.5*u;ctx.stroke(e.path);dot349(ctx,e.start,'#22d3ee',u);ctx.restore();
+      }
+      if(cleanGhost348){
+        if(!cleanGhost348.covered354)paintArc310(ctx,cleanGhost348,u,true);
+        paintDiameter371(ctx,cleanGhost348.stroke,true);
+        paintMeasure481(ctx,cleanGhost348,u);
+      }
+      else if(preview?.list===state.lanes237&&preview.l){ctx.save();ctx.globalAlpha=.54;for(const part of preview.pieces||[preview.l])draw(ctx,part,night,'surface');ctx.restore();}
+      if(!cleanGhost348)paintMeasure481(ctx,preview?.l?.source?{stroke:preview.l.source}:null,u);
+      paintAim359(ctx,cleanGhost348?.end||pen,cleanGhost348?.end?.tangent||unit(aimDirection349().map(v=>v*axisFlip316)),selectedAim349(),cleanGhost348?.stroke);
+      if(pen.tangent){
+        const a=project(pen.p,pen.h),v=unit(delta(a,project(add(pen.p,pen.tangent,axisFlip316),pen.h)));
+        const tip=add(a,v,17*u),neck=add(a,v,12*u),n=normal(v);
+        ctx.save();dot349(ctx,a,'#ff861c',u);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...tip);
+        ctx.moveTo(...add(neck,n,3*u));ctx.lineTo(...tip);ctx.lineTo(...add(neck,n,-3*u));
+        ctx.lineJoin='round';ctx.strokeStyle='#142331';ctx.lineWidth=3*u;ctx.stroke();
+        ctx.strokeStyle='#ffbf4a';ctx.lineWidth=1.5*u;ctx.stroke();ctx.restore();
+      }
+      paintPadHandles476(ctx,u);
+    }
+
+    function podium(ctx,x,y,cell,sz){
+      const h=cell.base243*rise;
+      const {dx,dy}=curbOffset227(cell,x,y);
+      const base=[[-.5,-.5],[sz.w-.5,-.5],[sz.w-.5,sz.h-.5],[-.5,sz.h-.5]].map(([i,j])=>gridToIso(x+i+dx,y+j+dy));
+      for(const i of [1,2,0]){
+        ctx.beginPath();
+        const path=i?[base[i],base[i+1]]:base;
+        for(const p of path)ctx.lineTo(p.x,p.y-h);
+        if(i)for(const p of path.reverse())ctx.lineTo(p.x,p.y);
+        ctx.closePath();ctx.fillStyle=['#d8d6c7','#acafa8','#939a99'][i];ctx.fill();
+        ctx.lineWidth=.7;ctx.strokeStyle='#485157';ctx.stroke();
+      }
+      ctx.translate(0,-h);
+    }
+    function gridHeight(x,y){
+      const i=Math.floor(x),j=Math.floor(y);
+      const value=(u,v)=>{
+        const c=state.grid[v]?.[u];return c?.base243&&isRoadType(c.type)?c.base243:0;
+      };
+      const smooth=t=>t*t*(3-2*t),u=smooth(x-i),v=smooth(y-j);
+      return (1-v)*((1-u)*value(i,j)+u*value(i+1,j))+v*((1-u)*value(i,j+1)+u*value(i+1,j+1));
+    }
+    function legacyDeck(ctx,night,visible){
+      if(state.undergroundView)return;
+      for(const {x,y} of getRoadTiles()){
+        const cell=state.grid[y][x];if(!cell?.base243||!visible(...project([x,y],cell.base243)))continue;
+        ctx.save();
+        podium(ctx,x,y,cell,{w:1,h:1});
+        drawIsoTile(ctx,x,y,cell,0,night);ctx.restore();
+        for(const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1]]){
+          const neighbor=state.grid[y+dy]?.[x+dx];
+          if(!neighbor||!isRoadType(neighbor.type)||(neighbor.base243||0)>=cell.base243)continue;
+          const side=k=>Array.from({length:21},(_,i)=>{
+            const t=i/20,a=x+t*dx,b=y+t*dy;
+            return project([a-dy*k,b+dx*k],gridHeight(a,b));
+          });
+          const w=twoLaneAsphaltWidth()/2;
+          ctx.beginPath();
+          for(const p of side(w).concat(side(-w).reverse()))ctx.lineTo(...p);
+          ctx.closePath();ctx.fillStyle=tyMode110?noirRoadFill116('road'):state.colorMode?asphalt184(night):'#e0e0d8';ctx.fill();
+        }
+      }
+      for(const {g,c} of curveTopology215().items)if(c.base243){
+        ctx.save();
+        ctx.translate(0,-rise*c.base243);curvePaint215(ctx,g,night);ctx.restore();
+      }
+    }
+    let reshape356=null,mirror370=null;
+    // Point symmetry in map coordinates, not projected screen coordinates.
+    // Refuse unsupported geometry or any non-exact transformed source.
+    function mirrorSource370(s,I){
+      const p=q=>[2*I[0]-q[0],2*I[1]-q[1]],v=q=>[-q[0],-q[1]];
+      const z={from:p(s.from),to:p(s.to),h0:s.h0,h1:s.h1,laneCount:count(s),oneWay:!isStreet411(s),roadClass:isStreet411(s)?s.roadClass:'highway',float355:true,exactHeight287:true};
+      for(const k of ['follow266','isOffsetCurve','axis244','grade355'])if(s[k]!==undefined)z[k]=s[k];
+      if(s.arc242){
+        const a=s.arc242;if(a.accel299||a.edgeRows354)return null;
+        const b=z.arc242={...a};
+        if(a.center)b.center=p(a.center);
+        if(a.origin)b.origin=p(a.origin);
+        if(a.axis)b.axis=v(a.axis);
+        if(a.loop278)b.loop278=a.loop278.map(v);
+        if(!validArc(z))return null;
+      }
+      for(let i=0;i<=24;i++){
+        const a=sourcePoint247(s,i/24),b=sourcePoint247(z,i/24);
+        if(dist(p(a.p),b.p)>1e-5||Math.abs(a.h-b.h)>1e-5||dot(v(a.tangent),b.tangent)<.9999)return null;
+      }
+      return z;
+    }
+    function mirrorUI370(){
+      if(!menu)return;
+      const box=menu.querySelector('[data-mirrorpanel370]');
+      if(!box)return;
+      box.style.display=mirror370?'flex':'none';
+      if(mirror370){
+        box.querySelector('span').textContent=mirror370.gs?'Bản sao · '+mirror370.gs.length+' đốt · kiểm tra khi xây':'Chạm tâm nút giao T0.0 · '+mirror370.chain.length+' đốt';
+        box.querySelector('[data-mirrorbuild370]').disabled=!mirror370.gs;
+      }
+      dirty313=true;
+    }
+    function startMirror370(){
+      if(!edit?.s?.arc242||reshape356)return toast('Chọn thân cung cong trước');
+      mirror370={list:state.lanes237,chain:chain365(edit.s,state.lanes237).chain,gs:null,I:null};
+      mirrorUI370();layout252();
+    }
+    function placeMirror370(world){
+      const m=mirror370;if(!m)return;
+      if(m.list!==state.lanes237){mirror370=null;mirrorUI370();return toast('Đường đã thay đổi');}
+      const I=ground355(world,0).p.map(v=>Math.round(v*4)/4);
+      const zs=m.chain.map(s=>mirrorSource370(s,I));
+      if(zs.some(z=>!z)){m.gs=null;mirrorUI370();return toast('Có đốt chưa hỗ trợ sao đối xứng chính xác');}
+      if(zs.some(z=>shapeRows356(z).some(q=>!isInBounds(...q.p.map(Math.round))))){m.gs=null;mirrorUI370();return toast('Bản sao ngoài bản đồ');}
+      m.I=I;m.gs=zs.map(stroke=>{const rows=shapeRows356(stroke);return {stroke,rows,end:rows.at(-1),feedback:{color:'#22d3ee',text:''}};});
+      mirrorUI370();
+    }
+    function buildMirror370(){
+      const m=mirror370;if(!m?.gs||m.list!==state.lanes237)return toast('Chưa có bản sao hợp lệ');
+      const zs=m.gs.map(g=>g.stroke),list=[...m.list,...zs],built=build(list).lanes;
+      for(const z of zs){
+        const err=invalid(z,list.filter(e=>e!==z),built);
+        if(err)return toast(err);
+        if(roadObstacle348(z))return toast('Bản sao vướng công trình');
+      }
+      const price=buildPrice354(list);if(price==null)return;
+      mirror370=null;mirrorUI370();commit(list,null,false,null,price);reset();
+    }
+
+    // v365: transactional resize of a continuous directed loop.
+    function chain365(seed,list){
+      const at=new Map(),key=(s,end)=>{
+        const e=end?s.edgeTo283:s.edgeFrom283,h=end?s.h1:s.h0,p=end?s.to:s.from;
+        return node(e?.h===h&&Array.isArray(e.p)?e.p:p,h);
+      };
+      for(const s of list)for(const end of [false,true]){
+        const k=key(s,end);if(!at.has(k))at.set(k,[]);at.get(k).push({s,end});
+      }
+      const chain=[seed],seen=new Set(chain);
+      if(seed.arc242)for(const end of [false,true]){
+        for(let i=0;i<list.length;i++){
+          const s=end?chain.at(-1):chain[0],arms=at.get(key(s,end))||[];
+          if(arms.length!==2)break;
+          const q=arms.find(a=>a.s!==s);
+          if(!q||q.end===end||seen.has(q.s)||!q.s.arc242||
+            dist(end?s.to:s.from,end?q.s.from:q.s.to)>1e-5||
+            dot(end?endDir244(s):startDir244(s),end?startDir244(q.s):endDir244(q.s))<=.92)break;
+          seen.add(q.s);if(end)chain.push(q.s);else chain.unshift(q.s);
+        }
+      }
+      return {chain,seen,at,key};
+    }
+    function fit365(points){
+      const O=points.reduce((a,p)=>add(a,p,1/points.length),[0,0]);
+      let xx=0,xy=0,yy=0,bx=0,by=0;
+      for(const p of points){const [x,y]=delta(O,p),b=(x*x+y*y)/2;xx+=x*x;xy+=x*y;yy+=y*y;bx+=x*b;by+=y*b;}
+      const det=xx*yy-xy*xy;if(det<1e-9)return null;
+      const center=add(O,[(bx*yy-by*xy)/det,(by*xx-bx*xy)/det],1);
+      const R=points.reduce((a,p)=>a+dist(center,p)/points.length,0);
+      return Number.isFinite(R)&&R>=.1&&R<=30?{center,R}:null;
+    }
+
+    // v371: read-only diameter ruler for the whole connected curved chain.
+    let diameterMemo371=null;
+    function diameterFit371(seed,list,draft=false,explicit=null){
+      if(!seed?.arc242)return null;
+      if(diameterMemo371?.seed===seed&&diameterMemo371.list===list&&diameterMemo371.draft===draft&&diameterMemo371.explicit===explicit)return diameterMemo371.value;
+      const chain=explicit||chain365(seed,draft&&!list.includes(seed)?[...list,seed]:list).chain;
+      const rows=chain.flatMap((part,i)=>shapeRows356(part).slice(i?1:0));
+      const points=rows.map(q=>q.p);
+      let value=null;
+      if(points.length>=3){
+        const first=chain[0],a=first.arc242;
+        const exact=circle354(first)&&chain.every(part=>circle354(part)&&dist(part.arc242.center,a.center)<1e-5&&Math.abs(dist(part.from,part.arc242.center)-dist(first.from,a.center))<1e-5);
+        const fit=exact?{center:a.center,R:dist(first.from,a.center)}:fit365(points);
+        if(fit&&Number.isFinite(fit.R)&&fit.R>.05){
+          const error=Math.max(...points.map(p=>Math.abs(dist(fit.center,p)-fit.R)));
+          let sweep=0,last=null;
+          for(const p of points){
+            const v=delta(fit.center,p),angle=Math.atan2(v[1],v[0]);
+            if(last!==null)sweep+=Math.atan2(Math.sin(angle-last),Math.cos(angle-last));
+            last=angle;
+          }
+          if(Math.abs(sweep)>.15){
+            const h=rows.reduce((sum,q)=>sum+q.h,0)/rows.length;
+            value={center:fit.center,R:fit.R,h,approx:!exact&&error>Math.max(.005,fit.R*.005)};
+          }
+        }
+      }
+      diameterMemo371={seed,list,draft,explicit,value};return value;
+    }
+    function paintDiameter371(ctx,seed,draft=false,explicit=null){
+      const m=diameterFit371(seed,state.lanes237,draft,explicit);
+      if(!m)return;
+      const u=1/state.cam.zoom,v=[Math.SQRT1_2,-Math.SQRT1_2];
+      const A=project(add(m.center,v,-m.R),m.h),B=project(add(m.center,v,m.R),m.h),C=project(m.center,m.h);
+      const n=normal(unit(delta(A,B))),tick=5*u,label=(m.approx?'D ≈ ':'D = ')+(2*m.R).toFixed(2)+' ô';
+      ctx.save();ctx.globalAlpha=1;ctx.lineCap='round';ctx.lineJoin='round';
+      ctx.beginPath();ctx.moveTo(...A);ctx.lineTo(...B);
+      for(const p of [A,B]){ctx.moveTo(...add(p,n,-tick));ctx.lineTo(...add(p,n,tick));}
+      ctx.strokeStyle='rgba(30,20,35,.85)';ctx.lineWidth=3.5*u;ctx.stroke();
+      ctx.strokeStyle='#f472b6';ctx.lineWidth=1.6*u;ctx.stroke();
+      ctx.beginPath();ctx.arc(C[0],C[1],2.5*u,0,Math.PI*2);ctx.fillStyle='#f9a8d4';ctx.fill();
+      ctx.font='bold '+11*u+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+      const w=ctx.measureText(label).width+12*u;
+      ctx.fillStyle='rgba(30,20,35,.92)';ctx.beginPath();ctx.roundRect(C[0]-w/2,C[1]-25*u,w,18*u,5*u);ctx.fill();
+      ctx.fillStyle='#fbcfe8';ctx.fillText(label,C[0],C[1]-16*u);ctx.restore();
+    }
+    function mouth365(r,end){
+      const s=end?r.chain.at(-1):r.chain[0],p=end?s.to:s.from,h=end?s.h1:s.h0;
+      const edge=end?s.edgeTo283:s.edgeFrom283,anchor=edge?.h===h&&Array.isArray(edge.p)?edge.p:p;
+      const dir=end?endDir244(s):startDir244(s),arms=(r.at.get(r.key(s,end))||[]).filter(a=>!r.seen.has(a.s));
+      if(!arms.length)return {p,h,anchor,dir,arms,free:!edge,slide:false};
+      // Only move a straight level station, not another ramp or junction.
+      const straight=arms.filter(a=>!a.s.arc242&&!a.s.edgeFrom283&&!a.s.edgeTo283&&
+        a.s.h0===h&&a.s.h1===h&&dist(a.end?a.s.to:a.s.from,anchor)<1e-5);
+      let axis=straight.length?heading(straight[0].s):dir;if(dot(axis,dir)<0)axis=axis.map(v=>-v);
+      const slide=straight.length===arms.length&&dot(axis,dir)>.92&&straight.every(a=>Math.abs(dot(heading(a.s),axis))>.99999);
+      return {p,h,anchor,dir:slide?axis:dir,arms,free:false,slide};
+    }
+    function initLoop365(seed,list){
+      if(!seed.arc242)return null;
+      const r=chain365(seed,list),rows=r.chain.map(shapeRows356),lengths=r.chain.map(spanLength246);
+      const total=lengths.reduce((a,b)=>a+b,0),fit=fit365(rows.flatMap((a,i)=>a.slice(i?1:0).map(q=>q.p)));
+      if(!fit||total<.15)return null;
+      let d=0;const times=lengths.map(L=>{const a=d/total;d+=L;return [a,d/total];});
+      Object.assign(r,{rows,lengths,total,times,...fit,baseR:fit.R,radius:fit.R,round:false});
+      r.mouths=[mouth365(r,false),mouth365(r,true)];
+      const [a,b]=r.mouths;r.closed=r.key(r.chain[0],false)===r.key(r.chain.at(-1),true)&&!a.arms.length&&!b.arms.length;
+      let sweep=0,last=null;
+      for(const q of rows.flatMap((a,i)=>a.slice(i?1:0))){
+        const v=delta(fit.center,q.p),angle=Math.atan2(v[1],v[0]);
+        if(last!==null)sweep+=Math.atan2(Math.sin(angle-last),Math.cos(angle-last));else r.angle=angle;
+        last=angle;
+      }
+      r.sweep=sweep;
+      r.exactCircle=r.chain.every(s=>circle354(s)&&dist(s.arc242.center,fit.center)<.005&&s.arc242.turn===Math.sign(sweep));
+      return Math.abs(sweep)>.15?r:null;
+    }
+    function loopGeometry365(r,R,round=false,heights=null){
+      R=Math.max(1.05,Math.min(12,R));const scale=R/r.baseR,[a,b]=r.mouths;
+      const h=heights||[a.h,b.h],cross=(v,w)=>v[0]*w[1]-v[1]*w[0];
+      let pivot=r.center;
+      // For intersecting tangent roads, similarity about their intersection
+      // preserves both tangencies and an exactly circular loop.
+      if(!r.closed&&a.slide&&b.slide){
+        const det=cross(a.dir,b.dir);
+        if(Math.abs(det)>.05){const I=add(a.p,a.dir,cross(delta(a.p,b.p),b.dir)/det);if(dist(I,r.center)<r.baseR*12)pivot=I;}
+      }else if(!r.closed&&(a.slide||b.slide)){
+        const m=a.slide?a:b;pivot=add(m.p,m.dir,dot(delta(m.p,r.center),m.dir));
+      }
+      const scaled=p=>add(pivot,delta(pivot,p),scale),C=scaled(r.center),refit=round&&!r.exactCircle;
+      const source=(t,q)=>refit?add(C,[Math.cos(r.angle+r.sweep*t),Math.sin(r.angle+r.sweep*t)],R):scaled(q.p);
+      const ends=[source(0,r.rows[0][0]),source(1,r.rows.at(-1).at(-1))];
+      const moves=new Map(),nextEdges=[null,null],targets=[],corrections=[];
+      for(let k=0;k<2;k++){
+        const m=r.mouths[k],wanted=scaled(m.p),shift=r.closed||m.free?delta(m.p,wanted):
+          m.slide?add([0,0],m.dir,dot(delta(m.p,wanted),m.dir)):[0,0];
+        const target=add(m.p,shift,1);targets.push(target);
+        if(!r.closed&&m.slide&&norm(shift)>1e-8)for(const arm of m.arms){
+          const s=arm.s,z=moves.get(s)||{...s},key=arm.end?'to':'from';z[key]=add(m.anchor,shift,1);moves.set(s,z);
+        }
+        const s=k?r.chain.at(-1):r.chain[0],edge=k?s.edgeTo283:s.edgeFrom283;
+        if(edge)nextEdges[k]={...edge,p:add(m.anchor,shift,1)};
+        const v0=refit?add([0,0],[-Math.sin(r.angle+r.sweep*k),Math.cos(r.angle+r.sweep*k)],R*r.sweep):
+          add([0,0],k?r.rows.at(-1).at(-1).tangent:r.rows[0][0].tangent,r.total*scale);
+        const dir=(!r.closed&&!m.free)?m.dir:unit(v0);
+        corrections.push({pos:delta(ends[k],target),vel:delta(v0,add([0,0],dir,norm(v0))),dir});
+      }
+      for(const [s,z] of moves)if(dist(z.from,z.to)<.08||dist(z.from,z.to)>12.000001||
+        dot(heading(s),heading(z))<.99999||!normalize([z]).length)return null;
+      const blend=Math.min(.42,Math.max(.20,1.2/Math.max(1,r.total*scale)));
+      function point(t,q){
+        let p=source(t,q);
+        for(let k=0;k<2;k++){
+          const u=(k?1-t:t)/blend;if(u>=1)continue;
+          const f=(1-u)*(1-u),c=corrections[k];
+          p=add(add(p,c.pos,f*(1+2*u)),c.vel,(k?-1:1)*blend*u*f);
+        }
+        return p;
+      }
+      const flat=[],cuts=[];
+      for(let i=0;i<r.chain.length;i++){
+        const [lo,hi]=r.times[i],arr=r.rows[i];if(!i)flat.push({p:targets[0],t:0});
+        const start=flat.length-1;
+        for(let j=1;j<arr.length;j++){const t=lo+(hi-lo)*j/(arr.length-1);flat.push({p:i===r.chain.length-1&&j===arr.length-1?targets[1]:point(t,arr[j]),t});}
+        cuts.push([start,flat.length-1]);
+      }
+      let L=0;
+      for(let i=0;i<flat.length;i++){
+        const q=flat[i];if(i)L+=dist(flat[i-1].p,q.p);q.d=L;
+        if(i&&dist(flat[i-1].p,q.p)<1e-5)return null;
+        q.dir=i===0?corrections[0].dir:i===flat.length-1?corrections[1].dir:unit(delta(flat[i-1].p,flat[i+1].p));
+      }
+      if(r.closed){const d=unit(add(flat[0].dir,flat.at(-1).dir,1));flat[0].dir=flat.at(-1).dir=d;}
+      for(let i=1;i<flat.length;i++)if(dot(flat[i-1].dir,flat[i].dir)<.70)return null;
+      if(!(L>.1))return null;
+      for(const q of flat)q.h=h[0]+(h[1]-h[0])*easeGrade297(q.d/L);
+      flat[0].h=h[0];flat.at(-1).h=h[1];
+      const pure=!refit&&corrections.every(c=>norm(c.pos)<1e-7&&norm(c.vel)<1e-7);
+      const chain=r.chain.map((s,i)=>{
+        const [start,end]=cuts[i],rows=flat.slice(start,end+1).map(({p,h,dir})=>({p,h,dir})),first=rows[0],last=rows.at(-1);
+        let arc242={axis:first.dir,lo:0,hi:1,edgeRows354:rows};
+        if(s.arc242.taperLength352)arc242.taperLength352=s.arc242.taperLength352*scale;
+        if(pure&&circle354(s)&&r.exactCircle){
+          const arc={...s.arc242,center:scaled(s.arc242.center),grade297:[flat[start].d/L,flat[end].d/L]};
+          delete arc.edgeLift354;delete arc.ease294;
+          const q={...s,from:first.p,to:last.p,h0:first.h,h1:last.h,arc242:arc,float355:true};
+          if(validArc(q))arc242=arc;
+        }
+        const z={...s,from:first.p,to:last.p,h0:first.h,h1:last.h,arc242,float355:true,exactHeight287:true};delete z.grade355;
+        if(!i&&nextEdges[0])z.edgeFrom283=nextEdges[0];
+        if(i===r.chain.length-1&&nextEdges[1])z.edgeTo283=nextEdges[1];
+        return z;
+      });
+      if(chain.some(s=>!normalize([s]).length||shapeRows356(s).some(q=>!isInBounds(...q.p.map(Math.round)))))return null;
+      r.chain.forEach((s,i)=>moves.set(s,chain[i]));
+      return {chain,moves,R,round,heights:h,center:C};
+    }
+    function loopPreview365(r,plan){
+      r.plan=plan;r.loop.radius=plan.R;r.loop.round=plan.round;r.loop.heights=plan.heights;
+      r.current=plan.chain[r.loop.chain.indexOf(r.original)];
+      r.gs=plan.chain.map(s=>{const rows=shapeRows356(s);return {stroke:s,rows,end:rows.at(-1),feedback:{color:'#22d3ee',text:''}};});
+      r.g=r.gs[r.loop.chain.indexOf(r.original)];reshapeUI356();return true;
+    }
+    function scaleLoop365(d,absolute=false,round=null){
+      const r=reshape356;if(!r?.loop)return false;
+      const R=Math.max(1.05,Math.min(12,absolute?d:r.loop.radius+d));
+      if(!absolute&&Math.abs(R-r.loop.radius)<1e-8)return false;
+      const p=loopGeometry365(r.loop,R,round??r.loop.round,r.loop.heights);
+      return p?loopPreview365(r,p):false;
+    }
+    function paintLoop365(ctx,r,u){
+      for(const g of r.gs||[r.g]){
+        paintArc310(ctx,g,u);const outline=g.paint349?.outline;
+        if(outline){ctx.save();ctx.strokeStyle='#99f6e4';ctx.globalAlpha=.85;ctx.lineWidth=1.4*u;ctx.stroke(outline);ctx.restore();}
+      }
+    }
+
+    function shapeRows356(s){return Array.from({length:65},(_,i)=>sourcePoint247(s,i/64));}
+    function cubic356(s,c1,c2){
+      const v=delta(s.from,s.to),A=delta(s.from,c1),B=delta(s.from,c2);
+      const cp=[[0,0],mix([0,0],A,.6),add(add([0,0],A,.6),B,.3),add(add(add([0,0],A,.3),B,.6),v,.1),mix(B,v,.4),v];
+      const arc={axis:unit(A),origin:s.from,lo:0,hi:1,turn:1,degrees:90,radius:1,loop278:cp,grade297:[0,1],tap355:true};
+      if(!loopProfile278(arc).valid)return null;
+      const z={...s,arc242:arc,float355:true,exactHeight287:true};delete z.grade355;return z;
+    }
+    function pull356(s,t,F,ends){
+      t=Math.max(.18,Math.min(.82,t));const u=1-t,A=s.from,B=s.to;
+      const Q=F.map((v,i)=>(v-u*u*A[i]-t*t*B[i])/(2*u*t));
+      let C=mix(A,Q,2/3),D=mix(B,Q,2/3);
+      const d0=ends[0],d1=ends[1];
+      if(d0&&d1){
+        const x=3*u*u*t,y=3*u*t*t,v=delta(add(A,delta(A,B),t*t*(3-2*t)),F),k=dot(normal(d0),d1);
+        if(Math.abs(k)>.01){const a=dot(normal(v),d1)/(x*k),b=-dot(normal(d0),v)/(y*k);
+          if(a>0&&b>0&&a<dist(A,B)*3&&b<dist(A,B)*3){C=add(A,d0,a);D=add(B,d1,-b);}}
+        const L=dist(A,B);
+        C=add(A,d0,Math.max(.05,Math.min(L*3,dot(delta(A,C),d0))));
+        D=add(B,d1,-Math.max(.05,Math.min(L*3,dot(delta(D,B),d1))));
+      }else{
+        if(d0)C=add(A,d0,Math.max(.05,dot(delta(A,C),d0)));
+        if(d1)D=add(B,d1,-Math.max(.05,dot(delta(D,B),d1)));
+      }
+      return cubic356(s,C,D);
+    }
+    function reshapeEnds356(s){
+      const hit=(p,h,atStart)=>{
+        const list=state.lanes237.filter(e=>e!==s&&(atStart?dist(e.to,p)<1e-5&&Math.abs(e.h1-h)<1e-5:dist(e.from,p)<1e-5&&Math.abs(e.h0-h)<1e-5));
+        return list.length===1?(atStart?endDir244(list[0]):startDir244(list[0])):null;
+      };
+      return [hit(s.from,s.h0,true),hit(s.to,s.h1,false)];
+    }
+    function setShape356(s){
+      const r=reshape356;if(!r||!s)return false;
+      const rows=shapeRows356(s);if(rows.some(q=>!isInBounds(...q.p.map(Math.round))))return false;
+      if(s!==r.original){
+        const half=width(s)/2+.045;
+        for(let i=1;i<rows.length;i++){
+          const a=rows[i-1],b=rows[i],ds=dist(a.p,b.p);
+          if(ds<1e-6||dot(a.tangent,b.tangent)<0||dist(a.tangent,b.tangent)*half>ds*.9)return false;
+        }
+      }
+      r.current=s;r.g={stroke:s,rows,end:rows.at(-1),feedback:{color:'#22d3ee',text:''}};
+      dirty313=true;return true;
+    }
+    function reshapeRound356(){
+      const r=reshape356;if(!r)return;
+      if(r.loop){scaleLoop365(r.loop.radius,true,true);return;}
+      const s=r.current,L=dist(s.from,s.to),d0=r.ends[0]||startDir244(s),d1=r.ends[1]||endDir244(s);
+      const angle=Math.acos(Math.max(-1,Math.min(1,dot(d0,d1)))),arm=angle<.01?L/3:Math.min(L,4/3*(L/(2*Math.sin(angle/2)))*Math.tan(angle/4));
+      if(setShape356(cubic356(s,add(s.from,d0,arm),add(s.to,d1,-arm))))navigator.vibrate?.(10);
+    }
+    function rdp356(points,eps){
+      if(points.length<=2)return points;
+      const a=points[0],b=points.at(-1),v=delta(a,b);let best=0,index=0;
+      for(let i=1;i<points.length-1;i++){const d=dist(points[i],add(a,v,clamp247(dot(delta(a,points[i]),v)/(dot(v,v)||1))));if(d>best){best=d;index=i;}}
+      return best>eps?rdp356(points.slice(0,index+1),eps).slice(0,-1).concat(rdp356(points.slice(index),eps)):[a,b];
+    }
+    function swipeFit356(s,points,ends){
+      const path=rdp356(points,.035);if(path.length<3)return null;
+      const A=s.from,B=s.to;
+      if(dist(path[0],B)<dist(path[0],A))path.reverse();
+      path[0]=A;path[path.length-1]=B;
+      let total=0;const ds=path.map((p,i)=>i?(total+=dist(path[i-1],p)):0);
+      if(total<.05||total>Math.max(4,spanLength246(s)*3))return null;
+      let aa=0,ab=0,bb=0,X=[0,0],Y=[0,0];
+      for(let i=1;i<path.length-1;i++){
+        const t=ds[i]/total,u=1-t,a=3*u*u*t,b=3*u*t*t,p=delta(add(add([0,0],A,u*u*u),B,t*t*t),path[i]);
+        aa+=a*a;ab+=a*b;bb+=b*b;X=add(X,p,a);Y=add(Y,p,b);
+      }
+      const k=aa*bb-ab*ab;if(Math.abs(k)<1e-8)return pull356(s,.5,path[Math.floor(path.length/2)],ends);
+      let C=X.map((x,i)=>(x*bb-Y[i]*ab)/k),D=Y.map((y,i)=>(y*aa-X[i]*ab)/k);
+      if(ends[0])C=add(A,ends[0],Math.max(.05,dot(delta(A,C),ends[0])));
+      if(ends[1])D=add(B,ends[1],-Math.max(.05,dot(delta(D,B),ends[1])));
+      return cubic356(s,C,D);
+    }
+    function reshapeUI356(){
+      if(!menu)return;const r=reshape356;menu.classList.toggle('reshape356',!!r);
+      if(r){const out=menu.querySelector('output');out.style.color='';out.textContent=r.loop?'Bo nắn · R≈'+r.loop.radius.toFixed(2)+' ô':'Bo nắn · Chạm đường kéo';menu.querySelector('[data-style356]').textContent=r.loop?'Kéo uốn':r.swipe?'Vuốt vẽ':'Kéo uốn';for(const b of menu.querySelectorAll('[data-radius365]'))b.disabled=!r.loop;}
+      else if(edit)info();dirty313=true;
+    }
+    function beginShape356(){
+      if(!edit?.s)return;const s=edit.s;
+      reshape356={original:s,current:s,list:state.lanes237,ends:reshapeEnds356(s),swipe:false,drag:null};
+      const r=reshape356;r.loop=initLoop365(s,r.list);
+      if(r.loop){r.gs=r.loop.chain.map(z=>{const rows=shapeRows356(z);return {stroke:z,rows,end:rows.at(-1),feedback:{color:'#22d3ee',text:''}};});r.g=r.gs[r.loop.chain.indexOf(s)];}
+      else setShape356(s);reshapeUI356();
+    }
+    function finishShape356(){
+      const r=reshape356;if(!r)return;
+      if(r.list!==state.lanes237){reshape356=null;reset();return toast('Đường đã thay đổi');}
+      if(r.loop){
+        if(!r.plan)saveArc365(r.loop.chain);
+        if(r.plan){
+          const list=r.list.map(e=>r.plan.moves.get(e)||e),built=build(list).lanes;
+          for(const [old,z] of r.plan.moves){
+            const parts=list.filter(e=>e!==z),error=invalid(z,parts,built);
+            if(error)return toast(error);
+            if(roadObstacle348(z))return toast('Vướng công trình');
+          }
+          selected=edit.s=r.current;commit(list);saveArc365(r.plan?.chain||[r.current]);
+        }
+        reset();dirty313=true;return;
+      }
+      if(r.current!==r.original){
+        const list=r.list.map(e=>e===r.original?r.current:e),parts=list.filter(e=>e!==r.current);
+        const error=invalid(r.current,parts,build(list).lanes);if(error)return toast(error);
+        if(roadObstacle348(r.current))return toast('Vướng công trình');
+        selected=edit.s=r.current;commit(list);saveArc365(r.plan?.chain||[r.current]);
+      }
+      reset();dirty313=true;
+    }
+    function shapeHeight356(d){
+      const r=reshape356;if(!r)return;
+      if(r.loop){const prev=r.loop.heights||r.loop.mouths.map(m=>m.h),h=prev.map((v,i)=>r.loop.mouths[i].free?quant248(v+d):v);if(r.loop.closed)h[1]=h[0];if(h.every((v,i)=>v===prev[i]))return;const p=loopGeometry365(r.loop,r.loop.radius,r.loop.round,h);if(p)loopPreview365(r,p);return;}
+      const s=r.current,linked=(p,h)=>r.list.some(e=>e!==r.original&&((dist(e.from,p)<1e-5&&Math.abs(e.h0-h)<1e-5)||(dist(e.to,p)<1e-5&&Math.abs(e.h1-h)<1e-5)));
+      const h0=linked(s.from,s.h0)?s.h0:quant248(s.h0+d),h1=linked(s.to,s.h1)?s.h1:quant248(s.h1+d);
+      if(h0===s.h0&&h1===s.h1)return toast('Hai đầu đang nối · chỉnh cao độ ngoài Bo nắn');
+      setShape356({...s,h0,h1,float355:true});
+    }
+    function shapeHit356(s,w){
+      const f=[w.x,w.y],n=64;let best=Infinity,t=.5;
+      for(let i=0;i<=n;i++){const q=sourcePoint247(s,i/n),d=dist(project(q.p,q.h),f)*state.cam.zoom;if(d<best){best=d;t=i/n;}}
+      return {t,d:best};
+    }
+    function bindShape356(){
+      canvas.addEventListener('pointerdown',e=>{
+        const r=reshape356;if(!r||state.tool!=='select')return;
+        if(activePointers.size){r.drag=null;return;}
+        const w=screenToWorld(e.clientX,e.clientY),chain=r.plan?.chain||r.loop?.chain||[r.current];let s=r.current,hit={d:Infinity,t:.5};for(const z of chain){const q=shapeHit356(z,w);if(q.d<hit.d){hit=q;s=z;}}
+        if((r.loop||!r.swipe)&&hit.d>40)return;
+        const t=Math.max(.18,Math.min(.82,hit.t)),q=sourcePoint247(s,t),p=ground355(w,q.h).p;
+        r.drag={id:e.pointerId,t,base:s,points:[],x:e.clientX,y:e.clientY,h:q.h,moved:false,radius:r.loop?.radius,radial:r.loop?unit(delta(r.plan?.center||r.loop.center,q.p)):null,startP:p};
+        e.preventDefault();
+      },true);
+      function move(e){
+        const r=reshape356,d=r?.drag;if(!d||d.id!==e.pointerId||activePointers.size>1)return;
+        e.stopImmediatePropagation();e.preventDefault();
+        if(e.type==='pointercancel'||e.type==='lostpointercapture'){if(d.raf)cancelAnimationFrame(d.raf);r.drag=null;activePointers.delete(e.pointerId);dirty313=true;return;}
+        if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>3)d.moved=true;
+        const w=screenToWorld(e.clientX,e.clientY),p=ground355(w,d.h).p;
+        if(d.moved){
+          if(r.loop){const R=d.radius+dot(delta(d.startP,p),d.radial);d.pendingR=R;if(!d.raf)d.raf=requestAnimationFrame(()=>{d.raf=0;if(reshape356===r&&r.drag===d&&d.pendingR!=null){scaleLoop365(d.pendingR,true);d.pendingR=null;}});}
+          else if(r.swipe){if(!d.points.length||dist(d.points.at(-1),p)>.025)d.points.push(p);if(d.points.length>300)d.points.splice(1,1);}
+          else setShape356(pull356(d.base,d.t,p,r.ends));
+        }
+        if(e.type==='pointerup'){
+          if(d.raf)cancelAnimationFrame(d.raf);if(r.loop&&d.moved&&d.pendingR!=null)scaleLoop365(d.pendingR,true);
+          else if(!r.loop&&r.swipe&&d.moved)setShape356(swipeFit356(d.base,d.points,r.ends));
+          r.drag=null;activePointers.delete(e.pointerId);dirty313=true;
+        }
+      }
+      for(const type of ['pointermove','pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,move,true);
+    }
+    function info(){
+      edit.target351=edit.s?target303(edit):null;
+      const type=edit.s?('Cao tốc '+(network().lanes.some(l=>l.source===edit.s&&l.group)?2*count(edit.s):count(edit.s))+' làn'):edit.curve||isRoadType(edit.cell?.type)?'Đường':'Bệ';
+      const steep=!!edit.s&&state.lanes237.some(s=>grade246(s)>GRADE_WARN246+1e-9&&(s===edit.s||[s.from,s.to].some(p=>dist(p,edit.p)<1e-5)));
+      const out=menu.querySelector('output');
+      const arc=!edit.end&&circle354(edit.s);
+      menu.querySelector('[data-mirrorstart370]').hidden=!edit.s?.arc242;menu.querySelector('[data-copy355]').hidden=!arc;menu.querySelector('[data-shape356]').disabled=!edit.s;
+      out.textContent=type+' · '+fmt(edit.h)+(steep?' · ⚠ Dốc':'');
+      out.style.color=steep?'#ffb879':'';
+      for(const button of menu.querySelectorAll('[data-dh]')){const d=Number(button.dataset.dh);button.disabled=edit.h+d<MIN_ELEVATION||edit.h+d>MAX_ELEVATION;}
+      menu.querySelector('[data-continue352]').disabled=(!edit.s&&!edit.curve&&!isRoadType(edit.cell?.type))||(!lid340&&edit.h<=ROOF340);
+      menu.querySelector('[data-selectedjoin348]').disabled=!edit.s;
+      menu.querySelector('[data-widen509]').hidden=!widenCandidate509(edit.s);
+      menu.querySelector('[data-remove348]').disabled=!selected;
+    }
+    function adjust(h,exact303=false){
+      if(h<MIN_ELEVATION||h>MAX_ELEVATION)return toast('Cao độ từ T-1.5 đến T6');
+      const pickedHeight=edit.h;
+      h=exact303?h:quant248(h);const shift=edit.s&&!edit.end&&!exact303?snapH(h-pickedHeight,.25):h-pickedHeight;
+      if(edit.s){
+        if(!state.lanes237.includes(edit.s))return reset();
+        const s=edit.s,changes=new Map();
+        for(const k of ['from','to']){
+          if(edit.end&&edit.end!==k)continue;
+          const old=k==='from'?s.h0:s.h1,next=edit.end?h:exact303?old+shift:quant248(old+shift);
+          if(next<MIN_ELEVATION||next>MAX_ELEVATION)return toast('Cao độ từ T-1.5 đến T6');
+          changes.set(node(s[k],old),next);
+        }
+        // A paired carriageway may run in the opposite direction.
+        // Apply the same lift at the matching cross section, including cut spans.
+        for(const lane of network().lanes){
+          if(lane.source!==s||!lane.mate)continue;
+          const mate=lane.mate.source;
+          for(const [p,old] of [[mate.from,mate.h0],[mate.to,mate.h1]]){
+            const t=dot(delta(s.from,p),heading(s))/dist(s.from,s.to);
+            if(edit.end?Math.abs(t-(edit.end==='from'?0:1))>.001:t<-.001||t>1.001)continue;
+            changes.set(node(p,old),exact303?old+shift:quant248(old+shift));
+          }
+        }
+        let list=state.lanes237.map(l=>{
+          const h0=changes.get(node(l.from,l.h0))??l.h0,h1=changes.get(node(l.to,l.h1))??l.h1;
+          return h0===l.h0&&h1===l.h1?l:{...l,h0,h1,...(exact303?{exactHeight287:true}:{})};
+        });
+        // A paired deck must not silently separate vertically at a cut span.
+        // If a partial edit cannot retain its common grade, leave both unchanged.
+        const oldList=state.lanes237;
+        const checked255=new Set();
+        for(const lane of network().lanes){
+          if(!lane.mate)continue;
+          const i=oldList.indexOf(lane.source),j=oldList.indexOf(lane.mate.source);
+          if(i<0||j<0||(list[i]===oldList[i]&&list[j]===oldList[j]))continue;
+          const key=[i,j].sort((a,b)=>a-b).join(':');
+          if(checked255.has(key))continue;checked255.add(key);
+          const pair=parallelSpan255(list[i],list[j]);
+          if(pair&&pair.maxGap>.025)return toast('Cầu đôi cần cùng cao độ · Chọn nút chung để chỉnh');
+        }
+        const built255=build(list).lanes;
+        for(let i=0;i<list.length;i++)if(list[i]!==oldList[i]){const bad=invalid(list[i],list.filter((_,j)=>i!==j),built255);if(bad)return toast(bad);}
+        selected=edit.s=list[oldList.indexOf(s)];
+        commit(list);
+        const actual=closest247(selected,edit.p);
+        edit.p=actual.p;edit.h=actual.h;edit.t=actual.t;
+        clearPicker252();info();return;
+      }else{
+        pushUndoSnapshot();
+        if(edit.cell)edit.cell.base243=h;
+        else{
+          const old=edit.curve;edit.curve={...old,base243:h};
+          state.curveRoads=state.curveRoads.map(c=>c===old?edit.curve:c);
+        }
+        shadowCityRevision39++;markRoadYardDirty();layer65.key='';saveGame();
+      }
+      edit.h=h;info();
+    }
+    function editor(hit){
+      edit=hit;selected=hit.s;
+      if(selected){
+        for(const k of ['from','to'])if(dist(hit.p,selected[k])<.14){
+          edit.end=k;edit.p=selected[k];edit.h=k==='from'?selected.h0:selected.h1;
+        }
+      }
+      menu.hidden=false;info();layout252();
+    }
+    function tap(world){
+      if(rangePick380){if(state.tool==='select'&&!state.undergroundView)return rangeTap380(world);endRange380();}
+      if(state.undergroundView){clearPicker252();return false;}
+      if(state.tool==='lane237'){
+        if(activeDraft.three){tapPoint355(world);return true;}
+        if(manualMerge301){manualTarget301(world);return true;}
+        if(connectMode247){
+          const hits=pick(world,false,true);
+          if(hits[0]?.s)Object.assign(hits[0],guide365(world,hits[0]));
+          const list=headHits276(world,hits.filter(q=>q.s));
+          if(!choose252(world,'connect',list))connectTap247(world,list[0]);
+          return true;
+        }
+        if(pairMode370&&pen?.pairTail404&&!edgeEnabled354){
+          const target=magnetEnd514(world,activeDraft.p2?.freeH479??pen.h);
+          if(target){
+            const a=activeDraft;a.p2=target;a.height=target.h;
+            a.p1={p:mix(pen.p,target.p,.5),h:(pen.h+target.h)/2};
+            a.straight=true;a.perfectArc358=null;a.radiusMatch365=false;a.preferCircle358=false;
+            buildTap355();previewUntil305=Infinity;sync();return true;
+          }
+        }
+        if(!pickPin381(world)&&!tapPair405(world))chooseAnchor353(world);
+        return true;
+      }
+      if(state.tool!=='select')return false;
+      if(mirror370){placeMirror370(world);return true;}
+      if(reshape356)return true;
+      const hit=pick(world);
+      const list=preferExit296(world,pick(world,false,true));
+      if(choose252(world,'select',list))return true;
+      return selectHit252(list[0]||hit);
+    }
+    function selectHit252(hit){
+      selected=edit=null;menu.hidden=true;
+      if(!hit)return false;
+      if(hit.cell){
+        if(tyMode110&&!hit.h)return false;
+        const [tx,ty]=hit.p;state.selectedTile={tx,ty};openInspector(tx,ty);
+        return true;
+      }
+      closeInspector();editor(hit);return true;
+    }
+    function reset(){
+      if(streetMode411){edgeEnabled354=streetPrevEdge411;streetMode411=false;}streetClass418='street';
+      if(rangePick380)endRange380();
+      ruler365=lock365=null;activeDraft.radiusMatch365=false;
+      reshape356=null;mirror370=null;mirrorUI370();if(menu)menu.classList.remove('reshape356');
+      clearHandles355();activeDraft.height=0;
+      if(activeDraft.three){
+        activeDraft.three=false;hud.classList.remove('three355');
+        for(const b of hud.querySelectorAll('[data-mode355]'))b.setAttribute('aria-pressed',String(b.dataset.mode355==='pad'));
+      }
+      draft353=false;cycle353=null;pendingMergeTarget=null;arcFlip316=axisFlip316=1;cleanGhost348=null;clearAim349();
+      clearPicker252();
+      matchTrim314=null;preTurnDir305=lastTurnDir305=null;sliderActive305=false;sliderDirty311=sliderRadiusDirty311=false;feedbackMemo311=null;previewUntil305=0;ghostMemo305=targetMemo305=sourceMemo306=null;
+      edit=null;ghostTurn=0;pen=null;pendingSlope='flat';dir=null;laneCount=2;pairMode370=0;setLength309(DPAD_NORMAL300);stack=[];selected=null;
+      connectMode247=false;manualMerge301=null;connectA247=connectPreview247=null;
+      if(menu)menu.hidden=true;
+      sync();
+    }
+    let ordinaryPreview278=null;
+    // Existing game RAF consumes one dirty bit; input never rebuilds HUD or network.
+    let sliderDirty311=false,sliderRadiusDirty311=false,syncPending348=false;
+    function queueSync348(){syncPending348=true;dirty313=true;}
+    let hoverGuide365;
+    function serviceSlider311(){
+      hoverGuide365?.();
+      const drag=activeDraft.drag;
+      if(drag?.dragDirty){
+        const p=drag.pendingDragPt;drag.dragDirty=false;drag.pendingDragPt=null;
+        if(p)dragPoint367(drag,p);
+        return dragFrame355();
+      }
+      const pending=syncPending348;syncPending348=false;
+      if(!sliderDirty311){if(pending)sync();return pending;}
+      sliderDirty311=false;
+      if(sliderRadiusDirty311){autoRadius245=radius301();dir=null;ghostTurn=0;sliderRadiusDirty311=false;}
+      arcMemo281=ghostMemo305=null;rejectedArc310=null;previewUntil305=Infinity;
+      if(!sliderActive305)feedbackMemo311=null;sync();
+      return true;
+    }
+    // V477: grade is a vertical edit, never a new horizontal draft.
+    function gradeDraft477(g,h1){
+      const a=activeDraft,old=g.stroke,L=spanLength246(old);
+      if(old.arc242?.accel299)return false; // this specialized merge owns its height profile
+      const stroke={...old,h1,exactHeight287:true,float355:true};
+      if(Math.abs(old.h1-h1)>1e-8)delete stroke.edgeTo283;
+      const n=Math.max(48,Math.min(800,Math.ceil(L/.15)));
+      const rows=Array.from({length:n+1},(_,i)=>sourcePoint247(stroke,i/n));
+      const mid=sourcePoint247(stroke,.5);
+      const prev=a.p1;
+      a.p1={p:(prev?.p||mid.p).slice(),h:prev?closest247(stroke,prev.p).h:mid.h};
+      a.p2=Math.abs(old.h1-h1)<=1e-8?{...a.p2,p:old.to.slice(),h:h1}:{p:old.to.slice(),h:h1};
+      if(!a.p2.edge354&&g.parallel356){const dock=dockPlans354.get(old);if(dock?.last){a.p2.edge354=dock.last;a.p2.lift366=h1-edgePoint356(dock.last).h;}}
+      a.height=h1;a.straight=!stroke.arc242;
+      a.shape={stroke,rows,end:rows.at(-1),warn:grade246(stroke)>GRADE_WARN246,feedback:{text:'Giữ hình đường',color:'#8bffb0'}};
+      if(g.parallel356){
+        Object.assign(a.shape,{parallel356:true,refChain:g.refChain,edge354:g.edge354});
+        const dock=dockPlans354.get(old);if(dock)dockPlans354.set(stroke,dock);
+      }
+      const obstacle=roadObstacle348(stroke,rows);
+      if(obstacle)a.shape.feedback={obstacle348:obstacle,color:'#ff7869',text:obstacleText348(obstacle)};
+      a.imported=null;segmentLength309=L;refreshCircular358();return true;
+    }

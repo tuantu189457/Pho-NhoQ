@@ -1,0 +1,232 @@
+  function settingsOpen60(){return document.getElementById('settings-backdrop')?.style.display==='flex';}
+  function resetProfileWindow60(){const p=profile56;p.rows.length=0;p.lastFrame=0;p.lastReport=0;p.active=false;p.cur=null;}
+  function updatePacing60(ts){const p=pacing60,open=settingsOpen60();
+    p.rafGap=p.lastRaf&&ts>p.lastRaf&&ts-p.lastRaf<1000?ts-p.lastRaf:0;p.lastRaf=ts;
+    if(open!==p.menu){p.menu=open;p.lastMenuFrame=-Infinity;nextRenderTs51=null;lastFpsTs=0;fpsFrames=0;resetPerfSample51();resetProfileWindow60();
+      document.body.classList.toggle('settings-open60',open);
+      const fb=document.getElementById('fps-badge');if(fb)fb.textContent=open?'MENU · 10 FPS':'FPS …';
+      const el=document.getElementById('profile56');if(el&&profile56.enabled)el.textContent='Đang lấy mẫu hiệu năng…';
+    }
+  }
+  function frameDue51(ts){
+    if(pacing60.menu){if(ts-pacing60.lastMenuFrame<1000/10-.5)return false;pacing60.lastMenuFrame=ts;return true;}
+    // A near-60 Hz callback may arrive slightly early. Keep the deadline
+    // anchored so high-refresh screens still follow the selected cap.
+    const interval=1000/Math.min(60,fpsCap51);
+    const tolerance=fpsCap51===60&&pacing60.rafGap>=14.5?2:.45;
+    if(nextRenderTs51===null || ts<nextRenderTs51-1000 || ts-nextRenderTs51>1000)nextRenderTs51=ts;
+    if(ts+tolerance<nextRenderTs51)return false;
+    const steps=Math.max(1,Math.floor((ts+tolerance-nextRenderTs51)/interval)+1);
+    nextRenderTs51+=steps*interval;
+    return true;
+  }
+  function syncCap51(){
+    const btn=document.getElementById('set-cap51-btn');if(btn)btn.textContent=fpsCap51+' FPS';
+  }
+  function setFpsCap51(value){
+    if(!FPS_CAPS51.includes(value))return;
+    fpsCap51=value;nextRenderTs51=null;lastFpsTs=0;fpsFrames=0;resetPerfSample51();
+    try{localStorage.setItem(FPS_CAP_KEY51,String(value));}catch(_){}
+    syncCap51();
+  }
+  document.addEventListener('visibilitychange',()=>{nextRenderTs51=null;lastFpsTs=0;fpsFrames=0;gaps462.last=0;pacing60.lastRaf=0;pacing60.lastMenuFrame=-Infinity;});
+  // V56 lightweight, opt-in profiling (CPU submission time; not GPU timer).
+  let pendingSave56=0,lastSaveEdit278=0,lastInput56=-Infinity,lastCam56=null;
+  const profile56={enabled:false,active:false,lastReport:0,lastFrame:0,rows:[],cur:null};
+  function mark56(){return profile56.active?performance.now():-1;}
+  function add56(key,t,bankShare=0,kind149=''){if(t>=0&&profile56.active&&profile56.cur){const dt=performance.now()-t,c=profile56.cur;c[key]=(c[key]||0)+dt;if(bankShare)c.bank=(c.bank||0)+dt*bankShare;if(kind149==='veh')c.veh149+=dt;else if(kind149==='npc')c.npc149+=dt;}}
+  function queueAutosave56(){lastSaveEdit278=performance.now();if(!pendingSave56)pendingSave56=lastSaveEdit278||1;}
+  function serviceAutosave56(){if(!pendingSave56)return;const now=performance.now();
+    if(now-pendingSave56>=10000||(!transition463()&&!cameraMoving48()&&now-lastInput56>350&&now-lastSaveEdit278>=1800))saveGame();}
+  canvas.addEventListener('pointerdown',()=>{lastInput56=performance.now();},{passive:true});
+  canvas.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch')lastInput56=performance.now();},{passive:true});
+  canvas.addEventListener('wheel',()=>{lastInput56=performance.now();},{passive:true});
+  window.addEventListener('pagehide',()=>{if(pendingSave56)saveGame();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&pendingSave56)saveGame();profile56.lastFrame=0;profile56.rows.length=0;if(diag148)diagClear148();});
+  // V148 temporary diagnostic ONLY. Reuse V56 timers; no new RAF, no changes to render policy.
+  // CPU submission timings, not synchronous GPU measurements. Counters count actual bake attempts.
+  var diag148={pending:0,sameTs:0,callbacks:0,peakLoops:0,ts:-1,cur:null,last:0,lastPublish:0,n:0,r:0,gaps:0,sum:Object.create(null),sample:Object.create(null),box:null,badge:null};
+  // V173: release UI no longer collects or publishes temporary diagnostics.
+  // Keep the render loop and lightweight FPS counter independent.
+  function diagAdd148(k,n=1){}
+  function diagStart148(ts){diag148.pending=Math.max(0,diag148.pending-1);}
+  function queueLoop148(){diag148.pending++;requestAnimationFrame(loop);}
+  function diagClear148(){diag148.cur=null;profile56.active=false;profile56.cur=null;}
+  function reportProfile56(ts,rendered){}
+  // V58: best-effort idle work. Never substitute stale art for a placed building.
+  const wirePaths58=new WeakMap();
+  function appendWire58(p,paths){for(const q of paths){if(!q||!Number.isFinite(q.ax)||!Number.isFinite(q.ay)||!Number.isFinite(q.cx)||!Number.isFinite(q.cy)||!Number.isFinite(q.bx)||!Number.isFinite(q.by))continue;p.moveTo(q.ax,q.ay);p.quadraticCurveTo(q.cx,q.cy,q.bx,q.by);}}
+  const stutter58={idle:0,last:0,cursor:0,rev:'',warmBytes:0,warmed:0,ghostDeferred:0,warmPeak:0,types:new Map(),lastFrameCost:0};
+  function noteSpriteBake58(type,cost){const prev=stutter58.types.get(type)||0;stutter58.types.set(type,Math.max(cost,prev*.94));}
+  function idleAllowed58(){return !transition463()&&!settingsOpen60()&&!document.hidden&&!cameraMoving48()&&performance.now()-lastInput56>350&&!terrain53.capture&&!document.body.classList.contains('is-loading')&&state.tool==='select'&&!state.pendingTile&&!state.pendingRoads?.length&&!zoneState.active;}
+  function warmOne58(deadline){
+    const h=stutter58;h.idle=0;h.last=performance.now();
+    if(!idleAllowed58()||deadline.timeRemaining()<5||h.lastFrameCost>1000/fpsCap51*.8)return;
+    const list=occupiedCells56(),night=cozyLight(state.timeOfDay).night>.38;
+    const nearChange=night?(state.timeOfDay>=0&&state.timeOfDay<8):(state.timeOfDay>=12&&state.timeOfDay<20);
+    const rev=[shadowCityRevision39,trafficRoadRevision38,Number(state.colorMode),SPRITE_SCALE,Number(night)].join(':');
+    if(h.rev!==rev){h.rev=rev;h.cursor=0;h.warmBytes=0;}
+    if(!list.length||buildingSpriteCache.size>=190||h.warmBytes>=12*1048576)return;
+    const start=performance.now();
+    for(let i=0;i<Math.min(16,list.length)&&deadline.timeRemaining()>=4&&performance.now()-start<2;i++){
+      const {x,y}=list[h.cursor++%list.length],cell=state.grid[y]?.[x];
+      if(!cell||cell.partOf||isRoadType(cell.type)||!BUILDINGS[cell.type]||BUILDINGS[cell.type].cat==='special'&&!SPORTS_TYPES.has(cell.type))continue;
+      if(cell.construction&&cell.construction.progress<.65)continue;
+      // Current art first, then the approaching day/night variant. Under construction use a final-art copy.
+      const c=cell.construction?{...cell,construction:null}:cell,sz=(c.w&&c.h)?{w:c.w,h:c.h}:getBuildingFootprint(c.type,c.variant,c.rot||0);
+      const p=gridToIso(x,y),cam=state.cam;
+      if(Math.abs(p.x-cam.x)>vw/(2*cam.zoom)+220||Math.abs(p.y-cam.y)>vh/(2*cam.zoom)+350)continue;
+      const known=h.types.get(c.type)||0;
+      if(known>Math.min(8,deadline.timeRemaining()-1))continue;
+      let target=night;if(getOrCreateBuildingSprite(x,y,c,sz,target,true)){if(!nearChange||cell.construction)continue;target=!night;if(getOrCreateBuildingSprite(x,y,c,sz,target,true))continue;}
+      try{const t=performance.now(),sp=getOrCreateBuildingSprite(x,y,c,sz,target);if(sp){h.warmed++;h.warmBytes+=sp.canvas.width*sp.canvas.height*4;h.warmPeak=Math.max(h.warmPeak,performance.now()-t);}}catch(e){reportRender46(e,{kind:'idle-sprite',x,y,cell:c});}
+      return; // One complete sprite at most. Canvas drawing itself is not preemptible.
+    }
+  }
+  function scheduleWarm58(){if(tyMode110)return;const h=stutter58;if(typeof window.requestIdleCallback!=='function'||h.idle||performance.now()-h.last<(state.timeOfDay>=15&&state.timeOfDay<19||state.timeOfDay>=3&&state.timeOfDay<6?50:120)||!idleAllowed58()||h.lastFrameCost>1000/fpsCap51*.8)return;h.idle=window.requestIdleCallback(warmOne58);}
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&stutter58.idle){window.cancelIdleCallback?.(stutter58.idle);stutter58.idle=0;}});
+  const perf277=new URLSearchParams(location.search).get('perf')==='1';
+  let simSum458=0;
+  let perfSum277=0,perfPlace278=0,perfPrev278=0;
+  let dirty313=true,lastRender313='',inputUntil313=0;
+  const wake313=()=>{dirty313=true;inputUntil313=performance.now()+250;};
+  for(const event of ['pointerdown','pointermove','pointerup','pointercancel','touchstart','touchmove','wheel','keydown','input','change','click'])document.addEventListener(event,wake313,{capture:true,passive:true});
+  window.addEventListener('resize',wake313,{passive:true});document.addEventListener('visibilitychange',wake313);
+  const perf449={cost:[],gap:[],prev:0,last:0};
+  function perfMark449(cost,ts){const q=perf449;q.cost.push(cost);if(q.prev&&ts-q.prev<1000)q.gap.push(ts-q.prev);q.prev=ts;if(q.cost.length>180)q.cost.shift();if(q.gap.length>180)q.gap.shift();if(ts-q.last<1000)return;q.last=ts;const p=(a,k)=>{const s=a.slice().sort((a,b)=>a-b);return +(s[Math.max(0,Math.ceil(s.length*k)-1)]||0).toFixed(1)};window.Pho449Perf={samples:q.cost.length,cpuP95:p(q.cost,.95),frameP95:p(q.gap,.95),frameP99:p(q.gap,.99),groundBakes:layer65.draws,cacheHits:cache444.hits};const el=document.getElementById('build-version307');if(el&&perf277)el.title+=' · P95 '+window.Pho449Perf.frameP95+' ms';}
+  function loop(ts) {
+    clampCamera();
+    const loopStart58=performance.now();
+    updatePacing60(ts);rafCount459++;
+    if(pacing60.menu||!state.speed||document.hidden)gaps462.last=0;
+    diagStart148(ts);const cpu56=mark56(),sim56=mark56();
+    const cam56=state.cam;if(!lastCam56)lastCam56={x:cam56.x,y:cam56.y,zoom:cam56.zoom};else if(lastCam56.x!==cam56.x||lastCam56.y!==cam56.y||lastCam56.zoom!==cam56.zoom){lastInput56=performance.now();lastCam56.x=cam56.x;lastCam56.y=cam56.y;lastCam56.zoom=cam56.zoom;}
+    const rawDt = Math.min(CONFIG.render.maxDt, (ts - lastTs) / 1000);
+    lastTs = ts;
+    animTime += rawDt;
+
+    const simDt = rawDt * state.speed;
+    stockTick119(simDt); // existing simulation clock, no separate timer
+    roadSignalTime += Math.max(0,simDt);
+
+    // Chu kỳ ngày/đêm & cập nhật kinh tế
+    if(zoneState.active&&zoneState.plan&&zoneState.plan.low!==(state.money<zoneState.plan.total))refreshZoneBanner();
+    if (simDt > 0) {
+      state.timeOfDay += simDt * CONFIG.sim.dayLengthHoursRate;
+      if (state.timeOfDay >= 24) state.timeOfDay -= 24;
+      // Tiếng gà gáy sáng nhẹ nhàng (05:00 - 07:00)
+      if (state.timeOfDay >= CONFIG.sim.roosterHourStart && state.timeOfDay < CONFIG.sim.roosterHourEnd && lastRoosterDay !== state.day) {
+        lastRoosterDay = state.day;
+        playRoosterCrow();
+      }
+      updateConstructionSites(simDt, rawDt);
+
+      dayTimer += simDt;
+      if (dayTimer >= CONFIG.sim.economyTickSec) {
+        dayTimer -= CONFIG.sim.economyTickSec;
+        stepEconomyDay();
+      }
+
+      // Chu kỳ thời tiết động
+      state.weatherTimer -= simDt;
+      if (state.weatherTimer <= 0) {
+        const roll = Math.random();
+        state.weather = roll < 0.55 ? 'sunny' : (roll < 0.8 ? 'cloudy' : 'rain');
+        state.weatherTimer = 28 + Math.random() * 25;
+        updateAmbientWeather();
+        recalcCity(false);
+      }
+    }
+
+    add56('sim',sim56);
+    // Living world updates: original dt and ordering, no gameplay-rate changes.
+    const ai56=mark56();syncEntities(simDt > 0 ? simDt : rawDt * 0.15);add56('ai',ai56);
+
+    if (state.train.active) {
+      state.train.x += (simDt > 0 ? simDt : rawDt * 0.2) * state.train.speed;
+      if (state.train.x > MAP_SIZE * TILE_SIZE + 260) {
+        state.train.x = -220;
+      }
+    }
+
+    if(!tyMode110)for (const cl of clouds) cl.x += rawDt * cl.spd * (state.weather === 'rain' ? 1.8 : 1);
+    if (!tyMode110 && state.weather === 'rain') {
+      for (const rd of rainDrops) {
+        rd.y += rawDt * rd.spd * 1.15;
+        rd.x -= rawDt * 0.12;
+        if (rd.y > 1.05) { rd.y = -0.05; rd.x = Math.random() * 1.1; }
+        if (rd.x < -0.05) rd.x = 1.05;
+      }
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * rawDt; p.y += p.vy * rawDt; p.life -= rawDt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const pp = popups[i];
+      pp.y -= 24 * rawDt; pp.life -= rawDt;
+      if (pp.life <= 0) popups.splice(i, 1);
+    }
+
+    add56('simTotal',sim56);
+    saveTimer += rawDt;
+    if (saveTimer >= 15) {
+      saveTimer = 0;
+      queueAutosave56();
+    }
+
+    // Update clock readout gently
+    const ui149=mark56();
+    const hh = String(Math.floor(state.timeOfDay)).padStart(2, '0');
+    const mm = String(Math.floor((state.timeOfDay % 1) * 60)).padStart(2, '0');
+    const dayNamesVi = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    const dayNamesEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const dow = state.lang === 'vi' ? dayNamesVi[(state.day - 1) % 7] : dayNamesEn[(state.day - 1) % 7];
+    const dayText = state.lang === 'vi' ? `Ngày ${state.day} ${hh}:${mm} ${dow}` : `D${state.day} ${hh}:${mm} ${dow}`;
+    if (dayText !== lastDayText && ts-pacing60.lastClock>=125) {
+      pacing60.lastClock=ts;lastDayText = dayText;
+      const blDay = document.getElementById('bl-day');
+      if (blDay) blDay.textContent = dayText;
+      const _isNightW2 = (state.timeOfDay >= 18 || state.timeOfDay < 5);
+      const _wi2 = document.getElementById('bl-weather-ico');
+      if (_wi2) {const weatherIcon=state.weather === 'rain' ? '🌧' : (state.weather === 'cloudy' ? '☁' : (_isNightW2 ? '🌙' : '☀'));if(_wi2.textContent!==weatherIcon)_wi2.textContent=weatherIcon;}
+    }
+    add56('ui149',ui149);if(!lanes237.sliderDragging311())serviceAutosave56();
+    const sliderFrame311=lanes237.serviceSlider311();
+    const renderKey313=[state.cam.x,state.cam.y,state.cam.zoom,state.timeOfDay,state.weather,state.tool,state.overlay,state.colorMode,themeId420,state.undergroundView,shadowCityRevision39,trafficRoadRevision38,tyMode110,shore201.revision,lanes237.buildGridVisible360()].join(':');
+    const active313=state.speed!==0||dirty313||renderKey313!==lastRender313||performance.now()<inputUntil313||cameraMoving48()||sliderFrame311||tyTransitionPhase134==='loading';
+    const dragOnly355=lanes237.dragLayer355()&&state.speed===0&&renderKey313===lastRender313&&!cameraMoving48();
+    const _shouldRender = sliderFrame311||(!dragOnly355&&active313&&frameDue51(ts));
+    try {
+      if (_shouldRender) {
+        if(!pacing60.menu&&state.speed&&!document.hidden)gap462(ts);
+        if(resizeAuto458){resizeAuto458=false;resizeCanvas();}
+        dirty313=false;lastRender313=renderKey313;
+        const _start45=performance.now(),r56=mark56();renderTerrain53(animTime);perfMark449(performance.now()-_start45,ts);const noirFx148=mark56();if(tyMode110)tyDraw110(ts);add56('noirFx',noirFx148);if(tyTransitionPhase134==='loading'&&tyMode110&&!tyTransitionFrame134){tyTransitionFrame134=true;tyReveal134();}add56('render',r56);if(!pacing60.menu)samplePerf45(ts,performance.now()-_start45);
+        if((state.showFps||perf277)&&!pacing60.menu){
+          if(!lastFpsTs){lastFpsTs=ts;rafCount459=fpsFrames=0;perfSum277=simSum458=0;}
+          else {
+            fpsFrames++;simSum458+=_start45-loopStart58;perfSum277+=performance.now()-_start45;
+            const elapsed=(ts-lastFpsTs)/1000;
+            if(elapsed>=.5){
+              const fpsVal=Math.round(fpsFrames/elapsed);
+              const fb=document.getElementById('fps-badge');
+              if(fb){fb.style.display='block';fb.textContent=perf277?`${fpsVal} FPS · ${(perfSum277/fpsFrames).toFixed(1)} ms | place: ${perfPlace278.toFixed(1)} ms | prev: ${perfPrev278.toFixed(1)} ms`:`FPS ${fpsVal}/${fpsCap51} · RAF ${Math.round(rafCount459/elapsed)} · Sim ${(simSum458/fpsFrames).toFixed(1)} · Vẽ ${(perfSum277/fpsFrames).toFixed(1)} ms`;perfSum277=simSum458=0;}
+              rafCount459=fpsFrames=0;lastFpsTs=ts;
+            }
+          }
+        }
+      }
+    } catch (err) {
+      hideLayer65();reportRender46(err);canvasFloor46=0;unwind46(0);
+    } finally {
+      lanes237.paintLens367();
+      add56('cpu',cpu56);try{reportProfile56(ts,_shouldRender);}catch(e){console.warn('[Profiler V148]',e);diagClear148();profile56.active=false;profile56.cur=null;}queueLoop148();
+      if(_shouldRender){stutter58.lastFrameCost=performance.now()-loopStart58;if(!pacing60.menu&&state.speed!==0)scheduleWarm58();}
+    }
+  }
+
+  // --- [HẾT 7. GAME LOOP] ---
+

@@ -1,0 +1,1329 @@
+  /* =====================================================================
+     RESIDENTIAL COZY VIETNAMESE PASTEL RENDERERS (ISOMETRIC)
+     ===================================================================== */
+  function drawIsoStripedAwning(ctx, cx, cy, scale, side, u0, u1, zTop, projLen, dropZ, colA, colB, pen) {
+    if (isBackFacingRot()) return;
+    const sgn = side === 'right' ? 1 : -1;
+    const p0 = isoWallPt(cx, cy, scale, side, u0, zTop);
+    const p1 = isoWallPt(cx, cy, scale, side, u1, zTop);
+    const dx = -sgn * projLen * 0.86;
+    const dy = projLen * 0.44 + dropZ;
+    const stripes = 5;
+    ctx.save();
+    ctx.strokeStyle = pen;
+    ctx.lineWidth = 0.72;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (let i = 0; i < stripes; i++) {
+      const f0 = i / stripes, f1 = (i + 1) / stripes;
+      const a0x = p0[0] + (p1[0] - p0[0]) * f0;
+      const a0y = p0[1] + (p1[1] - p0[1]) * f0;
+      const a1x = p0[0] + (p1[0] - p0[0]) * f1;
+      const a1y = p0[1] + (p1[1] - p0[1]) * f1;
+      ctx.fillStyle = state.colorMode ? (i % 2 === 0 ? colA : colB) : (i % 2 === 0 ? '#eae8e0' : '#ffffff');
+      ctx.beginPath();
+      ctx.moveTo(a0x, a0y);
+      ctx.lineTo(a1x, a1y);
+      ctx.lineTo(a1x + dx, a1y + dy);
+      ctx.lineTo(a0x + dx, a0y + dy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Soft scalloped front valance
+    ctx.beginPath();
+    ctx.moveTo(p0[0] + dx, p0[1] + dy);
+    ctx.lineTo(p0[0] + dx, p0[1] + dy + 1.8);
+    ctx.lineTo(p1[0] + dx, p1[1] + dy + 1.8);
+    ctx.lineTo(p1[0] + dx, p1[1] + dy);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawIsoNumberPlaque(ctx, cx, cy, scale, side, u0, u1, z0, z1) {
+    if (!state.colorMode) return;
+    const p0 = isoWallPt(cx, cy, scale, side, u0, z0);
+    const p1 = isoWallPt(cx, cy, scale, side, u1, z0);
+    const p2 = isoWallPt(cx, cy, scale, side, u1, z1);
+    const p3 = isoWallPt(cx, cy, scale, side, u0, z1);
+    ctx.save();
+    ctx.fillStyle = '#4B7896';
+    ctx.beginPath();
+    ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]);
+    ctx.lineTo(p2[0], p2[1]); ctx.lineTo(p3[0], p3[1]);
+    ctx.closePath();
+    ctx.fill();
+    const m0 = [(p0[0] + p3[0]) * 0.5, (p0[1] + p3[1]) * 0.5];
+    const m1 = [(p1[0] + p2[0]) * 0.5, (p1[1] + p2[1]) * 0.5];
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(m0[0] + (m1[0] - m0[0]) * 0.22, m0[1] + (m1[1] - m0[1]) * 0.22);
+    ctx.lineTo(m0[0] + (m1[0] - m0[0]) * 0.78, m0[1] + (m1[1] - m0[1]) * 0.78);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawIsoDoubleDoor(ctx, cx, cy, scale, side, u0, u1, z0, z1, fill, pen, seed) {
+    if (isBackFacingRot()) {
+      // Rear service door (compact, muted) instead of front main entrance
+      const p0 = isoWallPt(cx, cy, scale, side, u0 + (u1 - u0) * 0.28, z0);
+      const p1 = isoWallPt(cx, cy, scale, side, u0 + (u1 - u0) * 0.72, z0);
+      const p2 = isoWallPt(cx, cy, scale, side, u0 + (u1 - u0) * 0.72, z0 + (z1 - z0) * 0.78);
+      const p3 = isoWallPt(cx, cy, scale, side, u0 + (u1 - u0) * 0.28, z0 + (z1 - z0) * 0.78);
+      ctx.save();
+      ctx.fillStyle = state.colorMode ? '#9C8C7E' : '#8a8a80';
+      ctx.strokeStyle = pen;
+      ctx.lineWidth = 0.75;
+      ctx.beginPath();
+      ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.lineTo(p3[0], p3[1]);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    drawIsoWallQuad(ctx, cx, cy, scale, side, u0, u1, z0, z1, fill, seed, false);
+    const um = (u0 + u1) * 0.5;
+    const m0 = isoWallPt(cx, cy, scale, side, um, z0);
+    const m1 = isoWallPt(cx, cy, scale, side, um, z1);
+    const hL = isoWallPt(cx, cy, scale, side, um - (u1 - u0) * 0.14, z0 + (z1 - z0) * 0.45);
+    const hR = isoWallPt(cx, cy, scale, side, um + (u1 - u0) * 0.14, z0 + (z1 - z0) * 0.45);
+    ctx.save();
+    ctx.strokeStyle = pen;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(m0[0], m0[1]); ctx.lineTo(m1[0], m1[1]);
+    ctx.stroke();
+    ctx.fillStyle = state.colorMode ? '#F6DFA0' : '#dcdcd4';
+    ctx.beginPath();
+    ctx.arc(hL[0], hL[1], 0.75, 0, Math.PI * 2);
+    ctx.arc(hR[0], hR[1], 0.75, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawIsoBalcony(ctx, cx, cy, scale, side, u0, u1, z, depth, slabCol, pen, hasPlants, seed) {
+    const sgn = side === 'right' ? 1 : -1;
+    const dx = -sgn * depth * 0.85;
+    const dy = depth * 0.42;
+    const b0 = isoWallPt(cx, cy, scale, side, u0, z);
+    const b1 = isoWallPt(cx, cy, scale, side, u1, z);
+    const railH = 4.2;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    // Floor slab
+    ctx.fillStyle = state.colorMode ? slabCol : '#e8e7de';
+    ctx.strokeStyle = pen;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(b0[0], b0[1]);
+    ctx.lineTo(b1[0], b1[1]);
+    ctx.lineTo(b1[0] + dx, b1[1] + dy);
+    ctx.lineTo(b0[0] + dx, b0[1] + dy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Front thin iron railing + posts
+    ctx.beginPath();
+    ctx.moveTo(b0[0] + dx, b0[1] + dy - railH);
+    ctx.lineTo(b1[0] + dx, b1[1] + dy - railH);
+    const bars = 4;
+    for (let i = 0; i <= bars; i++) {
+      const f = i / bars;
+      const rx = b0[0] + (b1[0] - b0[0]) * f + dx;
+      const ry = b0[1] + (b1[1] - b0[1]) * f + dy;
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx, ry - railH);
+    }
+    ctx.moveTo(b0[0], b0[1] - railH);
+    ctx.lineTo(b0[0] + dx, b0[1] + dy - railH);
+    ctx.moveTo(b1[0], b1[1] - railH);
+    ctx.lineTo(b1[0] + dx, b1[1] + dy - railH);
+    ctx.stroke();
+    // Trailing plants / flowers
+    if (hasPlants && state.colorMode) {
+      const n = 2 + (bHash(seed, 9) % 2);
+      const flwCol = bPick(seed, 17, ['#EA8FB2', '#F8DF98', '#F2A999']);
+      for (let i = 0; i < n; i++) {
+        const f = (i + 0.5) / n;
+        const px = b0[0] + (b1[0] - b0[0]) * f + dx * 0.9;
+        const py = b0[1] + (b1[1] - b0[1]) * f + dy * 0.9 - railH + 0.8;
+        ctx.fillStyle = '#8FB87E';
+        ctx.beginPath();
+        ctx.arc(px, py, 2.0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = flwCol;
+        ctx.beginPath();
+        ctx.arc(px + (i % 2 === 0 ? 0.7 : -0.7), py + 1.2, 1.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawIsoMiniTank(ctx, x, y, pen) {
+    ctx.save();
+    ctx.strokeStyle = pen;
+    ctx.lineWidth = 0.75;
+    // Tiny legs
+    ctx.beginPath();
+    ctx.moveTo(x - 1.8, y + 1.8); ctx.lineTo(x - 1.8, y + 0.2);
+    ctx.moveTo(x + 1.8, y + 1.8); ctx.lineTo(x + 1.8, y + 0.2);
+    ctx.stroke();
+    // Cylindrical body
+    ctx.fillStyle = state.colorMode ? '#C7DFE9' : '#dcdcd4';
+    ctx.beginPath();
+    ctx.ellipse(x, y - 0.8, 2.9, 2.0, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Top cap specular
+    ctx.fillStyle = state.colorMode ? '#EAF4F8' : '#f4f4ee';
+    ctx.beginPath();
+    ctx.ellipse(x, y - 2.1, 2.6, 1.1, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawIsoDryingRack(ctx, x, y, pen, seed) {
+    ctx.save();
+    ctx.strokeStyle = pen;
+    ctx.lineWidth = 0.72;
+    ctx.beginPath();
+    ctx.moveTo(x, y); ctx.lineTo(x, y - 4.8);
+    ctx.lineTo(x + 7.2, y - 4.8); ctx.lineTo(x + 7.2, y);
+    ctx.stroke();
+    if (state.colorMode) {
+      const c1 = bPick(seed, 5, ['#F2BFC4', '#B8D8EC', '#F8DF98']);
+      const c2 = bPick(seed, 11, ['#CFE4D8', '#F6D6C1', '#E3D4EE']);
+      ctx.fillStyle = c1; ctx.fillRect(x + 1.1, y - 4.3, 2.1, 2.8);
+      ctx.fillStyle = c2; ctx.fillRect(x + 4.0, y - 4.3, 2.1, 2.5);
+    }
+    ctx.restore();
+  }
+
+  function drawIsoGardenTree(ctx, x, y, seed, pen, scale = 1) {
+    ctx.save();
+    ctx.strokeStyle = pen;
+    ctx.lineWidth = 0.9;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y - 5.2 * scale);
+    ctx.stroke();
+    ctx.fillStyle = state.colorMode ? bPick(seed, 3, ['#9AC28B', '#A9CE9E', '#8CB57F']) : '#dcdcd4';
+    ctx.beginPath();
+    ctx.arc(x - 1.8 * scale, y - 5.6 * scale, 2.8 * scale, 0, Math.PI * 2);
+    ctx.arc(x + 1.9 * scale, y - 5.8 * scale, 2.6 * scale, 0, Math.PI * 2);
+    ctx.arc(x, y - 7.8 * scale, 2.9 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawIsoLowFence(ctx, p0, p1, pen, col) {
+    ctx.save();
+    ctx.strokeStyle = pen;
+    ctx.lineWidth = 0.8;
+    const h = 3.8;
+    ctx.fillStyle = state.colorMode ? col : '#eceae2';
+    ctx.beginPath();
+    ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]);
+    ctx.lineTo(p1[0], p1[1] - h); ctx.lineTo(p0[0], p0[1] - h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    const posts = 4;
+    for (let i = 0; i <= posts; i++) {
+      const f = i / posts;
+      const px = p0[0] + (p1[0] - p0[0]) * f;
+      const py = p0[1] + (p1[1] - p0[1]) * f;
+      ctx.beginPath();
+      ctx.moveTo(px, py); ctx.lineTo(px, py - h - 1.1);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawIsoAFrameRoof(ctx, cx, cy, scale, baseH, roofH, col, pen, seed) {
+    const hw = ISO_HW * scale;
+    const hh = ISO_HH * scale;
+    const rLeft = [cx - hw * 0.45, cy - baseH - hh * 0.45 - roofH];
+    const rRight = [cx + hw * 0.45, cy - baseH + hh * 0.45 - roofH];
+    const fC = [cx, cy - baseH + hh];
+    const fL = [cx - hw, cy - baseH];
+    const fR = [cx + hw, cy - baseH];
+    const bN = [cx, cy - baseH - hh];
+    ctx.save();
+    ctx.strokeStyle = pen;
+    ctx.lineWidth = 0.9;
+    ctx.lineJoin = 'round';
+    // Left sunny slope
+    ctx.fillStyle = tyMode110&&noirRoofTone133(col) ? '#5c242c' : (state.colorMode ? col : '#deded6');
+    ctx.beginPath();
+    ctx.moveTo(fL[0], fL[1]); ctx.lineTo(fC[0], fC[1]);
+    ctx.lineTo(rRight[0], rRight[1]); ctx.lineTo(rLeft[0], rLeft[1]);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Right gable triangle
+    ctx.fillStyle = state.colorMode ? '#EFE6D8' : '#ecebe3';
+    ctx.beginPath();
+    ctx.moveTo(fC[0], fC[1]); ctx.lineTo(fR[0], fR[1]);
+    ctx.lineTo(rRight[0], rRight[1]);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Back slope peek
+    ctx.fillStyle = tyMode110&&noirRoofTone133(col) ? '#4a1e24' : (state.colorMode ? col : '#cfcfc6');
+    ctx.beginPath();
+    ctx.moveTo(fL[0], fL[1]); ctx.lineTo(rLeft[0], rLeft[1]);
+    ctx.lineTo(rRight[0], rRight[1]); ctx.lineTo(bN[0], bN[1]);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Tile courses on front slope
+    ctx.strokeStyle = 'rgba(90, 74, 63, 0.25)';
+    ctx.lineWidth = 0.6;
+    for (let t = 0.28; t <= 0.78; t += 0.25) {
+      const a = [fL[0] + (rLeft[0] - fL[0]) * t, fL[1] + (rLeft[1] - fL[1]) * t];
+      const b = [fC[0] + (rRight[0] - fC[0]) * t, fC[1] + (rRight[1] - fC[1]) * t];
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    }
+    // V474: staggered tile joints between the existing horizontal courses.
+    if(state.colorMode&&!tyMode110&&hw>=9){
+      const rows=[.08,.28,.53,.78,.94];
+      const at=(u,v)=>[(1-v)*(fL[0]+(fC[0]-fL[0])*u)+v*(rLeft[0]+(rRight[0]-rLeft[0])*u),(1-v)*(fL[1]+(fC[1]-fL[1])*u)+v*(rLeft[1]+(rRight[1]-rLeft[1])*u)];
+      const n=Math.max(3,Math.min(8,Math.round(hw/3.6)));
+      ctx.beginPath();
+      for(let j=0;j<rows.length-1;j++){
+        for(let i=1;i<n;i++){
+          const u=(i+(j%2)*.5)/n;
+          ctx.moveTo(...at(u,rows[j]));ctx.lineTo(...at(u,rows[j+1]));
+        }
+      }
+      ctx.strokeStyle='rgba(77,60,52,.24)';ctx.lineWidth=.4;ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawIsoRoofParapet(ctx, cx, cy, scale, h, col, pen,isNight) {
+    const hw = ISO_HW * scale;
+    const hh = ISO_HH * scale;
+    ctx.save();
+    ctx.strokeStyle = pen;
+    ctx.lineWidth = 0.85;
+    ctx.lineJoin = 'round';
+    ctx.fillStyle = state.colorMode ? col : '#eceae2';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - h - hh);
+    ctx.lineTo(cx + hw, cy - h);
+    ctx.lineTo(cx, cy - h + hh);
+    ctx.lineTo(cx - hw, cy - h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Inner recessed roof deck
+    const ihw = hw * 0.82, ihh = hh * 0.82;
+    ctx.fillStyle = state.colorMode ? '#E4DDD0' : '#dfdfd7';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - h - ihh);
+    ctx.lineTo(cx + ihw, cy - h);
+    ctx.lineTo(cx, cy - h + ihh);
+    ctx.lineTo(cx - ihw, cy - h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    if(!isNight)roofDeck193(ctx,[[cx,cy-h-ihh],[cx+ihw,cy-h],[cx,cy-h+ihh],[cx-ihw,cy-h]]);
+    ctx.restore();
+  }
+
+  // 10 harmonious Vietnamese pastel wall / shaded-side / roof / awning palettes
+  const VN_RES_PALETTES = [
+    { wall: '#F6EDD4', side: '#E6D9BB', roof: '#C9826E', awn: '#8EC7B4' }, // Kem bơ + Đỏ gạch nhạt
+    { wall: '#FAF6EE', side: '#EAE3D5', roof: '#6F8E72', awn: '#D89C8A' }, // Trắng ngà + Xanh rêu
+    { wall: '#F4E3A8', side: '#E2CF90', roof: '#9B7760', awn: '#7EA6B8' }, // Vàng nắng nhạt + Nâu đất
+    { wall: '#D4EAE0', side: '#BDD7CC', roof: '#5D858B', awn: '#F2B6A0' }, // Xanh mint + Xanh cổ vịt
+    { wall: '#F4D9DC', side: '#E2C2C6', roof: '#85837E', awn: '#90C4B0' }, // Hồng phấn + Xám ghi ấm
+    { wall: '#CFDCE6', side: '#BACAD6', roof: '#D4AE60', awn: '#E8A89A' }, // Xanh dương xám + Vàng nghệ
+    { wall: '#F6DEC9', side: '#E5CAB3', roof: '#6F8E72', awn: '#9BC0DA' }, // Cam đào nhạt + Xanh rêu
+    { wall: '#E4DDD2', side: '#D2C9BC', roof: '#C9826E', awn: '#87B5A2' }, // Xám be ấm + Đỏ gạch nhạt
+    { wall: '#DCE8CE', side: '#C8D6B7', roof: '#9B7760', awn: '#E9B89F' }, // Xanh cốm nhạt + Nâu đất
+    { wall: '#E4DBE9', side: '#D2C6D8', roof: '#5D858B', awn: '#F4D098' }  // Oải hương dịu + Xanh cổ vịt
+  ];
+  function getVnResPal(seed) {
+    return VN_RES_PALETTES[bHash(seed, 13) % VN_RES_PALETTES.length];
+  }
+
+  function drawResShack(ctx, cx, cy, seed, isNight, pen) {
+    const wallPal = ['#F7EAD2', '#F4D8D2', '#DCEAD9', '#F6E8C3', '#EAE3D6'];
+    const roofPal = ['#C66B54', '#E8E8E0', '#B95B49', '#D8DAD6', '#95B78D', '#C49B7A'];
+    const wCol = bPick(seed, 1, wallPal);
+    const rCol = roofTone193(tyMode110 ? noirTileRoof133(seed) : bPick(seed, 3, roofPal),isNight);
+    const winCol = tyMode110 ? noirHomeGlass133(seed) : (isNight ? '#FFE885' : (state.colorMode ? '#BFE0ED' : '#e6e6de'));
+    const doorCol = state.colorMode ? '#9C7A63' : '#55554e';
+    const isLShape = bChance(seed, 5, 0.45);
+
+    // Soft borderless brick courtyard apron (blends seamlessly with ground slab)
+    isoDiamondPath(ctx, cx + 2, cy + 3, ISO_HW * 0.62, ISO_HH * 0.62);
+    ctx.fillStyle = state.colorMode ? 'rgba(230, 210, 186, 0.78)' : '#eae8e0';
+    ctx.fill();
+
+    if (isLShape) {
+      isoBox(ctx, cx - 4.5, cy - 2, 0.40, 13, wCol, '#ECE3D5', '#f2f0e8', 0, seed);
+      isoPyramidRoof(ctx, cx - 4.5, cy - 2, 0.48, 13, 10, rCol, seed + 4);
+      isoBox(ctx, cx + 7.5, cy + 1.5, 0.30, 11, wCol, '#E7DCCB', '#f0eee6', 0, seed + 6);
+      isoPyramidRoof(ctx, cx + 7.5, cy + 1.5, 0.36, 11, 7.5, rCol, seed + 8);
+      drawIsoDoubleDoor(ctx, cx - 4.5, cy - 2, 0.40, 'right', 0.24, 0.68, 0, 8.2, doorCol, pen, seed + 10);
+      drawIsoWallQuad(ctx, cx + 7.5, cy + 1.5, 0.30, 'right', 0.22, 0.78, 3.0, 7.8, winCol, seed + 12, true);
+      drawIsoWallQuad(ctx, cx - 4.5, cy - 2, 0.40, 'left', 0.25, 0.72, 3.5, 8.8, winCol, seed + 13, true);
+      drawIsoNumberPlaque(ctx, cx - 4.5, cy - 2, 0.40, 'right', 0.08, 0.22, 6.2, 7.8);
+    } else {
+      const sc = 0.52, h = 14;
+      isoBox(ctx, cx, cy - 1, sc, h, wCol, '#ECE3D5', '#f2f0e8', 0, seed);
+      if (bChance(seed, 7, 0.55)) {
+        drawIsoAFrameRoof(ctx, cx, cy - 1, sc + 0.08, h, 11, rCol, pen, seed + 4);
+      } else {
+        isoPyramidRoof(ctx, cx, cy - 1, sc + 0.09, h, 10.5, rCol, seed + 4);
+      }
+      // Small front porch posts supporting eaves
+      const pL = isoWallPt(cx, cy - 1, sc, 'right', 0.08, 0);
+      const pR = isoWallPt(cx, cy - 1, sc, 'right', 0.88, 0);
+      ctx.save(); ctx.strokeStyle = state.colorMode ? '#8C6B54' : pen; ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(pL[0] + 2.5, pL[1] + 1.5); ctx.lineTo(pL[0] + 2.5, pL[1] - 8.5);
+      ctx.moveTo(pR[0] + 2.5, pR[1] + 1.5); ctx.lineTo(pR[0] + 2.5, pR[1] - 8.5);
+      ctx.stroke(); ctx.restore();
+      drawIsoDoubleDoor(ctx, cx, cy - 1, sc, 'right', 0.24, 0.62, 0, 8.6, doorCol, pen, seed + 10);
+      drawIsoWallQuad(ctx, cx, cy - 1, sc, 'right', 0.68, 0.90, 3.8, 8.8, winCol, seed + 12, true);
+      drawIsoWallQuad(ctx, cx, cy - 1, sc, 'left', 0.26, 0.72, 4.0, 9.6, winCol, seed + 14, true);
+      drawIsoNumberPlaque(ctx, cx, cy - 1, sc, 'right', 0.08, 0.20, 6.6, 8.2);
+    }
+
+    // Flower planter box in front
+    if (state.colorMode) {
+      const fx = cx - 9, fy = cy + 5.5;
+      ctx.save();
+      ctx.fillStyle = '#CFA684'; ctx.strokeStyle = pen; ctx.lineWidth = 0.7;
+      ctx.fillRect(fx, fy, 8.5, 3.2); ctx.strokeRect(fx, fy, 8.5, 3.2);
+      ctx.fillStyle = '#9FC48E';
+      ctx.beginPath(); ctx.arc(fx + 2.2, fy - 0.8, 1.9, 0, Math.PI * 2); ctx.arc(fx + 6.0, fy - 0.8, 1.8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = bPick(seed, 23, ['#F2BFC4', '#F8DF98', '#E9A08E']);
+      ctx.beginPath(); ctx.arc(fx + 2.2, fy - 1.5, 1.0, 0, Math.PI * 2); ctx.arc(fx + 6.0, fy - 1.6, 1.0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    drawPottedPlant(ctx, cx + 11.5, cy + 4.5, seed + 31);
+  }
+
+  function drawResTileHouse(ctx,cx,cy,seed,isNight,pen,rot,variant=0,fpW=1,fpH=1){
+    const id=tileHouseId180(variant),m=tileHouseModels180[id],r=normalizeRot(rot),lot=Math.max(fpW,fpH);
+    const color=state.colorMode,wall=color?m[3]:'#eceae2',roof=tyMode110?'#672d35':color?roofTone193(m[4],isNight):'#aaa79f';
+    const dark=c=>hexShade(c,-19),light=c=>hexShade(c,15),ink=color?'#746052':'#77746d';
+    const glass=tyMode110?noirHomeGlass133(seed):isNight?'#FFE5A2':color?'#B5D1D7':'#c9c9c2';
+    const P=(u,v,z=0)=>{let x=u,y=v;if(r===1){x=v;y=-u;}else if(r===2){x=-u;y=-v;}else if(r===3){x=-v;y=u;}return [cx+(x-y)*ISO_HW,cy+(x+y)*ISO_HH-z];};
+    const poly=(pts,fill,stroke=ink,lw=.52)=>{if(pts.length<3)return;ctx.beginPath();ctx.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)ctx.lineTo(...pts[i]);ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke();}};
+    const line=(p,q,c,w=.45)=>{ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...q);ctx.strokeStyle=c;ctx.lineWidth=w;ctx.stroke();};
+    const rect=(a,b,c,d,z,col,stroke=null)=>poly([P(a,c,z),P(b,c,z),P(b,d,z),P(a,d,z)],col,stroke);
+    const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+    ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+    if(!constructionStructureOnly){
+      rect(-lot/2+.055,lot/2-.055,-.445,.445,0,color?'#D8E0BE':'#dddcd3');
+      rect(-lot/2+.09,lot/2-.09,.22,.43,.03,color?(id%3===0?'#D9AB94':'#DDD3C0'):'#d0cec5');
+      for(let u=-lot/2+.13;u<lot/2-.12;u+=.17)line(P(u,.23,.05),P(u,.42,.05),color?'#BEA58F':'#bcbab1',.27);
+      for(const u of [-lot/2+.15,lot/2-.15]){rect(u-.065,u+.065,.27,.38,.15,color?'#95876C':'#9a9a90');const p=P(u,.325,1.5);ctx.fillStyle=color?'#779365':'#9b9f91';ctx.beginPath();ctx.ellipse(p[0],p[1],2.3,2.0,0,0,Math.PI*2);ctx.fill();}
+    }
+    function unit(u0,u1,v0,v1,floors,kind,facade,style){
+      const h=floors===2?26.5:14,peak=kind==='hip'?7.1:8;
+      const base=[[u0,v0],[u1,v0],[u1,v1],[u0,v1]];
+      if(!isNight)foot194(ctx,base.map(a=>P(...a)));
+      const facePt=(a,b,t,z)=>P(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,z);
+      for(let j=0;j<4;j++){
+        const a=base[j],b=base[(j+1)%4],p=P(...a),q=P(...b);if(q[0]>=p[0])continue;
+        const f=j===2,front=f?facade:dark(facade);
+        const quad=(l,rr,z0,z1,c,stroke=ink,lw=.42)=>poly([facePt(a,b,l,z0),facePt(a,b,rr,z0),facePt(a,b,rr,z1),facePt(a,b,l,z1)],c,stroke,lw);
+        quad(0,1,0,h,face194(front,q[1]>p[1],isNight),ink,.72);quad(0,1,0,2.2,dark(front),null);quad(0,1,h-1.2,h,light(front),null);
+        if(floors===2)quad(0,1,13.1,14.2,light(front),null);
+        const long=Math.hypot(b[0]-a[0],b[1]-a[1]),cols=Math.max(1,Math.round(long/.26));
+        const window=(t,z,ww)=>{quad(t-ww,t+ww,z,z+5.8,light(front),ink,.4);quad(t-ww*.78,t+ww*.78,z+.45,z+5.25,glass,ink,.29);line(facePt(a,b,t,z+.5),facePt(a,b,t,z+5.2),ink,.34);line(facePt(a,b,t-ww*.78,z+3),facePt(a,b,t+ww*.78,z+3),ink,.32);quad(t-ww*1.10,t+ww*1.10,z-.6,z,light(front),ink,.28);
+          if(style==='shutter'){quad(t-ww*1.5,t-ww,z,z+5.8,color?'#8CA397':'#a09d94',ink,.3);quad(t+ww,t+ww*1.5,z,z+5.8,color?'#8CA397':'#a09d94',ink,.3);}
+        };
+        for(let k=0;k<cols;k++){const t=(k+.5)/cols,ww=Math.min(.115,.27/cols);
+          if(f&&k===Math.floor(cols/2)){quad(t-ww*1.15,t+ww*1.15,.15,10.6,color?'#996F51':'#77746b',ink,.45);line(facePt(a,b,t,1),facePt(a,b,t,10),ink,.4);quad(t-ww*.8,t+ww*.8,7.4,9.8,glass,ink,.3);}
+          else window(t,4.2,ww);
+          if(floors===2)window(t,17.8,ww);
+        }
+        if(f&&floors===2&&style==='balcony'){
+          const start=facePt(a,b,.14,14.1),end=facePt(a,b,.86,14.1),dx=-(q[1]-p[1])*.105,dy=(q[0]-p[0])*.105;
+          const d1=[start[0]+dx,start[1]+dy],d2=[end[0]+dx,end[1]+dy];poly([start,end,d2,d1],light(front),ink,.48);
+          line([d1[0],d1[1]-4],[d2[0],d2[1]-4],ink,.65);for(let i=0;i<=6;i++){const z=lerp(d1,d2,i/6);line(z,[z[0],z[1]-4],ink,.38);}
+        }
+      }
+      const a=u0-.035,b=u1+.035,c=v0-.038,d=v1+.038,mid=(c+d)/2,z=h+.55;
+      const hip=kind==='hip',inset=hip?Math.min((b-a)*.23,.22):0;
+      const N=P(a,c,z),E=P(b,c,z),S=P(b,d,z),W=P(a,d,z),L=P(a+inset,mid,z+peak),R=P(b-inset,mid,z+peak);
+      const faces=[[N,E,R,L],[E,S,R],[S,W,L,R],[W,N,L]];
+      // Paint only outward-facing roof surfaces (positive projected area).
+      for(let j=0;j<4;j++){
+        const pts=faces[j];let area=0;for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[(i+1)%pts.length];area+=p[0]*q[1]-p[1]*q[0];}
+        if(area<=.001)continue;
+        const fill=j===0?light(roof):j===2?roof:hip?dark(roof):dark(facade);poly(pts,fill,ink,.72);
+        if((j===0||j===2)&&pts.length===4){
+          const [p,q,rr,ll]=pts;
+          for(let k=1;k<=5;k++){const t=k/6;line(lerp(p,ll,t),lerp(q,rr,t),dark(roof),tyMode110||isNight?.34:.46);}
+          const count=Math.max(4,Math.round((b-a)*13));
+          for(let k=1;k<count;k++){const t=k/count;line(lerp(p,q,t),lerp(ll,rr,t),dark(roof),tyMode110||isNight?.23:.33);}
+        }
+      }
+      line(L,R,light(roof),1.05);
+      if(m[5]&&style!=='balcony'&&(r===0||r===1)){
+        const aa=u0+.035,bb=u1-.035,cc=v1,dd=Math.min(.39,v1+.10);
+        if(dd>cc+.01){poly([P(aa,cc,12.5),P(bb,cc,12.5),P(bb,dd,10.5),P(aa,dd,10.5)],dark(roof),ink,.48);for(const u of [aa+.025,bb-.025])line(P(u,dd,0),P(u,dd,10.5),ink,.75);}
+      }
+    }
+    if(m[2]==='pair'&&lot>=2){
+      const units=[[-.88,-.055,1,id===13?'hip':'gable',wall],[.055,.88,2,id===14?'hip':'gable',light(wall)]];
+      units.sort((a,b)=>P((a[0]+a[1])/2,0)[1]-P((b[0]+b[1])/2,0)[1]);for(const q of units)unit(q[0],q[1],-.38,.19,q[2],q[3],q[4],m[6]);
+    }else unit(-lot/2+.13,lot/2-.13,-.38,.19,m[1],m[2],wall,m[6]);
+    ctx.restore();
+  }
+
+  function drawResChungCu(ctx, cx, cy, seed, isNight, pen, rot, fpW = 2, fpH = 2, variantIdx = null, colorIdx = null, yaw = 0) {
+    // CHUNG CƯ HIỆN ĐẠI VIỆT NAM v6 (2x2 isometric, KHÔNG vẽ nền trong sprite, nền phẳng ở ground pass, depth sort chuẩn không che NPC vỉa hè, 3 biến thể khóa cứng, xoay 4 hướng, KHÔNG shadowBlur)
+    const pals = [
+      { front: '#F6E5AD', side: '#E0CA89', accent: '#FAF4E6', roof: '#EBE2CE' }, // vàng kem ấm
+      { front: '#C8E2D4', side: '#A8C9B8', accent: '#F2EFE6', roof: '#DAE7DF' }, // xanh bạc hà / ngọc dịu
+      { front: '#F0CBBF', side: '#D6AC9E', accent: '#B8927E', roof: '#EBDAD3' }, // hồng đất / cam đào nhạt
+      { front: '#BDD7E8', side: '#9CBFD6', accent: '#F4F2EC', roof: '#D9E6EE' }, // xanh lơ pastel rõ sắc
+    ];
+    const shopSigns = [
+      { bg: '#7AA884', txt: 'MART' },
+      { bg: '#D4887A', txt: 'CAFE' },
+      { bg: '#5680A6', txt: 'THUỐC' },
+      { bg: '#E3BA72', txt: 'TẠP HÓA' },
+    ];
+    const curtainCols = ['#E8B8B0', '#B5D3DC', '#F0E0A8', '#C6DEC8'];
+    const pal = (typeof colorIdx === 'number' && Number.isFinite(colorIdx))
+      ? pals[((colorIdx % pals.length) + pals.length) % pals.length]
+      : bPick(seed, 1, pals);
+    const vRoll = (typeof variantIdx === 'number' && Number.isFinite(variantIdx))
+      ? (((variantIdx % 3) + 3) % 3)
+      : (bHash(seed, 11) % 3); // 0 = giật cấp 2 khối, 1 = hộp vuông vắn 8 tầng, 2 = chữ L có sân góc khuyết
+
+    const rNorm = normalizeRot(rot || 0);
+    const isBackView = (rNorm === 2 || rNorm === 3);
+    const flip = (rNorm === 1 || rNorm === 3);
+
+    const isStepped = (vRoll === 0);
+    const isBox = (vRoll === 1);
+    const isLShape = (vRoll === 2);
+
+    const floors = isBox ? 6 : 5;
+    const fh = 9.0;
+    const gH = 12.6; // Ground floor height flush with upper tower (~65–70% height, cozy beside Phố Nhỏ!)
+    const towerH = gH + (floors - 1) * fh;
+    const zBase = 0; // Strictly flush with 2x2 ground plane (no base thickness / no offset)
+
+    const fCol = state.colorMode ? pal.front : '#f2f0e8';
+    const sCol = state.colorMode ? pal.side : '#e2e0d8';
+    const accCol = state.colorMode ? pal.accent : '#bab9b2';
+    const rfCol = state.colorMode ? pal.roof : '#dcdcd4';
+    const yardCol = state.colorMode ? '#EBE5D8' : '#e4e3da';
+    const glassDay = tyMode110 ? noirHomeGlass133(seed) : (state.colorMode ? '#C9DCE5' : '#dce4e8');
+    const glassNight = tyMode110 ? noirHomeGlass133(seed+1) : '#ffec9c';
+    const railCol = state.colorMode ? '#7F8D94' : '#787872';
+
+    const inset = 0.89;
+    const wEff = fpW * inset;
+    const hEff = fpH * inset;
+    const ca=Math.cos(yaw),sa=Math.sin(yaw);
+    const ptRaw = (u, v, z = 0) => {
+      const a=(u-.5)*wEff,b=(v-.5)*hEff,dx=ca*a+sa*b,dy=-sa*a+ca*b;
+      return [cx+(dx-dy)*ISO_HW,cy+(dx+dy)*ISO_HH-z];
+    };
+    const pt = (u, v, z = 0) => flip ? ptRaw(v, u, z) : ptRaw(u, v, z);
+
+    const dQuad = (a, b, c, d, fill, lw = 0.82) => {
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = pen;
+      ctx.lineWidth = lw;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+      ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    };
+    const dLine = (a, b, col = pen, lw = 0.58) => {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    };
+    const drawBox = (u0, v0, u1, v1, z0, z1, cL, cR, cT, lw = 0.74) => {
+      const wL = flip ? cR : cL;
+      const wR = flip ? cL : cR;
+      if(!isNight&&z0<=1&&z1>=5)base194(ctx,pt(u0,v1,z0),pt(u1,v1,z0),pt(u1,v0,z0));
+      dQuad(pt(u0, v1, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u0, v1, z1), face194(wL,flip,isNight), lw);
+      dQuad(pt(u1, v0, z0), pt(u1, v1, z0), pt(u1, v1, z1), pt(u1, v0, z1), face194(wR,!flip,isNight), lw);
+      dQuad(pt(u0, v0, z1), pt(u1, v0, z1), pt(u1, v1, z1), pt(u0, v1, z1), cT, lw);
+    };
+
+    // 1. Courtyard flat diamond is drawn in ground pass (drawFootprintYardBase) BEFORE pedestrians & vehicles.
+    // Sprite only contains building walls/details starting flush at z = 0 so it never covers sidewalk NPCs!
+    const prevPen = pen;
+    pen = state.colorMode ? '#6A584E' : prevPen;
+
+    // Main tower footprint coordinates (floor 1 goes straight down flush to courtyard)
+    const uT0 = 0.12, vT0 = 0.12, uT1 = 0.88, vT1 = 0.82;
+    const wingH = gH + 3 * fh;
+
+    // 2. Tower massing by locked variant
+    if (isBox) {
+      // Variant 1: crisp rectangular 8-story box tower
+      drawBox(uT0, vT0, uT1, vT1, zBase, zBase + towerH, fCol, sCol, rfCol, 0.88);
+    } else if (isStepped) {
+      // Variant 0: 2-block stepped tower (7-story main + 5-story side wing, straight to ground)
+      drawBox(uT0, vT0, 0.62, vT1, zBase, zBase + towerH, fCol, sCol, rfCol, 0.88);
+      drawBox(0.58, vT0 + 0.03, uT1, vT1, zBase, zBase + wingH, fCol, sCol, rfCol, 0.86);
+    } else {
+      // Variant 2: L-shaped tower wrapping back-left corner, leaving a recessed front mini courtyard!
+      drawBox(uT0, vT0, uT1, 0.52, zBase, zBase + towerH, fCol, sCol, rfCol, 0.88);
+      drawBox(uT0, 0.48, 0.52, vT1, zBase, zBase + towerH - fh, fCol, sCol, rfCol, 0.86);
+    }
+
+    // Helper: pick window color (pastel curtain or warm night light)
+    const pickWinCol = (fl, bay, faceId) => {
+      if(tyMode110)return noirHomePane133(seed+fl*17+bay*31+faceId*47);
+      if (isNight) {
+        return bChance(seed + fl * 17 + bay * 7 + faceId * 31, 3, 0.42) ? glassNight : '#6E7F8C';
+      }
+      if (bChance(seed + fl * 13 + bay * 11 + faceId * 19, 5, 0.24)) {
+        return curtainCols[(fl + bay + bHash(seed, 9)) % curtainCols.length];
+      }
+      return glassDay;
+    };
+
+    // Helper: draw window + optional slim balcony on a wall plane
+    const drawFrontWin = (u0, u1, vFace, z0, z1, fill, withBalcony) => {
+      dQuad(pt(u0, vFace, z0), pt(u1, vFace, z0), pt(u1, vFace, z1), pt(u0, vFace, z1), fill, 0.52);
+      if (withBalcony) {
+        dLine(pt(u0 - 0.01, vFace + 0.012, z0 - 0.3), pt(u1 + 0.01, vFace + 0.012, z0 - 0.3), accCol, 1.3);
+        dLine(pt(u0 - 0.01, vFace + 0.018, z0 + 2.1), pt(u1 + 0.01, vFace + 0.018, z0 + 2.1), railCol, 0.65);
+        dLine(pt(u0 - 0.01, vFace + 0.018, z0 - 0.3), pt(u0 - 0.01, vFace + 0.018, z0 + 2.1), railCol, 0.50);
+        dLine(pt(u1 + 0.01, vFace + 0.018, z0 - 0.3), pt(u1 + 0.01, vFace + 0.018, z0 + 2.1), railCol, 0.50);
+      }
+    };
+    const drawRightWin = (uFace, v0, v1, z0, z1, fill, withBalcony) => {
+      dQuad(pt(uFace, v0, z0), pt(uFace, v1, z0), pt(uFace, v1, z1), pt(uFace, v0, z1), fill, 0.52);
+      if (withBalcony) {
+        dLine(pt(uFace + 0.012, v0 - 0.01, z0 - 0.3), pt(uFace + 0.012, v1 + 0.01, z0 - 0.3), accCol, 1.2);
+        dLine(pt(uFace + 0.018, v0 - 0.01, z0 + 2.1), pt(uFace + 0.018, v1 + 0.01, z0 + 2.1), railCol, 0.60);
+      }
+    };
+
+    // 3. Upper floors (tầng 2 -> tầng 7/8)
+    for (let fl = 2; fl <= floors; fl++) {
+      const fz = zBase + gH + (fl - 2) * fh;
+      if (isLShape) {
+        // Inner L-wing front face (v = 0.52, u = 0.52..0.88)
+        if (fl <= floors) {
+          dLine(pt(0.52, 0.52, fz), pt(uT1, 0.52, fz), 'rgba(92,76,68,0.28)', 0.50);
+          for (const [bi, ub] of [[0, 0.57], [1, 0.72]]) {
+            drawFrontWin(ub, ub + 0.11, 0.52, fz + 1.2, fz + 6.4, pickWinCol(fl, bi, 0), !isBackView);
+          }
+        }
+        // Left protruding wing front face (v = 0.82, u = 0.12..0.52)
+        if (fl <= floors - 1) {
+          dLine(pt(uT0, vT1, fz), pt(0.52, vT1, fz), 'rgba(92,76,68,0.28)', 0.50);
+          for (const [bi, ub] of [[0, 0.18], [1, 0.34]]) {
+            drawFrontWin(ub, ub + 0.11, vT1, fz + 1.2, fz + 6.4, pickWinCol(fl, bi + 2, 0), !isBackView);
+          }
+          // Right side of protruding wing
+          drawRightWin(0.52, 0.57, 0.72, fz + 1.2, fz + 6.4, pickWinCol(fl, 0, 1), !isBackView);
+        }
+        // Far right side of back wing
+        drawRightWin(uT1, 0.22, 0.40, fz + 1.2, fz + 6.4, pickWinCol(fl, 1, 1), !isBackView);
+      } else {
+        const rightEndU = (isStepped && fl > 4) ? 0.62 : uT1;
+        dLine(pt(uT0, vT1, fz), pt(rightEndU, vT1, fz), 'rgba(92,76,68,0.28)', 0.52);
+        const uBays = (isStepped && fl > 4) ? [0.18, 0.34] : [0.18, 0.34, 0.57, 0.71];
+        uBays.forEach((ub, bi) => {
+          drawFrontWin(ub, ub + 0.11, vT1, fz + 1.2, fz + 6.4, pickWinCol(fl, bi, 0), !isBackView);
+        });
+        if (!(isStepped && fl > 4)) {
+          dLine(pt(uT1, vT0, fz), pt(uT1, vT1, fz), 'rgba(92,76,68,0.28)', 0.52);
+          [0.22, 0.44, 0.64].forEach((vb, bi) => {
+            drawRightWin(uT1, vb, vb + 0.11, fz + 1.2, fz + 6.4, pickWinCol(fl, bi, 1), !isBackView);
+          });
+        }
+      }
+    }
+
+    // Subtle vertical accent band / rear PVC pipe
+    if (!isBackView) {
+      if (!isLShape) {
+        dQuad(pt(0.47, vT1, zBase + gH), pt(0.52, vT1, zBase + gH), pt(0.52, vT1, zBase + towerH), pt(0.47, vT1, zBase + towerH), accCol, 0.54);
+      }
+    } else {
+      dLine(pt(0.24, isLShape ? 0.53 : vT1 + 0.01, zBase + gH), pt(0.24, isLShape ? 0.53 : vT1 + 0.01, zBase + towerH - 1), '#8FA0A8', 1.15);
+      dLine(pt(0.76, isLShape ? 0.53 : vT1 + 0.01, zBase + gH), pt(0.76, isLShape ? 0.53 : vT1 + 0.01, zBase + towerH - 1), '#8FA0A8', 1.15);
+    }
+
+    // 4. Floor 1: Ground-floor storefront bays + pastel signboards + slim awnings (FRONT ONLY!)
+    const lobbyGlass = isNight ? glassNight : glassDay;
+    const drawShopBay = (u0, u1, vFace, signIdx) => {
+      const sg = shopSigns[(signIdx + bHash(seed, 5)) % shopSigns.length];
+      // Wide storefront glass door/window
+      dQuad(pt(u0, vFace, zBase), pt(u1, vFace, zBase), pt(u1, vFace, zBase + 7.8), pt(u0, vFace, zBase + 7.8), lobbyGlass, 0.60);
+      // Center door mullion
+      const um = (u0 + u1) * 0.5;
+      dLine(pt(um, vFace, zBase), pt(um, vFace, zBase + 7.8), pen, 0.46);
+      // Slim sloped matching awning
+      const aOut = vFace + 0.055;
+      dQuad(pt(u0 - 0.008, vFace, zBase + 8.2), pt(u1 + 0.008, vFace, zBase + 8.2), pt(u1 + 0.008, aOut, zBase + 7.1), pt(u0 - 0.008, aOut, zBase + 7.1), sg.bg, 0.56);
+      // Pastel rectangular signboard above shop
+      const sA = pt(u0, vFace + 0.008, zBase + 8.6);
+      const sB = pt(u1, vFace + 0.008, zBase + 8.6);
+      const sC = pt(u1, vFace + 0.008, zBase + 11.8);
+      const sD = pt(u0, vFace + 0.008, zBase + 11.8);
+      dQuad(sA, sB, sC, sD, sg.bg, 0.64);
+      // Crisp stylized sign label bar / short text
+      const scx = (sA[0] + sC[0]) * 0.5;
+      const scy = (sA[1] + sC[1]) * 0.5;
+      const ang = Math.atan2(sB[1] - sA[1], sB[0] - sA[0]);
+      ctx.save();
+      ctx.translate(scx, scy);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#FFFDF7';
+      ctx.font = '700 2.6px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(sg.txt, 0, 0.15);
+      ctx.restore();
+    };
+
+    if (!isBackView) {
+      if (isLShape) {
+        drawShopBay(0.16, 0.46, vT1, 0);
+        drawShopBay(0.56, 0.84, 0.52, 1);
+        // Mini courtyard in the recessed L-corner: 1–2 small bushes + tiny stone bench!
+        drawBox(0.62, 0.74, 0.82, 0.81, 0, 2.2, '#DED8CC', '#CFC8BA', '#EDE8DE', 0.56);
+        const sh1 = pt(0.58, 0.86, 0);
+        const sh2 = pt(0.88, 0.68, 0);
+        drawPottedPlant(ctx, sh1[0], sh1[1], seed + 17);
+        drawPottedPlant(ctx, sh2[0], sh2[1], seed + 29);
+      } else {
+        drawShopBay(0.15, 0.36, vT1, 0);
+        drawShopBay(0.40, 0.60, vT1, 1);
+        drawShopBay(0.64, 0.84, vT1, 2);
+        // Small potted plants tucked neatly at front corners
+        const sh1 = pt(0.11, 0.90, 0);
+        const sh2 = pt(0.88, 0.90, 0);
+        drawPottedPlant(ctx, sh1[0], sh1[1], seed + 17);
+        drawPottedPlant(ctx, sh2[0], sh2[1], seed + 29);
+      }
+      // Subtle floor 1 cornice line separating shops from residential floors
+      dLine(pt(uT0, isLShape ? 0.52 : vT1, zBase + gH), pt(uT1, isLShape ? 0.52 : vT1, zBase + gH), pen, 0.72);
+    } else {
+      // Rear ground floor: plain service door + small vent windows (NO shop signs or awnings!)
+      const rVF = isLShape ? 0.52 : vT1;
+      dQuad(pt(0.20, rVF, zBase + 4.8), pt(0.36, rVF, zBase + 4.8), pt(0.36, rVF, zBase + 8.8), pt(0.20, rVF, zBase + 8.8), lobbyGlass, 0.58);
+      dQuad(pt(0.64, rVF, zBase + 4.8), pt(0.80, rVF, zBase + 4.8), pt(0.80, rVF, zBase + 8.8), pt(0.64, rVF, zBase + 8.8), lobbyGlass, 0.58);
+      dQuad(pt(0.44, rVF, zBase), pt(0.56, rVF, zBase), pt(0.56, rVF, zBase + 8.8), pt(0.44, rVF, zBase + 8.8), '#8D9AA0', 0.68);
+    }
+
+    // 5. Rooftop parapet railing + neat elevator penthouse (tum thang máy) + mini water tank & AC unit
+    const rZ = zBase + towerH;
+    const rU1 = isStepped ? 0.62 : uT1;
+    const rV1 = isLShape ? 0.52 : vT1;
+    if(!isNight){
+      roofRect193(ctx,pt,uT0,vT0,rU1,rV1,rZ);
+      roofShade193(ctx,pt(uT0+.19,vT0+.19,rZ),9);
+      roofShade193(ctx,pt(rU1-.12,vT0+.14,rZ),4.3);
+    }
+    const parH = 3.0;
+    dLine(pt(uT0, rV1, rZ + parH), pt(rU1, rV1, rZ + parH), pen, 0.92);
+    dLine(pt(rU1, vT0, rZ + parH), pt(rU1, rV1, rZ + parH), pen, 0.92);
+    dLine(pt(uT0, vT0, rZ + parH), pt(rU1, vT0, rZ + parH), railCol, 0.70);
+    dLine(pt(uT0, vT0, rZ + parH), pt(uT0, rV1, rZ + parH), railCol, 0.70);
+
+    // Elevator penthouse
+    drawBox(uT0 + 0.08, vT0 + 0.08, uT0 + 0.30, vT0 + 0.30, rZ, rZ + 8.2, accCol, sCol, rfCol, 0.72);
+    dQuad(pt(uT0 + 0.15, vT0 + 0.30, rZ), pt(uT0 + 0.23, vT0 + 0.30, rZ), pt(uT0 + 0.23, vT0 + 0.30, rZ + 6.8), pt(uT0 + 0.15, vT0 + 0.30, rZ + 6.8), '#7A868C', 0.54);
+
+    // Mini upright pastel silver-blue water tank on rooftop
+    const wtP = pt(rU1 - 0.12, vT0 + 0.14, rZ + 1.0);
+    ctx.fillStyle = state.colorMode ? '#CDE1EC' : '#dce6ea';
+    ctx.strokeStyle = pen; ctx.lineWidth = 0.66;
+    ctx.beginPath();
+    ctx.moveTo(wtP[0] - 3.4, wtP[1]); ctx.lineTo(wtP[0] - 3.4, wtP[1] - 7.4);
+    ctx.ellipse(wtP[0], wtP[1] - 7.4, 3.4, 1.5, 0, Math.PI, Math.PI * 2);
+    ctx.lineTo(wtP[0] + 3.4, wtP[1]);
+    ctx.ellipse(wtP[0], wtP[1], 3.4, 1.5, 0, 0, Math.PI);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#E4F0F5';
+    ctx.beginPath(); ctx.ellipse(wtP[0], wtP[1] - 7.4, 3.4, 1.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+
+  function drawResStudentMotel(ctx, cx, cy, seed, isNight, pen, rot, fpW = 2, fpH = 1, variantIdx = null, colorIdx = null) {
+    // DÃY PHÒNG TRỌ SINH VIÊN (2x1 isometric chính xác 1:1 chân đế lưới, 3 biến thể cố định, 4 màu tường pastel, KHÔNG shadowBlur, KHÔNG Math.random)
+    const wallPals = [
+      { front: '#F6EBC4', side: '#E0D09E', trim: '#CCB883' }, // vàng kem nhạt
+      { front: '#ECE9E2', side: '#D6D2C9', trim: '#BEB9AE' }, // trắng xám
+      { front: '#D8EAF0', side: '#BDD2DA', trim: '#A6BEC7' }, // xanh lơ nhạt
+      { front: '#F2D8D2', side: '#D9BDB6', trim: '#C4A59D' }, // hồng phấn đất
+    ];
+    const roofCols = ['#F0F0E9', '#C46B57', '#DDE0DC', '#B95949', '#E9EAE4', '#8DA493', '#91AABD', '#A6A7A0']; // xanh dương pastel / xanh ngọc dịu / đỏ gạch nhạt
+    const doorCols = ['#89B0C4', '#8CA893', '#D4D0C4']; // cửa sắt xanh dương nhạt / xanh rêu / xám kem
+    const laundryCols = ['#F2B8B5', '#B8D9E8', '#F6E2A2', '#C4DFC2'];
+
+    const pal = (typeof colorIdx === 'number' && Number.isFinite(colorIdx))
+      ? wallPals[((colorIdx % wallPals.length) + wallPals.length) % wallPals.length]
+      : bPick(seed, 1, wallPals);
+    const vRoll = (typeof variantIdx === 'number' && Number.isFinite(variantIdx))
+      ? (((variantIdx % 3) + 3) % 3)
+      : (bHash(seed, 11) % 3);
+    // 0: 1 tầng mái dốc 1 phía (3 gian), 1: 1 tầng mái dốc 2 phía (4 gian), 2: 1 tầng + gác lửng/2 tầng thấp (3 gian)
+    const isMezzanine = (vRoll === 2);
+    const isGable = (vRoll === 1);
+    const bays = (vRoll === 1) ? 4 : 3;
+
+    const alongX = fpW >= fpH; // 2x1 -> dài theo trục u; 1x2 -> dài theo trục v
+    const fCol = state.colorMode ? pal.front : '#f2f0e8';
+    const sCol = state.colorMode ? pal.side : '#e2e0d8';
+    const trimCol = state.colorMode ? pal.trim : '#cbcbc2';
+    const roofMain = roofTone193(state.colorMode ? roofCols[(((typeof colorIdx === 'number' ? colorIdx : bHash(seed, 12)) % roofCols.length) + roofCols.length) % roofCols.length] : '#c4c4bc',isNight);
+    const roofShade = state.colorMode ? coolShadeHex(roofMain, 0.14) : '#a8a8a0';
+    const porchCols = ['#E3E3DB', '#D38B78', '#D4D8D3', '#C97C6C', '#DFE1DC', '#A8BBA9', '#B4C5D1', '#B9B9B1'];
+    const _rIdx = (((typeof colorIdx === 'number' ? colorIdx : bHash(seed, 12)) % roofCols.length) + roofCols.length) % roofCols.length;
+    const porchRoofCol = state.colorMode ? porchCols[_rIdx] : '#d4d4cc';
+    const baseDoorCol = state.colorMode ? bPick(seed, 4, doorCols) : '#9c9c94';
+    const winCol = tyMode110 ? noirHomeGlass133(seed) : (isNight ? '#ffec9c' : (state.colorMode ? '#DCE6E8' : '#e6e6de'));
+    const stepCol = state.colorMode ? '#E4DDD0' : '#dad9d0';
+
+    const inset = 0.87;
+    const wEff = fpW * inset;
+    const hEff = fpH * inset;
+    const pt = (u, v, z = 0) => [
+      cx + ((u - 0.5) * wEff - (v - 0.5) * hEff) * ISO_HW,
+      cy + ((u - 0.5) * wEff + (v - 0.5) * hEff) * ISO_HH - z
+    ];
+
+    const dQuad = (a, b, c, d, fill, lw = 0.82) => {
+      if(tyMode110&&noirHomeTone133(fill))fill=noirHomePane133(seed+Math.round(a[0]*3+a[1]*7));
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = pen;
+      ctx.lineWidth = lw;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+      ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    };
+    const dLine = (a, b, col = pen, lw = 0.6) => {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.stroke();
+    };
+
+    const rNorm = normalizeRot(rot || 0);
+    const isBackView = (rNorm === 2 || rNorm === 3);
+    const hGround = 16.4;
+    const hTop = isMezzanine ? 29.6 : hGround; // 2-story student boarding house
+
+    // === MẶT SAU (rot === 2 hoặc 3): TUYỆT ĐỐI KHÔNG vẽ ban công/hành lang/mái hiên hướng về camera ===
+    if (isBackView) {
+      const bu0 = 0.04, bu1 = 0.96, bv0 = 0.04, bv1 = 0.96;
+      const zPlinth = 1.6;
+      const rearMain = state.colorMode ? coolShadeHex(pal.front, 0.06) : '#e6e4dc';
+      const rearSide = state.colorMode ? sCol : '#dad8d0';
+      const pipeCol = state.colorMode ? '#AEBAC0' : '#b8b8b0';
+      const plinthCol = state.colorMode ? '#D8D1C4' : '#cfcec5';
+
+      // Concrete plinth base
+      if(!isNight)base194(ctx,pt(bu0,bv1,0),pt(bu1,bv1,0),pt(bu1,bv0,0));
+      dQuad(pt(bu0, bv1, 0), pt(bu1, bv1, 0), pt(bu1, bv1, zPlinth), pt(bu0, bv1, zPlinth), plinthCol, 0.78);
+      dQuad(pt(bu1, bv0, 0), pt(bu1, bv1, 0), pt(bu1, bv1, zPlinth), pt(bu1, bv0, zPlinth), plinthCol, 0.78);
+
+      // Flat rear walls
+      const leftWallCol = alongX ? rearMain : rearSide;
+      const rightWallCol = alongX ? rearSide : rearMain;
+      dQuad(pt(bu0, bv1, zPlinth), pt(bu1, bv1, zPlinth), pt(bu1, bv1, hTop), pt(bu0, bv1, hTop), face194(leftWallCol,false,isNight), 0.86);
+      dQuad(pt(bu1, bv0, zPlinth), pt(bu1, bv1, zPlinth), pt(bu1, bv1, hTop), pt(bu1, bv0, hTop), face194(rightWallCol,true,isNight), 0.86);
+
+      // Subtle floor line if 2-story
+      if (isMezzanine) {
+        dLine(pt(bu0, bv1, hGround + 0.2), pt(bu1, bv1, hGround + 0.2), 'rgba(90,74,63,0.45)', 0.55);
+        dLine(pt(bu1, bv0, hGround + 0.2), pt(bu1, bv1, hGround + 0.2), 'rgba(90,74,63,0.45)', 0.55);
+      }
+
+      const bWallPt = (t, z) => alongX
+        ? pt(bu0 + (bu1 - bu0) * t, bv1, z)
+        : pt(bu1, bv0 + (bv1 - bv0) * t, z);
+
+      // Small high barred ventilation windows for each room
+      for (let i = 0; i < bays; i++) {
+        const w0 = (i + 0.30) / bays;
+        const w1 = (i + 0.70) / bays;
+        const wMid = (w0 + w1) / 2;
+        // 1st-floor rear vent
+        dQuad(bWallPt(w0, 9.6), bWallPt(w1, 9.6), bWallPt(w1, 13.0), bWallPt(w0, 13.0), winCol, 0.62);
+        dLine(bWallPt(wMid, 9.6), bWallPt(wMid, 13.0), 'rgba(90,74,63,0.58)', 0.45);
+        dLine(bWallPt(w0, 11.3), bWallPt(w1, 11.3), 'rgba(90,74,63,0.48)', 0.40);
+        // 2nd-floor rear vent
+        if (isMezzanine) {
+          dQuad(bWallPt(w0, hGround + 5.6), bWallPt(w1, hGround + 5.6), bWallPt(w1, hGround + 9.0), bWallPt(w0, hGround + 9.0), winCol, 0.60);
+          dLine(bWallPt(wMid, hGround + 5.6), bWallPt(wMid, hGround + 9.0), 'rgba(90,74,63,0.58)', 0.45);
+          dLine(bWallPt(w0, hGround + 7.3), bWallPt(w1, hGround + 7.3), 'rgba(90,74,63,0.48)', 0.40);
+        }
+      }
+
+      // Vertical PVC drainage pipes along the rear wall with tiny clamps
+      const pipeTs = [0.22, 0.56, 0.88];
+      for (const tp of pipeTs) {
+        if (tp === 0.56 && bays < 4) continue;
+        const pBot = bWallPt(tp, zPlinth);
+        const pTop = bWallPt(tp, hTop - 0.3);
+        ctx.strokeStyle = pen;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath(); ctx.moveTo(pBot[0], pBot[1]); ctx.lineTo(pTop[0], pTop[1]); ctx.stroke();
+        ctx.strokeStyle = pipeCol;
+        ctx.lineWidth = 1.15;
+        ctx.beginPath(); ctx.moveTo(pBot[0], pBot[1]); ctx.lineTo(pTop[0], pTop[1]); ctx.stroke();
+        // Tiny clamp rings
+        for (const zc of [5.5, 11.5, isMezzanine ? 22.0 : 14.2]) {
+          const cp = bWallPt(tp, zc);
+          ctx.fillStyle = '#6E665E';
+          ctx.fillRect(cp[0] - 1.1, cp[1] - 0.4, 2.2, 0.8);
+        }
+      }
+
+      // Corrugated metal roof on top (matches front orientation cleanly)
+      const ov = 0.03;
+      if (isGable) {
+        const ridgeH = hTop + 6.4;
+        if (alongX) {
+          const vm = (bv0 + bv1) / 2;
+          dQuad(pt(bu0 - ov, bv0 - ov, hTop - 0.4), pt(bu1 + ov, bv0 - ov, hTop - 0.4), pt(bu1 + ov, vm, ridgeH), pt(bu0 - ov, vm, ridgeH), roofShade, 0.82);
+          ctx.fillStyle = rearSide; ctx.strokeStyle = pen; ctx.lineWidth = 0.78;
+          ctx.beginPath();
+          const ga = pt(bu1, bv0, hTop), gb = pt(bu1, bv1, hTop), gc = pt(bu1, vm, ridgeH);
+          ctx.moveTo(ga[0], ga[1]); ctx.lineTo(gb[0], gb[1]); ctx.lineTo(gc[0], gc[1]); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          dQuad(pt(bu0 - ov, vm, ridgeH), pt(bu1 + ov, vm, ridgeH), pt(bu1 + ov, bv1 + ov, hTop - 0.4), pt(bu0 - ov, bv1 + ov, hTop - 0.4), roofMain, 0.84);
+          for (let r = 1; r < 16; r++) {
+            const ru = bu0 + (bu1 - bu0) * (r / 16);
+            dLine(pt(ru, vm, ridgeH), pt(ru, bv1 + ov, hTop - 0.4), 'rgba(90,74,63,0.20)', 0.42);
+          }
+          dLine(pt(bu0 - ov, vm, ridgeH), pt(bu1 + ov, vm, ridgeH), pen, 0.85);
+        } else {
+          const um = (bu0 + bu1) / 2;
+          dQuad(pt(bu0 - ov, bv0 - ov, hTop - 0.4), pt(um, bv0 - ov, ridgeH), pt(um, bv1 + ov, ridgeH), pt(bu0 - ov, bv1 + ov, hTop - 0.4), roofShade, 0.82);
+          ctx.fillStyle = rearSide; ctx.strokeStyle = pen; ctx.lineWidth = 0.78;
+          ctx.beginPath();
+          const ga = pt(bu0, bv1, hTop), gb = pt(bu1, bv1, hTop), gc = pt(um, bv1, ridgeH);
+          ctx.moveTo(ga[0], ga[1]); ctx.lineTo(gb[0], gb[1]); ctx.lineTo(gc[0], gc[1]); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          dQuad(pt(um, bv0 - ov, ridgeH), pt(bu1 + ov, bv0 - ov, hTop - 0.4), pt(bu1 + ov, bv1 + ov, hTop - 0.4), pt(um, bv1 + ov, ridgeH), roofMain, 0.84);
+          for (let r = 1; r < 16; r++) {
+            const rv = bv0 + (bv1 - bv0) * (r / 16);
+            dLine(pt(um, rv, ridgeH), pt(bu1 + ov, rv, hTop - 0.4), 'rgba(90,74,63,0.20)', 0.42);
+          }
+          dLine(pt(um, bv0 - ov, ridgeH), pt(um, bv1 + ov, ridgeH), pen, 0.85);
+        }
+      } else {
+        // 1-slope roof reversed from front view so it clearly reads as the back side
+        const zFront = hTop + 3.8, zBack = hTop + 0.1;
+        if (alongX) {
+          dQuad(pt(bu0 - ov, bv0 - ov, zBack), pt(bu1 + ov, bv0 - ov, zBack), pt(bu1 + ov, bv1 + ov, zFront), pt(bu0 - ov, bv1 + ov, zFront), roofShade, 0.84);
+          ctx.fillStyle = rearSide; ctx.strokeStyle = pen; ctx.lineWidth = 0.78;
+          ctx.beginPath();
+          const a = pt(bu1, bv0, hTop), b = pt(bu1, bv1, hTop), c = pt(bu1, bv1, zFront);
+          ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          for (let r = 1; r < 16; r++) {
+            const ru = bu0 + (bu1 - bu0) * (r / 16);
+            dLine(pt(ru, bv0 - ov, zBack), pt(ru, bv1 + ov, zFront), 'rgba(90,74,63,0.20)', 0.42);
+          }
+        } else {
+          dQuad(pt(bu0 - ov, bv0 - ov, zBack), pt(bu1 + ov, bv0 - ov, zFront), pt(bu1 + ov, bv1 + ov, zFront), pt(bu0 - ov, bv1 + ov, zBack), roofShade, 0.84);
+          ctx.fillStyle = rearSide; ctx.strokeStyle = pen; ctx.lineWidth = 0.78;
+          ctx.beginPath();
+          const a = pt(bu0, bv1, hTop), b = pt(bu1, bv1, hTop), c = pt(bu1, bv1, zFront);
+          ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          for (let r = 1; r < 16; r++) {
+            const rv = bv0 + (bv1 - bv0) * (r / 16);
+            dLine(pt(bu0 - ov, rv, zBack), pt(bu1 + ov, rv, zFront), 'rgba(90,74,63,0.20)', 0.42);
+          }
+        }
+      }
+      return;
+    }
+
+    // === MẶT TRƯỚC (rot === 0 hoặc 1): ban công tầng 2 / hiên tôn, cửa phòng, dây phơi, xe máy hướng về camera ===
+    const u0 = alongX ? 0.02 : 0.02;
+    const u1 = alongX ? 0.98 : 0.74;
+    const v0 = alongX ? 0.02 : 0.02;
+    const v1 = alongX ? 0.74 : 0.98;
+    const porchOut = 0.95; // outer porch edge
+
+    if(!isNight)base194(ctx,pt(u0,alongX?porchOut:v1,0),pt(alongX?u1:porchOut,alongX?porchOut:v1,0),pt(alongX?u1:porchOut,v0,0));
+    // 1. Narrow concrete front porch slab
+    if (alongX) {
+      dQuad(pt(u0, v1, 0), pt(u1, v1, 0), pt(u1, porchOut, 0), pt(u0, porchOut, 0), stepCol, 0.72);
+      dQuad(pt(u0, porchOut, 0), pt(u1, porchOut, 0), pt(u1, porchOut, 1.4), pt(u0, porchOut, 1.4), trimCol, 0.68);
+      dQuad(pt(u0, v1, 1.4), pt(u1, v1, 1.4), pt(u1, porchOut, 1.4), pt(u0, porchOut, 1.4), stepCol, 0.7);
+    } else {
+      dQuad(pt(u1, v0, 0), pt(porchOut, v0, 0), pt(porchOut, v1, 0), pt(u1, v1, 0), stepCol, 0.72);
+      dQuad(pt(porchOut, v0, 0), pt(porchOut, v1, 0), pt(porchOut, v1, 1.4), pt(porchOut, v0, 1.4), trimCol, 0.68);
+      dQuad(pt(u1, v0, 1.4), pt(porchOut, v0, 1.4), pt(porchOut, v1, 1.4), pt(u1, v1, 1.4), stepCol, 0.7);
+    }
+
+    // 2. Main walls
+    const zBase = 1.4;
+    // Left-facing wall (v = v1) and Right-facing wall (u = u1)
+    const wallLeftCol = alongX ? fCol : sCol;
+    const wallRightCol = alongX ? sCol : fCol;
+    dQuad(pt(u0, v1, zBase), pt(u1, v1, zBase), pt(u1, v1, hTop), pt(u0, v1, hTop), face194(wallLeftCol,false,isNight), 0.85);
+    dQuad(pt(u1, v0, zBase), pt(u1, v1, zBase), pt(u1, v1, hTop), pt(u1, v0, hTop), face194(wallRightCol,true,isNight), 0.85);
+
+    // Subtle horizontal ledge for mezzanine variant
+    if (isMezzanine) {
+      dLine(pt(u0, v1, hGround + 0.5), pt(u1, v1, hGround + 0.5), pen, 0.65);
+      dLine(pt(u1, v0, hGround + 0.5), pt(u1, v1, hGround + 0.5), pen, 0.65);
+    }
+
+    // 3. Facade: 3–4 distinct student motel rooms separated by masonry pilasters (narrow iron door + barred small window + transom + electric meter + tube light)
+    const fPt = (t, z) => alongX
+      ? pt(u0 + (u1 - u0) * t, v1, z)
+      : pt(u1, v0 + (v1 - v0) * t, z);
+    const pilasterCol = state.colorMode ? trimCol : '#d6d5cc';
+    const motelDoorCols = ['#84A690', '#8FB0C4', '#9DA1A3']; // xanh rêu dịu / xanh dương nhạt / xám
+    const drawRoomDivider = (tDiv, hasMeter, hasTube) => {
+      const pw = 0.026;
+      // Prominent masonry wall pilaster clearly separating adjacent rooms
+      dQuad(fPt(tDiv - pw, zBase), fPt(tDiv + pw, zBase), fPt(tDiv + pw, hTop), fPt(tDiv - pw, hTop), pilasterCol, 0.78);
+      // Small electric meter box mounted on column
+      if (hasMeter) {
+        dQuad(fPt(tDiv - 0.018, 7.8), fPt(tDiv + 0.018, 7.8), fPt(tDiv + 0.018, 10.5), fPt(tDiv - 0.018, 10.5), '#ECE8DF', 0.54);
+        dLine(fPt(tDiv - 0.012, 9.2), fPt(tDiv + 0.012, 9.2), '#6F7B82', 0.48);
+        const mp = fPt(tDiv, 8.4);
+        ctx.fillStyle = '#B87B6C';
+        ctx.beginPath(); ctx.arc(mp[0], mp[1], 0.50, 0, Math.PI * 2); ctx.fill();
+      }
+      // Tiny horizontal fluorescent tube light mounted neatly above meter
+      if (hasTube) {
+        dQuad(fPt(tDiv - 0.028, 12.3), fPt(tDiv + 0.028, 12.3), fPt(tDiv + 0.028, 13.15), fPt(tDiv - 0.028, 13.15), isNight ? '#FFF1B8' : '#F6F5EE', 0.46);
+      }
+    };
+
+    const drawFrontBay = (idx) => {
+      const b0 = idx / bays;
+      const b1 = (idx + 1) / bays;
+      const bw = b1 - b0;
+      // Narrow standing iron door on left side of each room (clear wall gap before window)
+      const d0 = b0 + bw * 0.15;
+      const d1 = b0 + bw * 0.43;
+      const dCol = state.colorMode ? motelDoorCols[(idx + bHash(seed, 7)) % motelDoorCols.length] : baseDoorCol;
+      dQuad(fPt(d0, zBase), fPt(d1, zBase), fPt(d1, 10.7), fPt(d0, 10.7), dCol, 0.72);
+      // Inset lower panel + upper glass/louver seam on door
+      dLine(fPt(d0 + 0.008, 5.2), fPt(d1 - 0.008, 5.2), 'rgba(90,74,63,0.45)', 0.45);
+      dLine(fPt(d0 + 0.008, 9.5), fPt(d1 - 0.008, 9.5), 'rgba(90,74,63,0.38)', 0.42);
+      // Door handle dot
+      const hp = fPt(d1 - bw * 0.07, 5.7);
+      ctx.fillStyle = '#5A4A3F';
+      ctx.beginPath(); ctx.arc(hp[0], hp[1], 0.58, 0, Math.PI * 2); ctx.fill();
+      // Small transom vent above iron door
+      dQuad(fPt(d0 + 0.006, 11.4), fPt(d1 - 0.006, 11.4), fPt(d1 - 0.006, 12.85), fPt(d0 + 0.006, 12.85), winCol, 0.52);
+
+      // Small barred window on right side of each room
+      const w0 = b0 + bw * 0.57;
+      const w1 = b0 + bw * 0.85;
+      dQuad(fPt(w0, 5.4), fPt(w1, 5.4), fPt(w1, 9.9), fPt(w0, 9.9), winCol, 0.65);
+      // Iron security bars (song sắt)
+      for (let br = 1; br <= 2; br++) {
+        const bt = w0 + (w1 - w0) * (br / 3);
+        dLine(fPt(bt, 5.4), fPt(bt, 9.9), 'rgba(90,74,63,0.62)', 0.48);
+      }
+      dLine(fPt(w0, 7.65), fPt(w1, 7.65), 'rgba(90,74,63,0.55)', 0.45);
+      // Tiny window sill ledge
+      dLine(fPt(w0 - 0.008, 5.25), fPt(w1 + 0.008, 5.25), pen, 0.58);
+      // Tiny vent above window
+      dQuad(fPt(w0 + 0.008, 11.4), fPt(w1 - 0.008, 11.4), fPt(w1 - 0.008, 12.85), fPt(w0 + 0.008, 12.85), winCol, 0.50);
+
+      // 2nd floor room door + small barred window opening onto the balcony corridor
+      if (isMezzanine) {
+        const uZ0 = hGround + 1.0;
+        const udCol = state.colorMode ? motelDoorCols[(idx + 1 + bHash(seed, 7)) % motelDoorCols.length] : baseDoorCol;
+        dQuad(fPt(d0, uZ0), fPt(d1, uZ0), fPt(d1, uZ0 + 8.6), fPt(d0, uZ0 + 8.6), udCol, 0.68);
+        dLine(fPt(d0 + 0.008, uZ0 + 4.1), fPt(d1 - 0.008, uZ0 + 4.1), 'rgba(90,74,63,0.42)', 0.42);
+        const uhp = fPt(d1 - bw * 0.07, uZ0 + 4.4);
+        ctx.fillStyle = '#5A4A3F';
+        ctx.beginPath(); ctx.arc(uhp[0], uhp[1], 0.52, 0, Math.PI * 2); ctx.fill();
+        dQuad(fPt(d0 + 0.006, uZ0 + 9.2), fPt(d1 - 0.006, uZ0 + 9.2), fPt(d1 - 0.006, uZ0 + 10.6), fPt(d0 + 0.006, uZ0 + 10.6), winCol, 0.48);
+
+        dQuad(fPt(w0, uZ0 + 3.6), fPt(w1, uZ0 + 3.6), fPt(w1, uZ0 + 7.9), fPt(w0, uZ0 + 7.9), winCol, 0.62);
+        const wm = (w0 + w1) / 2;
+        dLine(fPt(wm, uZ0 + 3.6), fPt(wm, uZ0 + 7.9), 'rgba(90,74,63,0.58)', 0.46);
+        dLine(fPt(w0, uZ0 + 5.75), fPt(w1, uZ0 + 5.75), 'rgba(90,74,63,0.50)', 0.42);
+        dQuad(fPt(w0 + 0.008, uZ0 + 9.2), fPt(w1 - 0.008, uZ0 + 9.2), fPt(w1 - 0.008, uZ0 + 10.6), fPt(w0 + 0.008, uZ0 + 10.6), winCol, 0.46);
+      }
+    };
+    for (let i = 0; i < bays; i++) drawFrontBay(i);
+    // Draw room divider pilasters with electric meters & fluorescent tube lights
+    for (let i = 1; i < bays; i++) {
+      const hasMeter = (i === 1) || (i === 2 && bChance(seed, 16, 0.65));
+      const hasTube = (i === 1 || i === bays - 1);
+      drawRoomDivider(i / bays, hasMeter, hasTube);
+    }
+
+    // Side small vent window
+    if (alongX) {
+      dQuad(pt(u1, 0.24, 9.2), pt(u1, 0.52, 9.2), pt(u1, 0.52, 12.6), pt(u1, 0.24, 12.6), winCol, 0.6);
+      if (isMezzanine) dQuad(pt(u1, 0.26, hGround + 2.8), pt(u1, 0.50, hGround + 2.8), pt(u1, 0.50, hGround + 6.6), pt(u1, 0.26, hGround + 6.6), winCol, 0.58);
+    } else {
+      dQuad(pt(0.24, v1, 9.2), pt(0.52, v1, 9.2), pt(0.52, v1, 12.6), pt(0.24, v1, 12.6), winCol, 0.6);
+      if (isMezzanine) dQuad(pt(0.26, v1, hGround + 2.8), pt(0.50, v1, hGround + 2.8), pt(0.50, v1, hGround + 6.6), pt(0.26, v1, hGround + 6.6), winCol, 0.58);
+    }
+
+    // 4. 1-story: narrow corrugated porch awning | 2-story: concrete balcony corridor + slim iron railing + laundry + plants + iron stair
+    if (!isMezzanine) {
+      const pZBack = 15.6, pZFront = 13.8;
+      if (alongX) {
+        for (let i = 0; i <= bays; i++) {
+          const pu = u0 + (u1 - u0) * (i / bays);
+          dLine(pt(pu, porchOut - 0.03, 1.4), pt(pu, porchOut - 0.03, pZFront), '#8E7D70', 0.72);
+        }
+        dQuad(pt(u0 - 0.01, v1, pZBack), pt(u1 + 0.01, v1, pZBack), pt(u1 + 0.01, porchOut + 0.04, pZFront), pt(u0 - 0.01, porchOut + 0.04, pZFront), porchRoofCol, 0.74);
+        const ribs = 14;
+        for (let r = 1; r < ribs; r++) {
+          const ru = u0 + (u1 - u0) * (r / ribs);
+          dLine(pt(ru, v1, pZBack), pt(ru, porchOut + 0.04, pZFront), 'rgba(90,74,63,0.22)', 0.42);
+        }
+      } else {
+        for (let i = 0; i <= bays; i++) {
+          const pv = v0 + (v1 - v0) * (i / bays);
+          dLine(pt(porchOut - 0.03, pv, 1.4), pt(porchOut - 0.03, pv, pZFront), '#8E7D70', 0.72);
+        }
+        dQuad(pt(u1, v0 - 0.01, pZBack), pt(porchOut + 0.04, v0 - 0.01, pZBack), pt(porchOut + 0.04, v1 + 0.01, pZFront), pt(u1, v1 + 0.01, pZFront), porchRoofCol, 0.74);
+        const ribs = 14;
+        for (let r = 1; r < ribs; r++) {
+          const rv = v0 + (v1 - v0) * (r / ribs);
+          dLine(pt(u1, rv, pZBack), pt(porchOut + 0.04, rv, pZFront), 'rgba(90,74,63,0.22)', 0.42);
+        }
+      }
+    } else {
+      // 2-story variant: NO 1st-floor green awning! Instead: thin concrete balcony corridor + iron baluster railing + laundry + plants + iron staircase
+      const balTopZ = hGround + 1.1;
+      const balBotZ = hGround - 0.7;
+      const railTopZ = balTopZ + 4.4;
+      const railCol = state.colorMode ? bPick(seed, 19, ['#789280', '#86786E', '#8F7564']) : '#787872';
+      const slabTop = state.colorMode ? '#ECE7DC' : '#e4e3da';
+      const slabEdge = state.colorMode ? '#CFC6B6' : '#c6c5bc';
+      const bPt = (t, out, z) => alongX
+        ? pt(u0 + (u1 - u0) * t, out, z)
+        : pt(out, v0 + (v1 - v0) * t, z);
+
+      // Slim structural support posts along outer balcony edge (ground -> slab bottom)
+      for (let i = 0; i <= bays; i++) {
+        const t = i / bays;
+        dLine(bPt(t, porchOut - 0.02, 1.4), bPt(t, porchOut - 0.02, balBotZ), '#8C7E72', 0.78);
+      }
+
+      // Thin concrete balcony slab running full front length
+      if (alongX) {
+        dQuad(pt(u0 - 0.01, v1, balTopZ), pt(u1 + 0.01, v1, balTopZ), pt(u1 + 0.01, porchOut + 0.02, balTopZ), pt(u0 - 0.01, porchOut + 0.02, balTopZ), slabTop, 0.76);
+        dQuad(pt(u0 - 0.01, porchOut + 0.02, balBotZ), pt(u1 + 0.01, porchOut + 0.02, balBotZ), pt(u1 + 0.01, porchOut + 0.02, balTopZ), pt(u0 - 0.01, porchOut + 0.02, balTopZ), slabEdge, 0.76);
+        dQuad(pt(u1 + 0.01, v1, balBotZ), pt(u1 + 0.01, porchOut + 0.02, balBotZ), pt(u1 + 0.01, porchOut + 0.02, balTopZ), pt(u1 + 0.01, v1, balTopZ), slabEdge, 0.72);
+      } else {
+        dQuad(pt(u1, v0 - 0.01, balTopZ), pt(porchOut + 0.02, v0 - 0.01, balTopZ), pt(porchOut + 0.02, v1 + 0.01, balTopZ), pt(u1, v1 + 0.01, balTopZ), slabTop, 0.76);
+        dQuad(pt(porchOut + 0.02, v0 - 0.01, balBotZ), pt(porchOut + 0.02, v1 + 0.01, balBotZ), pt(porchOut + 0.02, v1 + 0.01, balTopZ), pt(porchOut + 0.02, v0 - 0.01, balTopZ), slabEdge, 0.76);
+        dQuad(pt(u1, v1 + 0.01, balBotZ), pt(porchOut + 0.02, v1 + 0.01, balBotZ), pt(porchOut + 0.02, v1 + 0.01, balTopZ), pt(u1, v1 + 0.01, balTopZ), slabEdge, 0.72);
+      }
+
+      // 1–2 tiny potted plants tucked against the 2nd-floor wall behind the railing
+      const bp1 = bPt(0.10, v1 + 0.06, balTopZ + 0.1);
+      drawPottedPlant(ctx, bp1[0], bp1[1], seed + 41);
+      if (bChance(seed, 43, 0.75)) {
+        const bp2 = bPt(0.58, v1 + 0.06, balTopZ + 0.1);
+        drawPottedPlant(ctx, bp2[0], bp2[1], seed + 53);
+      }
+
+      // Slim vertical iron balusters & horizontal handrail along outer balcony edge (leave small stair entry opening at end)
+      const railEndT = 0.84;
+      const nBars = 18;
+      for (let i = 0; i <= nBars; i++) {
+        const t = railEndT * (i / nBars);
+        dLine(bPt(t, porchOut + 0.01, balTopZ), bPt(t, porchOut + 0.01, railTopZ), railCol, i % 6 === 0 ? 0.88 : 0.48);
+      }
+      // Top & bottom horizontal rails
+      dLine(bPt(0, porchOut + 0.01, railTopZ), bPt(railEndT, porchOut + 0.01, railTopZ), railCol, 0.98);
+      dLine(bPt(0, porchOut + 0.01, balTopZ + 0.8), bPt(railEndT, porchOut + 0.01, balTopZ + 0.8), railCol, 0.56);
+      // Left-end return rail connecting back to wall
+      dLine(bPt(0, v1, railTopZ), bPt(0, porchOut + 0.01, railTopZ), railCol, 0.82);
+
+      // Pastel clothes draped over the balcony railing
+      for (let k = 0; k < 3; k++) {
+        const t = 0.16 + k * 0.18 + (bHash(seed, 31 + k) % 3) * 0.02;
+        const cp = bPt(t, porchOut + 0.015, railTopZ + 0.2);
+        ctx.fillStyle = laundryCols[(k + bHash(seed, 35)) % laundryCols.length];
+        ctx.strokeStyle = pen;
+        ctx.lineWidth = 0.46;
+        ctx.beginPath();
+        ctx.rect(cp[0] - 1.5, cp[1], 3.0, 3.1);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Small slanted iron staircase at right end rising from ground -> 2nd-floor balcony landing
+      const st0 = 0.72, st1 = 0.98;
+      const sOut = porchOut + 0.01;
+      const sIn = porchOut - 0.11;
+      dLine(bPt(st0, sOut, 1.4), bPt(st1, sOut, balTopZ), '#6F665E', 1.05);
+      dLine(bPt(st0, sIn, 1.4), bPt(st1, sIn, balTopZ), '#6F665E', 0.85);
+      // Handrail parallel to stair
+      dLine(bPt(st0, sOut, 4.8), bPt(st1, sOut, railTopZ), railCol, 0.82);
+      dLine(bPt(st0, sOut, 1.4), bPt(st0, sOut, 4.8), railCol, 0.70);
+      // Stair treads
+      const steps = 6;
+      for (let s = 1; s < steps; s++) {
+        const f = s / steps;
+        const ts = st0 + (st1 - st0) * f;
+        const zs = 1.4 + (balTopZ - 1.4) * f;
+        dLine(bPt(ts, sIn, zs), bPt(ts, sOut, zs), '#9A9086', 0.78);
+      }
+    }
+
+    // 5. Main corrugated metal roof (1-slope shed or 2-slope gable)
+    const ov = 0.03;
+    if (isGable) {
+      const ridgeH = hTop + 6.4;
+      if (alongX) {
+        const vm = (v0 + v1) / 2;
+        // Back slope (shaded)
+        dQuad(pt(u0 - ov, v0 - ov, hTop - 0.4), pt(u1 + ov, v0 - ov, hTop - 0.4), pt(u1 + ov, vm, ridgeH), pt(u0 - ov, vm, ridgeH), roofShade, 0.8);
+        // Side gable triangle
+        ctx.fillStyle = sCol; ctx.strokeStyle = pen; ctx.lineWidth = 0.78;
+        ctx.beginPath();
+        const ga = pt(u1, v0, hTop), gb = pt(u1, v1, hTop), gc = pt(u1, vm, ridgeH);
+        ctx.moveTo(ga[0], ga[1]); ctx.lineTo(gb[0], gb[1]); ctx.lineTo(gc[0], gc[1]); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // Front slope (lit)
+        dQuad(pt(u0 - ov, vm, ridgeH), pt(u1 + ov, vm, ridgeH), pt(u1 + ov, v1 + ov, hTop - 0.4), pt(u0 - ov, v1 + ov, hTop - 0.4), roofMain, 0.84);
+        for (let r = 1; r < 16; r++) {
+          const ru = u0 + (u1 - u0) * (r / 16);
+          dLine(pt(ru, vm, ridgeH), pt(ru, v1 + ov, hTop - 0.4), 'rgba(90,74,63,0.20)', 0.42);
+        }
+        dLine(pt(u0 - ov, vm, ridgeH), pt(u1 + ov, vm, ridgeH), pen, 0.85);
+      } else {
+        const um = (u0 + u1) / 2;
+        dQuad(pt(u0 - ov, v0 - ov, hTop - 0.4), pt(um, v0 - ov, ridgeH), pt(um, v1 + ov, ridgeH), pt(u0 - ov, v1 + ov, hTop - 0.4), roofShade, 0.8);
+        ctx.fillStyle = sCol; ctx.strokeStyle = pen; ctx.lineWidth = 0.78;
+        ctx.beginPath();
+        const ga = pt(u0, v1, hTop), gb = pt(u1, v1, hTop), gc = pt(um, v1, ridgeH);
+        ctx.moveTo(ga[0], ga[1]); ctx.lineTo(gb[0], gb[1]); ctx.lineTo(gc[0], gc[1]); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        dQuad(pt(um, v0 - ov, ridgeH), pt(u1 + ov, v0 - ov, hTop - 0.4), pt(u1 + ov, v1 + ov, hTop - 0.4), pt(um, v1 + ov, ridgeH), roofMain, 0.84);
+        for (let r = 1; r < 16; r++) {
+          const rv = v0 + (v1 - v0) * (r / 16);
+          dLine(pt(um, rv, ridgeH), pt(u1 + ov, rv, hTop - 0.4), 'rgba(90,74,63,0.20)', 0.42);
+        }
+        dLine(pt(um, v0 - ov, ridgeH), pt(um, v1 + ov, ridgeH), pen, 0.85);
+      }
+    } else {
+      // 1-slope shed corrugated roof (tilted slightly higher at back)
+      const zBack = hTop + 3.8, zFront = hTop + 0.1;
+      if (alongX) {
+        dQuad(pt(u0 - ov, v0 - ov, zBack), pt(u1 + ov, v0 - ov, zBack), pt(u1 + ov, v1 + ov, zFront), pt(u0 - ov, v1 + ov, zFront), roofMain, 0.84);
+        // High gable wedge on right side
+        ctx.fillStyle = sCol; ctx.strokeStyle = pen; ctx.lineWidth = 0.78;
+        ctx.beginPath();
+        const a = pt(u1, v0, hTop), b = pt(u1, v1, hTop), c = pt(u1, v0, zBack);
+        ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        for (let r = 1; r < 16; r++) {
+          const ru = u0 + (u1 - u0) * (r / 16);
+          dLine(pt(ru, v0 - ov, zBack), pt(ru, v1 + ov, zFront), 'rgba(90,74,63,0.20)', 0.42);
+        }
+      } else {
+        dQuad(pt(u0 - ov, v0 - ov, zBack), pt(u1 + ov, v0 - ov, zFront), pt(u1 + ov, v1 + ov, zFront), pt(u0 - ov, v1 + ov, zBack), roofMain, 0.84);
+        ctx.fillStyle = sCol; ctx.strokeStyle = pen; ctx.lineWidth = 0.78;
+        ctx.beginPath();
+        const a = pt(u0, v1, hTop), b = pt(u1, v1, hTop), c = pt(u0, v1, zBack);
+        ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        for (let r = 1; r < 16; r++) {
+          const rv = v0 + (v1 - v0) * (r / 16);
+          dLine(pt(u0 - ov, rv, zBack), pt(u1 + ov, rv, zFront), 'rgba(90,74,63,0.20)', 0.42);
+        }
+      }
+    }
+
+    // 6. Authentic Vietnamese motel details under porch awning (NO symmetrical potted plants)
+    const drawClothesline = (tStart, tEnd, zLine, items, seedOff) => {
+      const a = alongX ? pt(tStart, porchOut - 0.05, zLine) : pt(porchOut - 0.05, tStart, zLine);
+      const b = alongX ? pt(tEnd, porchOut - 0.05, zLine) : pt(porchOut - 0.05, tEnd, zLine);
+      dLine(a, b, 'rgba(90,74,63,0.58)', 0.45);
+      for (let k = 0; k < items; k++) {
+        const f = (k + 0.5) / items;
+        const gx = a[0] + (b[0] - a[0]) * f;
+        const gy = a[1] + (b[1] - a[1]) * f;
+        const gCol = laundryCols[(k + bHash(seed, seedOff)) % laundryCols.length];
+        ctx.fillStyle = gCol;
+        ctx.strokeStyle = pen;
+        ctx.lineWidth = 0.45;
+        ctx.beginPath();
+        if (k % 2 === 0) {
+          // tiny pastel shirt shape
+          ctx.moveTo(gx - 1.5, gy);
+          ctx.lineTo(gx + 1.5, gy);
+          ctx.lineTo(gx + 1.9, gy + 1.4);
+          ctx.lineTo(gx + 1.1, gy + 1.6);
+          ctx.lineTo(gx + 1.1, gy + 3.2);
+          ctx.lineTo(gx - 1.1, gy + 3.2);
+          ctx.lineTo(gx - 1.1, gy + 1.6);
+          ctx.lineTo(gx - 1.9, gy + 1.4);
+          ctx.closePath();
+        } else {
+          // tiny towel / shorts
+          ctx.rect(gx - 1.2, gy, 2.4, 2.9);
+        }
+        ctx.fill();
+        ctx.stroke();
+      }
+    };
+    if (!isMezzanine) {
+      drawClothesline(0.06, 0.34, 10.6, 3, 9);
+      if (bChance(seed, 24, 0.72)) {
+        drawClothesline(0.68, 0.94, 10.2, 2, 17);
+      }
+    }
+
+    // Helper: tiny parked scooter tucked neatly against the wall under the porch
+    const drawParkedScooter = (tPos, colIdxOff, flip = 1) => {
+      const scP = alongX ? pt(tPos, porchOut - 0.08, 1.5) : pt(porchOut - 0.08, tPos, 1.5);
+      const scCols = ['#D98B83', '#8EB8CE', '#F0D488', '#98C7B2'];
+      ctx.save();
+      ctx.translate(scP[0], scP[1]);
+      ctx.scale(flip, 1);
+      ctx.strokeStyle = pen;
+      ctx.lineWidth = 0.56;
+      // wheels
+      ctx.fillStyle = '#554E48';
+      ctx.beginPath(); ctx.ellipse(-2.5, 0.4, 1.35, 1.05, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(2.4, 0.4, 1.35, 1.05, 0, 0, Math.PI * 2); ctx.fill();
+      // body
+      ctx.fillStyle = state.colorMode ? scCols[(colIdxOff + bHash(seed, 14)) % scCols.length] : '#b0b0a8';
+      ctx.beginPath();
+      ctx.roundRect(-3.4, -2.0, 5.8, 2.4, 0.9);
+      ctx.fill(); ctx.stroke();
+      // handlebar
+      dLine([1.7, -1.8], [2.2, -4.1], pen, 0.65);
+      ctx.restore();
+    };
+    drawParkedScooter(0.28, 0, 1);
+    if (bChance(seed, 29, 0.80)) {
+      drawParkedScooter(0.64, 2, -1);
+    }
+  }
+

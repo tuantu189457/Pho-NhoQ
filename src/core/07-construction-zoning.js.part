@@ -1,0 +1,599 @@
+  // =========================================================================
+  // === [7. GAME LOOP] ===
+  // Vòng lặp chính: cập nhật thời gian, công trình đang xây, thời tiết và gọi render
+  // =========================================================================
+
+  /** Cập nhật tiến độ các công trình đang thi công & hiệu ứng bụi */
+  function updateConstructionSites(simDt, rawDt) {
+    let finishedAny = false;
+    for (const {x:cx,y:cy} of sites464()) {
+        const cc = state.grid[cy][cx];
+        if (cc && cc.construction) {
+          cc.construction.progress += simDt / (cc.construction.duration || CONFIG.sim.defaultBuildDuration);
+          cc.construction.dustTimer = (cc.construction.dustTimer || 0) + rawDt;
+          if (cc.construction.dustTimer >= 0.42) {
+            cc.construction.dustTimer = 0;
+            spawnDust(cx, cy, 2);
+          }
+          if (cc.construction.progress >= 1) {
+            constructionFinishes.set(cc,animTime);
+            trussSites.delete(cc);
+            delete cc.construction;
+            if(cc.type===MELINH234)roadYardDirty=true;
+            spawnDust(cx, cy, 14);
+            playSfx('pop');
+            finishedAny = true;
+          }
+        }
+    }
+    if (finishedAny) { recalcCity(); queueAutosave56(); }
+  }
+
+  // Construction plans are transient. Only completed grid cells enter saves.
+  const ZONABLE_TYPES=new Set([...freeTypes,...shops192.map(row=>row[0]),'old_ktt','student_motel','factory']);
+  const zoneState={active:false,queue:[],dragging:false,mode:0,mixed:true};
+  const modeChip=document.createElement('button'),mixChip=document.createElement('button');
+  for(const b of [modeChip,mixChip]){
+    b.type='button';b.className='hud-btn';
+    b.style.cssText='display:none;min-height:34px;padding:3px 7px!important;white-space:nowrap;font-size:12px!important;touch-action:manipulation';
+    document.querySelector('.banner-actions').insertBefore(b,document.getElementById('btn-shuffle-pending'));
+  }
+  function zoneButtons(visible){
+    const z=zoneState;
+    modeChip.style.display=visible&&(z.active||ZONABLE_TYPES.has(state.tool))?'inline-flex':'none';
+    mixChip.style.display=visible&&z.active?'inline-flex':'none';
+    modeChip.textContent=['Đơn','Vùng','Dọc đường'][z.mode]+' ›';
+    modeChip.title='Đổi chế độ xây';
+    mixChip.textContent=z.mixed?'Trộn':'1 mẫu';
+    mixChip.title='Đổi giữa một mẫu và trộn mẫu';
+  }
+  modeChip.onclick=e=>{
+    e.stopPropagation();const z=zoneState;
+    if(!z.active)return enterZoneMode(state.tool);
+    if(z.mode===1){z.mode=2;resetZoneDrag();refreshZoneBanner();return;}
+    const {type,model}=z;exitZoneMode();setTool(type);
+    state.pendingBuild={...model};state.pendingRot=model.rot||0;
+    updateModeBanner(bName(type)+' · Chạm để đặt');
+  };
+  mixChip.onclick=e=>{
+    e.stopPropagation();zoneState.mixed=!zoneState.mixed;
+    recomputeZonePreview();
+  };
+
+  // Read the existing road geometry once per planning session. No edits to roads.
+  let urbanNet=null;
+  function zoneNetwork(){
+    if(urbanNet?.grid===state.grid&&urbanNet.rev===trafficRoadRevision38&&urbanNet.ref===state.lanes237&&urbanNet.curves===state.curveRoads&&urbanNet.metro===state.metro187)return urbanNet;
+    const nodes=new Map(),rails=new Set(metro187().cells.keys()),decks=new Map();
+    const key=(x,y)=>Math.round(x*1000)+','+Math.round(y*1000);
+    function node(x,y,r){
+      const k=key(x,y);
+      if(!nodes.has(k))nodes.set(k,{x,y,r,links:[],id:nodes.size,normals:new Map()});
+      return nodes.get(k);
+    }
+    const linkID=(a,b)=>Math.min(a.id,b.id)+':'+Math.max(a.id,b.id);
+    function edge(a,b,n,m){
+      if(a===b||a.links.includes(b))return;
+      a.links.push(b);b.links.push(a);
+      if(n&&m){
+        a.normals.set(b,[n,m]);
+        b.normals.set(a,[[-m[0],-m[1]],[-n[0],-n[1]]]);
+      }
+    }
+    function rail(a,b){
+      const n=Math.max(1,Math.ceil(Math.hypot(a.tx-b.tx,a.ty-b.ty)*5));
+      for(let i=0;i<=n;i++)rails.add(Math.round(a.ty+(b.ty-a.ty)*i/n)*MAP_SIZE+Math.round(a.tx+(b.tx-a.tx)*i/n));
+    }
+    for(const a of metro187().built.values())if(a.sky){
+      if(a.curve392)a.curve392.slice(1).forEach((b,i)=>rail(a.curve392[i],b));
+      else rail(a,a);
+    }
+    const street=(x,y)=>{
+      const c=state.grid[y]?.[x];
+      return isRoadType(c?.type)&&!['highway','bridge'].includes(c.type)&&!c.base243;
+    };
+    for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++)if(street(x,y)){
+      const p=node(x,y,.5);
+      for(const [u,v] of [[1,0],[0,1],[1,1],[1,-1]]){
+        if(!street(x+u,y+v))continue;
+        if(!diagNeighbor204(x,y,x+u,y+v))continue;
+        const q=node(x+u,y+v,.5);
+        edge(p,q);
+        if(u&&v){
+          const len=Math.hypot(u,v),n=[-v/len,u/len];
+          const a={p:[x,y],n},b={p:[x+u,y+v],n};
+          junctionInsert212(decks,[curveOffset215(a,-.5),curveOffset215(b,-.5),curveOffset215(b,.5),curveOffset215(a,.5)]);
+        }
+      }
+    }
+    for(const {g} of townPaths()){
+      for(const face of [...stripFaces(g,g.outer),...curveCaps219(g,g.outer)])junctionInsert212(decks,face);
+      for(let i=1;i<g.nodes.length;i++){
+        const a=g.nodes[i-1],b=g.nodes[i],count=Math.max(1,Math.ceil((b.s-a.s)*5));
+        let prev=a;
+        for(let j=1;j<=count;j++){
+          const next=j===count?b:crossPoint(a,j/count,b);
+          edge(node(...prev.p,g.outer),node(...next.p,g.outer),prev.n,next.n);
+          prev=next;
+        }
+      }
+    }
+    // Index sampled deck strips by intersecting tiles, including elevated spans.
+    const lanes=[],seen=new Set();
+    if(state.lanes237.some(s=>!townStreet(s)))lanes237.extend(lanes);
+    for(const {deck259:l} of lanes){
+      if(!l||townStreet(l.s)||seen.has(l))continue;
+      seen.add(l);
+      const n=Math.max(1,Math.ceil(l.length*8)),s=l.s;
+      const r=diagWidths209().asphalt*(s.laneCount||1)/2+.055;
+      let prev,last;
+      for(let i=0;i<=n;i++){
+        const q=l.sample(i/n),x=q.gx,y=q.gy;
+        if(municipal418(s)&&Math.abs(q.h)<.05){
+          const a=node(x,y,Math.max(.5,r));if(last)edge(last,a);last=a;
+        }else last=null;
+        if(prev&&Math.max(prev.h,q.h)>-.8){
+          const dx=x-prev.gx,dy=y-prev.gy,d=Math.hypot(dx,dy)||1,u=-dy*r/d,v=dx*r/d;
+          const poly=[[prev.gx+u,prev.gy+v],[x+u,y+v],[x-u,y-v],[prev.gx-u,prev.gy-v]];
+          for(let j=Math.round(Math.min(y,prev.gy)-r);j<=Math.round(Math.max(y,prev.gy)+r);j++)
+          for(let k=Math.round(Math.min(x,prev.gx)-r);k<=Math.round(Math.max(x,prev.gx)+r);k++){
+            if(!isInBounds(k,j))continue;
+            const id=j*MAP_SIZE+k;if(!decks.has(id))decks.set(id,[]);
+            decks.get(id).push(poly);
+          }
+        }
+        prev=q;
+      }
+    }
+    // Median-split tree supports nearest frontage queries without scanning the city.
+    function tree(items,axis='x'){
+      if(!items.length)return null;
+      items.sort((a,b)=>a[axis]-b[axis]);
+      const i=items.length>>1,next=axis==='x'?'y':'x';
+      return {p:items[i],axis,left:tree(items.slice(0,i),next),right:tree(items.slice(i+1),next)};
+    }
+    const root=tree([...nodes.values()]);
+    function nearest(x,y){
+      let best=null,d=Infinity;
+      function visit(t){
+        if(!t)return;
+        const p=t.p,f=(p.x-x)**2+(p.y-y)**2,delta=t.axis==='x'?x-p.x:y-p.y;
+        if(f<d){best=p;d=f;}
+        visit(delta<0?t.left:t.right);
+        if(delta*delta<=d)visit(delta<0?t.right:t.left);
+      }
+      visit(root);return best;
+    }
+    // Extract maximal unbranched runs. T and cross junctions stop a frontage.
+    const runs=[],visited=new Set();
+    function walk(p,q){
+      const run=[p];
+      while(q&&!visited.has(linkID(p,q))){
+        visited.add(linkID(p,q));run.push(q);
+        if(q.links.length!==2)break;
+        const next=q.links[0]===p?q.links[1]:q.links[0];
+        const u=q.x-p.x,v=q.y-p.y,dx=next.x-q.x,dy=next.y-q.y;
+        if(u*dx+v*dy<.85*Math.hypot(u,v)*Math.hypot(dx,dy))break;
+        p=q;q=next;
+      }
+      if(run.length>1)runs.push(run);
+    }
+    for(const p of nodes.values())if(p.links.length!==2)for(const q of p.links)walk(p,q);
+    for(const p of nodes.values())for(const q of p.links)walk(p,q);
+    // Exact nearest point on a centre segment, with interpolated unit normal.
+    function frontage(x,y){
+      const p=nearest(x,y);if(!p)return null;
+      let best=null,d=Infinity;
+      for(const q of p.links){
+        const u=q.x-p.x,v=q.y-p.y;
+        const t=Math.min(1,Math.max(0,((x-p.x)*u+(y-p.y)*v)/(u*u+v*v)));
+        const px=p.x+t*u,py=p.y+t*v,f=(px-x)**2+(py-y)**2;
+        if(f>=d)continue;
+        const [a,b]=edgeNormals(p,q);
+        const nx=a[0]*(1-t)+b[0]*t,ny=a[1]*(1-t)+b[1]*t;
+        const side=((x-px)*nx+(y-py)*ny<0?-1:1)/(Math.hypot(nx,ny)||1);
+        best={x:px,y:py,r:p.r+(q.r-p.r)*t,nx:nx*side,ny:ny*side,dist:Math.sqrt(f)};
+        d=f;
+      }
+      return best;
+    }
+    return urbanNet={nearest,frontage,runs,edgeNormals,fit:new Map(),rails,decks,rev:trafficRoadRevision38,grid:state.grid,ref:state.lanes237,curves:state.curveRoads,metro:state.metro187};
+  }
+  function edgeNormals(a,b){
+    const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;
+    const ns=a.normals.get(b);
+    return ns||[[-dy/len,dx/len],[-dy/len,dx/len]];
+  }
+  const offsetRows=new WeakMap();
+  function rowPath(path,side,depth){
+    let cache=offsetRows.get(path);
+    if(!cache)offsetRows.set(path,cache=new Map());
+    const id=side*depth;
+    if(cache.has(id))return cache.get(id);
+    const segs=[];let length=0;
+    for(let i=1;i<path.length;i++){
+      const p=path[i-1],q=path[i],[a,b]=edgeNormals(p,q);
+      const r=p.r+depth,R=q.r+depth;
+      const dx=q.x-p.x,dy=q.y-p.y;
+      const u=dx+side*(b[0]*R-a[0]*r),v=dy+side*(b[1]*R-a[1]*r);
+      if(dx*u+dy*v<=1e-7)continue; // inside of a bend tighter than this row
+      const d=Math.hypot(u,v);
+      segs.push({p,q,a,b,d,start:length});length+=d;
+    }
+    function at(t){
+      let l=0,h=segs.length-1;
+      while(l<h){const mid=(l+h)>>1;if(segs[mid].start+segs[mid].d<t)l=mid+1;else h=mid;}
+      const {p,q,a,b,d,start}=segs[l],f=(t-start)/d;
+      const k=Math.max(0,Math.min(1,f)),x=a[0]+(b[0]-a[0])*k,y=a[1]+(b[1]-a[1])*k;
+      const scale=side/(Math.hypot(x,y)||1);
+      return {x:p.x+f*(q.x-p.x),y:p.y+f*(q.y-p.y),nx:x*scale,ny:y*scale,r:p.r+k*(q.r-p.r)};
+    }
+    const row={at,length,axis:segs.every(({p,q})=>Number.isInteger(p.x)&&Number.isInteger(p.y)&&
+      Number.isInteger(q.x)&&Number.isInteger(q.y)&&(p.x===q.x||p.y===q.y))};
+    cache.set(id,row);
+    return row;
+  }
+  function curbLot(p,m,pad=0){
+    const face=zoneFacing(-p.nx,-p.ny,m.type),base=getBuildingSize(m.type,m.variant);
+    const {w,h}=getBuildingFootprint(m.type,m.variant,face.rot);
+    const reach=p.r+base.h/2+pad;
+    const cx=p.x+reach*p.nx-(w-1)/2,cy=p.y+reach*p.ny-(h-1)/2;
+    const x=Math.round(cx),y=Math.round(cy);
+    const offset=freeTypes.has(m.type)&&(face.angle||Math.abs(cx-x)+Math.abs(cy-y)>1e-6)?{dx:cx-x,dy:cy-y}:null;
+    return zoneLot(x,y,m,face,offset);
+  }
+  // Road access is a short, unobstructed path between the facade and the pavement.
+  function frontAccess(x,y,w,h,c){
+    const pose=c.pose,shift=curbOffset227(c,x,y);
+    const cx=x+(w-1)/2+shift.dx,cy=y+(h-1)/2+shift.dy;
+    const net=zoneNetwork(),q=net.frontage(cx,cy);
+    if(!q)return false;
+    const a=(90*(c.rot||0)+modelYaw(c.type,pose?.angle))*Math.PI/180;
+    const ux=Math.sin(a),uy=Math.cos(a);
+    const depth=(c.rot%2?w:h)*(pose?.angle!=null?(c.type==='old_ktt'?.435:.425):.5);
+    if(q.dist>depth+q.r+.58||-ux*q.nx-uy*q.ny<.60)return false;
+    const fx=cx+depth*ux,fy=cy+depth*uy,ex=q.x+q.nx*q.r,ey=q.y+q.ny*q.r;
+    const beam=[[fx-.04*uy,fy+.04*ux],[fx+.04*uy,fy-.04*ux],[ex+.04*uy,ey-.04*ux],[ex-.04*uy,ey+.04*ux]];
+    for(let j=Math.floor(fy)-2;j<=Math.ceil(fy)+2;j++)for(let i=Math.floor(fx)-2;i<=Math.ceil(fx)+2;i++){
+      const o=getOrigin(i,j);if(!o||o.cell===c||isRoadType(o.cell.type)||canClearNatural95(o.cell))continue;
+      const b=o.cell,other=b.pose?buildingPlan(o.x,o.y,b.w,b.h,b.pose,b.rot,b.type).ring:
+        plotBox(o.x-.5,o.y-.5,o.x+(b.w||1)-.5,o.y+(b.h||1)-.5);
+      if(plotOverlap(beam,other))return false;
+    }
+    return true;
+  }
+  function snapHouse(b,x,y){
+    const q=zoneNetwork().frontage(x,y),depth=getBuildingSize(b.type,b.variant).h;
+    if(!q||q.dist>q.r+depth/2+.56)return null;
+    const ignore=state.tool==='move'?{x:b.tx,y:b.ty}:null;
+    for(const d of [0,.08,.16,.26,.38]){
+      const lot=curbLot(q,b,d);
+      const pose=lot.pose||{angle:0,dx:0,dy:0};
+      if(!buildingFit(lot.x,lot.y,lot.w,lot.h,b.type,lot.cell.rot,pose,ignore).ok)continue;
+      b.pose=pose;b.rot=lot.cell.rot;
+      if(ignore){b.w=lot.w;b.h=lot.h;}
+      else{
+        state.pendingRot=b.rot;
+        if(state.pendingBuild)state.pendingBuild.rot=b.rot;
+      }
+      return {tx:lot.x,ty:lot.y};
+    }
+    return null;
+  }
+  function zoneRoute(a,b){
+    const net=zoneState.net,start=net.nearest(a.tx,a.ty),end=net.nearest(b.tx,b.ty);
+    if(!start||Math.hypot(start.x-a.tx,start.y-a.ty)>4||Math.hypot(end.x-b.tx,end.y-b.ty)>4)return [];
+    // Cache the shortest-path tree while the end of the drag moves.
+    if(net.start!==start){
+      net.start=start;net.prev=new Map([[start,null]]);
+      const dist=new Map([[start,0]]),open=[start];
+      while(open.length){
+        const p=open.pop();
+        for(const q of p.links){
+          const d=dist.get(p)+Math.hypot(q.x-p.x,q.y-p.y);
+          if(d>=(dist.get(q)??Infinity))continue;
+          net.prev.set(q,p);dist.set(q,d);
+          let lo=0,hi=open.length;
+          while(lo<hi){const mid=(lo+hi)>>1;if(dist.get(open[mid])>d)lo=mid+1;else hi=mid;}
+          open.splice(lo,0,q);
+        }
+      }
+    }
+    if(!net.prev.has(end))return [];
+    const path=[];
+    for(let p=end;p;p=net.prev.get(p))path.push(p);
+    return path.reverse();
+  }
+
+  function zoneModel(x,y){
+    const z=zoneState,type=z.type;
+    if(!z.mixed)return z.model;
+    let n=(z.seed^Math.imul(x+1,73856093)^Math.imul(y+1,19349663))>>>0;
+    n=Math.imul(n^(n>>>16),0x45d9f3b)>>>0;
+    n=Math.imul(n^(n>>>16),0x45d9f3b)>>>0;
+    n=(n^(n>>>16))>>>0;
+    if(type.startsWith('com3_')){
+      const towers=['com3_glass','com3_hotel','com3_tech','com3_mix'];
+      const ids=shops192.map(a=>a[0]).filter(id=>towers.includes(id)===towers.includes(type)&&state.unlocked.includes(id));
+      return {type:ids[n%ids.length]||type,variant:0,seed:n%16,color:n%14};
+    }
+    const count=({shop_lv1:20,shop_lv2:20,tile_house:15,luxury_condo:10})[type]||3;
+    return {type,variant:n%count,seed:(n>>>9)%16,color:(n>>>18)%(type==='luxury_condo'?4:14)};
+  }
+  function zoneFacing(dx,dy,type){
+    const degrees=(360+Math.atan2(dx,dy)*180/Math.PI)%360;
+    const rot=Math.round(degrees/90)%4;
+    const angle=nativeYawTypes.has(type)?(Math.round(degrees*1000)/1000-rot*90+360)%360:0;
+    return {rot,angle};
+  }
+  function zoneLot(x,y,m,face,offset=null){
+    const {type,variant,seed,color}=m,{rot,angle}=face;
+    const {w,h}=getBuildingFootprint(type,variant,rot);
+    const pose=freeTypes.has(type)&&(angle||offset||type==='old_ktt')?{angle,dx:offset?.dx||0,dy:offset?.dy||0}:null;
+    const ring=pose?buildingPlan(x,y,w,h,pose,rot,type).ring:plotBox(x-.5,y-.5,x+w-.5,y+h-.5);
+    const cost=type==='shop_lv2'?getShopLv2Meta(variant).cost:BUILDINGS[type].cost;
+    return {x,y,w,h,pose,ring,cost,cell:{type,variant,seed,color,rot,playerBuilt:true,...(pose?poseFields(pose):{})}};
+  }
+  function zoneFits(lot,plan){
+    const {x,y,w,h,ring,pose,cell}=lot,{net}=zoneState;
+    if(!isInBounds(x,y)||!isInBounds(x+w-1,y+h-1))return false;
+    for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++){
+      if(plan.used.has(j*MAP_SIZE+i)||net.rails.has(j*MAP_SIZE+i))return false;
+    }
+    const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]);
+    const lo=Math.floor(Math.min(...xs)+.500001),hi=Math.floor(Math.max(...xs)+.499999);
+    const top=Math.floor(Math.min(...ys)+.500001),bottom=Math.floor(Math.max(...ys)+.499999);
+    lot.keys=[];
+    for(let j=top;j<=bottom;j++)for(let i=lo;i<=hi;i++){
+      if(!isInBounds(i,j))return false;
+      const k=j*MAP_SIZE+i;
+      if(net.rails.has(k))return false;
+      for(const poly of net.decks.get(k)||[])if(plotOverlap(ring,poly))return false;
+      for(const other of plan.byTile.get(k)||[])if(plotOverlap(ring,other))return false;
+      lot.keys.push(k);
+    }
+    const id=[x,y,w,h,cell.type,cell.rot,pose?.angle,pose?.dx,pose?.dy].join(':');
+    if(net.fit.has(id))return net.fit.get(id);
+    const ok=pose?buildingFit(x,y,w,h,cell.type,cell.rot,pose,null).ok:
+      canPlaceFootprint(x,y,w,h,cell.type,null,cell.rot).ok;
+    if(net.fit.size>12000)net.fit.clear();
+    net.fit.set(id,ok);return ok;
+  }
+  function reserveZoneLot(plan,lot){
+    const {x,y,w,h,ring}=lot;
+    for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)plan.used.add(j*MAP_SIZE+i);
+    for(const k of lot.keys){
+      if(!plan.byTile.has(k))plan.byTile.set(k,[]);
+      plan.byTile.get(k).push(ring);
+    }
+    plan.good.push(lot);plan.total+=lot.cost;
+  }
+  function gridZone(r,plan){
+    const z=zoneState;
+    for(let y=r.y0;y<=r.y1;y++)for(let x=r.x0;x<=r.x1;x++){
+      if(plan.used.has(y*MAP_SIZE+x))continue;
+      const model=zoneModel(x,y);
+      const choices=[model];
+      if(z.mixed&&['tile_house','shop_lv2'].includes(z.type)&&model.variant)choices.push({...model,variant:0});
+      let placed=false;
+      for(const m of choices){
+        const f={rot:m.rot||0,angle:0};
+        const lot=zoneLot(x,y,m,f);
+        if(x+lot.w-1>r.x1||y+lot.h-1>r.y1)continue;
+        if(lot.ring.some(([i,j])=>i<r.x0-.50001||i>r.x1+.50001||j<r.y0-.50001||j>r.y1+.50001))continue;
+        if(!zoneFits(lot,plan))continue;
+        reserveZoneLot(plan,lot);placed=true;break;
+      }
+      if(!placed)plan.bad.push(plotBox(x-.5,y-.5,x+.5,y+.5));
+    }
+  }
+  function frontageRow(plan,path,side,rect=null,depth=0){
+    const z=zoneState,base=getBuildingSize(z.type,z.model.variant);
+    const row=rowPath(path,side,depth+base.h/2);
+    if(row.length<.01)return;
+    const inside=(x,y)=>!rect||(x>=rect.x0-.5&&x<=rect.x1+.5&&y>=rect.y0-.5&&y<=rect.y1+.5);
+    const point=(q,d)=>[q.x+q.nx*(q.r+d),q.y+q.ny*(q.r+d)];
+    let t=0,failed=-2;
+    while(t<=row.length+.01){
+      const m=zoneModel(Math.round(t*100)+path[0].x*17,path[0].y*31+depth*13+side);
+      const sz=getBuildingSize(m.type,m.variant),mid=t+(sz.w-1)*.5;
+      if(mid>row.length+.01)break;
+      const p=row.at(mid);
+      if(!inside(...point(p,depth+sz.h/2))){t+=row.axis?1:.25;continue;}
+      let first,placed=false;
+      for(const gap of row.axis?[0]:[0,.06,.14,.26,.40]){
+        const lot=curbLot(p,m,depth+gap);
+        first??=lot;
+        if(rect&&lot.ring.some(([x,y])=>!inside(x,y)))continue;
+        if(!zoneFits(lot,plan))continue;
+        const left=row.at(mid-sz.w/2),right=row.at(mid+sz.w/2);
+        const parcel=[point(left,depth),point(right,depth),point(right,depth+sz.h),point(left,depth+sz.h)];
+        const front=parcel[0],back=parcel[3];
+        // The parcel follows both offsets; the model keeps its own rigid footprint.
+        const span=q=>(q[0]*-p.ny+q[1]*p.nx)*side;
+        if(span(front)-span(parcel[1])<.03||span(back)-span(parcel[2])<.03)continue;
+        if(rect&&parcel.some(([x,y])=>!inside(x,y)))lot.parcel=lot.ring;
+        else lot.parcel=parcel;
+        if(Math.hypot(front[0]-parcel[1][0],front[1]-parcel[1][1])>sz.w*1.9||
+           Math.hypot(back[0]-parcel[2][0],back[1]-parcel[2][1])>sz.w*1.9)continue;
+        const xs=lot.parcel.map(p=>p[0]),ys=lot.parcel.map(p=>p[1]);
+        const x1=Math.round(Math.max(...xs)),y1=Math.round(Math.max(...ys));
+        let conflict=false;
+        for(let j=Math.round(Math.min(...ys));j<=y1&&!conflict;j++)
+          for(let i=Math.round(Math.min(...xs));i<=x1&&!conflict;i++)
+            conflict=plan.parcels.get(junctionKey212(i,j))?.some(other=>plotOverlap(other,lot.parcel));
+        if(conflict)continue;
+        reserveZoneLot(plan,lot);junctionInsert212(plan.parcels,lot.parcel);placed=true;
+        break;
+      }
+      if(!placed&&!rect&&t-failed>=.98){
+        failed=t;plan.rejected.push(first.ring);
+      }
+      t+=placed?sz.w:row.axis?1:.20;
+    }
+  }
+  function zoneStreet(plan){
+    const z=zoneState,a=z.anchor,path=zoneRoute(a,z.dragEnd);
+    plan.path=path;
+    if(path.length<2){plan.hint='Kéo dọc cùng một tuyến đường';return;}
+    const p=path[0],q=path[1];
+    const side=((a.ty-p.y)*(q.x-p.x)-(a.tx-p.x)*(q.y-p.y))<0?-1:1;
+    frontageRow(plan,path,side);
+    for(const ring of plan.rejected)if(!plan.good.some(l=>plotOverlap(l.parcel||l.ring,ring)))plan.bad.push(ring);
+  }
+  function zoneArea(r,plan){
+    const z=zoneState;
+    const runs=z.net.runs.filter(path=>path.some(p=>p.x>=r.x0-2&&p.x<=r.x1+2&&p.y>=r.y0-2&&p.y<=r.y1+2));
+    if(!runs.length)return gridZone(r,plan);
+    const step=getBuildingSize(z.type,z.model.variant).h;
+    for(let depth=0;depth<Math.hypot(r.x1-r.x0+1,r.y1-r.y0+1)+1;depth+=step){
+      let prior=plan.good.length;
+      for(const path of runs)for(const side of [1,-1])frontageRow(plan,path,side,r,depth);
+      if(depth>=step&&plan.good.length===prior)break;
+    }
+    for(let y=r.y0;y<=r.y1;y++)for(let x=r.x0;x<=r.x1;x++){
+      if(plan.used.has(y*MAP_SIZE+x))continue;
+      const c=state.grid[y]?.[x];
+      if((c&&!canClearNatural95(c))||isWaterTile(x,y)||isMountainTile379(x,y)||z.net.rails.has(y*MAP_SIZE+x)){
+        plan.bad.push(plotBox(x-.5,y-.5,x+.5,y+.5));
+      }
+    }
+  }
+  function zonePaths(plan){
+    const valid=new Path2D(),blocked=new Path2D(),arrows=new Path2D(),route=new Path2D();
+    function polygon(path,ring){
+      ring.forEach(([x,y],i)=>{const p=gridToIso(x,y);if(i)path.lineTo(p.x,p.y);else path.moveTo(p.x,p.y);});
+      path.closePath();
+    }
+    for(const lot of plan.good){
+      polygon(valid,lot.parcel||lot.ring);
+      const {x,y,w,h,pose,cell}=lot,cx=x+(w-1)/2+(pose?.dx||0),cy=y+(h-1)/2+(pose?.dy||0);
+      const a=(cell.rot*90+(pose?.angle||0))*Math.PI/180;
+      polygon(arrows,[[.26,0],[-.13,.15],[-.13,-.15]].map(([i,j])=>[cx+i*Math.sin(a)+j*Math.cos(a),cy+i*Math.cos(a)-j*Math.sin(a)]));
+    }
+    for(const ring of plan.bad)polygon(blocked,ring);
+    plan.path?.forEach(({x,y},i)=>{const p=gridToIso(x,y);if(i)route.lineTo(p.x,p.y);else route.moveTo(p.x,p.y);});
+    return {valid,blocked,arrows,route};
+  }
+  // Separate transparent layer, rebuilt only on selection or view changes.
+  function renderZoneOverlay(){
+    const paths=zoneState.plan?.paths;
+    if(!zoneState.active||!paths)return;
+    const z=zoneState,{x,y,zoom}=state.cam;
+    const key=[x,y,zoom,canvas.width,canvas.height,vw,vh].join('|');
+    if(z.rendered===paths&&z.view===key)return;
+    if(!z.overlay){
+      z.overlay=document.createElement('canvas');
+      z.overlay.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2';
+      z.overlay.setAttribute('aria-hidden','true');canvas.after(z.overlay);
+    }
+    const cv=z.overlay,r=Math.min(1.5,dpr);
+    const W=Math.round(vw*r),H=Math.round(vh*r);
+    if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+    const ctx=cv.getContext('2d');
+    ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,H);
+    ctx.save();ctx.setTransform(zoom*r,0,0,zoom*r,W/2-x*zoom*r,H/2-y*zoom*r);
+    ctx.lineWidth=1.4/zoom;
+    z.rendered=paths;z.view=key;
+    for(const [p,fill,stroke] of [[paths.blocked,'rgba(215,54,51,.53)','#9e3033'],[paths.valid,'rgba(52,192,112,.62)','#176940']]){
+      ctx.fillStyle=fill;ctx.strokeStyle=stroke;ctx.fill(p);ctx.stroke(p);
+    }
+    ctx.fillStyle='#fffce7';ctx.fill(paths.arrows);
+    ctx.strokeStyle='#ffdc83';ctx.lineWidth=2.5/state.cam.zoom;ctx.stroke(paths.route);
+    ctx.restore();
+  }
+  function refreshZoneBanner(){
+    const z=zoneState,p=z.plan;
+    if(!z.active)return;
+    const n=p?.good.length||0,low=p&&p.total>state.money;
+    if(p)p.low=low;
+    const hint=z.mode===1?'Kéo từ A đến B':'Kéo bên muốn xây, dọc theo đường';
+    const text=p?(p.hint||((low?'Thiếu tiền · ':'')+n+' nhà · $'+p.total.toLocaleString('en-US')+(p.bad.length?' · '+p.bad.length+' chặn':''))):bName(z.type)+' · '+hint;
+    updateModeBanner(text,true);
+    const ok=document.getElementById('btn-confirm-pending');
+    ok.disabled=!n||!!low;ok.style.opacity=ok.disabled?'.4':'';ok.style.pointerEvents='';
+  }
+  function newZonePlan(){return {used:new Set(),byTile:new Map(),good:[],bad:[],parcels:new Map(),rejected:[],total:0};}
+  function recomputeZonePreview(){
+    const z=zoneState;
+    if(!z.active)return;
+    if(!z.anchor)return refreshZoneBanner();
+    z.net=zoneNetwork();
+    const p=newZonePlan(),a=z.anchor,b=z.dragEnd;
+    if(z.mode===2)zoneStreet(p);
+    else zoneArea({x0:Math.min(a.tx,b.tx),x1:Math.max(a.tx,b.tx),y0:Math.min(a.ty,b.ty),y1:Math.max(a.ty,b.ty)},p);
+    p.paths=zonePaths(p);z.plan=p;renderZoneOverlay();refreshZoneBanner();
+  }
+  function resetZoneDrag(){
+    const z=zoneState;
+    if(z.frame)cancelAnimationFrame(z.frame);
+    z.overlay?.remove();z.overlay=null;z.rendered=null;
+    Object.assign(z,{frame:0,anchor:null,dragEnd:null,dragging:false,pointerId:null,plan:null});
+  }
+  function enterZoneMode(type){
+    if(!ZONABLE_TYPES.has(type)||!state.unlocked.includes(type))return;
+    const model={...(state.pendingTile?.previewState?.type===type?state.pendingTile.previewState:
+      state.pendingBuild?.type===type?state.pendingBuild:rollPendingBuild(type))};
+    setTool('select');closeInspector();resetZoneDrag();
+    Object.assign(zoneState,{active:true,mode:1,type,model,net:null,seed:Math.random()*0xffffffff>>>0});
+    refreshZoneBanner();
+  }
+  function exitZoneMode(){
+    resetZoneDrag();
+    Object.assign(zoneState,{active:false,mode:0,net:null,type:null,model:null});
+    updateModeBanner(null,false);
+  }
+  function confirmZonePlan(){
+    const z=zoneState,p=z.plan;
+    if(!z.active||z.dragging||!p?.good.length||!state.unlocked.includes(z.type))return;
+    if(p.good.some(l=>!state.unlocked.includes(l.cell.type)))return;
+    if(p.total>state.money){refreshZoneBanner();toast('Không đủ tiền xây cả vùng');return;}
+    // Revalidate exactly the shown lots before a single history/money transaction.
+    const check=newZonePlan();
+    z.net=zoneNetwork();z.net.fit.clear();
+    for(const lot of p.good){
+      if(!zoneFits(lot,check)){recomputeZonePreview();toast('Đất đã thay đổi, kiểm tra lại vùng');return;}
+      reserveZoneLot(check,lot);
+    }
+    pushUndoSnapshot(true);
+    state.money-=p.total;
+    for(const {x,y,w,h,cell} of p.good){
+      writeFootprint(x,y,w,h,{...cell,builtAt:state.day},true);
+    }
+    invalidateRoadMaskCache();
+    state.stats.totalBuilt+=p.good.length;
+    exitZoneMode();roadYardDirty=true;layer65.key='';
+    recalcCity();updateHUD();saveGame();playSfx('pop');
+    toast('Đã xây '+p.good.length+' công trình · $'+p.total.toLocaleString('en-US'));
+  }
+  function zoneTile(e){
+    const p=screenToTile(e.clientX,e.clientY);
+    const clamp=t=>Math.max(0,Math.min(MAP_SIZE-1,t));
+    return {tx:clamp(p.tx),ty:clamp(p.ty)};
+  }
+  function updateZoneDragTo(e,finish=false){
+    const z=zoneState;
+    if(!z.dragging||z.pointerId!==e.pointerId)return;
+    const b=zoneTile(e),changed=b.tx!==z.dragEnd.tx||b.ty!==z.dragEnd.ty;
+    z.dragEnd=b;
+    if(finish){
+      z.dragging=false;z.pointerId=null;
+      if(z.frame)cancelAnimationFrame(z.frame);
+      if(changed||z.frame)recomputeZonePreview();
+      z.frame=0;
+    }else if(changed&&!z.frame){
+      z.frame=requestAnimationFrame(()=>{z.frame=0;recomputeZonePreview();});
+    }
+  }
+  window.addEventListener('pointercancel',e=>{
+    if(zoneState.active&&zoneState.pointerId===e.pointerId){resetZoneDrag();refreshZoneBanner();}
+  });
+  canvas.addEventListener('touchmove',e=>{
+    if(zoneState.active&&zoneState.dragging)e.preventDefault();
+  },{passive:false});
+
+  // Deadline pacing: at most one present per RAF, skip missed deadlines,
+  // keep fractional phase (45 on 60 Hz alternates intervals).
+  let nextRenderTs51 = null;
+  let lastFpsTs = 0,rafCount459=0;
+  const pacing60={menu:false,lastMenuFrame:-Infinity,lastRaf:0,rafGap:0,lastClock:-Infinity};

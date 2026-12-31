@@ -1,0 +1,306 @@
+  // =========================================================================
+  // === [5. RENDER / DRAW] ===
+  // Vòng vẽ chính, lớp đường/ngõ, công trình, NPC/xe và preview đặt nhà
+  // =========================================================================
+
+  // =====================================================================
+  // v106: OFF-SCREEN 3-LAYER COZY PASTEL VALLEY & MOUNTAIN CACHE
+  // Built ONCE (rebuild only on colorMode / gfxPreset change), <= 2560 px
+  // Zero ctx.shadowBlur, zero backdrop-filter
+  // =====================================================================
+  let valleyBgCache = null; // { canvas, ox, oy, ww, wh, cm, gfx }
+  // V455: photographic countryside, baked in the same world coordinates as the town.
+  // No simulation entities, no per-frame terrain mesh, no save format changes.
+  function buildScenicValley455(gfx, plan) {
+    const N=MAP_SIZE, lo=-.5, hi=N-.5, margin=920;
+    const ww=Math.ceil(N*ISO_HW*2+2*margin), wh=Math.ceil(N*ISO_HH*2+2*margin);
+    const ox=-Math.floor(ww/2),oy=-margin;
+    const maxDim=gfx==='ultra'?1536:gfx==='low'||gfx==='auto'?2048:2560;
+    const scale=Math.min(1,maxDim/Math.max(ww,wh));
+    const cv=document.createElement('canvas');cv.width=Math.round(ww*scale);cv.height=Math.round(wh*scale);
+    const g=cv.getContext('2d');if(!g)return null;
+    g.scale(scale,scale);g.translate(-ox,-oy);
+    g.fillStyle=natural433.grassFill(g,scale>.48);g.fillRect(ox,oy,ww,wh);
+    const rnd=(i,j=0)=>{const z=Math.sin(i*127.1+j*311.7+455.23)*43758.5453;return z-Math.floor(z);};
+    const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+    const edge=(x,y)=>Math.max(lo-x,x-hi,lo-y,y-hi,0);
+    const reach=Math.ceil(margin/ISO_HH);
+    const hills=[];
+    // Back and side ridges are taller; foreground remains open for a city panorama.
+    for(let side=0;side<4;side++){
+      const count=Math.max(4,Math.ceil(N/8));
+      for(let i=0;i<count+2;i++){
+        const k=side*100+i,t=(i-.5)/(count)*N, d=8+rnd(k,2)*9;
+        let x,y;
+        if(side===0){x=lo-d;y=t;}else if(side===1){x=t;y=lo-d;}
+        else if(side===2){x=hi+d;y=t;}else{x=t;y=hi+d;}
+        hills.push({x,y,rx:6+rnd(k,3)*9,ry:7+rnd(k,4)*10,h:(side<2?5.5:2.7)+rnd(k,5)*(side<2?9:4)});
+        if(side<2)hills.push({x:x-(side===0?10:0),y:y-(side===1?10:0),rx:11+rnd(k,6)*8,ry:10+rnd(k,7)*9,h:10+rnd(k,8)*11});
+      }
+    }
+    const riverClear=(x,y)=>plan&&Math.abs(x-plan.center(y))<3.3;
+    function height(x,y){
+      const d=edge(x,y);if(d<.25)return 0;
+      let h=0;
+      for(const p of hills){
+        const u=(x-p.x)/p.rx,v=(y-p.y)/p.ry,z=u*u+v*v;
+        if(z>=1)continue;
+        h=Math.max(h,p.h*(1-z)*(1-z));
+      }
+      const valley=plan?smooth((Math.abs(x-plan.center(y))-2.4)/5):1;
+      return h*smooth((d-.25)/5)*valley*(.94+.06*Math.sin(x*.7+y*.51));
+    }
+    const project=(x,y,h=0)=>({x:(x-y)*ISO_HW,y:(x+y)*ISO_HH-h*13});
+    const step=2, bound=Math.ceil((N+reach)/step)*step;
+    const start=-Math.ceil(reach/step)*step, stride=Math.round((bound-start)/step)+1;
+    const hs=new Float32Array(stride*stride);
+    for(let j=0;j<stride;j++)for(let i=0;i<stride;i++)hs[j*stride+i]=height(start+i*step,start+j*step);
+    const rgb=(r,b,c)=>'rgb('+Math.round(r)+','+Math.round(b)+','+Math.round(c)+')';
+    function face(a,b,c,h,shade){
+      if(h<.025)return;
+      const high=smooth(h/13),stone=smooth((h-10)/10)*.52;
+      const light=Math.max(-20,Math.min(22,shade*13)),fade=smooth(h/.8);
+      g.globalAlpha=fade;
+      g.fillStyle=rgb(153-21*high+28*stone+light,174-24*high+7*stone+light,108+5*high+32*stone+light*.65);
+      g.strokeStyle=g.fillStyle;g.lineWidth=.45;
+      g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.lineTo(c.x,c.y);g.closePath();g.fill();g.stroke();
+    }
+    for(let sum=0;sum<=2*(stride-2);sum++){
+      for(let j=Math.max(0,sum-stride+2);j<=Math.min(stride-2,sum);j++){
+        const i=sum-j,x=start+i*step,y=start+j*step,k=j*stride+i;
+        const a=hs[k],b=hs[k+1],c=hs[k+stride+1],d=hs[k+stride];
+        if(Math.max(a,b,c,d)<.025)continue;
+        const A=project(x,y,a),B=project(x+step,y,b),C=project(x+step,y+step,c),D=project(x,y+step,d);
+        if(Math.max(A.x,B.x,C.x,D.x)<ox||Math.min(A.x,B.x,C.x,D.x)>ox+ww||Math.max(A.y,B.y,C.y,D.y)<oy||Math.min(A.y,B.y,C.y,D.y)>oy+wh)continue;
+        face(A,B,C,(a+b+c)/3,(b-a)*.65-(c-b)*.32);
+        face(A,C,D,(a+c+d)/3,(c-d)*.65-(d-a)*.32);
+      }
+    }
+    g.globalAlpha=1;
+    // Continue the authoritative generated river, matching its width and tangent at both map edges.
+    if(plan){
+      g.save();g.transform(ISO_HW,ISO_HH,-ISO_HW,ISO_HH,0,0);
+      g.lineCap='round';g.lineJoin='round';
+      for(const [a,b] of [[-reach,lo+.15],[hi-.15,N+reach]]){
+        const p=new Path2D();p.moveTo(plan.center(a),a);
+        for(let y=a;y<b-1e-6;){const z=Math.min(y+1,b),d=(z-y)/3;p.bezierCurveTo(plan.center(y)+plan.slope(y)*d,y+d,plan.center(z)-plan.slope(z)*d,z-d,plan.center(z),z);y=z;}
+        for(const [w,col] of [[2.28,'#A9A486'],[2.16,'#D8C6A0'],[2,themePaint420('water','#8EB9C2')]]){
+          g.lineWidth=w;g.strokeStyle=col;g.stroke(p);
+        }
+      }
+      g.restore();
+    }
+    // Forest pockets, meadows and occasional autumn trees, using existing v433 sprites.
+    const plants=[], spacing=gfx==='low'||gfx==='auto'?2.15:1.65;
+    for(let y=start;y<bound;y+=spacing)for(let x=start;x<bound;x+=spacing){
+      const i=Math.round(x/spacing),j=Math.round(y/spacing);
+      const X=x+(rnd(i,j)-.5)*spacing,Y=y+(rnd(j,i+67)-.5)*spacing;
+      const d=edge(X,Y);if(d<.45||riverClear(X,Y))continue;
+      const h=height(X,Y),p=project(X,Y,h);
+      if(p.x<ox-50||p.x>ox+ww+50||p.y<oy-50||p.y>oy+wh+90)continue;
+      const forest=.48+.25*Math.sin(X*.32+Math.sin(Y*.27)*1.6)+.2*Math.cos(Y*.39-X*.15)+.12*Math.sin((X+Y)*.72);
+      const chance=Math.max(.09,Math.min(.87,forest*.78+(h>1.5?.18:0)-(h>13?.24:0)));
+      if(rnd(i+211,j)>chance)continue;
+      const t=rnd(i+31,j+97),species=h>5?(t<.78?'pine':t<.92?'oak':'birch'):t<.20?'shrub':t<.25?'gold':t<.28?'red':t<.57?'oak':t<.75?'birch':t<.85?'aspen':'pine';
+      const s=(species==='shrub'?.34:.56)+rnd(i+99,j+23)*(species==='shrub'?.30:.44);
+      plants.push({x:p.x,y:p.y,s,species,variant:Math.floor(rnd(i+87,j+17)*4),seed:(i*73856093^j*19349663)>>>0});
+    }
+    plants.sort((a,b)=>a.y-b.y);
+    // Small ground-contact shadows: no shadowBlur or live gradients.
+    for(const p of plants){
+      g.fillStyle='rgba(65,80,40,.13)';g.beginPath();g.ellipse(p.x+4*p.s,p.y,19*p.s,7*p.s,0,0,Math.PI*2);g.fill();
+      natural433.draw(g,p,scale>.56);
+    }
+    return {canvas:cv,ox,oy,ww,wh,cm:true,gfx,scenic:true,terrain:state.terrain,shore:state.shore201,smooth:shore201.smooth448};
+  }
+  function buildValleyBgCanvas() {
+    const cm = !!state.colorMode;
+    const gfx = (typeof gfxPreset === 'string') ? gfxPreset : 'med';
+    if(cm&&!tyMode110&&warmSun424()&&window.natural433){
+      const scenic=buildScenicValley455(gfx,riverPlan448());
+      if(scenic)return valleyBgCache=scenic;
+    }
+    const worldW = Math.ceil(MAP_SIZE * ISO_HW * 2 + 1320);
+    const worldH = Math.ceil(MAP_SIZE * ISO_HH * 2 + 1160);
+    const ox = -Math.floor(worldW / 2);
+    const oy = -520;
+    const maxDim = gfx==='ultra'?1024:(gfx === 'low'||gfx==='auto') ? 1536 : 2560;
+    const scale = Math.min(1.0, maxDim / Math.max(worldW, worldH));
+    const cw = Math.max(1, Math.round(worldW * scale));
+    const ch = Math.max(1, Math.round(worldH * scale));
+
+    const off = document.createElement('canvas');
+    off.width = cw;
+    off.height = ch;
+    const c = off.getContext('2d');
+    if (!c) return null;
+
+    c.scale(scale, scale);
+    c.translate(-ox, -oy);
+
+    const cx = 0;
+    const cy = (MAP_SIZE - 1) * ISO_HH;
+    const mTop = gridToIso(-0.5, -0.5);
+    const mRight = gridToIso(MAP_SIZE - 0.5, -0.5);
+    const mBot = gridToIso(MAP_SIZE - 0.5, MAP_SIZE - 0.5);
+    const mLeft = gridToIso(-0.5, MAP_SIZE - 0.5);
+
+    const drawMountainBand = (pts, fill, stroke = null, lw = 0) => {
+      c.beginPath();
+      c.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length - 1; i++) {
+        const mx = (pts[i][0] + pts[i + 1][0]) * 0.5;
+        const my = (pts[i][1] + pts[i + 1][1]) * 0.5;
+        c.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+      }
+      const last = pts[pts.length - 1];
+      c.lineTo(last[0], last[1]);
+      c.lineTo(last[0], cy + MAP_SIZE * ISO_HH + 480);
+      c.lineTo(pts[0][0], cy + MAP_SIZE * ISO_HH + 480);
+      c.closePath();
+      c.fillStyle = fill;
+      c.fill();
+      if (stroke && lw > 0) {
+        c.strokeStyle = stroke;
+        c.lineWidth = lw;
+        c.stroke();
+      }
+    };
+
+    const drawClusterTree = (tx, ty, r, colTop, colSide, strokeCol) => {
+      c.strokeStyle = strokeCol;
+      c.lineWidth = 0.7;
+      c.fillStyle = colSide;
+      c.beginPath(); c.arc(tx + r * 0.16, ty + r * 0.14, r, 0, Math.PI * 2); c.fill();
+      if (strokeCol) c.stroke();
+      c.fillStyle = colTop;
+      c.beginPath(); c.arc(tx - r * 0.12, ty - r * 0.1, r * 0.84, 0, Math.PI * 2); c.fill();
+    };
+
+    const L = mLeft.x - 620, R = mRight.x + 620;
+    const T = mTop.y;
+
+    // LAYER 3: Far misty pastel mountains (no harsh black outlines)
+    drawMountainBand([
+      [L, T + 220], [L + 260, T - 180], [L + 540, T - 260], [L + 840, T - 110],
+      [cx - 180, T - 330], [cx + 20, T - 205], [cx + 280, T - 310],
+      [R - 640, T - 150], [R - 340, T - 280], [R - 120, T - 110], [R, T + 180]
+    ], cm ? '#C5D5E2' : '#e6e8ea');
+
+    const mistG = c.createLinearGradient(0, T - 240, 0, T + 180);
+    mistG.addColorStop(0, cm ? 'rgba(232, 240, 245, 0.00)' : 'rgba(250, 250, 248, 0.00)');
+    mistG.addColorStop(0.55, cm ? 'rgba(232, 240, 245, 0.48)' : 'rgba(250, 250, 248, 0.42)');
+    mistG.addColorStop(1, cm ? 'rgba(205, 224, 210, 0.12)' : 'rgba(250, 250, 248, 0.08)');
+    c.fillStyle = mistG;
+    c.fillRect(L, T - 260, R - L, 440);
+
+    // LAYER 2: Midground rolling sage hills
+    drawMountainBand([
+      [L, T + 340], [L + 220, T + 40], [L + 500, T - 45], [L + 760, T + 65],
+      [cx - 240, T - 90], [cx - 40, T + 10], [cx + 190, T - 100],
+      [cx + 460, T - 10], [R - 460, T - 85], [R - 200, T + 25], [R, T + 310]
+    ], cm ? themePaint420('grassLight','#A8C4A6') : '#d8dcd6', cm ? 'rgba(92,118,90,0.22)' : 'rgba(120,120,115,0.18)', 1.2);
+
+    const midCol = cm ? themePaint420('grass','#92B292') : '#c6cac4';
+    for (let i = 0; i < 28; i++) {
+      const fx = i / 27;
+      const hx = L + 160 + (R - L - 320) * fx;
+      const wave = Math.sin(i * 1.9) * 32 + Math.cos(i * 0.9) * 24;
+      const hy = T + 45 + wave;
+      if (Math.abs(hx - cx) < 90 && hy > T - 10) continue;
+      c.fillStyle = midCol;
+      c.beginPath(); c.arc(hx, hy, 8 + (i % 4) * 3, 0, Math.PI * 2); c.fill();
+    }
+
+    // LAYER 1: Foothills cradling NW / NE edges of the map diamond
+    drawMountainBand([
+      [L, mLeft.y + 80], [mLeft.x - 160, mLeft.y - 190], [mLeft.x + 80, mLeft.y - 290],
+      [mTop.x - 180, mTop.y - 35], [mTop.x - 40, mTop.y + 20],
+      [mTop.x + 110, mTop.y - 50], [mRight.x - 90, mRight.y - 280],
+      [mRight.x + 180, mRight.y - 170], [R, mRight.y + 80]
+    ], cm ? themePaint420('grassDark','#9AB994') : '#ced2ca', cm ? 'rgba(84,108,78,0.28)' : 'rgba(110,110,105,0.2)', 1.3);
+
+    c.fillStyle = cm ? themePaint420('grassLight','#B4CE9E') : '#eeeee7';
+    c.fillRect(L, mLeft.y + 20, R - L, mBot.y - mLeft.y + 520);
+
+    // Gentle low foreground slopes strictly BELOW the southern map edges (never blocking houses!)
+    c.beginPath();
+    c.moveTo(L, mLeft.y + 120);
+    c.quadraticCurveTo(mLeft.x + 120, mLeft.y + 165, mBot.x - 160, mBot.y + 62);
+    c.quadraticCurveTo(mBot.x, mBot.y + 42, mBot.x + 180, mBot.y + 68);
+    c.quadraticCurveTo(mRight.x - 120, mRight.y + 170, R, mRight.y + 115);
+    c.lineTo(R, mBot.y + 540);
+    c.lineTo(L, mBot.y + 540);
+    c.closePath();
+    c.fillStyle = cm ? '#A6C296' : '#e4e7df';
+    c.fill();
+
+    const treeTops = cm ? ['#7EA97B', '#92B788', '#D8A9A3', '#B6A8C9'] : ['#d4d6ce', '#c9cbc2'];
+    const treeSides = cm ? ['#628860', '#719469', '#B98C86', '#988BAB'] : ['#babcb3', '#b0b2a8'];
+    const strokeT = cm ? 'rgba(84,72,62,0.32)' : 'rgba(90,90,85,0.25)';
+
+    const seededRng = (i) => {
+      const s = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+      return s - Math.floor(s);
+    };
+
+    for (let i = 0; i < 64; i++) {
+      const side = i % 4;
+      const t = seededRng(i * 3 + 1);
+      const off = 28 + seededRng(i * 5 + 2) * 140;
+      let tx, ty;
+      if (side === 0) {
+        tx = mLeft.x + (mTop.x - mLeft.x) * t - off * 0.65;
+        ty = mLeft.y + (mTop.y - mLeft.y) * t - off * 0.45;
+      } else if (side === 1) {
+        tx = mTop.x + (mRight.x - mTop.x) * t + off * 0.65;
+        ty = mTop.y + (mRight.y - mTop.y) * t - off * 0.45;
+      } else if (side === 2) {
+        tx = mLeft.x + (mBot.x - mLeft.x) * t - off * 0.2;
+        ty = mLeft.y + (mBot.y - mLeft.y) * t + off * 0.85 + 26;
+      } else {
+        tx = mBot.x + (mRight.x - mBot.x) * t + off * 0.2;
+        ty = mBot.y + (mRight.y - mBot.y) * t + off * 0.85 + 26;
+      }
+      const r = 10 + seededRng(i * 7 + 3) * 13;
+      const ci = (i % 7 === 0) ? (cm ? 2 : 0) : ((i % 11 === 0) ? (cm ? 3 : 1) : (i % 2));
+      drawClusterTree(tx, ty, r, treeTops[ci], treeSides[ci], strokeT);
+    }
+
+    const rockFill = cm ? '#C5C2B8' : '#d5d5ce';
+    const rockEdge = cm ? 'rgba(92,86,78,0.3)' : 'rgba(90,90,85,0.22)';
+    for (let i = 0; i < 14; i++) {
+      const f = seededRng(i * 11 + 9);
+      const isL = i % 2 === 0;
+      const bx = isL ? (mLeft.x + (mTop.x - mLeft.x) * f - 46) : (mTop.x + (mRight.x - mTop.x) * f + 46);
+      const by = isL ? (mLeft.y + (mTop.y - mLeft.y) * f - 24) : (mTop.y + (mRight.y - mTop.y) * f - 24);
+      const rw = 14 + seededRng(i * 13) * 16;
+      c.fillStyle = rockFill; c.strokeStyle = rockEdge; c.lineWidth = 0.8;
+      c.beginPath(); c.ellipse(bx, by, rw, rw * 0.56, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    }
+
+    valleyBgCache = { canvas: off, ox, oy, ww: worldW, wh: worldH, cm, gfx };
+    return valleyBgCache;
+  }
+
+  const alertArt47=new Map();
+  function alertSprite47(icon){
+    let c=alertArt47.get(icon);if(c)return c;
+    diagAdd148('missOther');
+    c=document.createElement('canvas');c.width=c.height=48;const g=c.getContext('2d');g.scale(3,3);g.translate(8,8);
+    g.fillStyle='#5A4A3F';g.beginPath();g.arc(0,0,7.2,0,Math.PI*2);g.fill();g.fillStyle='#FFF2B2';g.strokeStyle='#FFF2B2';g.lineWidth=1.1;g.lineJoin='round';g.lineCap='round';
+    if(icon==='⚡'){g.beginPath();g.moveTo(1,-5);g.lineTo(-3.1,.8);g.lineTo(-.2,.8);g.lineTo(-1,5);g.lineTo(3.4,-1);g.lineTo(.3,-1);g.closePath();g.fill();}
+    else if(icon==='💧'){g.beginPath();g.moveTo(0,-4.9);g.quadraticCurveTo(5,1,2.8,3.4);g.quadraticCurveTo(0,5.6,-2.8,3.4);g.quadraticCurveTo(-5,1,0,-4.9);g.fill();}
+    else {g.beginPath();g.moveTo(-3,4);g.lineTo(-1.8,-4);g.moveTo(3,4);g.lineTo(1.8,-4);g.moveTo(0,-3);g.lineTo(0,-1);g.moveTo(0,1);g.lineTo(0,3);g.stroke();}
+    alertArt47.set(icon,c);return c;
+  }
+  function blitWorld48(ctx,img,x,y,w,h){
+    if(!img||!img.width||!img.height||!(w>0&&h>0))return;
+    const cam=state.cam,z=cam.zoom,pad=2/z;
+    const x0=Math.max(x,cam.x-vw/(2*z)-pad), y0=Math.max(y,cam.y-vh/(2*z)-pad);
+    const x1=Math.min(x+w,cam.x+vw/(2*z)+pad), y1=Math.min(y+h,cam.y+vh/(2*z)+pad);
+    if(x1<=x0||y1<=y0)return;
+    const sx=img.width/w,sy=img.height/h;
+    ctx.drawImage(img,(x0-x)*sx,(y0-y)*sy,(x1-x0)*sx,(y1-y0)*sy,x0,y0,x1-x0,y1-y0);
+  }
+  let cameraLast48=null,cameraMoveUntil48=0;

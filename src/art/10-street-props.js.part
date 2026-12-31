@@ -1,0 +1,1067 @@
+  function drawNoirLamp179(ctx,item){
+    if(state.undergroundView)return;
+    const geom=streetLampGeom43(item);if(!geom)return;
+    const {x,y}=geom.headBot,far=state.cam.zoom<.72||lod62.far||effectiveLevel45()>=2;
+    ctx.save();
+    if(!far)ctx.drawImage(noirLampHalo179,x-9,y-9,18,18);
+    // Lens follows the physical underside in all four curb orientations.
+    lampPolygon54(ctx,geom.head.lower,'#FFF2C8');
+    ctx.fillStyle='#FFF8E5';ctx.beginPath();ctx.ellipse(x,y-.1,far?1.2:1.35,.7,0,0,Math.PI*2);ctx.fill();
+    ctx.restore();
+  }
+  function lampIntensity42(t=state.timeOfDay){
+    if(t>=17.5)return Math.min(1,.08+(t-17.5)*.92/1.5);
+    if(t<5.5)return t<=4.5?1:Math.max(0,(5.5-t));
+    return 0;
+  }
+  function streetFixtureStamp42(){
+    const arr=Array.isArray(state.streetFixtures)?state.streetFixtures:[];
+    if(!arr.length)return '0';
+    return arr.map(f=>`${f.kind}:${f.tx},${f.ty},${f.side||''}`).sort().join('|');
+  }
+  function streetLampNormal43(side){
+    return side==='NE'?[0,1]:side==='SW'?[0,-1]:side==='NW'?[1,0]:[-1,0];
+  }
+  function streetLampTangent43(dir){
+    return dir==='x'?[1,0]:[0,1];
+  }
+  function streetLampProject43(item,u,n,z=0){
+    const side=item.side||'NE',t=streetLampTangent43(side==='NW'||side==='SE'?'y':'x'),m=streetLampNormal43(side);
+    const du=t[0]*u+m[0]*n,dv=t[1]*u+m[1]*n;
+    return {x:item.x+(du-dv)*ISO_HW,y:item.y+(du+dv)*ISO_HH-z};
+  }
+  // V54: physically compact, curb-oriented lamp. Local u = tangent, n = inward.
+  const lampGeometry59=new WeakMap();
+  function streetLampGeom43(item){
+    if(!item||!Number.isFinite(item.x)||!Number.isFinite(item.y))return null;
+    const old=lampGeometry59.get(item);if(old&&old.x===item.x&&old.y===item.y&&old.side===item.side)return old.geom;
+    const P=(u,n,z)=>streetLampProject43(item,u,n,z);
+    const base=P(0,0,0),top=P(0,0,17.5),armBase=P(0,0,16.9);
+    const mid=P(0,.085,19.1),tip=P(0,.218,19.7);
+    const headTop=P(0,.245,20.1),headBot=P(0,.245,18.95);
+    // Pool is vertically below the actual light source, not the arm tip.
+    const pool=P(0,.245,0);pool.y+=SIDEWALK_ELEV-ROAD_Z;
+    // Beveled, slim head: length .12 tile, width .052 tile.
+    const headOutline=[[-.016,-.060],[.016,-.060],[.026,-.040],[.026,.040],[.016,.060],[-.016,.060],[-.026,.040],[-.026,-.040]];
+    const ring=(outline,cu,cn,z,scale=1)=>outline.map(([u,n])=>P(cu+u*scale,cn+n*scale,z));
+    const box=(u,n)=>[[-u,-n],[u,-n],[u,n],[-u,n]];
+    const geom={base,top,armBase,mid,tip,headTop,headBot,pool,
+      normal:streetLampNormal43(item.side||'NE'),tangent:streetLampTangent43(item.side==='NW'||item.side==='SE'?'y':'x'),
+      head:{upper:ring(headOutline,0,.245,20.1),lower:ring(headOutline,0,.245,18.95,.82)},
+      foot:{upper:ring(box(.036,.030),0,0,1.45),lower:ring(box(.042,.036),0,0,.05)},
+      shaft:{upper:ring(box(.012,.012),0,0,17.5),lower:ring(box(.018,.018),0,0,1.45)}};
+    lampGeometry59.set(item,{x:item.x,y:item.y,side:item.side,geom});return geom;
+  }
+  function lampPolygon54(ctx,pts,fill,stroke=null,width=.32){
+    if(!Array.isArray(pts)||pts.length<3||!pts.every(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)))return;
+    ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);
+    for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i].x,pts[i].y);
+    ctx.closePath();ctx.fillStyle=fill;ctx.fill();
+    if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke();}
+  }
+  function lampSolid54(ctx,solid,colors){
+    const a=solid?.upper,b=solid?.lower;if(!a?.length||a.length!==b?.length)return;
+    let area=0;for(let i=0;i<a.length;i++){const j=(i+1)%a.length;area+=a[i].x*a[j].y-a[j].x*a[i].y;}
+    // Only draw faces facing the viewer; the top always occludes the back.
+    for(let i=0;i<a.length;i++){
+      const j=(i+1)%a.length,dx=a[j].x-a[i].x,dy=a[j].y-a[i].y;
+      if(-dx*Math.sign(area)<=1e-7)continue;
+      const shade=dy*Math.sign(area)>0?colors.light:colors.dark;
+      lampPolygon54(ctx,[a[i],a[j],b[j],b[i]],shade,colors.stroke,colors.width);
+    }
+    lampPolygon54(ctx,a,colors.top,colors.stroke,colors.width);
+  }
+  function lampHead42(ctx,geom,glow){
+    if(!geom?.head?.upper?.length||!geom.headBot)return;
+    const color=state.colorMode;
+    const {x,y}=geom.headBot;
+    if(glow>.005&&color){ctx.save();ctx.globalAlpha*=glow*(tyMode110?.72:.90);const r=tyMode110?7:9;ctx.drawImage(lampGlowCanvas,x-r,y-r,2*r,2*r);ctx.restore();}
+    lampSolid54(ctx,geom.head,{top:color?'#9AAEB8':'#B0AEA7',light:color?'#718690':'#96948D',dark:color?'#576C77':'#77756E',stroke:color?'#526772':'#716E65',width:.32});
+    // Thin recessed lens only, never paint the whole underside over the housing.
+    const a=geom.head.upper,b=geom.head.lower;let area=0;for(let i=0;i<a.length;i++){const j=(i+1)%a.length;area+=a[i].x*a[j].y-a[j].x*a[i].y;}
+    ctx.strokeStyle=glow>.005&&color?'#FFF0B6':color?'#D5D9CE':'#D8D6CB';ctx.lineWidth=.43;
+    for(let i=0;i<b.length;i++){const j=(i+1)%b.length;if(-(a[j].x-a[i].x)*Math.sign(area)<=1e-7)continue;ctx.beginPath();ctx.moveTo(b[i].x,b[i].y-.18);ctx.lineTo(b[j].x,b[j].y-.18);ctx.stroke();}
+  }
+  let lampCache42=null;
+  function streetLights42(){
+    const revision=shadowCityRevision39+':'+trafficRoadRevision38+':'+Number(state.colorMode);
+    if(lampCache42?.revision===revision)return lampCache42;
+    const roadside=[];
+    for(const f of state.streetFixtures||[]){
+      if(f.kind!=='street_lamp')continue;
+      const a=fixtureAnchor163(f);
+      if(!a)continue;
+      const it={kind:'sw_prop',kind2:'street_lamp',x:a.x,y:a.y,gx:a.gx,gy:a.gy,sy:a.y+SIDEWALK_ELEV,ax:a.ax,ay:a.ay,dir:a.dir,side:a.side,seed:(f.tx*73856093)^(f.ty*19349663)};
+      const geom=streetLampGeom43(it);
+      if(!geom)continue;it.poolX=geom.pool.x;it.poolY=geom.pool.y;
+      roadside.push(it);
+    }
+    return lampCache42={revision,roadside,extraMedian:[],median:[]};
+  }
+  // V454: darken the ground before warm light sprites and foreground art.
+  function nightGround454(g,light){
+    if(tyMode110||!state.colorMode||state.undergroundView||light.night<=.001)return;
+    g.save();g.setTransform(dpr,0,0,dpr,0,0);g.globalAlpha=.40*light.night;
+    g.fillStyle='#17243E';g.fillRect(0,0,vw,vh);g.restore();
+  }
+  function shopPools454(g,list,light){
+    if(tyMode110||!state.colorMode||state.undergroundView||light.night<.38||state.cam.zoom<.55)return;
+    const late=state.timeOfDay>=23||state.timeOfDay<5,limit=effectiveLevel45()>=2?24:64;
+    let n=0;g.save();g.globalAlpha=light.night*.52;
+    for(const it of list){if(it.kind!=='tile'||it.cell.construction||(it.cell.type!=='shop_lv1'&&it.cell.type!=='shop_lv2'))continue;
+      const seed=it.cell.seed??((it.x*73856093)^(it.y*19349663));if(late&&(seed>>>0)%4!==0)continue;
+      const sz=it.sz||{w:1,h:1},p=gridToIso(it.x+sz.w-.37,it.y+sz.h-.37);
+      g.drawImage(streetPool42,p.x-17,p.y-8,34,16);if(++n>=limit)break;
+    }g.restore();
+  }
+  function drawStreetPools42(ctx,isVis,lights){
+    const noir=tyMode110,glow=noir?1:lampIntensity42();if(glow<=.005||state.undergroundView||(!noir&&!state.colorMode))return;
+    if(noir&&(state.cam.zoom<.72||lod62.far||effectiveLevel45()>=2))return;
+    ctx.save();ctx.globalAlpha*=glow;
+    for(const l of lights.roadside){const x=l.poolX??l.x,y=l.poolY??(l.y+SIDEWALK_ELEV-ROAD_Z);
+      if(!isVis(x,y))continue;
+      const w=noir?46:58,h=noir?23:29;ctx.drawImage(noir?noirLampPool179:streetPool42,x-w/2,y-h/2,w,h);
+      if(noir&&state.weather==='rain'){ctx.globalAlpha=glow*.33;ctx.drawImage(noirLampPool179,x-10,y-5,20,10);ctx.globalAlpha=glow;}
+    }
+    ctx.restore();
+  }
+
+  // Flat street-level details (zebra crossings at intersection arms + storm drains along straight curbs, core 0px)
+  function drawRoadFlatDecor(ctx, tx, ty, m, seed) {
+    if (!state.colorMode) { rcMarkings(ctx,tx,ty); return; }
+    const HW = ISO_HW, HH = ISO_HH;
+    const iso = gridToIso(tx, ty);
+    const cx = iso.x, cy = iso.y;
+    const pt = (u, v) => ({
+      x: cx + (u - v) * HW,
+      y: cy + (u + v - 1) * HH-ROAD_Z
+    });
+    const isInter = (gx, gy) => {
+      const c = state.grid[gy]?.[gx];
+      if (!c || !isRoadType(c.type)) return false;
+      const mm = roadMask(gx, gy);
+      return (((mm & 1) ? 1 : 0) + ((mm & 2) ? 1 : 0) + ((mm & 4) ? 1 : 0) + ((mm & 8) ? 1 : 0)) >= 3;
+    };
+    const nConn = ((m & 1) ? 1 : 0) + ((m & 2) ? 1 : 0) + ((m & 4) ? 1 : 0) + ((m & 8) ? 1 : 0);
+
+    ctx.save();
+    rcMarkings(ctx, tx, ty);
+    if(state.grid[ty]?.[tx]?.type==='road')swFlatDetails(ctx,tx,ty,m);
+
+    // Small storm drain grate tucked against curb every ~4 straight road tiles
+    if (state.grid[ty]?.[tx]?.type!=='road' && nConn === 2 && (m === 5 || m === 10) && ((tx + ty) % 4 === 0)) {
+      const p0 = m === 5 ? pt(0.24, 0.44) : pt(0.44, 0.24);
+      const p1 = m === 5 ? pt(0.24, 0.56) : pt(0.56, 0.24);
+      ctx.fillStyle = '#7D7670';
+      ctx.strokeStyle = 'rgba(89, 74, 62, 0.45)';
+      ctx.lineWidth = 0.6;
+      const mx = (p0.x + p1.x) * 0.5, my = (p0.y + p1.y) * 0.5;
+      ctx.beginPath();
+      ctx.roundRect(mx - 2.6, my - 1.3, 5.2, 2.6, 0.5);
+      ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#59524D';
+      ctx.lineWidth = 0.5;
+      ctx.beginPath();
+      ctx.moveTo(mx - 1.1, my - 1.1); ctx.lineTo(mx - 1.1, my + 1.1);
+      ctx.moveTo(mx, my - 1.1); ctx.lineTo(mx, my + 1.1);
+      ctx.moveTo(mx + 1.1, my - 1.1); ctx.lineTo(mx + 1.1, my + 1.1);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  const propArt47=new Map();
+  function cachedPropSprite57(item,isNight){
+    if(item.kind2==='street_lamp'||item.kind2==='utility_pole'||item.kind2==='sidewalk_parking'||item.kind2==='lamp'||item.kind2==='alley_pole')return null;
+    const key=[item.kind2,item.seed,item.flip,item.dir,Number(state.colorMode),Number(isNight)].join(':');
+    let sp=propArt47.get(key);
+    if(!sp){diagAdd148('missOther');const c=document.createElement('canvas');c.width=64;c.height=80;const g=c.getContext('2d');g.scale(2,2);g.translate(16-item.x,32-item.y);drawSidewalkProp(g,item,isNight);sp=c;if(propArt47.size>=180)propArt47.delete(propArt47.keys().next().value);propArt47.set(key,sp);}
+    return sp;
+  }
+  function drawCachedProp47(ctx,item,isNight){const sp=cachedPropSprite57(item,isNight);if(sp)ctx.drawImage(tyMode110?tyTintSprite111(sp,'gray'):sp,item.x-16,item.y-32,32,40);else drawSidewalkProp(ctx,item,isNight);}
+  // At overview scale only the side and bulb brightness vary, not the pole geometry.
+  const lampFrames461=new Map();
+  function lampFrame461(item){
+    const glow=lampIntensity42(),step=glow<=.005?0:Math.max(1,Math.round(glow*16));
+    const key=(item.side||'NE')+':'+step;
+    let cv=lampFrames461.get(key);
+    if(!cv){
+      cv=makeSurface277(96,96);
+      const g=cv.getContext('2d');if(!g)return null;
+      g.scale(2,2);
+      drawSidewalkProp(g,{kind2:'street_lamp',side:item.side,x:24,y:38},step>0,step/16);
+      lampFrames461.set(key,cv);
+    }
+    return cv;
+  }
+  function drawSidewalkProp(ctx, item, isNight, glow461=undefined) {
+    if(isDecor185(item.kind2))return paint185(ctx,item,isNight);
+    const { x, y, kind2, seed } = item;
+    const pen = state.colorMode ? '#6B584A' : '#3a3a34';
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (kind2 === 'planter') {
+      ctx.fillStyle = state.colorMode ? '#D8A68B' : '#d8d6ce';
+      ctx.strokeStyle = pen; ctx.lineWidth = 0.7;
+      ctx.beginPath(); ctx.roundRect(x - 3.8, y - 2.6, 7.6, 3.2, 0.8); ctx.fill(); ctx.stroke();
+      if (state.colorMode) {
+        ctx.fillStyle = '#8C6E58';
+        ctx.fillRect(x - 3.0, y - 2.2, 6.0, 1.2);
+      }
+      ctx.fillStyle = state.colorMode ? '#7FA873' : '#bdbdb5';
+      ctx.beginPath(); ctx.arc(x - 1.5, y - 3.7, 2.0, 0, Math.PI * 2); ctx.arc(x + 1.5, y - 3.5, 1.9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = state.colorMode ? '#A8CF98' : '#d4d4cc';
+      ctx.beginPath(); ctx.arc(x, y - 4.7, 1.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (state.colorMode && bChance(seed, 5, 0.72)) {
+        ctx.fillStyle = bPick(seed, 9, ['#F2BFC4', '#F8DF98', '#E9A89C']);
+        ctx.beginPath(); ctx.arc(x - 0.9, y - 4.4, 0.9, 0, Math.PI * 2); ctx.arc(x + 1.2, y - 4.0, 0.85, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if(kind2==='utility_pole'){
+      drawUtilityPole(ctx,item);
+    } else if (kind2 === 'lamp' || kind2 === 'alley_pole') {
+      const isAlleyPole = (kind2 === 'alley_pole');
+      const h = isAlleyPole ? 15.2 : 18.2;
+      const bw = isAlleyPole ? 1.0 : 1.15;
+      const tw = isAlleyPole ? 0.65 : 0.75;
+      const armW = isAlleyPole ? 2.8 : 3.4;
+      // Cột bê tông pastel mảnh #9B958C với viền nâu ấm rất mảnh
+      ctx.fillStyle = state.colorMode ? '#9B958C' : '#b8b6ae';
+      ctx.strokeStyle = state.colorMode ? 'rgba(74, 63, 53, 0.72)' : pen;
+      ctx.lineWidth = 0.52;
+      ctx.beginPath();
+      ctx.moveTo(x - bw, y); ctx.lineTo(x + bw, y);
+      ctx.lineTo(x + tw, y - h); ctx.lineTo(x - tw, y - h);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Thanh xà ngang đỉnh cột + 2-3 núm sứ cách điện trắng
+      ctx.strokeStyle = state.colorMode ? '#7C736A' : pen;
+      ctx.lineWidth = 0.85;
+      ctx.beginPath(); ctx.moveTo(x - armW, y - h + 1.1); ctx.lineTo(x + armW, y - h + 1.1); ctx.stroke();
+      ctx.fillStyle = '#FAF6F0';
+      ctx.strokeStyle = state.colorMode ? 'rgba(74, 63, 53, 0.55)' : pen;
+      ctx.lineWidth = 0.4;
+      const insXs = isAlleyPole ? [-armW + 0.7, armW - 0.7] : [-armW + 0.6, 0, armW - 0.6];
+      for (const ix of insXs) {
+        ctx.beginPath(); ctx.arc(x + ix, y - h + 0.2, 0.75, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      // Cột điện thuần (KHÔNG gắn tay đèn hay phát sáng ban đêm)
+    } else if (kind2 === 'street_lamp') {
+      const geom=streetLampGeom43(item),glow=tyMode110?0:(glow461??lampIntensity42()),color=state.colorMode;
+      if(geom){
+        ctx.fillStyle='rgba(70,58,48,0.13)';ctx.beginPath();ctx.ellipse(x+.2,y+.35,2.7,1.18,0,0,Math.PI*2);ctx.fill();
+        const metal={top:color?'#A7B8BF':'#B4B2AA',light:color?'#9AACB4':'#A6A49D',dark:color?'#738993':'#86847D',stroke:color?'#657780':'#77746D',width:.28};
+        lampSolid54(ctx,geom.foot,metal);lampSolid54(ctx,geom.shaft,metal);
+        ctx.strokeStyle=color?'#647985':'#77746D';ctx.lineWidth=1.15;ctx.beginPath();ctx.moveTo(geom.armBase.x,geom.armBase.y);ctx.quadraticCurveTo(geom.mid.x,geom.mid.y,geom.tip.x,geom.tip.y);ctx.stroke();
+        ctx.strokeStyle=color?'#B0C0C7':'#BDBBB3';ctx.lineWidth=.48;ctx.beginPath();ctx.moveTo(geom.armBase.x,geom.armBase.y-.23);ctx.quadraticCurveTo(geom.mid.x,geom.mid.y-.23,geom.tip.x,geom.tip.y-.23);ctx.stroke();
+        lampHead42(ctx,geom,glow);
+      }
+    } else if (kind2 === 'sidewalk_parking') {
+      drawSidewalkParkingDecor(ctx, item);
+    } else if (kind2 === 'utility_box') {
+      ctx.fillStyle = state.colorMode ? '#D5D8DA' : '#d8d6ce';
+      ctx.strokeStyle = pen; ctx.lineWidth = 0.68;
+      ctx.beginPath(); ctx.roundRect(x - 2.4, y - 5.2, 4.8, 5.4, 0.6); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, y - 5.0); ctx.lineTo(x, y); ctx.stroke();
+      ctx.fillStyle = state.colorMode ? '#E5A199' : '#b8b8b0';
+      ctx.fillRect(x - 1.5, y - 3.6, 1.0, 0.8);
+    } else if (kind2 === 'bench') {
+      ctx.fillStyle = state.colorMode ? bPick(seed, 7, ['#CFA684', '#E2DFD7']) : '#dcdcd4';
+      ctx.strokeStyle = pen; ctx.lineWidth = 0.7;
+      ctx.beginPath(); ctx.roundRect(x - 3.6, y - 2.6, 7.2, 2.2, 0.8); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - 2.6, y - 0.4); ctx.lineTo(x - 2.6, y + 1.1); ctx.moveTo(x + 2.6, y - 0.4); ctx.lineTo(x + 2.6, y + 1.1); ctx.stroke();
+    } else if (kind2 === 'trash') {
+      ctx.fillStyle = state.colorMode ? bPick(seed, 11, ['#9EC794', '#A8C9E0', '#E8B8B0']) : '#d0cfc6';
+      ctx.strokeStyle = pen; ctx.lineWidth = 0.7;
+      ctx.beginPath(); ctx.roundRect(x - 1.6, y - 3.6, 3.2, 3.8, 0.8); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - 2.0, y - 3.6); ctx.lineTo(x + 2.0, y - 3.6); ctx.stroke();
+    } else if (kind2 === 'hydrant') {
+      ctx.fillStyle = state.colorMode ? '#E49B92' : '#d8d8d0';
+      ctx.strokeStyle = pen; ctx.lineWidth = 0.7;
+      ctx.beginPath(); ctx.roundRect(x - 1.3, y - 4.2, 2.6, 4.2, 1.0); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, y - 4.4, 1.2, Math.PI, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (kind2 === 'scooter') {
+      drawMiniParkedScooter(ctx, x, y, bPick(seed, 15, ['#B8D8EC', '#F4BFC4', '#CFE3C7', '#F6DF9A']), pen, 1);
+    } else if (kind2 === 'bollard') {
+      ctx.fillStyle = state.colorMode ? '#F4E8D8' : '#ecebe3';
+      ctx.strokeStyle = pen; ctx.lineWidth = 0.65;
+      ctx.beginPath(); ctx.roundRect(x - 1.0, y - 3.4, 2.0, 3.4, 0.9); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = state.colorMode ? '#E5A199' : '#c6c5bc';
+      ctx.fillRect(x - 0.9, y - 2.6, 1.8, 0.9);
+    } else if (kind2 === 'alley_pot') {
+      // Enlarged ceramic flower pot with lush pastel foliage
+      ctx.fillStyle = state.colorMode ? bPick(seed, 3, ['#D98E6F', '#CFA684', '#E2A699']) : '#d8d6ce';
+      ctx.strokeStyle = pen; ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(x - 3.3, y - 4.4); ctx.lineTo(x + 3.3, y - 4.4);
+      ctx.lineTo(x + 2.3, y + 0.3); ctx.lineTo(x - 2.3, y + 0.3); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = state.colorMode ? '#E8B8A2' : '#e4e2da';
+      ctx.fillRect(x - 3.6, y - 4.8, 7.2, 1.3); ctx.strokeRect(x - 3.6, y - 4.8, 7.2, 1.3);
+      ctx.fillStyle = state.colorMode ? '#7FB06E' : '#bdbdb5';
+      ctx.beginPath();
+      ctx.arc(x - 1.6, y - 6.2, 2.2, 0, Math.PI * 2);
+      ctx.arc(x + 1.6, y - 6.0, 2.1, 0, Math.PI * 2);
+      ctx.arc(x, y - 7.5, 2.3, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      if (state.colorMode && bChance(seed, 19, 0.78)) {
+        ctx.fillStyle = bPick(seed, 23, ['#F6A8B2', '#FCE08A', '#F39B7E']);
+        ctx.beginPath();
+        ctx.arc(x - 0.8, y - 7.3, 1.15, 0, Math.PI * 2);
+        ctx.arc(x + 1.2, y - 6.4, 1.05, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (kind2 === 'alley_foam') {
+      // Enlarged white foam veggie box (thùng xốp trồng rau)
+      ctx.fillStyle = state.colorMode ? '#FAF7F0' : '#ecebe3';
+      ctx.strokeStyle = pen; ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.roundRect(x - 4.8, y - 4.2, 9.6, 4.5, 0.7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = state.colorMode ? '#7A5E4B' : '#9c9b92';
+      ctx.fillRect(x - 4.0, y - 3.7, 8.0, 1.4);
+      ctx.fillStyle = state.colorMode ? '#87BE72' : '#c0c2b8';
+      ctx.strokeStyle = pen; ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.arc(x - 2.3, y - 4.8, 1.9, 0, Math.PI * 2);
+      ctx.arc(x, y - 5.2, 2.1, 0, Math.PI * 2);
+      ctx.arc(x + 2.4, y - 4.6, 1.8, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      if (state.colorMode) {
+        ctx.fillStyle = '#A8D88E';
+        ctx.beginPath(); ctx.arc(x - 0.6, y - 5.7, 1.0, 0, Math.PI * 2); ctx.arc(x + 1.9, y - 5.0, 0.85, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (kind2 === 'alley_bush') {
+      // Enlarged lush flower bush
+      ctx.fillStyle = state.colorMode ? '#7DAE6C' : '#c2c4ba';
+      ctx.strokeStyle = pen; ctx.lineWidth = 0.88;
+      ctx.beginPath();
+      ctx.arc(x - 2.6, y - 2.5, 2.9, 0, Math.PI * 2);
+      ctx.arc(x + 2.4, y - 2.2, 2.6, 0, Math.PI * 2);
+      ctx.arc(x, y - 4.1, 3.2, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      if (state.colorMode && bChance(seed, 31, 0.7)) {
+        ctx.fillStyle = bPick(seed, 37, ['#F5B0B8', '#FAE596', '#F4C6A0']);
+        ctx.beginPath();
+        ctx.arc(x - 1.3, y - 4.3, 1.05, 0, Math.PI * 2);
+        ctx.arc(x + 1.6, y - 3.2, 0.95, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (kind2 === 'alley_stools') {
+      // Enlarged pair of low pastel red/blue plastic stools + mini tea table
+      const sc1 = bPick(seed, 41, ['#EE9B99', '#8CC0DE', '#9AC996']);
+      const sc2 = (sc1 === '#EE9B99') ? '#8CC0DE' : '#EE9B99';
+      ctx.strokeStyle = pen; ctx.lineWidth = 0.85;
+      // Left stool
+      ctx.fillStyle = state.colorMode ? sc1 : '#d8d6ce';
+      ctx.beginPath(); ctx.roundRect(x - 6.2, y - 3.0, 3.5, 3.1, 0.6); ctx.fill(); ctx.stroke();
+      // Right stool
+      ctx.fillStyle = state.colorMode ? sc2 : '#d8d6ce';
+      ctx.beginPath(); ctx.roundRect(x + 2.7, y - 3.0, 3.5, 3.1, 0.6); ctx.fill(); ctx.stroke();
+      // Tiny table between
+      ctx.fillStyle = state.colorMode ? '#B4D6EA' : '#e4e3db';
+      ctx.beginPath(); ctx.roundRect(x - 2.6, y - 4.5, 5.2, 1.8, 0.5); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - 1.9, y - 2.7); ctx.lineTo(x - 1.9, y + 0.1); ctx.moveTo(x + 1.9, y - 2.7); ctx.lineTo(x + 1.9, y + 0.1); ctx.stroke();
+      if (state.colorMode) {
+        ctx.fillStyle = '#FAF6EE';
+        ctx.fillRect(x - 0.8, y - 5.6, 1.5, 1.2);
+      }
+    } else if (kind2 === 'alley_trash') {
+      // Enlarged pastel alley trash bin
+      ctx.fillStyle = state.colorMode ? bPick(seed, 11, ['#95C58A', '#96C2DF', '#E8A8A0']) : '#d0cfc6';
+      ctx.strokeStyle = pen; ctx.lineWidth = 0.88;
+      ctx.beginPath(); ctx.roundRect(x - 2.7, y - 5.9, 5.4, 6.0, 1.0); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = state.colorMode ? '#FAF6EE' : '#ecebe3';
+      ctx.beginPath(); ctx.roundRect(x - 3.1, y - 6.7, 6.2, 1.4, 0.6); ctx.fill(); ctx.stroke();
+    } else if (kind2 === 'alley_sign') {
+      // Compact Vietnamese blue/white alley entrance sign on thin pole
+      ctx.strokeStyle = pen; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(x, y + 0.2); ctx.lineTo(x, y - 9.2); ctx.stroke();
+      ctx.fillStyle = state.colorMode ? '#4F82B8' : '#787872';
+      ctx.strokeStyle = '#FAF6EE'; ctx.lineWidth = 0.65;
+      ctx.beginPath(); ctx.roundRect(x - 3.6, y - 11.1, 7.2, 3.8, 0.6); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = pen; ctx.lineWidth = 0.6;
+      ctx.strokeRect(x - 3.6, y - 11.1, 7.2, 3.8);
+      ctx.strokeStyle = '#FAF6EE'; ctx.lineWidth = 0.75;
+      ctx.beginPath(); ctx.moveTo(x - 2.2, y - 9.2); ctx.lineTo(x + 2.2, y - 9.2); ctx.stroke();
+    } else if (kind2 === 'alley_scooter') {
+      // Parked scooter aligned along isometric alley axis (~72% size, proportional to NPC)
+      const col = bPick(seed, 15, ['#9CC8E4', '#F4AEB6', '#BCE0B4', '#F8DB8A', '#E8C5AE']);
+      const flip = item.flip || 1;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(flip * 0.72, 0.72);
+      // Soft ground shadow
+      ctx.fillStyle = 'rgba(74, 63, 53, 0.22)';
+      ctx.beginPath(); ctx.ellipse(0, 0.5, 5.4, 2.0, 0.42, 0, Math.PI * 2); ctx.fill();
+      // Skew slightly along isometric axis (approx 26.5 deg = slope 0.5)
+      ctx.transform(1, 0.45, 0, 1, 0, 0);
+      ctx.strokeStyle = pen; ctx.lineWidth = 0.9;
+      // Wheels
+      ctx.fillStyle = '#52463D';
+      ctx.beginPath(); ctx.arc(-3.6, -1.3, 1.9, 0, Math.PI * 2); ctx.arc(3.6, -1.3, 1.9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // Scooter body
+      ctx.fillStyle = state.colorMode ? col : '#dcdcd4';
+      ctx.beginPath(); ctx.roundRect(-4.6, -4.9, 9.2, 3.8, 1.6); ctx.fill(); ctx.stroke();
+      // Seat
+      ctx.fillStyle = '#6E5544';
+      ctx.beginPath(); ctx.roundRect(-3.8, -5.8, 4.9, 1.5, 0.7); ctx.fill(); ctx.stroke();
+      // Front stem & handlebar
+      ctx.beginPath(); ctx.moveTo(3.1, -4.6); ctx.lineTo(3.9, -8.5); ctx.moveTo(2.4, -8.5); ctx.lineTo(5.0, -8.5); ctx.stroke();
+      // Headlight dot
+      ctx.fillStyle = '#FFF5C4';
+      ctx.beginPath(); ctx.arc(4.7, -5.9, 0.9, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    } else if (kind2 === 'alley_crate') {
+      // Enlarged wooden/plastic crate or basket
+      ctx.fillStyle = state.colorMode ? bPick(seed, 43, ['#DEB082', '#9CC4DC', '#D8BC98']) : '#d6d4cc';
+      ctx.strokeStyle = pen; ctx.lineWidth = 0.88;
+      ctx.beginPath(); ctx.roundRect(x - 3.6, y - 4.4, 7.2, 4.6, 0.7); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - 3.5, y - 2.2); ctx.lineTo(x + 3.5, y - 2.2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  const _NO_APRON_CATS = new Set(['special', 'util', 'infra', 'nature', 'park', 'decor', 'road']);
+  const _NO_APRON_TYPES = new Set(['water_tower', 'water_pump', 'power_line', 'water_pipe', 'grass', 'empty', 'tree', 'park', 'landmark_vietcombank',HILTON232]); // V229: no generic frontage concrete on the compact tower.
+
+  function isApronTile(gx, gy) {
+    const nc = state.grid[gy]?.[gx];
+    if (!nc || !nc.type) return false;
+    const orig = (nc.partOf && typeof getOrigin === 'function') ? getOrigin(gx, gy)?.cell : nc;
+    const ref = orig || nc;
+    const def = BUILDINGS[ref.type];
+    if (!def || isRoadType(ref.type)) return false;
+    if (ref.type===NOIR_BANK144.id || _NO_APRON_TYPES.has(ref.type) || _NO_APRON_CATS.has(def.cat)) return false;
+    return true;
+  }
+
+  function getApronSpan(tx, ty, axis) {
+    const c = state.grid[ty]?.[tx];
+    if (!c || !isApronTile(tx, ty)) return null;
+    const isSingle = !c.partOf && ((c.w || 1) === 1 && (c.h || 1) === 1);
+    const sp = isSingle ? 0.26 : 0.14;
+    const hasSide = (gx, gy) => isApronTile(gx, gy) || isRoadType(state.grid[gy]?.[gx]?.type);
+    if (axis === 'u') {
+      return [hasSide(tx - 1, ty) ? 0.0 : sp, hasSide(tx + 1, ty) ? 1.0 : (1.0 - sp)];
+    }
+    return [hasSide(tx, ty - 1) ? 0.0 : sp, hasSide(tx, ty + 1) ? 1.0 : (1.0 - sp)];
+  }
+
+  function getUncoveredEdgeSegs(nx, ny, axis, isOpenMid, a, b) {
+    const nc = state.grid[ny]?.[nx];
+    let segs;
+    if (nc && isRoadType(nc.type)) {
+      return [];
+    } else if (nc && isApronTile(nx, ny)) {
+      const [dMin, dMax] = getApronSpan(nx, ny, axis);
+      segs = [];
+      if (dMin > 0) segs.push([0, dMin]);
+      if (dMax < 1) segs.push([dMax, 1]);
+    } else {
+      segs = [[0, 1]];
+    }
+    if (!isOpenMid) return segs;
+    const out = [];
+    for (const [s0, s1] of segs) {
+      if (s0 < a) out.push([s0, Math.min(s1, a)]);
+      if (s1 > b) out.push([Math.max(s0, b), s1]);
+    }
+    return out;
+  }
+
+  /** Bo góc trong (corner fillet) cho ngã ba (3 nhánh) & ngã tư (4 nhánh), hỗ trợ cả giao giữa đường 2 làn và đường nhựa nhỏ (KHÔNG shadowBlur) */
+  // V23: shaded vertical face and thin contact shadow. Static road bake only.
+  // V24: cached near-curb occlusion strips. No geometry allocation in traffic drawing.
+  const nearCurbMasks = new Map();
+  let nearCurbBakeKey = -1;
+  function addNearCurbMask(p,q,r,t){
+    if(nearCurbBakeKey<0||typeof Path2D==='undefined')return;
+    let list=nearCurbMasks.get(nearCurbBakeKey);
+    if(!list){list=[];nearCurbMasks.set(nearCurbBakeKey,list);}
+    const path=new Path2D();
+    path.rect(-100000,-100000,200000,200000);
+    path.moveTo(p.x,p.y);path.lineTo(q.x,q.y);path.lineTo(t.x,t.y);path.lineTo(r.x,r.y);path.closePath();
+    list.push({path,minX:Math.min(p.x,q.x,r.x,t.x),maxX:Math.max(p.x,q.x,r.x,t.x),minY:Math.min(p.y,q.y,r.y,t.y),maxY:Math.max(p.y,q.y,r.y,t.y)});
+  }
+  function clipNearCurb(ctx,gx,gy){
+    const tx=Math.round(gx),ty=Math.round(gy),px=(gx-gy)*ISO_HW,py=(gx+gy)*ISO_HH;
+    for(let y=Math.max(0,ty-1);y<=Math.min(MAP_SIZE-1,ty+1);y++)for(let x=Math.max(0,tx-1);x<=Math.min(MAP_SIZE-1,tx+1);x++){
+      const list=nearCurbMasks.get(y*MAP_SIZE+x);if(!list)continue;
+      for(let i=0;i<list.length;i++){const m=list[i];if(px+12<m.minX||px-12>m.maxX||py+5<m.minY||py-10>m.maxY)continue;ctx.clip(m.path,'evenodd');}
+    }
+  }
+  function curbRampFactor(k,low,high){
+    let f=1;
+    if(low)f=Math.min(f,Math.min(1,Math.max(0,Math.max(.04-k,k-.16)/.055)));
+    if(high)f=Math.min(f,Math.min(1,Math.max(0,Math.max(.84-k,k-.96)/.055)));
+    return f;
+  }
+  function curbBevelUV(){return CONFIG.map.curbBevelWidth/Math.hypot(ISO_HW,ISO_HH);}
+  function curbFaceColor(_unused=false, shaded=true){
+    if(themeOn420())return themePaint420(shaded?'pierDark':'curb','#B8B2A6');
+    const f=shaded?1-CONFIG.map.curbFaceShade:1;
+    const r=184,g=178,b=166;
+    return `rgb(${Math.round(r*f)},${Math.round(g*f)},${Math.round(b*f)})`;
+  }
+  function curbStroke(ctx,p,q,col,width){
+    ctx.strokeStyle=col;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();
+  }
+  function curbQuad(ctx,p,q,r,t,col){
+    ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.lineTo(r.x,r.y);ctx.lineTo(t.x,t.y);ctx.closePath();ctx.fill();
+  }
+  function curbContact(ctx,p,q){
+    curbStroke(ctx,p,q,`rgba(40,45,55,${CONFIG.map.curbShadowAlpha})`,4.6);
+  }
+  // Curved face, sampled only while baking; no transverse borders at joins.
+  // V29: collect whole boundary edges first; weld matching world endpoints,
+  // then fill each connected gutter/curb path exactly once on the static layer.
+  let ribbonBakeQueue=null;
+  const ribbonKey=p=>Math.round(p.x*1000000)+','+Math.round(p.y*1000000);
+  function ribbonCrossSection(p,q,widthLimit,key){
+    // Normalize in the unprojected grid, not screen space: radial offsets
+    // of an arc and perpendicular offsets of its straight tangent agree.
+    const dx=q.x-p.x,dy=q.y-p.y;
+    const u=(dx/ISO_HW+dy/ISO_HH)*.5,v=(dy/ISO_HH-dx/ISO_HW)*.5;
+    const norm=Math.hypot(u,v)||1,scale=widthLimit/(Math.hypot(ISO_HW,ISO_HH)*norm);
+    const ox=(u-v)*ISO_HW*scale,oy=(u+v)*ISO_HH*scale;
+    const bevel=CONFIG.map.curbBevelWidth,gutter=CONFIG.map.gutterWidth;
+    return {base:p,top:{x:p.x,y:p.y-SIDEWALK_ELEV},foot:{x:p.x+ox*bevel,y:p.y+oy*bevel-ROAD_Z},edge:{x:p.x+ox*(bevel+gutter),y:p.y+oy*(bevel+gutter)-ROAD_Z},key};
+  }
+  function drawCurbRibbon(ctx,sample,roadSide,segments,widthLimit=1,filletControl=null){
+    const points=[];
+    for(let i=0;i<=segments;i++){
+      const f=i/segments;points.push(ribbonCrossSection(sample(f,0),roadSide(f),widthLimit,nearCurbBakeKey));
+    }
+    const part={points,control:filletControl};
+    if(ribbonBakeQueue!==null)ribbonBakeQueue.push(part);else paintRibbonPath(ctx,points);
+  }
+  function weldRibbonPoint(a,b){
+    // At a tangent joint these values are already identical. Average only
+    // to absorb numerical roundoff / width changes at a real transition.
+    return {base:a.base,top:a.top,foot:{x:(a.foot.x+b.foot.x)*.5,y:(a.foot.y+b.foot.y)*.5},edge:{x:(a.edge.x+b.edge.x)*.5,y:(a.edge.y+b.edge.y)*.5},key:a.key};
+  }
+  function stitchRibbonParts(parts){
+    // Replace the sharp corner ends with the exact existing fillet endpoints.
+    // No painted straight edge is allowed to continue underneath its fillet.
+    for(const arc of parts){
+      if(!arc.control)continue;
+      const ends=[arc.points[0],arc.points[arc.points.length-1]];
+      for(const end of ends){
+        for(const line of parts){
+          if(line===arc||line.points.length!==2)continue;
+          for(let i=0;i<2;i++){
+            const a=line.points[i].base,b=line.points[1-i].base,p=end.base;
+            if(ribbonKey(a)!==ribbonKey(arc.control))continue;
+            const dx=b.x-a.x,dy=b.y-a.y,len2=dx*dx+dy*dy;
+            const f=((p.x-a.x)*dx+(p.y-a.y)*dy)/(len2||1);
+            if(f>0&&f<1&&Math.abs((p.x-a.x)*dy-(p.y-a.y)*dx)<1e-5){line.points[i]=end;break;}
+          }
+        }
+      }
+    }
+    const adjacency=new Map(),unique=[],seen=new Set();
+    for(const part of parts){
+      const p=part.points,k0=ribbonKey(p[0].base),k1=ribbonKey(p[p.length-1].base);
+      if(k0===k1)continue;
+      const mid0=p[Math.floor((p.length-1)/2)].base,mid1=p[Math.ceil((p.length-1)/2)].base;
+      const id=[k0,k1].sort().join('|')+'|'+ribbonKey({x:(mid0.x+mid1.x)*.5,y:(mid0.y+mid1.y)*.5});
+      if(seen.has(id))continue;seen.add(id);
+      const i=unique.length;unique.push(p);
+      for(const [k,reverse] of [[k0,false],[k1,true]]){if(!adjacency.has(k))adjacency.set(k,[]);adjacency.get(k).push({i,reverse});}
+    }
+    const used=new Set(),paths=[];
+    const walk=(i,reverse)=>{
+      let points=reverse?unique[i].slice().reverse():unique[i].slice();used.add(i);
+      const first=ribbonKey(points[0].base);
+      while(true){
+        const k=ribbonKey(points[points.length-1].base);
+        if(k===first){const joint=weldRibbonPoint(points[0],points[points.length-1]);points[0]=joint;points[points.length-1]=joint;break;}
+        const candidates=(adjacency.get(k)||[]).filter(e=>!used.has(e.i));
+        if(!candidates.length)break;
+        // Prefer the continuation whose road-side direction matches (avoid
+        // switching to the opposite curb at a complex junction).
+        const last=points[points.length-1];
+        const score=e=>{const q=unique[e.i][e.reverse?unique[e.i].length-1:0];return (q.foot.x-q.base.x)*(last.foot.x-last.base.x)+(q.foot.y-q.base.y)*(last.foot.y-last.base.y);};
+        candidates.sort((a,b)=>score(b)-score(a));
+        const e=candidates[0],q=e.reverse?unique[e.i].slice().reverse():unique[e.i];used.add(e.i);
+        points[points.length-1]=weldRibbonPoint(last,q[0]);for(let j=1;j<q.length;j++)points.push(q[j]);
+      }
+      paths.push(points);
+    };
+    // Open paths first, closed rings second.
+    for(const list of adjacency.values())if(list.length===1&&!used.has(list[0].i))walk(list[0].i,list[0].reverse);
+    for(let i=0;i<unique.length;i++)if(!used.has(i))walk(i,false);
+    return paths;
+  }
+  function curbHatchLOD(){return gfxPreset==='ultra'?0:gfxPreset==='low'?1:2;} // V48: fixed per preset, independent of camera
+  function curbHatchSpacing(){return CONFIG.map.curbHatchSpacing+(curbHatchLOD()===1?3:0);}
+  function curbHatchAlpha(){return curbHatchLOD()===0?.28:curbHatchLOD()===1?.65:1;}
+  function paintRibbonPath(ctx,points){
+    if(!points?.length||points.some(p=>!p?.base||!p.foot||!p.edge))return;
+    const n=points.length-1;if(n<1)return;
+    const path=(a,b)=>{ctx.beginPath();ctx.moveTo(points[0][a].x,points[0][a].y);for(let i=1;i<=n;i++)ctx.lineTo(points[i][a].x,points[i][a].y);for(let i=n;i>=0;i--)ctx.lineTo(points[i][b].x,points[i][b].y);ctx.closePath();};
+    const closed=ribbonKey(points[0].base)===ribbonKey(points[n].base);
+    const line=(k,col,w)=>{ctx.beginPath();ctx.moveTo(points[0][k].x,points[0][k].y);for(let i=1;i<=n;i++)ctx.lineTo(points[i][k].x,points[i][k].y);if(closed)ctx.closePath();ctx.strokeStyle=col;ctx.lineWidth=w;ctx.stroke();};
+    // Match the existing near-bank occlusion test, without changing any vertices.
+    const facesCamera=(a,b)=>{const dx=b.base.x-a.base.x,dy=b.base.y-a.base.y;return (dx*(a.foot.y+ROAD_Z-a.base.y)-dy*(a.foot.x-a.base.x))*dx>0;};
+    const farFootLine=()=>{ctx.beginPath();let active=false;for(let i=0;i<n;i++){const a=points[i],b=points[i+1];if(facesCamera(a,b)){if(!active)ctx.moveTo(a.foot.x,a.foot.y);ctx.lineTo(b.foot.x,b.foot.y);active=true;}else active=false;}};
+    ctx.save();try{
+      ctx.globalAlpha=1;ctx.setLineDash([]);ctx.lineCap='butt';ctx.lineJoin='round';
+      path('foot','edge');ctx.fillStyle=state.colorMode?CONFIG.map.curbGutterColor:'#b8b5ae';ctx.fill();
+      // AO is painted on the flat gutter only, not over the red/white paint.
+      ctx.save();try{
+        path('foot','edge');ctx.clip();farFootLine();
+        ctx.strokeStyle=`rgba(35,38,45,${CONFIG.map.curbShadowAlpha})`;
+        // Center the stroke on the seam; clipping leaves its 2px road-side half.
+        ctx.lineWidth=2*CONFIG.map.curbAOWidth;ctx.stroke();
+      }finally{ctx.restore();}
+      // Gutter boundary is defined by its fill, not an extra dark stroke.
+      // V39: outer edge paint follows the complete welded curb, independent of median length.
+      collectOuterEdge39(points);
+      // V32: one continuous stone surface. The welded geometry is unchanged.
+      path('top','foot');ctx.fillStyle=state.colorMode?CONFIG.map.curbStoneLight:'#c7c5bd';ctx.fill();
+      ctx.save();try{
+        path('top','foot');ctx.clip();ctx.beginPath();
+        for(let i=0;i<n;i++){
+          const a=points[i],b=points[i+1];if(!facesCamera(a,b))continue;
+          ctx.moveTo(a.top.x,a.top.y);ctx.lineTo(b.top.x,b.top.y);ctx.lineTo(b.foot.x,b.foot.y);ctx.lineTo(a.foot.x,a.foot.y);ctx.closePath();
+        }
+        ctx.fillStyle=state.colorMode?CONFIG.map.curbStoneFace:'#b8b5ae';ctx.fill();
+        // Cumulative inverse-isometric arc length across the entire welded path.
+        const cumulative=[0],worldScale=Math.hypot(ISO_HW,ISO_HH);
+        for(let i=0;i<n;i++){
+          const a=points[i].base,b=points[i+1].base,dx=(b.x-a.x)/ISO_HW,dy=(b.y-a.y)/ISO_HH;
+          cumulative.push(cumulative[i]+Math.hypot((dx+dy)*.5,(dy-dx)*.5)*worldScale);
+        }
+        const total=cumulative[n],spacing=curbHatchSpacing(),slant=CONFIG.map.curbHatchSlant;
+        if(total>slant){
+          const count=Math.max(1,Math.round(total/spacing));
+          const step=closed?total/count:spacing;
+          const section=(d,k)=>{
+            if(closed)d=((d%total)+total)%total;
+            else d=Math.max(0,Math.min(total,d));
+            let lo=0,hi=n;while(hi-lo>1){const mid=(lo+hi)>>1;if(cumulative[mid]<=d)lo=mid;else hi=mid;}
+            const a=points[lo][k],b=points[lo+1][k],t=(d-cumulative[lo])/Math.max(1e-9,cumulative[lo+1]-cumulative[lo]);
+            return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};
+          };
+          ctx.beginPath();
+          for(let d=closed?0:step*.5;d<total-1e-7;d+=step){
+            if(!closed&&d+slant>total)break;
+            const a=section(d,'foot'),b=section(d+slant,'top');ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+          }
+          ctx.globalAlpha=curbHatchAlpha();ctx.strokeStyle=CONFIG.map.curbHatchColor;ctx.lineWidth=CONFIG.map.curbHatchWidth;ctx.stroke();
+        }
+      }finally{ctx.restore();}
+      // Continuous top/bottom outlines, rendered LAST so paint cannot hide them.
+      // AO alone defines the lower seam.
+      line('top',CONFIG.map.curbBorderColor,CONFIG.map.curbBorderWidth);
+      if(!closed){ctx.beginPath();ctx.moveTo(points[0].top.x,points[0].top.y);ctx.lineTo(points[0].foot.x,points[0].foot.y);ctx.moveTo(points[n].top.x,points[n].top.y);ctx.lineTo(points[n].foot.x,points[n].foot.y);ctx.strokeStyle=CONFIG.map.curbBorderColor;ctx.lineWidth=CONFIG.map.curbBorderWidth;ctx.stroke();}
+      // Preserve the existing traffic occlusion, but only at the near bank.
+      const saved=nearCurbBakeKey;
+      try{for(let i=0;i<n;i++){
+        const a=points[i],b=points[i+1],dx=b.base.x-a.base.x,dy=b.base.y-a.base.y;
+        const facing=dx*(a.foot.y+ROAD_Z-a.base.y)-dy*(a.foot.x-a.base.x);
+        if(facing*dx<=0){
+          // A welded path may span many tiles; index each mask by its own midpoint.
+          const cell=isoToGrid((a.base.x+b.base.x)*.5,(a.base.y+b.base.y)*.5);
+          nearCurbBakeKey=cell.ty*MAP_SIZE+cell.tx;addNearCurbMask(a.foot,b.foot,a.top,b.top);
+        }
+      }}finally{nearCurbBakeKey=saved;}
+    }finally{ctx.restore();}
+  }
+  let markingBatch39=null;
+  const projectMark39=(u,v)=>({x:(u-v)*ISO_HW,y:(u+v)*ISO_HH-ROAD_Z});
+  const unprojectMark39=p=>({u:(p.x/ISO_HW+(p.y+ROAD_Z)/ISO_HH)*.5,v:((p.y+ROAD_Z)/ISO_HH-p.x/ISO_HW)*.5});
+  function beginMarkings39(){markingBatch39={solid:[],white:[],yellow:[],fallback:[]};}
+  function collectOuterEdge39(points){
+    if(!markingBatch39)return;
+    let chain=[];
+    const finish=()=>{if(chain.length>1)markingBatch39.solid.push(chain);chain=[];};
+    // Same normals as ribbonCrossSection: use world distance rather than screen-angle distance.
+    const offset=p=>{
+      const dx=(p.edge.x-p.foot.x)/ISO_HW,dy=(p.edge.y-p.foot.y)/ISO_HH;
+      const u=(dx+dy)*.5,v=(dy-dx)*.5,l=Math.hypot(u,v)||1;
+      const k=BOULEVARD.lanePaintInsetPx/TILE_SIZE/l;
+      return {x:p.foot.x+(u-v)*ISO_HW*k,y:p.foot.y+(u+v)*ISO_HH*k};
+    };
+    for(let i=0;i<points.length-1;i++){
+      const a=points[i],b=points[i+1],mx=(a.base.x+b.base.x)*.5,my=(a.base.y+b.base.y)*.5;
+      const {tx,ty}=isoToGrid(mx,my),d=getDualRoadInfo(tx,ty),m=rcMask(tx,ty);
+      if(!rcWide(tx,ty)||!m||junctionOwned212(tx,ty)){finish();continue;}
+      // No transverse white cap across a terminal mouth; actual turning fillets remain.
+      const du=((b.base.x-a.base.x)/ISO_HW+(b.base.y-a.base.y)/ISO_HH)*.5;
+      const dv=((b.base.y-a.base.y)/ISO_HH-(b.base.x-a.base.x)/ISO_HW)*.5;
+      const alongU=d?d.axis==='u':!!(m&10),alongV=d?d.axis==='v':!!(m&5);
+      if((d&&!d.isCross||rcCount(m)===1)&&((alongU&&!alongV&&Math.abs(du)<Math.abs(dv)*.02)||(alongV&&!alongU&&Math.abs(dv)<Math.abs(du)*.02))){finish();continue;}
+      if(!chain.length)chain.push(offset(a));chain.push(offset(b));
+    }
+    finish();
+  }
+  function approachTrim39(x,y,dx,dy){
+    if(junctionOwned212(x+dx,y+dy)||roadJunction34(x+dx,y+dy))return approachReserve189;
+    if(bridgeConnects72(x,y,x+dx,y+dy))return 0;
+    if(!rcWide(x+dx,y+dy))return (1-CONFIG.map.roadInset)/2+.04;
+    return 0;
+  }
+  function markLength39(a,b){return Math.hypot(b.u-a.u,b.v-a.v);}
+  function trimMarkPath39(points,lo,hi){
+    if(!points?.length||points.some(p=>!p))return null;
+    const cum=[0];for(let i=1;i<points.length;i++)cum.push(cum[i-1]+markLength39(points[i-1],points[i]));
+    const total=cum[cum.length-1],end=total-hi;if(end-lo<.04)return null;
+    const out=[];for(let i=1;i<points.length;i++){
+      const a=Math.max(lo,cum[i-1]),b=Math.min(end,cum[i]);if(b-a<=1e-8)continue;
+      const p=points[i-1],q=points[i],l=cum[i]-cum[i-1];
+      const at=t=>({u:p.u+(q.u-p.u)*(t-cum[i-1])/l,v:p.v+(q.v-p.v)*(t-cum[i-1])/l});
+      if(!out.length)out.push(at(a));out.push(at(b));
+    }return out.length>1?out:null;
+  }
+  let lanePathCache39=null;
+  function lanePaths39(){
+    if(lanePathCache39&&lanePathCache39.rev===trafficRoadRevision38)return lanePathCache39;
+    const white=[],yellow=[],yellowSolid=[],sec=dualLaneSection38();
+    for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
+      if(!rcWide(x,y)||junctionOwned212(x,y)||roadJunction34(x,y)||bridgeDeckInfo174(x,y))continue;
+      const d=getDualRoadInfo(x,y),m=rcMask(x,y),dirs=rcDX.map((dx,i)=>[dx,rcDY[i]]).filter((_,i)=>m&(1<<i));
+      if(d){
+        if(d.isGap)continue;
+        const h=d.axis==='u',sign=d.side==='S'||d.side==='E'?1:-1;
+        const cross=sign*(.5-sec.middle),p=h?{u:x-.5,v:y+cross}:{u:x+cross,v:y-.5},q=h?{u:x+.5,v:y+cross}:{u:x+cross,v:y+.5};
+        const line=trimMarkPath39([p,q],approachTrim39(x,y,h?-1:0,h?0:-1),approachTrim39(x,y,h?1:0,h?0:1));
+        if(line)white.push(line);continue;
+      }
+      if(dirs.length<1||dirs.length>2)continue;
+      const a=dirs[0],b=dirs[1]||[-a[0],-a[1]];
+      let pts;
+      if(a[0]+b[0]===0&&a[1]+b[1]===0){pts=[{u:x+a[0]*.5,v:y+a[1]*.5},{u:x+b[0]*.5,v:y+b[1]*.5}];}
+      else{
+        const cu=x+(a[0]+b[0])*.5,cv=y+(a[1]+b[1])*.5;
+        const t0=Math.atan2(y+a[1]*.5-cv,x+a[0]*.5-cu),t1=Math.atan2(y+b[1]*.5-cv,x+b[0]*.5-cu);
+        const da=Math.atan2(Math.sin(t1-t0),Math.cos(t1-t0));pts=Array.from({length:33},(_,i)=>({u:cu+Math.cos(t0+da*i/32)*.5,v:cv+Math.sin(t0+da*i/32)*.5}));
+      }
+      const line=trimMarkPath39(pts,approachTrim39(x,y,...a),approachTrim39(x,y,...b));if(line)(pts.length>2?yellowSolid:yellow).push(line);
+    }
+    bridgeMarkPaths72(white,yellow);
+    return lanePathCache39={white,yellow,yellowSolid,rev:trafficRoadRevision38};
+  }
+  // Weld neighboring tile endpoints before spacing any dash. World-space keys avoid projection error.
+  function weldMarks39(parts){
+    const key=p=>Math.round(p.u*1e6)+','+Math.round(p.v*1e6),adj=new Map(),used=new Set(),out=[];
+    parts.forEach((p,i)=>{for(const [k,rev] of [[key(p[0]),false],[key(p[p.length-1]),true]]){if(!adj.has(k))adj.set(k,[]);adj.get(k).push([i,rev]);}});
+    const walk=(i,rev)=>{let line=rev?parts[i].slice().reverse():parts[i].slice();used.add(i);while(true){const next=(adj.get(key(line[line.length-1]))||[]).find(e=>!used.has(e[0]));if(!next)break;const [j,r]=next;used.add(j);const p=r?parts[j].slice().reverse():parts[j];line.push(...p.slice(1));}out.push(line);};
+    for(const a of adj.values())if(a.length===1&&!used.has(a[0][0]))walk(...a[0]);
+    for(let i=0;i<parts.length;i++)if(!used.has(i))walk(i,false);return out;
+  }
+  // Whole dashes, equally spaced along cumulative world length. For short real gaps,
+  // fit two or three complete marks instead of leaving a clipped dash at a tile edge.
+  function dashColor366(len=.21){
+    return len*ISO_HH*Math.SQRT2*state.cam.zoom<4?'rgba(237,233,223,.46)':'rgba(237,233,223,.72)';
+  }
+  function dashLayout39(total){
+    if(total<3)return [];
+    const step=.99*TILE_SIZE,len=Math.min(.21*TILE_SIZE,total),out=[];
+    const count=Math.floor((total-len)/step)+1;
+    for(let i=0;i<count;i++){const a=(total-(count-1)*step-len)/2+i*step;out.push([a,a+len]);}return out;
+  }
+  function appendDashes39(ctx,paths){
+    for(const p of weldMarks39(paths)){
+      const cum=[0];for(let i=1;i<p.length;i++)cum.push(cum[i-1]+markLength39(p[i-1],p[i])*TILE_SIZE);
+      const total=cum[cum.length-1];let cursor=1;
+      for(const [lo,hi] of dashLayout39(total)){
+        while(cursor<cum.length-1&&cum[cursor]<lo)cursor++;
+        let active=false;
+        for(let j=cursor;j<cum.length&&cum[j-1]<hi;j++){
+          const a=Math.max(lo,cum[j-1]),b=Math.min(hi,cum[j]),l=cum[j]-cum[j-1];if(b<=a||l<1e-8)continue;
+          const q=p[j-1],r=p[j],at=t=>projectMark39(q.u+(r.u-q.u)*(t-cum[j-1])/l,q.v+(r.v-q.v)*(t-cum[j-1])/l);
+          const v=at(a),w=at(b);if(!active){ctx.moveTo(v.x,v.y);active=true;}ctx.lineTo(w.x,w.y);
+        }
+      }
+    }
+  }
+  function flushMarkings39(ctx){
+    if(!markingBatch39)return;
+    const batch=markingBatch39;markingBatch39=null;const lanes=lanePaths39();
+    ctx.save();try{
+      ctx.lineCap='butt';ctx.lineJoin='round';ctx.setLineDash([]);
+      const white=tyMode110?roadPaintColor116('edge'):(state.colorMode?themePaint420('rail',roadPaint):'#F0EEE7');
+      const yellow=tyMode110?roadPaintColor116('center'):(state.colorMode?themePaint420('yellow',roadCenterPaint):'#D1C9B8');
+      // Extra contrast is baked once into the existing road cache, not rendered per frame.
+      const paint=(color,width)=>{
+        if(state.colorMode&&!tyMode110){ctx.globalAlpha=.32;ctx.strokeStyle='#414954';ctx.lineWidth=width+.7;ctx.stroke();}
+        ctx.globalAlpha=1;ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+      };
+      ctx.beginPath();
+      for(const p of batch.solid){ctx.moveTo(p[0].x,p[0].y);for(let i=1;i<p.length;i++)ctx.lineTo(p[i].x,p[i].y);}paint(white,1.4);
+      ctx.beginPath();appendDashes39(ctx,lanes.white);ctx.strokeStyle=dashColor366();ctx.lineWidth=1.09;ctx.stroke();
+      ctx.beginPath();appendDashes39(ctx,lanes.yellow);
+      for(const p of lanes.yellowSolid){const a=projectMark39(p[0].u,p[0].v);ctx.moveTo(a.x,a.y);for(let i=1;i<p.length;i++){const b=projectMark39(p[i].u,p[i].v);ctx.lineTo(b.x,b.y);}}
+      paint(yellow,2.3);
+      ctx.beginPath();for(const p of batch.fallback){ctx.moveTo(p[0].x,p[0].y);ctx.lineTo(p[1].x,p[1].y);}paint(yellow,1.8);
+    }finally{ctx.restore();}
+  }
+  function flushRibbonBake(ctx){
+    const parts=ribbonBakeQueue;ribbonBakeQueue=null;if(!parts)return;
+    for(const points of stitchRibbonParts(parts))paintRibbonPath(ctx,points);
+  }
+  function drawIntersectionCornerFillets(ctx, tx, ty, t, pt, asphaltCol, swTop) {
+    const isAnyRd = (gx, gy) => {
+      const nt = state.grid[gy]?.[gx]?.type;
+      return !!nt && isRoadType(nt) && nt !== 'dirt_road' && nt !== 'highway' && nt !== 'bridge';
+    };
+    const edgeBounds = (gx, gy) => {
+      const nt = state.grid[gy]?.[gx]?.type;
+      return isAlleyLike(nt) ? [0.33, 0.67] : [0.26, 0.74];
+    };
+
+    const hasN = isAnyRd(tx, ty - 1), hasE = isAnyRd(tx + 1, ty);
+    const hasS = isAnyRd(tx, ty + 1), hasW = isAnyRd(tx - 1, ty);
+    const diagNW = isAnyRd(tx - 1, ty - 1), diagNE = isAnyRd(tx + 1, ty - 1);
+    const diagSW = isAnyRd(tx - 1, ty + 1), diagSE = isAnyRd(tx + 1, ty + 1);
+    const yRoad = isAlleyLike(t) ? alleyElev : ROAD_Y;
+    const SEG = 32;
+
+    const drawOneFillet = (cu, cv, tu, tv, p0u, p0v, p1u, p1v, isMixed) => {
+      const pc = pt(cu, cv, -SIDEWALK_ELEV);
+      const pt0 = pt(p0u, p0v, yRoad);
+      const pt1 = pt(p1u, p1v, yRoad);
+      const tcp = pt(tu, tv, yRoad);
+      const sw0 = pt(p0u, p0v, -SIDEWALK_ELEV);
+      const sw1 = pt(p1u, p1v, -SIDEWALK_ELEV);
+      const swCp = pt(tu, tv, -SIDEWALK_ELEV);
+
+      const sampleQ = (a, cp, b, frac) => {
+        const mt = 1 - frac;
+        return {
+          x: mt * mt * a.x + 2 * mt * frac * cp.x + frac * frac * b.x,
+          y: mt * mt * a.y + 2 * mt * frac * cp.y + frac * frac * b.y,
+        };
+      };
+
+      const strokeArcQ = (col, lw, dash = null) => {
+        ctx.save();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = lw;
+        ctx.lineCap = 'butt';
+        if (dash) ctx.setLineDash(dash);
+        ctx.beginPath();
+        ctx.moveTo(sw0.x, sw0.y);
+        for (let i = 1; i <= SEG; i++) {
+          const q = sampleQ(sw0, swCp, sw1, i / SEG);
+          ctx.lineTo(q.x, q.y);
+        }
+        ctx.stroke();
+        if (dash) ctx.setLineDash([]);
+        ctx.restore();
+      };
+
+      // 1. Lấp đầy mặt nhựa theo cung bo
+      ctx.fillStyle = isMixed && state.colorMode ? '#C2BAB0' : asphaltCol;
+      ctx.beginPath();
+      ctx.moveTo(tcp.x, tcp.y);
+      ctx.lineTo(pt0.x, pt0.y);
+      for (let i = 1; i <= SEG; i++) {
+        const q = sampleQ(pt0, tcp, pt1, i / SEG);
+        ctx.lineTo(q.x, q.y);
+      }
+      ctx.lineTo(pt1.x, pt1.y);
+      ctx.closePath();
+      ctx.fill();
+
+      // 2. Dọn góc vỉa hè bo tròn gọn về đỉnh (cu, cv)
+      ctx.fillStyle = swTop;
+      ctx.beginPath();
+      ctx.moveTo(pc.x, pc.y);
+      ctx.lineTo(sw0.x, sw0.y);
+      for (let i = 1; i <= SEG; i++) {
+        const q = sampleQ(sw0, swCp, sw1, i / SEG);
+        ctx.lineTo(q.x, q.y);
+      }
+      ctx.lineTo(sw1.x, sw1.y);
+      ctx.closePath();
+      ctx.fill();
+
+      // 3. Viền gờ & bó vỉa (giữ nét mảnh ngay cả khi tắt colorMode)
+      if (!state.colorMode) {
+        strokeArcQ('rgba(92, 76, 68, 0.42)', 0.72);
+        return;
+      }
+
+      const cornerGround=pt(cu,cv,0);
+      const sample=(f,z)=>{const q=sampleQ(pt0,tcp,pt1,f);return {x:q.x,y:q.y+z-yRoad};};
+      const normal=f=>{
+        const p=sample(f,0),dx=2*((1-f)*(tcp.x-pt0.x)+f*(pt1.x-tcp.x)),dy=2*((1-f)*(tcp.y-pt0.y)+f*(pt1.y-tcp.y));
+        const du=(dx/ISO_HW+dy/ISO_HH)*.5,dv=(dy/ISO_HH-dx/ISO_HW)*.5;
+        let nx=(-dv-du)*ISO_HW,ny=(-dv+du)*ISO_HH;
+        if(nx*(p.x-cornerGround.x)+ny*(p.y-cornerGround.y)<0){nx=-nx;ny=-ny;}
+        return {x:p.x+nx,y:p.y+ny};
+      };
+      drawCurbRibbon(ctx,sample,normal,32,isAlleyLike(t)?.30:.45,pt(tu,tv,0));
+
+    };
+
+    const radBase = 0.14;
+    if (hasN && hasW && !diagNW) {
+      const [nMin] = edgeBounds(tx, ty - 1);
+      const [wMin] = edgeBounds(tx - 1, ty);
+      const r = Math.min(radBase, nMin * 0.92, wMin * 0.92);
+      const mixed = isAlleyLike(state.grid[ty - 1]?.[tx]?.type) !== isAlleyLike(state.grid[ty]?.[tx - 1]?.type);
+      drawOneFillet(0, 0, nMin, wMin, nMin, Math.max(0, wMin - r), Math.max(0, nMin - r), wMin, mixed);
+    }
+    if (hasN && hasE && !diagNE) {
+      const [, nMax] = edgeBounds(tx, ty - 1);
+      const [eMin] = edgeBounds(tx + 1, ty);
+      const r = Math.min(radBase, (1 - nMax) * 0.92, eMin * 0.92);
+      const mixed = isAlleyLike(state.grid[ty - 1]?.[tx]?.type) !== isAlleyLike(state.grid[ty]?.[tx + 1]?.type);
+      drawOneFillet(1, 0, nMax, eMin, nMax, Math.max(0, eMin - r), Math.min(1, nMax + r), eMin, mixed);
+    }
+    if (hasS && hasE && !diagSE) {
+      const [, sMax] = edgeBounds(tx, ty + 1);
+      const [, eMax] = edgeBounds(tx + 1, ty);
+      const r = Math.min(radBase, (1 - sMax) * 0.92, (1 - eMax) * 0.92);
+      const mixed = isAlleyLike(state.grid[ty + 1]?.[tx]?.type) !== isAlleyLike(state.grid[ty]?.[tx + 1]?.type);
+      drawOneFillet(1, 1, sMax, eMax, sMax, Math.min(1, eMax + r), Math.min(1, sMax + r), eMax, mixed);
+    }
+    if (hasS && hasW && !diagSW) {
+      const [sMin] = edgeBounds(tx, ty + 1);
+      const [, wMax] = edgeBounds(tx - 1, ty);
+      const r = Math.min(radBase, sMin * 0.92, (1 - wMax) * 0.92);
+      const mixed = isAlleyLike(state.grid[ty + 1]?.[tx]?.type) !== isAlleyLike(state.grid[ty]?.[tx - 1]?.type);
+      drawOneFillet(0, 1, sMin, wMax, sMin, Math.min(1, wMax + r), Math.max(0, sMin - r), wMax, mixed);
+    }
+  }
+
+  /** Vẽ miếng dốc phẳng đầu ngõ (curb-cut ramp) dùng chung alleyElev, khớp đúng màu ô kề (alley / narrow_asphalt) */
+  function drawAlleyCurbCutRamps(ctx, pt, a, b, alleyN, alleyS, alleyW, alleyE, colN, colS, colW, colE) {
+    const defCol = state.colorMode ? '#C8C6BE' : '#D2D2CC';
+    const rp = CONFIG.map.alleyRampOverflow;
+    const sideCol = 'rgba(110, 102, 92, 0.22)';
+    const lipCol = 'rgba(110, 102, 92, 0.28)';
+    const drawRampQuad = (p0, p1, p2, p3, col) => {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y);
+      ctx.closePath(); ctx.fill();
+    };
+    const drawRampLine = (p0, p1, col, lw) => {
+      ctx.strokeStyle = col; ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+    };
+    ctx.save();
+    const isNACol = (c) => (c === '#B2AAA0' || c === '#BEB7AE');
+    const blendAsphalt = state.colorMode ? '#C2BAB0' : '#C8C4BC';
+    // Bo cong góc trong (corner fillet) kiểu quadratic Bézier mượt nối đường nhựa nhỏ <-> đường 2 chiều
+    const drawFillet = (p0, cp, p1, pc, fillCol) => {
+      const SEG = 8;
+      ctx.fillStyle = fillCol;
+      ctx.beginPath();
+      ctx.moveTo(pc.x, pc.y);
+      ctx.lineTo(p0.x, p0.y);
+      for (let i = 1; i <= SEG; i++) {
+        const t = i / SEG, mt = 1 - t;
+        const x = mt * mt * p0.x + 2 * mt * t * cp.x + t * t * p1.x;
+        const y = mt * mt * p0.y + 2 * mt * t * cp.y + t * t * p1.y;
+        ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = state.colorMode ? 'rgba(92, 76, 68, 0.38)' : 'rgba(90, 90, 82, 0.30)';
+      ctx.lineWidth = 0.65;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      for (let i = 1; i <= SEG; i++) {
+        const t = i / SEG, mt = 1 - t;
+        const x = mt * mt * p0.x + 2 * mt * t * cp.x + t * t * p1.x;
+        const y = mt * mt * p0.y + 2 * mt * t * cp.y + t * t * p1.y;
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    };
+    const fl = 0.14; // bán kính bo fillet mượt mở rộng ra mép đường 2 chiều
+    if (alleyN) {
+      const isNA = isNACol(colN);
+      const fc = isNA ? blendAsphalt : (colN || defCol);
+      drawRampQuad(pt(0.33, -rp, alleyElev), pt(0.67, -rp, alleyElev), pt(0.67, a + 0.015, 0), pt(0.33, a + 0.015, 0), fc);
+      if (isNA) {
+        drawFillet(pt(0.33, 0.0, alleyElev), pt(0.33, a, 0), pt(Math.max(0.12, 0.33 - fl), a, 0), pt(0.33, a, 0), fc);
+        drawFillet(pt(0.67, 0.0, alleyElev), pt(0.67, a, 0), pt(Math.min(0.88, 0.67 + fl), a, 0), pt(0.67, a, 0), fc);
+      } else {
+        drawRampLine(pt(0.33, -rp, alleyElev), pt(0.33, a, 0), sideCol, 0.55);
+        drawRampLine(pt(0.67, -rp, alleyElev), pt(0.67, a, 0), sideCol, 0.55);
+        drawRampLine(pt(0.33, a, 0), pt(0.67, a, 0), lipCol, 0.65);
+      }
+    }
+    if (alleyS) {
+      const isNA = isNACol(colS);
+      const fc = isNA ? blendAsphalt : (colS || defCol);
+      drawRampQuad(pt(0.33, b - 0.015, 0), pt(0.67, b - 0.015, 0), pt(0.67, 1 + rp, alleyElev), pt(0.33, 1 + rp, alleyElev), fc);
+      if (isNA) {
+        drawFillet(pt(0.33, 1.0, alleyElev), pt(0.33, b, 0), pt(Math.max(0.12, 0.33 - fl), b, 0), pt(0.33, b, 0), fc);
+        drawFillet(pt(0.67, 1.0, alleyElev), pt(0.67, b, 0), pt(Math.min(0.88, 0.67 + fl), b, 0), pt(0.67, b, 0), fc);
+      } else {
+        drawRampLine(pt(0.33, 1 + rp, alleyElev), pt(0.33, b, 0), sideCol, 0.55);
+        drawRampLine(pt(0.67, 1 + rp, alleyElev), pt(0.67, b, 0), sideCol, 0.55);
+        drawRampLine(pt(0.33, b, 0), pt(0.67, b, 0), lipCol, 0.65);
+      }
+    }
+    if (alleyW) {
+      const isNA = isNACol(colW);
+      const fc = isNA ? blendAsphalt : (colW || defCol);
+      drawRampQuad(pt(-rp, 0.33, alleyElev), pt(a + 0.015, 0.33, 0), pt(a + 0.015, 0.67, 0), pt(-rp, 0.67, alleyElev), fc);
+      if (isNA) {
+        drawFillet(pt(0.0, 0.33, alleyElev), pt(a, 0.33, 0), pt(a, Math.max(0.12, 0.33 - fl), 0), pt(a, 0.33, 0), fc);
+        drawFillet(pt(0.0, 0.67, alleyElev), pt(a, 0.67, 0), pt(a, Math.min(0.88, 0.67 + fl), 0), pt(a, 0.67, 0), fc);
+      } else {
+        drawRampLine(pt(-rp, 0.33, alleyElev), pt(a, 0.33, 0), sideCol, 0.55);
+        drawRampLine(pt(-rp, 0.67, alleyElev), pt(a, 0.67, 0), sideCol, 0.55);
+        drawRampLine(pt(a, 0.33, 0), pt(a, 0.67, 0), lipCol, 0.65);
+      }
+    }
+    if (alleyE) {
+      const isNA = isNACol(colE);
+      const fc = isNA ? blendAsphalt : (colE || defCol);
+      drawRampQuad(pt(b - 0.015, 0.33, 0), pt(1 + rp, 0.33, alleyElev), pt(1 + rp, 0.67, alleyElev), pt(b - 0.015, 0.67, 0), fc);
+      if (isNA) {
+        drawFillet(pt(1.0, 0.33, alleyElev), pt(b, 0.33, 0), pt(b, Math.max(0.12, 0.33 - fl), 0), pt(b, 0.33, 0), fc);
+        drawFillet(pt(1.0, 0.67, alleyElev), pt(b, 0.67, 0), pt(b, Math.min(0.88, 0.67 + fl), 0), pt(b, 0.67, 0), fc);
+      } else {
+        drawRampLine(pt(1 + rp, 0.33, alleyElev), pt(b, 0.33, 0), sideCol, 0.55);
+        drawRampLine(pt(1 + rp, 0.67, alleyElev), pt(b, 0.67, 0), sideCol, 0.55);
+        drawRampLine(pt(b, 0.33, 0), pt(b, 0.67, 0), lipCol, 0.65);
+      }
+    }
+    ctx.restore();
+  }
+
+
+  // ---- Isometric Cozy Pastel Vehicle Sprite Cache (Phương tiện Phố Nhỏ) ----
+  const vehicleSpriteCache = new Map();
+  const VEH_SCOOTER_COLS = ['#C97067', '#8EB5CE', '#EAD083', '#9BC7A9'];
+  const VEH_HATCH_COLS = ['#A8CFE0', '#EBB6B0', '#F0E0A4'];
+  const VEH_SHIRT_COLS = ['#F2C6B8', '#B8D4E3', '#F5E4AE', '#C4D9BE', '#DCCBE0', '#EAE2D5'];
+  const VEH_HELMET_COLS = ['#F4EFE4', '#EAB8B0', '#9DC0D4', '#F0DFB0', '#A9C9A5'];
+
+  function _vehShade(hex, amt) {
+    if (!hex || hex[0] !== '#') return hex;
+    const n = parseInt(hex.slice(1), 16);
+    const r = Math.max(0, Math.min(255, ((n >> 16) & 255) + amt));
+    const g = Math.max(0, Math.min(255, ((n >> 8) & 255) + amt));
+    const b = Math.max(0, Math.min(255, (n & 255) + amt));
+    return `rgb(${r},${g},${b})`;
+  }
+
+  // V453: everyday 1990s fleet, using the existing directed traffic simulation.
+  function _pickVehicleSpec(allowCars) {
+    const choose=a=>a[Math.floor(Math.random()*a.length)];
+    const r=Math.random(),moto=!allowCars||r<(tyMode110?.35:.43);
+    if(moto){
+      const k=Math.random(),vKind=k<.34?'cub':k<.69?'dream':k<.88?'classic_moto':'bicycle';
+      const colors=vKind==='dream'?['#80505A','#754B4E','#A58D74']:vKind==='cub'?['#8BA9B6','#9EB69F','#CCB28C']:VEH_SCOOTER_COLS;
+      return {isMoto:true,vKind,vColor:choose(colors),vVariant:0,
+        vShirt:choose(VEH_SHIRT_COLS),vHelmet:choose(VEH_HELMET_COLS),
+        spd:vKind==='bicycle'?.72+Math.random()*.22:1.08+Math.random()*.42};
+    }
+    const kinds=['retro_sedan','retro_sedan','taxi','van','minibus','truck','bagac','cyclo','retro_sedan','van','taxi'];
+    const vKind=choose(kinds),large=['minibus','truck','van','bagac','cyclo'].includes(vKind);
+    const paints=['#E5DCC8','#9DB6B8','#B2B6A8','#C18F80','#C9C3AD','#A0B6CA'];
+    return {isMoto:false,vKind,vColor:vKind==='taxi'?'#E6CB80':vKind==='minibus'?'#E6D8B9':vKind==='truck'?'#829AAE':vKind==='bagac'?'#8198A5':vKind==='cyclo'?'#B86F63':choose(paints),vVariant:0,
+      vShirt:'#B5C5B2',vHelmet:'#E8DEC8',spd:(vKind==='cyclo'?.60:large?.88:1.12)+Math.random()*.28};
+  }
+

@@ -1,0 +1,472 @@
+<script>
+
+(() => {
+  'use strict';
+  // Shared three-tap order: anchor, bend, endpoint. Straight roads may skip the bend.
+  function threeTapStage399(first,middle,straight=false){return !first?0:!middle&&!straight?1:2;}
+  if(window.__phoMenuRedirect378)return;
+
+  // V425: Nắng ấm is the only visual theme; old preferences are migrated.
+  const THEMES=Object.freeze({"warm_sun":{"label":"Nắng ấm","strokeScale":0.79,"lineCap":"round","lineJoin":"round","ink":"#57483C","detailInk":"#776651","detailAlpha":0.4,"grass":"#9CB473","grassDark":"#819953","grassLight":"#B5C783","parkGrass":"#A5B879","road":"#918A7D","roadNight":"#777581","laneRoad":"#918A7D","deck":"#85838A","rail":"#FFF5DD","yellow":"#EFC16B","pier":"#E3D4B9","pierDark":"#B2A99F","pave":"#E5D8BD","curb":"#BDB19C","buildings":["#C88059","#E1A99A","#91A981","#8DA9BA","#F0DFC1","#E4C37E"],"sun":"rgba(255,225,165,.24)","shade":"rgba(96,106,124,.28)","shadow":"rgba(99,105,119,.32)","bridgeShadow":"rgba(89,96,112,.32)","cars":["#FAF5EA","#EBC264","#C96E53","#79A7B3","#83A97C"],"water":"#84B3B8","bank":"#EFE2C8","sand":"#E8D4B0","grid":"rgba(94,80,68,.38)","idleGrid":"rgba(94,80,68,.035)","sunlight":"#FFE8B4","sunlightAlpha":0.018}});
+  const THEME_KEY420='phonho_visual_theme_v1';
+  const themeId420='warm_sun';
+  try{localStorage.setItem(THEME_KEY420,themeId420);}catch(_){}
+  const themeOn420=()=>true;
+  const warmSun424=()=>themeId420==='warm_sun';
+  const warmWidth424=w=>warmSun424()?w*THEMES.warm_sun.strokeScale:w;
+  const warmPaint424=(role,original)=>warmSun424()?THEMES.warm_sun[role]:original;
+  const warmDetail424=original=>warmSun424()?themeTint420('detailInk',THEMES.warm_sun.detailAlpha):original;
+  function warmStroke424(g){if(warmSun424()){g.lineCap=THEMES.warm_sun.lineCap;g.lineJoin=THEMES.warm_sun.lineJoin;}}
+  const themePaint420=(role,original)=>themeOn420()?(THEMES[themeId420][role]??original):original;
+  const themeHex420=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
+  const themeTint420=(role,a)=>'rgba('+themeHex420(THEMES[themeId420][role]).join(',')+','+a+')';
+  const themeRgb420=c=>{
+    if(typeof c!=='string')return null;
+    if(/^#[0-9a-f]{6}$/i.test(c))return [...themeHex420(c),1];
+    if(/^#[0-9a-f]{3}$/i.test(c))return [...themeHex420('#'+c.slice(1).split('').map(x=>x+x).join('')),1];
+    const m=/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(c);
+    if(m)return [+m[1],+m[2],+m[3],m[4]===undefined?1:+m[4]];
+    if(c==='black')return [0,0,0,1];if(c==='white')return [255,255,255,1];return null;
+  };
+  const themePaintMemo420=new Map(),themeContexts420=new WeakMap(),themeWrapped420=new WeakSet(),themeRaw420=new WeakMap();
+  function themeBuildingPaint420(c,stroke=false){
+    if(!themeOn420()||typeof c!=='string')return c;
+    const key=(stroke?'s|':'f|')+c;if(themePaintMemo420.has(key))return themePaintMemo420.get(key);
+    const p=themeRgb420(c);if(!p)return c;
+    const [r,g,b,a]=p,t=THEMES[themeId420],hi=Math.max(r,g,b),lo=Math.min(r,g,b),delta=hi-lo,L=(hi+lo)/2;
+    let out=c;
+    const rgba=(rgb,alpha=a)=>'rgba('+rgb.map(x=>Math.max(0,Math.min(255,Math.round(x)))).join(',')+','+alpha+')';
+    if(warmSun424()&&stroke&&a<.7&&L<210)out=rgba(themeHex420(t.detailInk),Math.min(a,t.detailAlpha));
+    else if(warmSun424()&&['#b4cb97','#c5dfb3','#bbd9a6','#b2d4a8','#b7d7ac','#b7d8ac'].includes(c.toLowerCase()))out=t.parkGrass;
+    else if(warmSun424()&&['#e4d9c7','#d9d2c5','#ece9e0'].includes(c.toLowerCase()))out=t.pave;
+    else if(stroke&&L<165)out=a===1?t.ink:rgba(themeHex420(t.ink),a);
+    else if(L<45)out=rgba(themeHex420(t.ink));
+    else if(a<.45&&delta<65&&L<125)out=rgba(themeHex420(t.ink),a);
+    else if(L>245||(!stroke&&L>175&&r>240&&g>185&&b<130))out=c; // lit windows and white highlights
+    else{
+      let h=0;if(delta){h=hi===r?((g-b)/delta+6)%6:hi===g?(b-r)/delta+2:(r-g)/delta+4;h*=60;}
+      let i=delta<21?4:h<17||h>=345?0:h<43?(L>195?1:0):h<75?5:h<172?2:h<263?3:1;
+      // V426: preserve the authored material hue and light/shadow contrast.
+      // A gentle warm tint is not a replacement palette: white plaster stays white.
+      out=rgba([r*.98+255*.02,g*.98+245*.02,b*.98+225*.02],a);
+    }
+    if(themePaintMemo420.size<4096)themePaintMemo420.set(key,out);
+    return out;
+  }
+  // V447: night-only material grading, memoized by authored color and used during sprite bake.
+  const nightPaintMemo447=new Map(),nightContexts447=new WeakMap();
+  const emissive447=new Set(['#ffe885','#ffec9c','#ffe5a2','#ffe29c','#d6f6ff','#eed1a0','#b9d5e1','#fff0a0','#fff4b5','#fff2a8','#ffe7a3','#ffe9a3','#ffe8a3','#ffdf8a','#ffdf91','#ffe0a0','#fff1a8','#ffe8a8','#fff0b3','#ffecb0','#ffe6a0','#ffdc87','#fff4c2','#ffd78a']);
+  function nightMaterial447(c,stroke=false){
+    if(typeof c!=='string')return c;
+    const key=(stroke?'s|':'f|')+c;
+    if(nightPaintMemo447.has(key))return nightPaintMemo447.get(key);
+    const p=themeRgb420(c);if(!p)return c;
+    const [r,g,b,a]=p;
+    // Warm luminous window colors and icy blue commercial lights are not walls.
+    const light=!stroke&&(emissive447.has(c.toLowerCase())||(r>=250&&g>=215&&g<=242&&b>=110&&b<=168)||(b>=248&&g>=240&&r<=222));
+    let out=c;
+    if(!light){
+      const q=themeRgb420(themeBuildingPaint420(c,stroke))||p;
+      const k=.57,base=[7,12,25]; // V454: cool night materials, emissive panes unchanged.
+      out='rgba('+q.slice(0,3).map((v,i)=>Math.min(255,Math.round(v*k+base[i]))).join(',')+','+a+')';
+    }
+    if(nightPaintMemo447.size<4096)nightPaintMemo447.set(key,out);
+    return out;
+  }
+  function themeBuildingContext420(g,night=false){
+    if(!themeOn420()||!g||themeWrapped420.has(g))return g;
+    if(warmSun424())warmStroke424(g);
+    const contexts=night?nightContexts447:themeContexts420,paint=night?nightMaterial447:themeBuildingPaint420;
+    if(contexts.has(g))return contexts.get(g);
+    const methods=new Map(),p=new Proxy(g,{
+      get(t,k){const v=Reflect.get(t,k,t);if(warmSun424()&&k==='lineWidth')return v/THEMES.warm_sun.strokeScale;if(typeof v!=='function')return v;if(methods.has(k))return methods.get(k);
+        const f=(k==='createLinearGradient'||k==='createRadialGradient'||k==='createConicGradient')?(...args)=>{const gr=v.apply(t,args),add=gr.addColorStop.bind(gr);gr.addColorStop=(n,c)=>add(n,paint(c));return gr;}:v.bind(t);
+        methods.set(k,f);return f;},
+      set(t,k,v){if(warmSun424()){if(k==='lineWidth')v=warmWidth424(v);else if(k==='lineCap'||k==='lineJoin')v=THEMES.warm_sun[k];}return Reflect.set(t,k,k==='fillStyle'?paint(v):k==='strokeStyle'?paint(v,true):v,t);}
+    });themeWrapped420.add(p);themeRaw420.set(p,g);contexts.set(g,p);return p;
+  }
+  function themeFace420(c,role){
+    const base=themeRgb420(themeBuildingPaint420(c)),over=themeRgb420(THEMES[themeId420][role]);if(!base||!over)return themeBuildingPaint420(c);
+    const a=over[3];return 'rgba('+base.slice(0,3).map((v,i)=>Math.round(v*(1-a)+over[i]*a)).join(',')+','+base[3]+')';
+  }
+  function themeCar420(c){
+    if(!themeOn420())return c;const p=themeRgb420(c);if(!p)return c;
+    const [r,g,b]=p,hi=Math.max(r,g,b),lo=Math.min(r,g,b);let i=0;
+    if(hi-lo>21){if(r>=g&&r>=b)i=g>b+18?1:2;else if(b>=g&&b>=r)i=3;else i=4;}
+    return THEMES[themeId420].cars[i];
+  }
+  // V456: non-emissive highway materials, independent of the daytime theme.
+  const highwayNight456=night=>!!night&&state.colorMode&&!tyMode110;
+  const lanePalette456=Object.freeze({'#c4bdb0':'#73757B','#a29b8e':'#565B65','#dcd6c9':'#858991','#ede9df':'#A3A6AC','#e2bd75':'#A18A58','#b8b2a6':'#686D75','#ada79b':'#60656E','#4d5150':'#343D48'});
+  function laneNight456(c,raised,pass){
+    const k=typeof c==='string'?c.toLowerCase():'';
+    if(k==='#626970'||k==='#59636f')return raised?'#525B69':'#48525E';
+    if(k==='#dcd6c9'&&pass==='rim')return '#696F79';
+    return lanePalette456[k]??c;
+  }
+  const laneDash456=(len,night)=>highwayNight456(night)?(len*ISO_HH*Math.SQRT2*state.cam.zoom<4?'rgba(163,166,172,.42)':'rgba(163,166,172,.72)'):dashColor366(len);
+  function themeLane420(c,raised,pass,night=false){
+    if(highwayNight456(night))return laneNight456(c,raised,pass);
+    if(!themeOn420()||tyMode110||!state.colorMode||typeof c!=='string')return c;
+    const k=c.toLowerCase().replace(/\s+/g,'');
+    if(k==='#626970'||(warmSun424()&&k==='#59636f'))return themePaint420(raised?'deck':'road',c);
+    if(warmSun424()&&k==='#e2bd75')return THEMES.warm_sun.yellow;
+    if(k==='#c4bdb0')return themePaint420('pier',c);
+    if(k==='#a29b8e')return themePaint420('pierDark',c);
+    if(k==='#dcd6c9')return themePaint420(pass==='rim'?'pave':'rail',c);
+    if(warmSun424()&&['#b8b2a6','#ada79b'].includes(k))return THEMES.warm_sun.curb;
+    if(k==='#4d5150')return themePaint420('ink',c);
+    if(k==='#ede9df')return themePaint420('rail',c);
+    if(k==='rgba(62,74,58,0.18)')return themePaint420('bridgeShadow',c);
+    return c;
+  }
+  function syncTheme420(){
+    for(const id of ['set-color-btn','btn-color-bl']){
+      const b=document.getElementById(id);
+      if(b){b.disabled=true;b.style.display='none';if(id==='set-color-btn')b.closest('.menu-row')?.style.setProperty('display','none');}
+    }
+  }
+
+  const worldParams378=new URLSearchParams(location.search), worldRequest378=worldParams378.get('world');
+  const customWorld378=worldParams378.get('map')!=='skyline'&&['32','48','60','64','120'].includes(worldRequest378);
+  const worldSize378=customWorld378?Number(worldRequest378):32;
+  const worldTerrain378=customWorld378&&['river','hills','mountain'].includes(worldParams378.get('terrain'))?worldParams378.get('terrain'):'flat';
+  const isMountainWorld379=worldTerrain378==='hills'||worldTerrain378==='mountain';
+  const param379=(k,d,lo,hi)=>{const t=worldParams378.get(k),v=t===null?d:Number(t);return Number.isFinite(v)?Math.max(lo,Math.min(hi,Math.round(v))):d;};
+  const mountainSeed379=param379('seed',1484793828,0,4294967295),mountainDensity379=param379('density',60,0,100),mountainHeight379=param379('height',worldTerrain378==='hills'?6:16,1,18),mountainRough379=param379('rough',45,0,100),mountainTrees379=param379('trees',35,0,100);
+  // V472: connected, asymmetric mountain chains; a single shared heightfield.
+  function mountainField379(n,seed,density,maxHeight,rough){
+    const w=n+1,heights=new Float32Array(w*w),blocked=new Uint8Array(n*n),patches=[],columns=new Map();
+    const hash=(x,y,salt=0)=>{let h=(Math.imul(x+127,374761393)^Math.imul(y+913,668265263)^Math.imul((seed+salt)|0,1274126177))|0;h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967295;};
+    if(density>0&&maxHeight>0){
+      const d=density/100, r=rough/100;
+      const side=Math.floor(hash(n,0,71)*4);
+      const chains=[{side,start:.12,end:.86,depth:.15,scale:1}];
+      if(d>.72&&n>=48)chains.push({side:(side+2)%4,start:.22,end:.78,depth:.12,scale:.68});
+      const peaks=[];
+      for(const chain of chains){
+        const length=n*(chain.end-chain.start)*(.70+.30*d),start=n*chain.start+(n*(chain.end-chain.start)-length)*.5;
+        const count=Math.max(4,Math.round(length/Math.max(3.5,n*.085)));
+        const spacing=length/(count-1);
+        for(let i=0;i<count;i++){
+          const u=start+i*spacing, v=n*chain.depth+Math.sin(i*.87+side)*n*.025+(hash(i,chain.side,12)-.5)*n*.018;
+          const h=maxHeight*chain.scale*(.58+.42*hash(i,chain.side,41))*(.8+.2*Math.sin(Math.PI*i/(count-1)));
+          peaks.push({side:chain.side,u,v,rx:spacing*(1.32+.24*hash(i,chain.side,82)),ry:Math.max(2.8,n*(.075+.028*d))*(.8+.45*hash(i,chain.side,19)),h});
+          if(i>0&&i<count-1&&i%2===1)peaks.push({side:chain.side,u:u-spacing*.35,v:v+n*.055,rx:spacing*1.08,ry:Math.max(2.5,n*.066),h:h*.42});
+        }
+      }
+      for(let y=1;y<n;y++)for(let x=1;x<n;x++){
+        let z=0;
+        for(const p of peaks){
+          const u=p.side===0?x:p.side===1?y:p.side===2?n-x:n-y;
+          const v=p.side===0?y:p.side===1?n-x:p.side===2?n-y:x;
+          const du=(u-p.u)/p.rx, dv=(v-p.v)/p.ry;
+          const q=1-du*du-dv*dv;
+          if(q>0)z=Math.max(z,p.h*Math.pow(q,1.25));
+        }
+        const noise=1+r*(.085*Math.sin(x*1.3+y*.73)+.05*Math.cos(y*1.51-x*.82));
+        const taper=Math.min(1,x/2,y/2,(n-x)/2,(n-y)/2);
+        z=Math.min(18,z*noise*taper);
+        if(z>.35)heights[y*w+x]=z;
+      }
+    }
+    const at=(x,y)=>heights[y*w+x]||0;
+    for(let sum=0;sum<=2*(n-1);sum++)for(let y=Math.max(0,sum-n+1);y<=Math.min(n-1,sum);y++){
+      const x=sum-y,a=at(x,y),b=at(x+1,y),c=at(x+1,y+1),d=at(x,y+1);
+      if(Math.max(a,b,c,d)>0){
+        blocked[y*n+x]=1;
+        const p={x,y,a,b,c,d,r:((x*73856093^y*19349663)>>>0)%997/997};patches.push(p);
+        for(const i of [x-y-1,x-y,x-y+1]){if(!columns.has(i))columns.set(i,[]);columns.get(i).push(p);}
+      }
+    }
+    return {n,heights,blocked,patches,at,columns};
+  }
+  // V466. Heights live at shared tile corners. Store only nonzero samples.
+  let relief466=null,rock466=null;
+  function install466(data){
+    const n=worldSize378,w=n+1,heights=new Float32Array(w*w),blocked=new Uint8Array(n*n),patches=[];
+    const at=(x,y)=>heights[y*w+x]||0;
+    relief466=Array.isArray(data)?[]:null;
+    if(relief466)for(const p of data){
+      if(!Array.isArray(p))continue;
+      const [i,v]=p;
+      if(Number.isInteger(i)&&i>=0&&i<heights.length&&Number.isFinite(v)&&v>0)heights[i]=Math.min(180,v)/10;
+    }
+    for(let i=0;i<heights.length;i++)if(heights[i])relief466.push([i,Math.round(heights[i]*10)]);
+    for(let s=0;s<2*n-1;s++)for(let y=Math.max(0,s-n+1);y<=Math.min(n-1,s);y++){
+      const x=s-y,a=at(x,y),b=at(x+1,y),c=at(x+1,y+1),d=at(x,y+1);
+      if(Math.max(a,b,c,d)>0){
+        blocked[y*n+x]=1;
+        patches.push({x,y,a,b,c,d,r:((x*73856093^y*19349663)>>>0)%997/997});
+      }
+    }
+    const columns=new Map();
+    for(const p of patches)for(const i of [p.x-p.y-1,p.x-p.y,p.x-p.y+1]){
+      if(!columns.has(i))columns.set(i,[]);
+      columns.get(i).push(p);
+    }
+    mountainMap379=patches.length?{n,heights,blocked,patches,at,columns,editable:true}:null;
+    if(rock466){rock466.cv.width=rock466.sun.width=0;rock466=null}
+  }
+  function edit466(mode,cx,cy){
+    if(isMountainWorld379||tyMode110)return;
+    const n=MAP_SIZE,w=n+1,old=new Map(relief466||[]),next=new Map(old);
+    const fixed=new Uint8Array(w*w),rail=metro187().cells;
+    const protect=(x,y)=>{
+      if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=n||y>=n)return;
+      const i=y*w+x;fixed[i]=fixed[i+1]=fixed[i+w]=fixed[i+w+1]=1;
+    };
+    for(const lot of islandCache432.lots)for(const it of lot.items)if(kinds448.has(it.type)){
+      const r=Math.hypot(it.w,it.h)*.5;
+      for(let y=Math.round(it.p[1]-r);y<=Math.round(it.p[1]+r);y++)
+        for(let x=Math.round(it.p[0]-r);x<=Math.round(it.p[0]+r);x++)protect(x,y);
+    }
+    for(const f of state.streetFixtures||[])protect(f.tx,f.ty);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const u=state.underground?.[y]?.[x];
+      if(state.grid[y]?.[x]||isWaterTile(x,y)||u?.power||u?.water||rail.has(y*n+x)||
+         lanes237.reserved(x,y)||curveReserve215(x,y)||diagReserve204(x,y)||curbSpill231(x,y)||
+         zoneState.queue.some(q=>q.tx===x&&q.ty===y))protect(x,y);
+    }
+    const ridge=(x,y,X,Y,rx,ry,h)=>{
+      const u=x-X,v=y-Y+.36*u+.52*Math.sin(x*.77);
+      return h*Math.pow(Math.max(0,1-(u/rx)**2-(v/ry)**2),1.45);
+    };
+    let changed=false;
+    for(let y=0;y<=n;y++)for(let x=0;x<=n;x++){
+      const i=y*w+x,v=old.get(i)||0;
+      let z=v;
+      if(mode==='flat')z=0;
+      else if(mode==='range'){
+        const X=x*32/n,Y=y*32/n;
+        const h=Math.max(ridge(X,Y,5,5,4.8,3.8,16.8),ridge(Y,X,9,3.7,4.2,2.5,8),
+          ridge(X,Y,21,4.8,5.6,3.3,17.6),ridge(X,Y,26,5,4.2,3.1,10),ridge(Y,X,23,3.2,5,2.5,6));
+        z=Math.max(v,Math.round(10*h*(.94+.09*Math.sin(x*4.2+y*2.3)+.05*Math.cos(y*3.3-x))));
+      }else{
+        const d=Math.hypot(x-cx-.5,y-cy-.5);
+        if(d>3.6)continue;
+        const delta=Math.round(48*(1-d*d/13)**2);
+        z=mode==='raise'?v+delta:mode==='lower'?v-delta:0;
+      }
+      if(z>v){
+        if(fixed[i]||!x||!y||x===n||y===n)continue;
+        // Taper towards buildings and shores, leaving shared boundaries level.
+        for(let j=-2;j<=2;j++)for(let k=-2;k<=2;k++)
+          if(x+k>=0&&x+k<=n&&y+j>=0&&y+j<=n&&fixed[i+j*w+k])z=Math.min(z,Math.max(v,Math.round(55*Math.hypot(j,k))));
+      }
+      z=Math.min(180,Math.max(0,z));if(z<3||mode==='range'&&z<10&&!v)z=0;
+      if(z===v)continue;
+      changed=true;if(z)next.set(i,z);else next.delete(i);
+    }
+    if(!changed){toast('Không có ô phù hợp để chỉnh núi');return}
+    if(!relief466){
+      try{const raw=localStorage.getItem(SAVE_KEY);if(raw&&!localStorage.getItem(SAVE_KEY+'_before466'))localStorage.setItem(SAVE_KEY+'_before466',raw)}catch(_){}
+      relief466=[];
+    }
+    pushUndoSnapshot();install466([...next]);invalidateRoadMaskCache();refresh448();recalcCity();saveGame();wake313();
+  }
+  function pick466(p){
+    const list=mountainMap379?.columns?.get(Math.round(p.x/ISO_HW))||[];
+    const side=(a,b)=>(b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);
+    const hit=(a,b,c)=>{const u=side(a,b),v=side(b,c),w=side(c,a);return Math.min(u,v,w)>=0||Math.max(u,v,w)<=0};
+    for(let i=list.length-1;i>=0;i--){
+      const t=list[i],{x,y,a,b,c,d}=t,o=gridToIso(x,y);
+      if(Math.abs(o.x-p.x)>ISO_HW)continue;
+      const A={x:o.x,y:o.y-ISO_HH-a*12},B={x:o.x+ISO_HW,y:o.y-b*12},C={x:o.x,y:o.y+ISO_HH-c*12},D={x:o.x-ISO_HW,y:o.y-d*12};
+      if(hit(A,B,C)||hit(A,C,D))return t;
+    }
+    return {x:Math.round((p.x/ISO_HW+p.y/ISO_HH)/2),y:Math.round((p.y/ISO_HH-p.x/ISO_HW)/2)};
+  }
+  function drawRelief466(ctx,color=true){
+    const n=MAP_SIZE,ox=-n*ISO_HW-4,oy=-260,ww=-2*ox,hh=2*n*ISO_HH-oy+8;
+    if(rock466&&rock466.color!==color){rock466.cv.width=rock466.sun.width=0;rock466=null;}
+    if(!rock466){
+      const cv=document.createElement('canvas'),sun=document.createElement('canvas');
+      // V469: bounded bitmap resolution for 60/120-tile worlds, no per-frame facet drawing.
+      const sc=Math.min(1,(n>60?2200:n>32?1920:1600)/ww);
+      cv.width=Math.ceil(ww*sc);cv.height=Math.ceil(hh*sc);
+      sun.width=Math.ceil(cv.width/2);sun.height=Math.ceil(cv.height/2);
+      const g=cv.getContext('2d'),a=sun.getContext('2d');
+      for(const c of [g,a]){const sx=c.canvas.width/ww,sy=c.canvas.height/hh;c.setTransform(sx,0,0,sy,-ox*sx,-oy*sy);c.lineJoin='round'}
+      const at=(x,y,h)=>[(x-y)*ISO_HW,(x+y-1)*ISO_HH-h*12,h];
+      const face=(c,P,Q,R,col)=>{
+        c.beginPath();c.moveTo(P[0],P[1]);c.lineTo(Q[0],Q[1]);c.lineTo(R[0],R[1]);c.closePath();
+        c.fillStyle=c.strokeStyle=col;c.fill();c.lineWidth=1.4;c.stroke();
+      };
+      function facet(A,B,C,l,r){
+        const h=(A[2]+B[2]+C[2])/3,stone=Math.min(1,Math.max(0,(h-4)/6)),snow=Math.min(1,Math.max(0,(h-10.6+r)/2.6));
+        const light=Math.max(-39,Math.min(33,l*8+r*7));
+        const rgb=[152+stone*4+snow*78,174-stone*21+snow*82,100+stone*60+snow*72].map(v=>Math.round(v+light));
+        if(!color){const v=Math.round(rgb[0]*.299+rgb[1]*.587+rgb[2]*.114);rgb.fill(v);}
+        face(g,A,B,C,'rgb('+rgb.join(',')+')');
+        if(h>1)face(a,A,B,C,l>0?'#ff9466':'#685676');
+        if(h>4){
+          const P=A.map((v,i)=>.54*v+.46*B[i]),Q=B.map((v,i)=>.23*v+.77*C[i]);
+          face(g,P,B,Q,color?(l>0?'#fff2cb38':'#35485d36'):(l>0?'#ffffff38':'#33333336'));
+        }
+      }
+      for(const {x,y,a:h,b,c,d,r} of mountainMap379.patches){
+        const A=at(x,y,h),B=at(x+1,y,b),C=at(x+1,y+1,c),D=at(x,y+1,d);
+        facet(A,B,C,2*b-h-c,r);facet(A,C,D,h+c-2*d,r);
+        const z=(h+c)/2;
+        const trees=isMountainWorld379?mountainTrees379/100:1;
+        if(color&&z>.38&&z<7.8&&r<.77*trees){
+          for(let j=0;j<2+Math.floor(r*3);j++){
+            const t=.18+j*.19+r*.14,X=A[0],Y=A[1]*(1-t)+C[1]*t,H=8+13*((r*17+j*.37)%1);
+            const dx=Math.sin(r*86+j*2.6)*.56,E=dx<0?D:B;
+            const u=X+dx*ISO_HW,v=Y+(E[1]-Y)*Math.abs(dx);
+            for(let k=0;k<3;k++){
+              const base=v-k*H*.23,R=H*(.31-k*.05);
+              face(g,[u-R,base],[u,base-H*.56],[u+R,base],k?'#446654':'#365545');
+              face(g,[u-R,base],[u,base-H*.56],[u,base],'#718856');
+            }
+          }
+        }
+      }
+      rock466={cv,sun,color};
+    }
+    const light=cozyLight(state.timeOfDay);
+    blitWorld48(ctx,rock466.cv,ox,oy,ww,hh);
+    const alpha=color?light.day*Math.max(light.dawn*.72,light.dusk)*(state.weather==='sunny'?.10:.04):0;
+    if(alpha>.005){ctx.save();ctx.globalAlpha*=alpha;blitWorld48(ctx,rock466.sun,ox,oy,ww,hh);ctx.restore()}
+  }
+  let mountainMap379=isMountainWorld379?mountainField379(worldSize378,mountainSeed379,mountainDensity379,mountainHeight379,mountainRough379):null;
+  function isMountainTile379(x,y){return !!(mountainMap379&&Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<worldSize378&&y<worldSize378&&mountainMap379.blocked[y*worldSize378+x]);}
+  const mountainKey379=isMountainWorld379?'_ridge472_'+[mountainSeed379,mountainDensity379,mountainHeight379,mountainRough379,mountainTrees379].join('_'):'';
+  // V471: one cached mountain renderer for all map sizes and palettes.
+  function drawMountains379(g,visible,color,night,detail){
+    if(!mountainMap379)return;
+    return drawRelief466(g,color&&!tyMode110);
+  }
+  const worldMinZoom378=worldSize378>60?Math.min(.2,12/worldSize378):worldSize378>32?.2:.45;
+  const CLOVER_RADII=[1.5,2,2.5,3,4], BENDS243=[30,45,90,270], EULER_ZONE=.17, PILLAR_SPACING=2.5, ARC_SAMPLES=48;
+  const HIGHWAY_ARROW_SPACING=3.2;
+  const HIGHWAY_MEDIAN_WIDTH=.048, MERGE_STRAIGHT_LEN=1.4, MERGE_TAPER_LEN=1.1;
+  const HIGHWAY_LANE_LINE_COLOR='#EDE9DF', HIGHWAY_SPEED=1.8;
+  // Temporary diagnostic: reflects the JS that actually executed, not URL text.
+  {
+    const badge=document.createElement('span');
+    badge.id='build-version307';badge.textContent='v0.1 · Phố Nhỏ';
+    badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
+    const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
+  }
+
+  // =========================================================================
+  // === [1. CONFIG & DATA] ===
+  // Gom toàn bộ thông số bản đồ, kích thước, màu sắc, tốc độ & dữ liệu công trình
+  // =========================================================================
+  // V227: world-render pixels at zoom 1; tune 6–12 without moving grid cells.
+  const CURB_PULLBACK_PX = 1;
+  const VISUAL_NUDGE_PX = 2, VISUAL_NUDGE_LIMIT = 16;
+  const CURB_MAX_SHIFT_TILE = .25;
+  const CORNER_AUTO_SHIFT_MAX = .60;
+  const HILTON_TO_BITEXCO_RATIO = .54;
+  const HILTON_PALETTE = Object.freeze({
+    glassLeft:'#132a46',glassFront:'#1d4e6e',glassRight:'#2b7a8b',
+    glassHighlight:'#56cfe1',bandSilver:'#cbd5e1',crownLattice:'#e2e8f0',
+    crownCore:'#ffb703',crownCoreShade:'#fb8500',signText:'#ffffff'
+  });
+  const BITEXCO_PODIUM_HEIGHT = 6, BITEXCO_DRUM_HEIGHT = 155;
+  const bitexcoHeight = BITEXCO_PODIUM_HEIGHT + BITEXCO_DRUM_HEIGHT;
+  const hiltonHeight232 = bitexcoHeight * HILTON_TO_BITEXCO_RATIO;
+  const HILTON232 = 'lm_sg_hilton';
+  const MELINH234='lm_sg_me_linh';
+  const MELINH_CORE_RADIUS234=.84, MELINH_FLOWER_SPACING234=.65;
+  const MELINH_SNAP235=.5, MELINH_PEDESTAL235=.32, MELINH_ISLAND_SNAP235=.38;
+  const CHEEMS_STATUE_COLOR='#D9AA43';
+  const MELINH_PALETTE234=Object.freeze({
+    waterDark:'#568b7b',waterLight:'#b7b873',stone:'#e7dfcb',stoneSide:'#b8a68e',
+    pillar:'#bba07b',pillarShade:'#987f60',
+    hedge:'#67975d',leaf:'#9fb96e',line:'#988b76'
+  });
+  const curbCompact232 = id => id==='landmark_vietcombank'||id===HILTON232;
+  function hiltonPlan232(){
+    const s=Math.min(1.15,Math.max(.65,HILTON_TO_BITEXCO_RATIO/.54));
+    const scale=([a,b,c,d])=>[17+(a-17)*s,17+(b-17)*s,17+(c-17)*s,17+(d-17)*s];
+    return {podium:scale([5,7,28,29]),canopy:scale([4,6,29,30]),
+      tower:scale([9,9,26,21]),radius:3*s,canopyRadius:4*s};
+  }
+  const CONFIG = {
+    // Bản đồ & phép chiếu isometric
+    map: {
+      size: worldSize378,    // Số ô mỗi cạnh bản đồ
+      isoHalfW: 34,          // Nửa chiều ngang 1 ô iso (px)
+      isoHalfH: 17,          // Nửa chiều dọc 1 ô iso (px)
+      roadZ: 0.80,           // V74: raised asphalt
+      sidewalkZ: 2.2,        // V74: shared sidewalk elevation
+      curbHeight: 1.4,       // Rise above asphalt
+      curbBevelWidth: 5.0,   // World pixels across the sloping curb
+      gutterWidth: 5.0,
+      curbStoneFace: '#B8B3AA',
+      curbStoneLight: '#C7C2B9',
+      curbHatchSpacing: 15, // unprojected world pixels, continuous along path
+      curbHatchSlant: 5,
+      curbHatchColor: 'rgba(60,58,54,0.26)',
+      curbHatchWidth: 0.85,
+      curbShadowAlpha: 0.22,
+      curbBorderColor: 'rgba(58,55,50,0.32)',
+      curbBorderWidth: 1.0,
+      curbAOWidth: 2.0,
+      curbGutterColor: '#B8B0A3',
+      curbTopHighlightColor: '#F4EEE3',
+      curbFaceShade: 0.08,
+      tileSize: 56,          // Kích thước ô logic (dùng cho mini/2D)
+      roadInset: 0.48,       // Tỷ lệ lòng đường 2 làn [0.26..0.74] (vỉa hè rộng 26%)
+      alleyInset: 0.34,      // Tỷ lệ lòng ngõ nhỏ [0.33..0.67]
+      alleyRampOverflow: 0.045, // Độ tràn miếng dốc bê tông đầu ngõ
+    },
+    // Lưu trữ localStorage
+    saveKey: 'doodle_city_save_v1',
+    // Tốc độ mô phỏng & chu kỳ ngày/đêm
+    sim: {
+      dayLengthHoursRate: 0.55, // Tốc độ trôi giờ (~43s / ngày ở 1x)
+      economyTickSec: 7.0,      // Số giây thực mỗi ngày thu thuế ở 1x
+      roosterHourStart: 5.0,    // Giờ gà gáy sáng
+      roosterHourEnd: 7.0,
+      defaultBuildDuration: 4.0,
+    },
+    // Bảng màu chủ đạo (pastel dịu mắt & chế độ đen trắng)
+    colors: {
+      roadAsphalt: '#59636F',
+      roadDirt: '#D6C6AE',
+      sidewalkTop: '#D9D2C5',
+      sidewalkSideSW: '#B8B2A6',
+      sidewalkSideSE: '#ADA79B',
+      alleyConcrete: '#C8C6BE',
+      alleyConcreteBW: '#D2D2CC',
+      alleyRampDebug: '#C8C6BE',
+      alleyRampBevel: '#C8C6BE',
+      alleyBorder: 'rgba(89, 74, 62, 0.42)',
+      alleyJoint: 'rgba(110, 102, 92, 0.26)',
+      curbWhite: '#F4EFE7',
+      curbRed: '#D99286',
+      selectionStroke: 'rgba(122, 99, 81, 0.85)',
+    },
+    // Tỉ lệ thu phóng / cache sprite
+    render: {
+      spriteScale: 2,
+      maxDt: 0.05,
+    },
+  };
+
+  // Keep all legacy color consumers, expose only paint values as theme getters.
+  for(const [key,role] of Object.entries({roadAsphalt:'road',roadDirt:'sand',sidewalkTop:'pave',sidewalkSideSW:'curb',sidewalkSideSE:'pierDark',alleyConcrete:'pave',alleyRampDebug:'pave',alleyRampBevel:'pave',curbWhite:'rail'})){
+    const original=CONFIG.colors[key];Object.defineProperty(CONFIG.colors,key,{enumerable:true,get:()=>themePaint420(role,original)});
+  }
+  for(const key of ['alleyBorder','alleyJoint']){const original=CONFIG.colors[key];Object.defineProperty(CONFIG.colors,key,{enumerable:true,get:()=>warmDetail424(original)});}
+  // Giữ nguyên các hằng số ngắn để tương thích 100% logic hiện có
+  const MAP_SIZE = CONFIG.map.size;
+  const ISO_HW = CONFIG.map.isoHalfW;
+  const ISO_HH = CONFIG.map.isoHalfH;
+  const ROAD_Z = CONFIG.map.roadZ;
+  const SIDEWALK_ELEV = CONFIG.map.sidewalkZ;
+  const ROAD_Y = -ROAD_Z;
+  const alleyElev = ROAD_Y; // Road surface remains below sidewalk.
+  const TILE_SIZE = CONFIG.map.tileSize;
+  // Independent showcase save: opening the skyline URL never reads/writes the ordinary city.
+  const skylineShowcase175=new URLSearchParams(location.search).get('map')==='skyline';
+  const hnTest430=new URLSearchParams(location.search).get('sidewalkTest')==='1';
+  const SAVE_KEY=CONFIG.saveKey+(hnTest430?'_sidewalk430':skylineShowcase175?'_skyline175':customWorld378?'_world378_'+worldSize378+'_'+worldTerrain378+mountainKey379:'');
+  // V450: preserve the production save; recover a test city only when no production city exists.
+  // M513: legacy test saves are read-only recovery candidates, never silently copied into a production slot.
+

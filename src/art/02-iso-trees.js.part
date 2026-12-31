@@ -1,0 +1,942 @@
+  // =========================================================================
+  // === [3. MAP & CAMERA] ===
+  // Thiết lập Canvas, đổi tọa độ lưới ↔ isometric, pan/zoom & cache sprite
+  // =========================================================================
+  /* =====================================================================
+     9. CANVAS RENDERING & MAIN LOOP
+     ===================================================================== */
+  const canvas = document.getElementById('city-canvas');
+  let ctx = canvas.getContext('2d'); // V53: scoped offscreen ground capture
+  let canvasDepth46=0,canvasFloor46=0;
+  const nativeSave46=ctx.save.bind(ctx),nativeRestore46=ctx.restore.bind(ctx);
+  ctx.save=function(){nativeSave46();canvasDepth46++;};
+  ctx.restore=function(){if(canvasDepth46>canvasFloor46){nativeRestore46();canvasDepth46--;}};
+  function unwind46(depth){while(canvasDepth46>depth){nativeRestore46();canvasDepth46--;}}
+  const renderErrors46=new Map();
+  function reportRender46(err,item=null){
+    const label=item?`${item.kind}/${item.kind2||item.cell?.type||item.lifeKind||''} @ ${item.tx??item.gx??item.x??'?'},${item.ty??item.gy??item.y??'?'}`:'frame';
+    const key=label+':'+String(err?.message||err),now=performance.now();
+    if(renderErrors46.has(key)&&now-renderErrors46.get(key)<5000)return;
+    if(renderErrors46.size>=128)renderErrors46.clear();renderErrors46.set(key,now);
+    console.error('[render] '+label,err?.stack||err);
+    if(!item&&window.__showRuntimeErr)window.__showRuntimeErr(err,'render');
+  }
+  let vw = window.innerWidth, vh = window.innerHeight, dpr = 1;
+
+  function resizeCanvas() {
+    const nd=targetDpr64();
+    if(vw===window.innerWidth&&vh===window.innerHeight&&dpr===nd&&canvas.width===Math.floor(vw*dpr)&&canvas.height===Math.floor(vh*dpr)&&canvas.style.width===vw+'px'&&canvas.style.height===vh+'px')return;
+    hideLayer65();
+    dpr = nd;
+    vw = window.innerWidth;
+    vh = window.innerHeight;
+    canvasDepth46=canvasFloor46=0;
+    canvas.width = Math.floor(vw * dpr);
+    canvas.height = Math.floor(vh * dpr);
+    canvas.style.width = vw + 'px';
+    canvas.style.height = vh + 'px';
+  }
+  window.addEventListener('resize', resizeCanvas);
+
+  function screenToWorld(sx, sy) {
+    return {
+      x: (sx - vw / 2) / state.cam.zoom + state.cam.x,
+      y: (sy - vh / 2) / state.cam.zoom + state.cam.y
+    };
+  }
+
+  function gridToIso(tx, ty) {
+    return { x: (tx - ty) * ISO_HW, y: (tx + ty) * ISO_HH };
+  }
+  function isoToGrid(wx, wy) {
+    return {
+      tx: Math.floor((wx / ISO_HW + wy / ISO_HH) * 0.5 + 0.5),
+      ty: Math.floor((wy / ISO_HH - wx / ISO_HW) * 0.5 + 0.5)
+    };
+  }
+  function hexShade(hex, amt) {
+    if (!hex || hex[0] !== '#') return hex;
+    const num = parseInt(hex.slice(1), 16);
+    const r = Math.max(0, Math.min(255, ((num >> 16) & 255) + amt));
+    const g = Math.max(0, Math.min(255, ((num >> 8) & 255) + amt));
+    const b = Math.max(0, Math.min(255, (num & 255) + amt));
+    return `rgb(${r},${g},${b})`;
+  }
+  function sketchLine(ctx, x1, y1, x2, y2, seed = 1, amp = 1.55, double = true) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 1) return;
+    const ux = dx / len, uy = dy / len;
+    const nx = -uy, ny = ux;
+    // Gentle cozy hand-drawn corners (no spiky overshoot clutter!)
+    const ov1 = len > 8 ? hash(seed, 1.3, 4.1) * 0.45 : 0;
+    const ov2 = len > 8 ? hash(seed, 2.9, 7.7) * 0.45 : 0;
+    const sx = x1 - ux * ov1, sy = y1 - uy * ov1;
+    const ex = x2 + ux * ov2, ey = y2 + uy * ov2;
+    const mx = (sx + ex) * 0.5 + nx * jit(seed + 5.1, amp);
+    const my = (sy + ey) * 0.5 + ny * jit(seed + 9.3, amp);
+
+    ctx.beginPath();
+    ctx.moveTo(sx + nx * jit(seed, amp * 0.35), sy + ny * jit(seed + 1, amp * 0.35));
+    ctx.quadraticCurveTo(mx, my, ex + nx * jit(seed + 2, amp * 0.35), ey + ny * jit(seed + 3, amp * 0.35));
+    ctx.stroke();
+
+    if (double) {
+      ctx.save();
+      ctx.globalAlpha *= 0.42;
+      ctx.lineWidth = Math.max(0.7, ctx.lineWidth * 0.72);
+      const mx2 = (x1 + x2) * 0.5 + nx * jit(seed + 17.7, amp * 1.15);
+      const my2 = (y1 + y2) * 0.5 + ny * jit(seed + 21.3, amp * 1.15);
+      ctx.beginPath();
+      ctx.moveTo(x1 + jit(seed + 25, 1.1), y1 + jit(seed + 27, 1.1));
+      ctx.quadraticCurveTo(mx2, my2, x2 + jit(seed + 29, 1.1), y2 + jit(seed + 31, 1.1));
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function sketchPoly(ctx, pts, seed = 1, fill = null, stroke = '#161614', amp = 1.35, double = true) {
+    if(!pts?.length||!pts.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1])))return;
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) {
+      const prev = pts[i - 1], curr = pts[i];
+      const mx = (prev[0] + curr[0]) * 0.5 + jit(seed + i * 5.3, amp * 0.85);
+      const my = (prev[1] + curr[1]) * 0.5 + jit(seed + i * 7.1, amp * 0.85);
+      ctx.quadraticCurveTo(mx, my, curr[0], curr[1]);
+    }
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        sketchLine(ctx, a[0], a[1], b[0], b[1], seed + i * 13.7, amp, double);
+      }
+    }
+  }
+
+  function hatchPoly(ctx, pts, seed = 1, step = 4.2) {
+    if(!pts?.length||!pts.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1])))return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+    ctx.clip();
+    let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+    for (const [px, py] of pts) {
+      if (px < minX) minX = px; if (py < minY) minY = py;
+      if (px > maxX) maxX = px; if (py > maxY) maxY = py;
+    }
+    // Heavier, messier diagonal scribble/hatching for shadowed left faces!
+    ctx.strokeStyle = state.colorMode ? 'rgba(90,74,63,0.22)' : 'rgba(22,22,20,0.42)';
+    ctx.lineWidth = 0.95;
+    for (let d = minX - (maxY - minY); d < maxX + (maxY - minY); d += step) {
+      sketchLine(ctx, d, minY, d + (maxY - minY) * 0.62, maxY, seed + d * 0.9, 0.75, false);
+    }
+    ctx.restore();
+  }
+
+  function isoDiamondPath(ctx, cx, cy, hw, hh) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - hh);
+    ctx.lineTo(cx + hw, cy);
+    ctx.lineTo(cx, cy + hh);
+    ctx.lineTo(cx - hw, cy);
+    ctx.closePath();
+  }
+
+  function coolShadeHex(hex, amount = 0.22) {
+    if (!hex || hex[0] !== '#' || (hex.length !== 7)) return hex;
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    // Blend gently toward warm taupe (#6C544C) for shaded faces
+    const tr = 108, tg = 84, tb = 76;
+    const nr = Math.round(r * (1 - amount) + tr * amount);
+    const ng = Math.round(g * (1 - amount) + tg * amount);
+    const nb = Math.round(b * (1 - amount) + tb * amount);
+    return '#' + [nr, ng, nb].map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('');
+  }
+
+  function isoBox(ctx, cx, cy, scale, h, baseHex, topHex, bwShade = '#e8e8e2', zOff = 0, seed = 1) {
+    const hw = ISO_HW * scale;
+    const hh = ISO_HH * scale;
+    const by = cy - zOff;
+    const ty = by - h;
+    // Consistent sun from TOP-LEFT -> BOTTOM-RIGHT:
+    // Left wall catches warm sunlight; Right wall is ~20% darker & warm taupe; Top roof is brightest
+    const cLeft = state.colorMode ? baseHex : bwShade;
+    const cRight = state.colorMode ? coolShadeHex(baseHex, 0.21) : hexShade(bwShade, -22);
+    const cTop = state.colorMode ? (topHex || hexShade(baseHex, 14)) : '#fdfdf9';
+    const pen = state.colorMode ? '#4A3F35' : '#2a2a26';
+
+    // Directional cast shadows are drawn in the dedicated world-space pass.
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const leanX = jit(seed + 41, 1.6);
+    const leanY = jit(seed + 43, 1.0);
+    const leftFace = [[cx - hw + leanX, ty + leanY], [cx + leanX, ty + hh + leanY], [cx, by + hh], [cx - hw, by]];
+    const rightFace = [[cx + hw + leanX, ty - leanY], [cx + leanX, ty + hh + leanY], [cx, by + hh], [cx + hw, by]];
+    const topFace = [[cx + leanX, ty - hh], [cx + hw + leanX, ty - leanY], [cx + leanX, ty + hh + leanY], [cx - hw + leanX, ty + leanY]];
+
+    // Fine inner strokes (~0.75px) for soft cozy hand-drawn feel
+    ctx.lineWidth = 0.75;
+    if(themeOn420()&&themeRaw420.has(ctx)&&state.colorMode&&!tyMode110){
+      const raw=themeRaw420.get(ctx),ink=THEMES[themeId420].ink;
+      sketchPoly(raw,leftFace,seed+3,themeFace420(cLeft,'sun'),ink,.45,true);
+      sketchPoly(raw,rightFace,seed+9,themeFace420(cLeft,'shade'),ink,.45,true);
+      hatchPoly(ctx,rightFace,seed+17,5.6);
+      sketchPoly(raw,topFace,seed+23,themeFace420(cTop,'sun'),ink,.45,true);
+    }else{
+      sketchPoly(ctx, leftFace, seed + 3, cLeft, pen, 0.45, true);
+      sketchPoly(ctx, rightFace, seed + 9, cRight, pen, 0.45, true);
+      hatchPoly(ctx, rightFace, seed + 17, 5.6);
+      sketchPoly(ctx, topFace, seed + 23, cTop, pen, 0.45, true);
+    }
+
+    // Subtle crisp contact edge (no heavy dark smear)
+    if (zOff === 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(38, 48, 56, 0.11)';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(cx - hw, by);
+      ctx.lineTo(cx, by + hh);
+      ctx.lineTo(cx + hw, by);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Refined outer silhouette (~1.55px) in warm brown-gray
+    ctx.save();
+    ctx.strokeStyle = pen;
+    ctx.lineWidth = 1.55;
+    ctx.beginPath();
+    ctx.moveTo(cx + leanX, ty - hh);
+    ctx.lineTo(cx + hw + leanX, ty - leanY);
+    ctx.lineTo(cx + hw, by);
+    ctx.lineTo(cx, by + hh);
+    ctx.lineTo(cx - hw, by);
+    ctx.lineTo(cx - hw + leanX, ty + leanY);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function isoPyramidRoof(ctx, cx, cy, scale, baseH, roofH, colHex, seed = 1) {
+    const hw = ISO_HW * scale;
+    const hh = ISO_HH * scale;
+    const by = cy - baseH;
+    const py = by - roofH;
+    const cRight = tyMode110&&noirRoofTone133(colHex) ? '#5c242c' : (state.colorMode ? colHex : '#dcdcd4');
+    const cLeft = tyMode110&&noirRoofTone133(colHex) ? '#4a1e24' : (state.colorMode ? hexShade(colHex, -22) : '#c6c6be');
+    ctx.lineWidth = 1.55;
+    ctx.lineCap = 'round';
+    const pkX = jit(seed + 51, 2.6);
+    const pkY = jit(seed + 53, 1.4);
+    const lSlope = [[cx + pkX, py + pkY], [cx - hw, by], [cx, by + hh]];
+    const rSlope = [[cx + pkX, py + pkY], [cx + hw, by], [cx, by + hh]];
+    const rPen = state.colorMode ? '#5A4A3F' : '#161614';
+    sketchPoly(ctx, lSlope, seed + 2, cLeft, rPen, 0.9, true);
+    hatchPoly(ctx, lSlope, seed + 11, 5.0);
+    sketchPoly(ctx, rSlope, seed + 7, cRight, rPen, 0.9, true);
+    // Sketchy roof shingle lines on right slope
+    ctx.save(); ctx.strokeStyle = 'rgba(22,22,20,0.28)'; ctx.lineWidth = 0.85;
+    for (let f = 0.35; f < 0.9; f += 0.28) {
+      sketchLine(ctx, cx, py + (by + hh - py) * f, cx + hw * f, py + (by - py) * f, seed + f * 30, 0.4, false);
+    }
+    ctx.restore();
+  }
+
+  function drawIsoWin(ctx, x, y, w, h, lit, seed = 1) {
+    const col = lit ? '#FFE885' : (state.colorMode ? '#FFF2BD' : '#e2e2da');
+    ctx.save();
+    ctx.fillStyle = col;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = '#161614';
+    ctx.lineWidth = 0.9;
+    sketchLine(ctx, x, y, x + w, y, seed, 0.25, false);
+    sketchLine(ctx, x + w, y, x + w, y + h, seed + 1, 0.25, false);
+    sketchLine(ctx, x + w, y + h, x, y + h, seed + 2, 0.25, false);
+    sketchLine(ctx, x, y + h, x, y, seed + 3, 0.25, false);
+    // Tiny cross pane
+    sketchLine(ctx, x + w * 0.5, y, x + w * 0.5, y + h, seed + 4, 0.15, false);
+    sketchLine(ctx, x, y + h * 0.5, x + w, y + h * 0.5, seed + 5, 0.15, false);
+    ctx.restore();
+  }
+
+  let currentDrawRot = 0;
+  function mapFacadeSide(side) {
+    // rot 0: front faces SW (left); rot 1: front faces SE (right)
+    // rot 2: front faces NE (back view on SW/SE); rot 3: front faces NW (swapped back view)
+    if (currentDrawRot === 0 || currentDrawRot === 2) {
+      return side === 'right' ? 'left' : (side === 'left' ? 'right' : side);
+    }
+    return side;
+  }
+  function isBackFacingRot() {
+    return currentDrawRot === 2 || currentDrawRot === 3;
+  }
+  function rotOff(dx, dy, rot = currentDrawRot) {
+    const r = normalizeRot(rot);
+    if (r === 1) return [-dx, dy];
+    if (r === 2) return [-dx, -dy];
+    if (r === 3) return [dx, -dy];
+    return [dx, dy];
+  }
+
+  function isoWallPt(cx, cy, scale, side, u, z) {
+    const hw = ISO_HW * scale;
+    const hh = ISO_HH * scale;
+    const effSide = mapFacadeSide(side);
+    const sgn = effSide === 'right' ? 1 : -1;
+    return [cx + sgn * u * hw, cy + hh - u * hh - z];
+  }
+
+  function drawIsoWallQuad(ctx, cx, cy, scale, side, u0, u1, z0, z1, fill, seed = 1, crossPane = false) {
+    if(tyMode110&&noirHomeTone133(fill))fill=noirHomePane133(seed);
+    const p0 = isoWallPt(cx, cy, scale, side, u0, z0);
+    const p1 = isoWallPt(cx, cy, scale, side, u1, z0);
+    const p2 = isoWallPt(cx, cy, scale, side, u1, z1);
+    const p3 = isoWallPt(cx, cy, scale, side, u0, z1);
+    const pen = state.colorMode ? '#5A4A3F' : '#161614';
+    ctx.save();
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = pen;
+    ctx.lineWidth = 0.95;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]);
+    ctx.lineTo(p2[0], p2[1]); ctx.lineTo(p3[0], p3[1]);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    if (crossPane) {
+      // Subtle recessed glass gradient + diagonal specular reflection streak
+      if (state.colorMode) {
+        const minY = Math.min(p0[1], p1[1], p2[1], p3[1]);
+        const maxY = Math.max(p0[1], p1[1], p2[1], p3[1]);
+        const g = ctx.createLinearGradient(p0[0], minY, p2[0], maxY);
+        g.addColorStop(0, 'rgba(255,255,255,0.40)');
+        g.addColorStop(0.55, 'rgba(130,175,205,0.12)');
+        g.addColorStop(1, 'rgba(38,48,56,0.18)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]);
+        ctx.lineTo(p2[0], p2[1]); ctx.lineTo(p3[0], p3[1]);
+        ctx.closePath();
+        ctx.fill();
+        // Diagonal reflection sheen
+        ctx.strokeStyle = 'rgba(255,255,255,0.52)';
+        ctx.lineWidth = 0.9;
+        const s0 = isoWallPt(cx, cy, scale, side, u0 + (u1 - u0) * 0.22, z0 + (z1 - z0) * 0.20);
+        const s1 = isoWallPt(cx, cy, scale, side, u0 + (u1 - u0) * 0.56, z0 + (z1 - z0) * 0.80);
+        ctx.beginPath(); ctx.moveTo(s0[0], s0[1]); ctx.lineTo(s1[0], s1[1]); ctx.stroke();
+      }
+      ctx.strokeStyle = pen;
+      const um = (u0 + u1) * 0.5;
+      const zm = (z0 + z1) * 0.5;
+      const mBot = isoWallPt(cx, cy, scale, side, um, z0);
+      const mTop = isoWallPt(cx, cy, scale, side, um, z1);
+      const mL = isoWallPt(cx, cy, scale, side, u0, zm);
+      const mR = isoWallPt(cx, cy, scale, side, u1, zm);
+      ctx.lineWidth = 0.72;
+      ctx.beginPath();
+      ctx.moveTo(mBot[0], mBot[1]); ctx.lineTo(mTop[0], mTop[1]);
+      ctx.moveTo(mL[0], mL[1]); ctx.lineTo(mR[0], mR[1]);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // V162: 10 shared, transparent tree sprites. No time-dependent keys.
+  // V169: original Canvas artwork redrawn from the Vietnamese tree concept sheet.
+  // F = typical building storey height (10.6 world px). Width is relative to height.
+  const treeFloor169=10.6;
+  const treeKinds162=[
+    ['Phượng vĩ','Royal poinciana',2.5*treeFloor169,'#546e48','#7b9757','#a6b76d',1.22],
+    ['Bằng lăng tím','Queen crape myrtle',1.6*treeFloor169,'#536b4b','#78945f','#a4b17a',.68],
+    ['Xà cừ','African mahogany',3.85*treeFloor169,'#364a38','#4d664f','#768d61',.93],
+    ['Sấu','Indochina dragonplum',3.05*treeFloor169,'#3f5941','#627e50','#8fa96a',.79],
+    ['Hoa sữa','Blackboard tree',2.65*treeFloor169,'#49634b','#718b59','#a2b27a',.51],
+    ['Bàng Đài Loan','Madagascar almond',2.1*treeFloor169,'#567c57','#7c9b6b','#a9c28b',.83],
+    ['Me tây','Rain tree',2.5*treeFloor169,'#47664a','#76955c','#a7b979',1.46],
+    ['Sao đen','Hopea',3.7*treeFloor169,'#354e3c','#536e4e','#7e9665',.40],
+    ['Dầu rái','Yang tree',4.15*treeFloor169,'#536c43','#80965a','#aebd78',.46],
+    ['Muồng hoàng yến','Golden shower',1.8*treeFloor169,'#577044','#829e61','#adbf79',.67]
+  ];
+  // V170: five selectable urban species, preserving legacy species IDs in saved cities.
+  const urbanTrees170=Object.freeze([5,1,0,9,7]);
+  // Legacy xà cừ -> phượng; sấu -> bằng lăng; hoa sữa -> bàng;
+  // me tây -> phượng; dầu rái -> sao đen. Retain positions and existing IDs of the five kept species.
+  const urbanTreeMap170=Object.freeze([0,1,0,1,5,5,0,7,7,9]);
+  function urbanTreeId170(id){return urbanTreeMap170[((Math.trunc(Number(id)||0)%10)+10)%10];}
+  const treeSprites162=new Map();
+  function treeVariant162(cell,x=0,y=0){const n=Number.isInteger(cell?.variant)?cell.variant:Number.isFinite(cell?.seed)?cell.seed:((Math.imul(x+1,73856093)^Math.imul(y+1,19349663))>>>0);return urbanTreeId170(n);}
+  function nextUrbanTree170(prev){const i=urbanTrees170.indexOf(prev);return urbanTrees170[i<0?0:(i+1+Math.floor(Math.random()*4))%5];}
+  function treeMetrics169(id){const k=treeKinds162[id]||treeKinds162[0],h=k[2],w=h*k[6],pad=Math.ceil(w*.65+3);return {h,w,ax:pad,ay:Math.ceil(h+3),sw:pad*2,sh:Math.ceil(h+3)+4};}
+  function drawTree162(g,id,mode){
+    const k=treeKinds162[id],gray=mode!==0;
+    const [dark,mid,light]=gray?(mode===2?['#53565a','#777b80','#a9aaad']:['#777a70','#a1a398','#cccec0']):k.slice(3,6);
+    const bark=gray?'#77767a':(['#91877a','#8a7664','#736456','#786b5c','#8a7b66','#9a8770','#685346','#4a3d37','#8d8678','#9b8268'][id]);
+    const ink=gray?'#4d4e53':'#514e43',woodHi=gray?'#a4a3a2':id===8?'#bdb29a':'#b0a08b';
+    const col=c=>gray?light:c;
+    const ellipse=(x,y,rx,ry,c)=>{g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fillStyle=c;g.fill();};
+    const line=(x,y,X,Y,w,c)=>{g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.strokeStyle=c;g.lineWidth=w;g.stroke();};
+    const branch=(x,y,cx,cy,X,Y,w)=>{g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(cx,cy,X,Y);g.strokeStyle=ink;g.lineWidth=w+1.7;g.stroke();g.strokeStyle=bark;g.lineWidth=w;g.stroke();};
+    const crown=(x,y,rx,ry,seed=0)=>{
+      // Scalloped silhouette with deterministic leaf masses; baked once per species/direction.
+      const N=16;g.beginPath();
+      const pts=[];for(let i=0;i<N;i++){const t=i*Math.PI*2/N,r=1+.065*Math.sin(i*2.7+seed)+.04*Math.cos(i*4.8+seed);pts.push([x+Math.cos(t)*rx*r,y+Math.sin(t)*ry*r]);}
+      const last=pts[N-1],first=pts[0];g.moveTo((last[0]+first[0])/2,(last[1]+first[1])/2);
+      for(let i=0;i<N;i++){const p=pts[i],q=pts[(i+1)%N];g.quadraticCurveTo(p[0],p[1],(p[0]+q[0])/2,(p[1]+q[1])/2);}
+      g.closePath();g.fillStyle=dark;g.fill();g.strokeStyle=ink;g.lineWidth=.9;g.stroke();
+      ellipse(x-rx*.14,y-ry*.20,rx*.79,ry*.73,mid);
+      for(let j=0;j<5;j++){const t=j*2.399+seed,rr=.34+.09*(j%3);ellipse(x+Math.cos(t)*rx*rr-rx*.10,y+Math.sin(t)*ry*rr-ry*.25,rx*(.19+.03*(j%2)),ry*.24,j%3===0?light:mid);}
+      ellipse(x-rx*.34,y-ry*.46,rx*.25,ry*.17,light);
+    };
+    const flowers=(x,y,c,r=3)=>{for(let j=0;j<5;j++){const t=j*1.256;ellipse(x+Math.cos(t)*r*.63,y+Math.sin(t)*r*.63,r*.63,r*.48,col(c));}ellipse(x,y,r*.23,r*.23,col('#f2dfac'));};
+    const trunk=(w,top,lean=0,root=0)=>{
+      g.beginPath();g.moveTo(-w-root,0);g.quadraticCurveTo(-w*.65,-5,-w*.60,-15);g.quadraticCurveTo(-w*.45,-top*.53,lean-w*.20,-top);g.lineTo(lean+w*.20,-top);g.quadraticCurveTo(w*.40,-top*.55,w*.55,-12);g.quadraticCurveTo(w*.70,-4,w+root,0);g.closePath();g.fillStyle=bark;g.fill();g.strokeStyle=ink;g.lineWidth=1.3;g.stroke();
+      line(-w*.25,-5,lean-w*.05,-top*.75,Math.max(.75,w*.18),woodHi);
+    };
+    const tier=(y,r,seed,flower=false)=>{branch(0,y+9,-r*.36,y+2,-r*.80,y,1.6);branch(0,y+9,r*.42,y+2,r*.83,y,1.8);crown(-r*.43,y,r*.57,4.7,seed);crown(r*.43+2,y-1,r*.57,5,seed+1);if(flower){flowers(-r*.64,y-4,'#dfe6cf',2.3);flowers(r*.69,y-5,'#dfe6cf',2.3);}};
+    g.save();g.lineJoin='round';g.lineCap='round';
+    switch(id){
+      case 0: // Phượng: wide flat umbrella, coral flowers, visible V-shaped limbs.
+        trunk(4.3,70,-2,2);
+        branch(-1,-35,-19,-54,-42,-70,4.8);branch(0,-37,19,-57,47,-69,5.1);branch(0,-48,4,-67,13,-83,3.6);branch(-18,-56,-31,-58,-49,-65,2.2);
+        crown(-34,-71,18,12,1);crown(-17,-81,20,13,2);crown(4,-85,22,14,3);crown(24,-78,22,13,4);crown(43,-69,14,10,5);
+        for(const [x,y] of [[-44,-73],[-32,-82],[-19,-88],[-3,-94],[12,-92],[24,-85],[36,-80],[48,-71]]){flowers(x,y,'#d85c48',3.8);flowers(x+3,y-3,'#e38b68',2.7);}break;
+      case 1: // Bằng lăng: compact cloud and vertical lilac panicles.
+        trunk(5.5,70,0,1);branch(0,-35,-15,-52,-27,-68,3.7);branch(0,-42,17,-55,29,-68,3.3);
+        crown(-26,-57,21,20,1);crown(-12,-76,23,21,2);crown(12,-77,24,20,3);crown(30,-56,20,20,4);crown(3,-55,25,19,5);
+        for(const [x,y] of [[-30,-68],[-17,-82],[4,-91],[23,-80],[36,-65]])for(let j=0;j<3;j++)flowers(x+(j%2?2:0),y-j*4,j===2?'#be93cc':'#9e73b0',3.1-j*.3);break;
+      case 2: // Xà cừ: broad root flare, bark fissures, heavy dark crown.
+        trunk(9,78,0,6);branch(-1,-41,-15,-56,-36,-74,7);branch(1,-40,22,-61,41,-73,7);branch(0,-55,-6,-72,-13,-84,5);branch(3,-55,16,-73,23,-82,4);
+        branch(-4,-8,-14,-2,-21,1,3.3);branch(5,-9,16,-2,25,1.5,3.3);branch(0,-7,6,-2,10,2,2.2);
+        for(const [x,y] of [[-3,-9],[2,-19],[-4,-31],[1,-45]])line(x,y,x+1,y-6,1,ink);
+        crown(-30,-57,21,17,1);crown(-35,-73,18,16,2);crown(-18,-84,23,15,3);crown(5,-85,25,15,4);crown(28,-77,22,17,5);crown(37,-60,16,17,6);crown(9,-61,29,20,7);break;
+      case 3: // Sấu: balanced dense oval, whitewashed lower bole.
+        trunk(6.2,79,0,2.4);branch(0,-46,-14,-61,-27,-74,4);branch(0,-44,15,-61,28,-74,4);
+        g.beginPath();g.moveTo(-8.2,0);g.quadraticCurveTo(-4.5,-8,-3.7,-20);g.lineTo(3.7,-20);g.quadraticCurveTo(4.5,-7,8.2,0);g.closePath();g.fillStyle=col('#e8e3d9');g.fill();g.strokeStyle=ink;g.lineWidth=.75;g.stroke();
+        crown(-22,-65,22,20,1);crown(22,-65,22,20,2);crown(-12,-82,24,16,3);crown(12,-82,24,16,4);crown(0,-65,30,23,5);break;
+      case 4: // Hoa sữa: narrow whorled tiers and cream flower dots.
+        trunk(5.4,98,0,1.0);
+        tier(-43,45,1,true);tier(-60,40,3,true);tier(-77,33,5,true);tier(-91,23,7,true);
+        line(0,-10,0,-39,1.0,woodHi);break;
+      case 5: // Bàng Đài Loan: distinctly flat shrinking discs.
+        trunk(3.0,99,0,.4);
+        tier(-30,49,1);tier(-46,42,3);tier(-62,33,5);tier(-78,24,7);tier(-93,13,9);break;
+      case 6: // Me tây: very wide canopy and long curved branching structure.
+        trunk(5.7,70,0,4);
+        branch(0,-32,-12,-56,-43,-67,5);branch(0,-32,18,-53,51,-65,5);branch(-12,-49,-30,-55,-50,-62,3);branch(18,-49,33,-55,51,-63,3);branch(0,-42,3,-66,11,-84,3.2);
+        crown(-37,-68,16,11,1);crown(-22,-78,20,13,2);crown(0,-86,23,14,3);crown(24,-79,22,13,4);crown(43,-68,15,11,5);
+        for(const [x,y] of [[-35,-72],[-18,-83],[8,-90],[27,-80],[43,-71]])flowers(x,y,'#dca6b4',2.4);break;
+      case 7: // Sao đen: long dark clear bole, small high crown.
+        trunk(7.1,94,0,2.4);branch(0,-65,-11,-76,-30,-84,3.6);branch(0,-67,13,-77,34,-84,3.3);
+        for(let j=0;j<5;j++)line((j%2?2:-2),-6-j*10,(j%2?2.5:-2.5),-12-j*10,1,ink);
+        crown(-24,-79,23,10,1);crown(24,-79,23,10,2);crown(-12,-89,28,10,3);crown(13,-90,28,10,4);crown(0,-82,32,11,5);break;
+      case 8: // Dầu rái: tall pale column, airy upper crown.
+        trunk(5.6,99,0,.2);
+        branch(0,-69,-15,-77,-39,-83,2.7);branch(0,-65,20,-74,43,-79,2.9);branch(0,-81,-8,-88,-23,-94,2.0);branch(0,-82,11,-89,26,-93,2.1);
+        crown(-38,-84,15,5,1);crown(-22,-94,22,5.5,2);crown(3,-96,24,5,3);crown(25,-91,22,5.6,4);crown(42,-79,13,5,5);crown(17,-82,15,5.5,6);break;
+      case 9: // Muồng hoàng yến: thin leafy core and drooping gold racemes.
+        trunk(5.2,72,-2,1);branch(0,-33,-19,-52,-34,-72,4);branch(0,-36,19,-53,35,-73,4);branch(0,-42,1,-62,9,-87,3);
+        crown(-25,-79,24,13,1);crown(2,-87,28,13,2);crown(29,-79,22,12,3);
+        for(let j=0;j<11;j++){const x=-43+j*8.5,y=-80+Math.abs(j-5)*1.4,l=15+(j*7%12);
+          branch(x,y,x+1.4,y+l*.53,x+.7,y+l,.65);
+          for(let z=0;z<l;z+=3.5){const r=Math.max(1.4,3.2-z*.055);ellipse(x+(z%7?1.8:-1.1),y+z,r,2.3,col(z%7?'#e8c24f':'#c79a30'));}
+        }break;
+    }g.restore();
+  }
+  function treeFlip168(side){return side==='NE'||side==='SE';}
+  function forestSprite162(id,side=null){
+    const mode=tyMode110?2:state.colorMode?0:1,flip=treeFlip168(side),key=mode*30+id*3+(side?(flip?2:1):0);
+    let cv=treeSprites162.get(key);if(cv)return cv;
+    const m=treeMetrics169(id),scale=3;
+    cv=document.createElement('canvas');cv.width=m.sw*scale;cv.height=m.sh*scale;const g=cv.getContext('2d');
+    if(!g)return null;g.scale(scale,scale);g.translate(m.ax,m.ay);
+    // Shift the upper crown slightly toward the street while keeping the trunk base fixed.
+    if(side){g.transform(flip?-1:1,0,flip?.065:-.065,1,0,0);}else if(flip)g.scale(-1,1);
+    g.scale(m.w/100,m.h/100);drawTree162(g,id,mode);
+    if(tyMode110)noirTinted118.add(cv);treeSprites162.set(key,cv);return cv;
+  }
+  function forestCanPlace162(x,y){return isInBounds(x,y)&&!isMountainTile379(x,y)&&!isWaterTile(x,y)&&!state.grid[y]?.[x]&&!diagReserve204(x,y)&&!curveReserve215(x,y);}
+  // V164: independent sidewalk hit testing and miniature tree previews; V163 saves remain compatible.
+  let treeHover164=null,treeSelected166=urbanTrees170[0];
+  const treeScale163=1;
+  function treeDesc163(id,x,y,item){id=urbanTreeId170(id);const image=forestSprite162(id,item?.side),m=treeMetrics169(id);return image?{image,x:x-m.ax,y:y-m.ay,w:m.sw,h:m.sh,item}:null;}
+  function blitTree163(g,id,x,y,side=null){const d=treeDesc163(id,x,y,{side});if(d)g.drawImage(d.image,d.x,d.y,d.w,d.h);}
+  function curbTreeEdges163(tx,ty){
+    const type=state.grid[ty]?.[tx]?.type;if(!isInBounds(tx,ty)||isWaterTile(tx,ty)||!isRoadType(type)||type==='bridge')return [];
+    const m=roadMask(tx,ty),out=[];
+    for(const [bit,side,du,dv] of [[1,'NE',0,-1],[4,'SW',0,1],[8,'NW',-1,0],[2,'SE',1,0]]){
+      if(m&bit)continue;
+      const dual=getDualRoadInfo(tx,ty);if(dual&&((side==='NE'&&dual.side==='N')||(side==='SW'&&dual.side==='S')||(side==='NW'&&dual.side==='W')||(side==='SE'&&dual.side==='E')))continue;
+      const n=isAlleyLike(type)?.415:.37,u=du*n,v=dv*n;
+      const q=gridToIso(tx+u,ty+v),t=du===0?[1,0]:[0,1];
+      out.push({side,tx,ty,u,v,t,x:q.x,y:q.y-SIDEWALK_ELEV});
+    }return out;
+  }
+  function curbTreeAnchor163(f){
+    const e=curbTreeEdges163(f.tx,f.ty).find(a=>a.side===f.side);if(!e)return null;
+    // Centerline of the raised sidewalk, not the curb edge or the house wall.
+    const off=Math.max(-.43,Math.min(.43,Number(f.offset)||0));
+    const u=e.u+e.t[0]*off,v=e.v+e.t[1]*off;
+    if(pedestrianSurfaceZ(f.tx+u,f.ty+v)<SIDEWALK_ELEV-.25)return null;
+    const q=gridToIso(f.tx+u,f.ty+v);
+    return {...e,offset:off,gx:f.tx+u,gy:f.ty+v,x:q.x,y:q.y-SIDEWALK_ELEV,sy:q.y};
+  }
+  function treePlacementKey163(f){return f.tx+':'+f.ty+':'+(f.side||'land')+':'+(f.offset||0);}
+  // V167: reserve the existing pole/lamp anchors, even before a pole is built.
+  const treePoleGap167=9;
+  function treeBlocksPole167(a,tx,ty,kind='utility_pole'){
+    for(const f of state.streetFixtures||[]){
+      if(f.kind!=='forest'||Math.abs(f.tx-tx)>1||Math.abs(f.ty-ty)>1)continue;
+      const q=curbTreeAnchor163(f);if(q&&Math.hypot(a.x-q.x,a.y-q.y)<(kind==='street_lamp'?7.5:treePoleGap167))return true;
+    }return false;
+  }
+  function treeRespectsPoleSlots167(a,tx,ty){
+    for(let y=ty-1;y<=ty+1;y++)for(let x=tx-1;x<=tx+1;x++){
+      for(const p of getFixtureEdges(x,y))if(Math.hypot(a.x-p.x,a.y-p.y)<treePoleGap167)return false;
+      for(const p of fixtureEdges172(x,y,'street_lamp'))if(Math.hypot(a.x-p.x,a.y-p.y)<7.5)return false;
+    }return true;
+  }
+  function treeOffsets167(raw){
+    raw=Math.max(-.43,Math.min(.43,Number(raw)||0));
+    const a=[Math.round(raw*100)/100,-.25,.25,-.26,.26,-.27,.27];
+    return [...new Set(a)].filter(v=>Math.abs(v)>=.24&&Math.abs(v)<=.30).sort((x,y)=>Math.abs(x-raw)-Math.abs(y-raw));
+  }
+  function curbTreeFree163(f,pending=[],ignore=null){
+    const a=curbTreeAnchor163(f);if(!a||!treeRespectsPoleSlots167(a,f.tx,f.ty))return false;
+    for(const other of [...(state.streetFixtures||[]),...pending]){
+      if(other===ignore)continue;
+      if(Math.abs(other.tx-f.tx)>1||Math.abs(other.ty-f.ty)>1)continue;
+      if(other.actualId==='forest'&&!other.side)continue;
+      const q=other.actualId==='forest'?curbTreeAnchor163(other):fixtureAnchor163(other);
+      if(q&&Number.isFinite(other.along)){
+        if(overlaps186('forest',a,other.kind,q))return false;
+        continue;
+      }
+      if(other.kind==='sidewalk_parking'&&other.tx===f.tx&&other.ty===f.ty&&other.side===f.side)return false;
+      if(q&&Math.hypot(a.x-q.x,a.y-q.y)<((other.kind==='forest'||other.actualId==='forest')?14:other.kind==='street_lamp'?7.5:9))return false;
+    }return true;
+  }
+  // V171: discrete sidewalk planter slots, identical for display and picking.
+  const treeSlotOffsets171=Object.freeze([-.25,.25]);
+  function treePlacementMode171(){return state.tool==='forest'||movingTree165();}
+  function treeSlotGeometry171(tx,ty){
+    const out=[];
+    for(const e of curbTreeEdges163(tx,ty))for(const offset of treeSlotOffsets171){
+      const f={tx,ty,side:e.side,offset,actualId:'forest',cost:BUILDINGS.forest.cost};
+      const a=curbTreeAnchor163(f);
+      if(a&&treeRespectsPoleSlots167(a,tx,ty))out.push({f,a});
+    }return out;
+  }
+  function treePlanterPath171(g,x,y,side,inner=false){
+    // A tiny inset rectangular bed aligned with the curb, not a whole tile.
+    const along=inner?.064:.093,across=inner?.041:.066;
+    const du=side==='NE'||side==='SW'?along:across,dv=side==='NE'||side==='SW'?across:along;
+    g.beginPath();
+    let first=true;
+    for(const [u,v] of [[-du,-dv],[du,-dv],[du,dv],[-du,dv]]){
+      const px=x+(u-v)*ISO_HW,py=y+(u+v)*ISO_HH;
+      if(first){g.moveTo(px,py);first=false;}else g.lineTo(px,py);
+    }g.closePath();
+  }
+  function drawTreePlanter171(g,x,y,side){
+    g.save();
+    if(side){
+      treePlanterPath171(g,x,y,side);
+      g.fillStyle=state.colorMode&&!tyMode110?'#d2c9b8':'#b5b5ae';g.fill();
+      g.strokeStyle=state.colorMode&&!tyMode110?'#a89d8b':'#777a77';g.lineWidth=.45;g.stroke();
+      treePlanterPath171(g,x,y,side,true);
+      g.fillStyle=state.colorMode&&!tyMode110?'#84785c':'#777871';g.fill();
+    }else{
+      g.fillStyle='rgba(70,72,50,.16)';g.beginPath();g.ellipse(x+.5,y+.3,3.1,1.45,0,0,Math.PI*2);g.fill();
+    }
+    g.restore();
+  }
+  let treeSlotCache171=null;
+  function getTreeSlots171(tx,ty){
+    const pending=state.tool==='forest'?(state.pendingRoads||[]):null;
+    const ignore=movingTree165()?state.movingFrom.treeFixture:null;
+    const key=shadowCityRevision39+':'+trafficRoadRevision38+':'+(pending?.length||0);
+    if(!treeSlotCache171||treeSlotCache171.key!==key||treeSlotCache171.pending!==pending||treeSlotCache171.ignore!==ignore)treeSlotCache171={key,pending,ignore,tiles:new Map()};
+    const tiles=treeSlotCache171.tiles,k=ty*MAP_SIZE+tx;
+    if(tiles.has(k))return tiles.get(k);
+    const slots=treeSlotGeometry171(tx,ty).map(({f,a})=>({f,a,free:curbTreeFree163(f,pending||[],ignore)}));
+    tiles.set(k,slots);return slots;
+  }
+  function drawTreeSlots171(g){
+    if(!treePlacementMode171()||state.undergroundView)return;
+    const cam=state.cam,hw=vw/(2*cam.zoom)+15,hh=vh/(2*cam.zoom)+15;
+    const corners=[isoToGrid(cam.x-hw,cam.y-hh),isoToGrid(cam.x+hw,cam.y-hh),isoToGrid(cam.x-hw,cam.y+hh),isoToGrid(cam.x+hw,cam.y+hh)];
+    const xmin=Math.max(0,Math.min(...corners.map(p=>p.tx))-1),xmax=Math.min(MAP_SIZE-1,Math.max(...corners.map(p=>p.tx))+1);
+    const ymin=Math.max(0,Math.min(...corners.map(p=>p.ty))-1),ymax=Math.min(MAP_SIZE-1,Math.max(...corners.map(p=>p.ty))+1);
+    const hover=treeHover164,chosen=state.pendingTile?.treeTarget;
+    g.save();g.lineWidth=.75;
+    for(let y=ymin;y<=ymax;y++)for(let x=xmin;x<=xmax;x++){
+      if(!isRoadType(state.grid[y]?.[x]?.type))continue;
+      const p=gridToIso(x,y);if(Math.abs(p.x-cam.x)>hw+ISO_HW||Math.abs(p.y-cam.y)>hh+ISO_HH)continue;
+      for(const {f,a,free} of getTreeSlots171(x,y)){
+        if(!free)continue; // Occupied/reserved sites never masquerade as a valid planting slot.
+        const active=(hover?.side&&treePlacementKey163(hover)===treePlacementKey163(f))||(chosen?.side&&treePlacementKey163(chosen)===treePlacementKey163(f));
+        treePlanterPath171(g,a.x,a.y,f.side);
+        g.fillStyle=active?'rgba(115,181,111,.92)':'rgba(193,222,176,.80)';
+        g.strokeStyle=active?'#386940':'#668d61';g.fill();g.stroke();
+      }
+    }g.restore();
+  }
+  function nearestCurbTree163(tx,ty,pt,pending=[],exactTile=false,preferredSide=null,preferredOffset=null,ignore=null){
+    if(!pt)return null;
+    // Convert the visible raised sidewalk back to fractional grid coordinates.
+    // Do not use a building tile or a tiny fixed screen-space hit target.
+    const gx=(pt.x/ISO_HW+(pt.y+SIDEWALK_ELEV)/ISO_HH)*.5;
+    const gy=((pt.y+SIDEWALK_ELEV)/ISO_HH-pt.x/ISO_HW)*.5;
+    if(!exactTile){tx=Math.round(gx);ty=Math.round(gy);}
+    let best=null,bestD=exactTile?Infinity:Math.max(11,Math.min(18,24/state.cam.zoom));
+    const r=exactTile?0:1;
+    for(let y=ty-r;y<=ty+r;y++)for(let x=tx-r;x<=tx+r;x++)for(const e of curbTreeEdges163(x,y)){
+      if(preferredSide&&e.side!==preferredSide)continue;
+      const u=gx-x,v=gy-y;
+      const along=e.t[0]?u:v, across=e.t[0]?v:u, center=e.t[0]?e.v:e.u;
+      // Accept the sidewalk strip and a small touch tolerance, never the road center.
+      if(!exactTile&&(Math.abs(across-center)>.15||Math.abs(along)>.55))continue;
+      const raw=preferredOffset===null?along:preferredOffset;
+      for(const offset of treeSlotOffsets171){
+        const f={tx:x,ty:y,side:e.side,offset,actualId:'forest',cost:BUILDINGS.forest.cost};
+        const a=curbTreeAnchor163(f);if(!a||!curbTreeFree163(f,pending,ignore))continue;
+        const d=exactTile?Math.abs(offset-raw):Math.hypot(a.x-pt.x,a.y-pt.y);
+        if(d<bestD){bestD=d;best=f;}
+      }
+    }return best;
+  }
+  // Migrate saved trees without deleting any or charging the player. If a
+  // crowded/invalid curb has no safe slot nearby, keep that tree at its old position.
+  function migrateCurbTrees167(){
+    const fixtures=state.streetFixtures||[],trees=fixtures.filter(f=>f.kind==='forest');
+    if(!trees.length)return false;
+    state.streetFixtures=fixtures.filter(f=>f.kind!=='forest');
+    let changed=false;
+    for(const f of trees){
+      let next=null;
+      const old=curbTreeAnchor163(f);
+      const edge=curbTreeEdges163(f.tx,f.ty).find(e=>e.side===f.side);
+      if(old&&edge){
+        const test=(tx,ty,offset)=>{const g={...f,tx,ty,offset};return curbTreeFree163(g)?g:null;};
+        next=test(f.tx,f.ty,f.offset);
+        for(const delta of [0,-1,1,-2,2]){
+          if(next)break;
+          const x=f.tx+edge.t[0]*delta,y=f.ty+edge.t[1]*delta;
+          for(const off of treeOffsets167(f.offset)){
+            next=test(x,y,off);if(next)break;
+          }if(next)break;
+        }
+      }
+      if(next){if(next.tx!==f.tx||next.ty!==f.ty||next.offset!==f.offset)changed=true;state.streetFixtures.push(next);}
+      else state.streetFixtures.push(f);
+    }
+    if(changed){curbTreesCache163=null;placementSlots=null;}
+    return changed;
+  }
+  function treePick164(tx,ty,pt,pending=[]){
+    let f=nearestCurbTree163(tx,ty,pt,pending);
+    if(!f&&forestCanPlace162(tx,ty)&&!pending.some(q=>q.tx===tx&&q.ty===ty&&!q.side))f={tx,ty,actualId:'forest',cost:BUILDINGS.forest.cost};
+    return f;
+  }
+  function movingTree165(){return state.tool==='move'&&state.movingFrom?.type==='forest';}
+  function pickExistingCurbTree165(pt){
+    if(!pt)return null;let best=null,d=10;
+    for(const f of state.streetFixtures||[]){
+      if(f.kind!=='forest')continue;
+      const a=curbTreeAnchor163(f);if(!a)continue;
+      const h=treeKinds162[treeVariant162(f,f.tx,f.ty)][2];const dist=Math.hypot(pt.x-a.x,pt.y-Math.max(a.y-h,Math.min(a.y,pt.y)));
+      if(dist<d){best=f;d=dist;}
+    }return best;
+  }
+  function treeMoveTarget165(tx,ty,pt){
+    const m=state.movingFrom;if(!m)return null;
+    const f=nearestCurbTree163(tx,ty,pt,[],false,null,null,m.treeFixture||null);
+    if(f)return f;
+    if(forestCanPlace162(tx,ty)||(!m.treeFixture&&m.tx===tx&&m.ty===ty&&state.grid[ty]?.[tx]?.type==='forest'))return {tx,ty,actualId:'forest'};
+    return null;
+  }
+  function startCurbTreeMove165(f){
+    state.movingFrom={type:'forest',tx:f.tx,ty:f.ty,w:1,h:1,variant:treeVariant162(f,f.tx,f.ty),treeFixture:f};
+    setTool('move');
+    updateModeBanner(state.lang==='vi'?'Chuyển cây: chạm giữa vỉa hè hoặc đất trống':'Move tree: tap a sidewalk or vacant land',false);
+  }
+  function queueTreeMove165(tx,ty,pt,quiet=false){
+    const f=treeMoveTarget165(tx,ty,pt);
+    if(!f){state.pendingTile=null;updateModeBanner(state.lang==='vi'?'Chọn giữa vỉa hè hoặc đất trống':'Choose a sidewalk or vacant land',false);if(!quiet)toast(state.lang==='vi'?'Vị trí không hợp lệ.':'Invalid tree location.');return;}
+    state.pendingTile={tx:f.tx,ty:f.ty,tool:'move',treeTarget:f};
+    updateModeBanner(state.lang==='vi'?'Chuyển cây tới đây?':'Move tree here?',true);
+    const b=document.getElementById('btn-confirm-pending');if(b){b.disabled=false;b.style.opacity='';b.style.pointerEvents='';}
+    if(!quiet)playSfx('click');
+  }
+  function completeTreeMove165(f){
+    const m=state.movingFrom;if(!m||!f)return false;
+    const fixtures=state.streetFixtures||[],idx=m.treeFixture?fixtures.indexOf(m.treeFixture):-1;
+    const old=m.treeFixture?fixtures[idx]:state.grid[m.ty]?.[m.tx];
+    if(!old||(m.treeFixture?old.kind!=='forest':old.type!=='forest'))return false;
+    if(f.side?!curbTreeFree163(f,[],m.treeFixture||null):!(forestCanPlace162(f.tx,f.ty)||(!m.treeFixture&&m.tx===f.tx&&m.ty===f.ty)))return false;
+    pushUndoSnapshot();
+    if(m.treeFixture)fixtures.splice(idx,1);else state.grid[m.ty][m.tx]=null;
+    const variant=treeVariant162(old,m.tx,m.ty);
+    if(f.side)fixtures.push({kind:'forest',tx:f.tx,ty:f.ty,side:f.side,offset:f.offset,variant});
+    else {state.grid[f.ty][f.tx]={type:'forest',builtAt:old.builtAt??state.day,playerBuilt:true,w:1,h:1,rot:0,variant,seed:variant};ensureUndergroundTile(f.tx,f.ty);}
+    state.streetFixtures=fixtures;curbTreesCache163=null;invalidateRoadMaskCache();
+    setTool('select');recalcCity();saveGame();playSfx('ting');return true;
+  }
+  function drawTreePreview164(ctx,f,variant){
+    if(!f)return;
+    const a=f.side?curbTreeAnchor163(f):gridToIso(f.tx,f.ty);if(!a)return;
+    const y=f.side?a.y:a.y-SIDEWALK_ELEV;
+    ctx.save();ctx.globalAlpha*=.90;
+    drawTreePlanter171(ctx,a.x,y,f.side);
+    if(f.side){treePlanterPath171(ctx,a.x,y,f.side);ctx.strokeStyle='#3F7D38';ctx.lineWidth=.9;ctx.stroke();}
+    blitTree163(ctx,variant,a.x,y,f.side);ctx.restore();
+  }
+  function forestBanner163(){
+    const a=state.pendingRoads,n=a.length,cost=n*BUILDINGS.forest.cost;
+    const vi=state.lang==='vi',name=treeKinds162[treeSelected166][vi?0:1],label=name+' '+(urbanTrees170.indexOf(treeSelected166)+1)+'/5';
+    updateModeBanner(n?(vi?'Trồng '+n+' cây · ':'Plant '+n+' · ')+label+' ($'+cost+')':label+' ($'+BUILDINGS.forest.cost+'/'+(vi?'cây':'tree')+')',n>0);
+    const b=document.getElementById('btn-confirm-pending');if(b&&n){b.disabled=false;b.style.opacity='';b.style.pointerEvents='';}
+  }
+  function tapForest163(tx,ty,pt){
+    const a=state.pendingRoads||[];
+    const f=treePick164(tx,ty,pt,a);
+    if(!f){toast(state.lang==='vi'?'Chọn một điểm vỉa hè hoặc đất trống.':'Choose a free sidewalk point or vacant land.');return;}
+    f.variant=treeSelected166;a.push(f);state.pendingRoads=a;state.pendingTile=null;state.roadAnchor=null;forestBanner163();playSfx('click');
+  }
+  let curbTreesCache163=null;
+  function curbTreeItems163(){
+    const rev=shadowCityRevision39+':'+trafficRoadRevision38;
+    if(curbTreesCache163?.rev===rev)return curbTreesCache163.items;
+    const items=[];for(const f of state.streetFixtures||[]){if(f.kind!=='forest')continue;const a=curbTreeAnchor163(f);if(a)items.push({kind:'curb_tree163',x:a.x,y:a.y,gx:a.gx,gy:a.gy,sy:a.sy,side:f.side,fixture:f,variant:treeVariant162(f,f.tx,f.ty)});}
+    curbTreesCache163={rev,items};return items;
+  }
+
+
+  function isoTree(ctx, cx, cy, h, r, animTime, seed, mono114=false) {
+    const sw = Math.sin(animTime * 1.6 + seed) * 1.2;
+    const pen = mono114?'#29313e':state.colorMode ? '#6B584A' : '#161614';
+    ctx.strokeStyle = pen; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+    sketchLine(ctx, cx, cy, cx + sw * 0.25, cy - h * 0.52, seed, 0.35, false);
+    if (!state.colorMode) {
+      wobbleCircle(ctx, cx + sw - 3, cy - h * 0.62, r * 0.85, seed + 3, '#dcdcd4', 0.7);
+      wobbleCircle(ctx, cx + sw + 3, cy - h * 0.68, r * 0.85, seed + 7, '#f2f2ec', 0.7);
+      wobbleCircle(ctx, cx + sw, cy - h * 0.84, r * 0.7, seed + 11, '#ffffff', 0.6);
+      return;
+    }
+    const kind = Math.abs(seed) % 3; // 0: Bàng, 1: Bằng lăng tím nhạt, 2: Phượng vĩ cam dịu
+    if (kind === 0) {
+      // Cây bàng tán rộng phân tầng
+      ctx.save();
+      ctx.fillStyle = (mono114?'#677789':'#A9C79B'); ctx.strokeStyle = pen; ctx.lineWidth = 1.05;
+      ctx.beginPath(); ctx.ellipse(cx + sw, cy - h * 0.56, r * 1.28, r * 0.55, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = (mono114?'#8392a5':'#C4DBB8');
+      ctx.beginPath(); ctx.ellipse(cx + sw, cy - h * 0.76, r * 1.02, r * 0.44, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = (mono114?'#a1b0c2':'#D9E9CE');
+      ctx.beginPath(); ctx.ellipse(cx + sw, cy - h * 0.92, r * 0.68, r * 0.32, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    } else if (kind === 1) {
+      // Cây hoa bằng lăng tím pastel
+      wobbleCircle(ctx, cx + sw - 3.2, cy - h * 0.62, r * 0.85, seed + 3, (mono114?'#728297':'#C9AEE0'), 0.65);
+      wobbleCircle(ctx, cx + sw + 3.2, cy - h * 0.68, r * 0.84, seed + 7, (mono114?'#8797aa':'#DEC8EF'), 0.65);
+      wobbleCircle(ctx, cx + sw, cy - h * 0.86, r * 0.74, seed + 11, (mono114?'#adbac9':'#EFE3F8'), 0.55);
+    } else {
+      // Cây hoa phượng vĩ cam dịu
+      wobbleCircle(ctx, cx + sw - 3.2, cy - h * 0.62, r * 0.86, seed + 3, (mono114?'#6c7d91':'#F2A88A'), 0.65);
+      wobbleCircle(ctx, cx + sw + 3.2, cy - h * 0.68, r * 0.82, seed + 7, (mono114?'#8595a8':'#F8C4AA'), 0.65);
+      wobbleCircle(ctx, cx + sw, cy - h * 0.85, r * 0.72, seed + 11, (mono114?'#a3b1c2':'#FCDCCF'), 0.55);
+    }
+  }
+
+  function drawPottedPlant(ctx, px, py, seed = 1) {
+    if (constructionStructureOnly) return;
+    if (!state.colorMode) return;
+    ctx.save();
+    ctx.fillStyle = '#D99B82'; // cute terracotta tiny pot
+    ctx.strokeStyle = '#5A4A3F';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(px - 2.2, py - 2.2); ctx.lineTo(px + 2.2, py - 2.2);
+    ctx.lineTo(px + 1.5, py + 1.5); ctx.lineTo(px - 1.5, py + 1.5);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#A9CE9E';
+    ctx.beginPath(); ctx.arc(px - 1.1, py - 3.6, 1.7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(px + 1.2, py - 3.8, 1.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  function bHash(s, salt) {
+    let h = (s ^ (salt * 2654435761)) >>> 0;
+    h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+    return h >>> 0;
+  }
+  function bPick(s, salt, arr) { return arr[bHash(s, salt) % arr.length]; }
+  function bChance(s, salt, p = 0.5) { return (bHash(s, salt) / 4294967296) < p; }
+
+  function getConstructionProfile(type, variant = null, cell = null) {
+    const baseSz = (cell && cell.w && cell.h) ? { w: cell.w, h: cell.h } : getBuildingSize(type, variant);
+    const area = Math.max(1, (baseSz.w || 1) * (baseSz.h || 1));
+    const span = Math.max(baseSz.w || 1, baseSz.h || 1);
+    const tallSet = new Set(['res_tower', 'office_tower', 'skyscraper', 'tycoon_hq', 'luxury_condo', 'grand_hotel', 'hospital', 'specialty_hospital', 'central_hospital', 'landmark_bitexco', 'landmark_vietcombank']);
+    const midSet = new Set(['apartment', 'low_apt', 'boutique_hotel', 'mall', 'university', 'school', 'secondary_school', 'primary_school', 'school_thcs', 'kindergarten', 'factory']);
+    let heightTier = 1;
+    if (tallSet.has(type)) heightTier = 3;
+    else if (midSet.has(type) || area >= 6) heightTier = 2;
+    if ((isLandmarkItem(type)&&BUILDINGS[type]?.renderHeight>=100) || type === 'skyscraper' || type === 'landmark_bitexco' || type === 'landmark_vietcombank') heightTier = 4;
+    return { w: baseSz.w || 1, h: baseSz.h || 1, area, span, heightTier };
+  }
+
+  function calcBuildDuration(type, variant = null) {
+    if(type===NOIR_BANK144.id||type==='forest')return 0;
+    if (isRoadType(type) || type === 'bridge') return 0;
+    const def = BUILDINGS[type];
+    if (!def) return 3.2;
+    const prof = getConstructionProfile(type, variant);
+    let dur = 2.6 + prof.area * 0.55 + prof.heightTier * 0.85;
+    if (def.cost > 500) dur += 0.7;
+    if (def.cost > 900) dur += 0.6;
+    return Math.max(3.0, Math.min(9.8, dur));
+  }
+
+  // Construction V5: footprint geometry, warm fine lines, four stages.
+  const constructionFinishes = new WeakMap();
+  let constructionStructureOnly = false;
+  // V9: cached modular truss construction. World units, no sprite clipping.
+  const TRUSS = {
+    tierHeight: 12, margin: .10, foundationEnd: .15, ghostStart: .70,
+    handover: .90, crane: true, cacheLimit: 80, rasterScale: 2,
+    back: '#849C9E', front: '#709CA6', wood: '#C4A98A',
+    outline: '#8C796A', ground: '#E5D4BA', pit: '#CDB89B',
+    sage: '#A2B89D', cabin: '#E9CB8E', coral: '#DB9A90'
+  };
+  const trussModules = new Map();
+  const trussSites = new WeakMap();
+  const trussClamp = x => Math.max(0, Math.min(1, x));
+  function trussEase(x) { x=trussClamp(x); return x*x*(3-2*x); }
+  function trussCanvas(w,h) {
+    const c=document.createElement('canvas');
+    c.width=Math.ceil(w*TRUSS.rasterScale); c.height=Math.ceil(h*TRUSS.rasterScale);
+    const g=c.getContext('2d'); g.scale(TRUSS.rasterScale,TRUSS.rasterScale);
+    g.lineCap='round'; g.lineJoin='round'; return {c,g,w,h};
+  }
+  function trussMove(g,u,v,z) {g.moveTo((u-v)*ISO_HW,(u+v)*ISO_HH-z);}
+  function trussLine(g,u,v,z) {g.lineTo((u-v)*ISO_HW,(u+v)*ISO_HH-z);}
+  function trussFacePath(g,u,v,U,V,h) {
+    const n=Math.max(1,Math.ceil(Math.hypot(U-u,V-v)));
+    for(let i=0;i<n;i++) {
+      const a=i/n,b=(i+1)/n,x=u+(U-u)*a,y=v+(V-v)*a,X=u+(U-u)*b,Y=v+(V-v)*b;
+      trussMove(g,x,y,0);trussLine(g,X,Y,h);
+      trussMove(g,X,Y,0);trussLine(g,x,y,h);
+      trussMove(g,x,y,0);trussLine(g,x,y,h);
+      if(i===n-1){trussMove(g,X,Y,0);trussLine(g,X,Y,h);}
+    }
+    trussMove(g,u,v,0);trussLine(g,U,V,0);
+    trussMove(g,u,v,h);trussLine(g,U,V,h);
+  }
+  function trussModule(w,h,tier, color) {
+    const key=`${w}x${h}:${tier}:${color}`;
+    let m=trussModules.get(key); if(m)return m;
+    const u=w/2-TRUSS.margin,v=h/2-TRUSS.margin;
+    const ax=Math.ceil((u+v)*ISO_HW+3),ay=Math.ceil((u+v)*ISO_HH+tier+3);
+    const W=ax*2,H=ay+Math.ceil((u+v)*ISO_HH+3);
+    const back=trussCanvas(W,H),front=trussCanvas(W,H),core=trussCanvas(W,H);
+    let g=back.g;g.translate(ax,ay);g.beginPath();
+    trussFacePath(g,-u,-v,u,-v,tier);trussFacePath(g,-u,-v,-u,v,tier);
+    g.strokeStyle=color?TRUSS.back:'#9C9992';g.globalAlpha=.76;g.lineWidth=.75;g.stroke();
+    g=front.g;g.translate(ax,ay);g.beginPath();
+    trussFacePath(g,-u,v,u,v,tier);trussFacePath(g,u,-v,u,v,tier);
+    g.strokeStyle=color?TRUSS.front:'#777570';g.lineWidth=.9;g.stroke();
+    g=core.g;g.translate(ax,ay);g.beginPath();
+    trussMove(g,-u,-v,tier);trussLine(g,u,-v,tier);trussLine(g,u,v,tier);trussLine(g,-u,v,tier);g.closePath();
+    trussMove(g,-u,0,tier);trussLine(g,u,0,tier);
+    trussMove(g,0,-v,tier);trussLine(g,0,v,tier);
+    g.strokeStyle=color?TRUSS.wood:'#ACA59C';g.lineWidth=.8;g.stroke();
+    m={back:back.c,front:front.c,core:core.c,ax,ay,w:W,h:H,tier};
+    if(trussModules.size>=TRUSS.cacheLimit)trussModules.delete(trussModules.keys().next().value);
+    trussModules.set(key,m);return m;
+  }
+  function trussGeometry(cell,tx,ty,sz,cx,cy,isNight) {
+    let s=trussSites.get(cell);
+    if(s&&s.tx===tx&&s.ty===ty&&s.w===sz.w&&s.h===sz.h&&s.rot===cell.rot&&s.variant===cell.variant)return s;
+    // Offscreen measurement only. Never blit completed art before ghostStart.
+    const clean={...cell,construction:null,structureOnly:true};
+    const sp=getOrCreateBuildingSprite(tx,ty,clean,sz,isNight);
+    const o=gridToIso(tx,ty),u=sz.w/2-TRUSS.margin,v=sz.h/2-TRUSS.margin;
+    const roof=sp&&Number.isFinite(sp.buildTop)?o.y-sp.ay+sp.buildTop:cy-12;
+    const meta=BUILDINGS[cell.type]?.renderHeight;
+    const height=Number.isFinite(meta)&&meta>0?meta:Math.max(4,cy-(u+v)*ISO_HH-roof);
+    const tiers=Math.max(1,Math.round(height/TRUSS.tierHeight));
+    const tier=Math.max(.25,Math.floor(height/tiers*4)/4);
+    s={tx,ty,w:sz.w,h:sz.h,rot:cell.rot,variant:cell.variant,u,v,tiers,tier,roof,clean,sp,night:isNight,color:state.colorMode,hqMode:crimsonBuilding129(cell.type,cell.variant)&&tyMode110,ox:o.x,oy:o.y};
+    trussSites.set(cell,s);return s;
+  }
+  function trussGround(g,s,seed,color) {
+    const u=s.u,v=s.v;
+    g.beginPath();trussMove(g,-u,-v,0);trussLine(g,u,-v,0);trussLine(g,u,v,0);trussLine(g,-u,v,0);g.closePath();
+    g.fillStyle=color?TRUSS.ground:'#DDD8CF';g.fill();g.strokeStyle=color?TRUSS.outline:'#928B81';g.lineWidth=.55;g.stroke();
+    g.fillStyle=color?TRUSS.pit:'#BDB8AC';
+    for(let i=0;i<7;i++){const a=(bHash(seed,i+301)%1000)/1000,b=(bHash(seed,i+511)%1000)/1000;const x=(2*a-1)*u*.83,y=(2*b-1)*v*.83;g.fillRect((x-y)*ISO_HW,(x+y)*ISO_HH,1.3,.8);}
+  }
+  function trussCrane(g,s,h,time,isNight,color) {
+    // Mast at rear corner, jib stays above latest tier.
+    const x=(-s.u+s.v)*ISO_HW,y=(-s.u-s.v)*ISO_HH;
+    const z=y-h-10,L=Math.min(28,14+(s.w+s.h)*3);
+    g.strokeStyle=color?TRUSS.sage:'#93938A';g.lineWidth=1.45;
+    g.beginPath();g.moveTo(x-1.7,y);g.lineTo(x-1.7,z);g.lineTo(x+1.7,z);g.lineTo(x+1.7,y);g.moveTo(x-L*.25,z+1);g.lineTo(x+L,z+1);g.stroke();
+    g.lineWidth=.55;g.strokeStyle=TRUSS.outline;g.beginPath();g.moveTo(x-L*.25,z+1);g.lineTo(x,z-4);g.lineTo(x+L,z+1);g.moveTo(x,z-4);g.lineTo(x,z+5);g.stroke();
+    g.fillStyle=color?TRUSS.cabin:'#C7C1B4';g.fillRect(x-2,z+1,5,3.5);
+    const hook=x+L*.77+Math.sin(time*1.4)*1.3;
+    g.beginPath();g.moveTo(hook,z+1);g.lineTo(hook,z+8+Math.sin(time*2)*1.2);g.stroke();
+    if(isNight){g.fillStyle=TRUSS.coral;g.beginPath();g.arc(x,z-4,.9,0,Math.PI*2);g.fill();}
+    return z-4;
+  }
+  function drawConstructionSite(ctx,cx,cy,prog,seed,time,cell,tx,ty,sz,isNight) {
+    if(!cell||!Number.isFinite(tx)||!Number.isFinite(ty))return;
+    sz=sz||getBuildingFootprint(cell.type,cell.variant,cell.rot||0);
+    const p=trussClamp(prog),s=trussGeometry(cell,tx,ty,sz,cx,cy,isNight);
+    const m=trussModule(s.w,s.h,s.tier,state.colorMode),baseAlpha=ctx.globalAlpha;
+    const hand=trussEase((p-TRUSS.handover)/(1-TRUSS.handover));
+    const grow=trussClamp((p-TRUSS.foundationEnd)/(TRUSS.ghostStart-TRUSS.foundationEnd));
+    const n=p<TRUSS.ghostStart?Math.min(s.tiers,1+Math.floor(grow*(s.tiers-1))):Math.max(0,Math.ceil(s.tiers*(1-hand)));
+    let top=-(s.u+s.v)*ISO_HH-n*s.tier;
+    ctx.save();try {
+      const shift=curbOffset227(cell,tx,ty);
+      ctx.translate(cx+(shift.dx-shift.dy)*ISO_HW,cy+(shift.dx+shift.dy)*ISO_HH);ctx.lineJoin='round';ctx.lineCap='round';
+      ctx.globalAlpha=baseAlpha*(1-hand);
+      if(cell.type!==HILTON232&&cell.type!==MELINH234)trussGround(ctx,s,seed,state.colorMode);
+      // Whole modules only: rear and open floor beams first.
+      for(let k=0;k<n;k++){
+        const y=-m.ay-k*s.tier;
+        ctx.drawImage(tyMode110?tyTintSprite111(m.back,'gray'):m.back,-m.ax,y,m.w,m.h);ctx.drawImage(tyMode110?tyTintSprite111(m.core,'gray'):m.core,-m.ax,y,m.w,m.h);
+      }
+      // Completed sprite NEVER appears before 70%; no clipping/source rectangles.
+      if(p>=TRUSS.ghostStart){
+        if(s.night!==isNight||s.color!==state.colorMode||s.hqMode!==(crimsonBuilding129(cell.type,cell.variant)&&tyMode110)){s.sp=getOrCreateBuildingSprite(tx,ty,s.clean,sz,isNight);s.night=isNight;s.color=state.colorMode;s.hqMode=crimsonBuilding129(cell.type,cell.variant)&&tyMode110;}
+        const sp=s.sp;
+        if(sp){ctx.globalAlpha=baseAlpha*(p<TRUSS.handover?.25+.30*trussEase((p-TRUSS.ghostStart)/(TRUSS.handover-TRUSS.ghostStart)):1);
+          ctx.drawImage(noirBuildingImage129(sp,cell),s.ox-sp.ax-cx,s.oy-sp.ay-cy,sp.w,sp.h);
+          top=Math.min(top,s.oy-sp.ay+sp.buildTop-cy);
+        }
+      }
+      ctx.globalAlpha=baseAlpha*(1-hand);
+      for(let k=0;k<n;k++)ctx.drawImage(tyMode110?tyTintSprite111(m.front,'gray'):m.front,-m.ax,-m.ay-k*s.tier,m.w,m.h);
+      ctx.globalAlpha=baseAlpha;
+      if(TRUSS.crane&&p<TRUSS.handover)top=Math.min(top,trussCrane(ctx,s,n*s.tier,time,isNight,state.colorMode));
+      const w=Math.min(36,23+Math.sqrt(s.w*s.h)*3),y=top-9;
+      ctx.beginPath();ctx.roundRect(-w/2,y,w,3.8,1.9);ctx.fillStyle='#FFF9EF';ctx.fill();ctx.strokeStyle=TRUSS.outline;ctx.lineWidth=.55;ctx.stroke();
+      if(p>0){ctx.beginPath();ctx.roundRect(-w/2+.65,y+.65,Math.max(.15,(w-1.3)*p),2.5,1.1);ctx.fillStyle='#A3C39A';ctx.fill();}
+    }finally{ctx.restore();}
+  }
+
+
+

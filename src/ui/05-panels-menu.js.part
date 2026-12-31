@@ -1,0 +1,925 @@
+  function setUndergroundView(on) {
+    if(on)lanes237.clearPicker252();
+    state.undergroundView = !!on;
+    const inspUg = document.getElementById('insp-grid-btn');
+    if (inspUg) inspUg.classList.toggle('active', state.undergroundView);
+  }
+
+  function closeInspector(keepUnderground = false) {
+    closeBank146();
+    setInspectorTools87(false);
+    setInspectorDeep80(false);
+    inspectorDeepOrigin80 = null;
+    state.selectedTile = null;
+    document.getElementById('inspector').classList.remove('show','ty-manip113');
+    document.getElementById('insp-manip136').hidden=true;
+    document.getElementById('ty-close113').hidden=true;
+    document.getElementById('public-hint113').hidden=true;
+    if (!keepUnderground && state.undergroundView) {
+      setUndergroundView(false);
+    }
+  }
+
+  document.getElementById('insp-close').addEventListener('click', () => closeInspector(false));
+  document.getElementById('insp-manip136').addEventListener('click',()=>{const o=selected81();if(tyMode110&&o&&utility69(o.cell.type)){ensureAudio();openTyManip113(o);}});
+  document.getElementById('insp-asset131').addEventListener('click',()=>{const o=selected81();if(tyMode110&&o)tyShowAsset110(o.x,o.y);});
+  document.getElementById('insp-grid-btn').addEventListener('click', () => {
+    ensureAudio(); playSfx('click');
+    setUndergroundView(!state.undergroundView);
+    toast(state.lang === 'vi' ? (state.undergroundView ? 'Đã bật lưới điện nước ngầm' : 'Đã về góc nhìn mặt đất') : (state.undergroundView ? 'Power & Water Grid ON' : 'Surface View ON'));
+  });
+  function rotateBuildingInPlace(tx, ty) {
+    const orig = getOrigin(tx, ty);
+    if (!orig) return false;
+    const { x: ox, y: oy, cell } = orig;
+    if (isRoadType(cell.type)) return false;
+    if(nativeYawTypes.has(cell.type)){
+      const p=cell.pose||{angle:0,...curbOffset227(cell,ox,oy)};
+      const pose={...p,angle:(p.angle+15)%360};
+      const fit=buildingFit(ox,oy,cell.w||1,cell.h||1,cell.type,cell.rot||0,pose,orig);
+      if(!fit.ok){toast(placementReason223(fit.reason));return false;}
+      pushUndoSnapshot();Object.assign(cell,poseFields(pose));
+      trussSites.delete(cell);invalidateRoadMaskCache();roadYardDirty=true;shadowCityRevision39++;saveGame();return true;
+    }
+    const oldRot = normalizeRot(cell.rot || 0);
+    const newRot = (oldRot + 1) % 4;
+    const oldSz = (cell.w && cell.h) ? { w: cell.w, h: cell.h } : getBuildingFootprint(cell.type, cell.type === 'power_plant' ? null : cell.variant, oldRot);
+    const newSz = {w:oldSz.h,h:oldSz.w};
+    if (newSz.w !== oldSz.w || newSz.h !== oldSz.h) {
+      const chk = canPlaceFootprint(ox, oy, newSz.w, newSz.h, cell.type, { x: ox, y: oy });
+      if (!chk.ok) {
+        toast(state.lang === 'vi'
+          ? `Không đủ chỗ để xoay sang ${newSz.w}×${newSz.h}!`
+          : `Not enough space to rotate to ${newSz.w}×${newSz.h}!`);
+        return false;
+      }
+    }
+    const keepSeed = (typeof cell.seed === 'number') ? cell.seed : (((ox * 73856093) ^ (oy * 19349663)) >>> 0);
+    // A compact building may fit in one orientation but not another.
+    let curbFit226=null;
+    if(curbCompact232(cell.type)||cell.curbMove226||cell.curbDiag226?.length){
+      curbFit226=curbCompact232(cell.type)?canPlaceFootprint(ox,oy,newSz.w,newSz.h,cell.type,{x:ox,y:oy},newRot):moveRoadFit226(ox,oy,newSz.w,newSz.h,cell.type,newRot);
+      if(!curbFit226.ok){toast(placementReason223(curbFit226.reason));return false;}
+    }
+    const updated = { ...cell, rot: newRot, seed: keepSeed, w: newSz.w, h: newSz.h,
+      ...(curbFit226?{curbMove226:curbFit226.curb,curbDiag226:curbFit226.diagKeys,curbDX227:curbFit226.dx||0,curbDY227:curbFit226.dy||0,curbSnap233:1}:{}),visualOffsetX:0,visualOffsetY:0 };
+    if(cell.pose&&!nativeYawTypes.has(cell.type)){
+      const pose={...cell.pose,angle:0};
+      const fit=buildingFit(ox,oy,newSz.w,newSz.h,cell.type,newRot,pose,orig);
+      if(!fit.ok){toast(placementReason223(fit.reason));return false;}
+      Object.assign(updated,poseFields(pose));
+    }
+    pushUndoSnapshot();
+    clearFootprint(ox, oy, oldSz.w, oldSz.h);
+    writeFootprint(ox, oy, newSz.w, newSz.h, updated);
+    playSfx('click');
+    recalcCity();
+    saveGame();
+    return true;
+  }
+
+  function rotateActiveTarget() {
+    if(turnDraft())return;
+    if(movingTree165())return;
+    if (state.tool === 'move' && state.movingFrom && !isRoadType(state.movingFrom.type)) {
+      const nextRot = (normalizeRot(state.movingFrom.rot || 0) + 1) % 4;
+      const nextSz = (state.movingFrom.w && state.movingFrom.h)
+        ? { w: state.movingFrom.h, h: state.movingFrom.w }
+        : getBuildingFootprint(state.movingFrom.type, state.movingFrom.variant ?? null, nextRot);
+      state.movingFrom.rot = nextRot;
+      state.movingFrom.w = nextSz.w;
+      state.movingFrom.h = nextSz.h;
+      const nm = bName(state.movingFrom.type);
+      if (state.pendingTile && state.pendingTile.tool === 'move') {
+        const chk = canPlaceFootprint(state.pendingTile.tx, state.pendingTile.ty, nextSz.w, nextSz.h, state.movingFrom.type, { x: state.movingFrom.tx, y: state.movingFrom.ty });
+        if (!chk.ok) toast(state.lang === 'vi' ? `Xoay ${nextSz.w}×${nextSz.h} bị vướng ở ô này!` : `Rotated ${nextSz.w}×${nextSz.h} does not fit here!`);
+        updateModeBanner(state.lang === 'vi' ? `Chuyển ${nm} (${nextSz.w}×${nextSz.h}) tới đây?` : `Move ${nm} (${nextSz.w}×${nextSz.h}) here?`, true);
+        syncConfirmBtnState(state.pendingTile.tx,state.pendingTile.ty,'move',nextRot);
+      } else {
+        updateModeBanner(state.lang === 'vi' ? `Chuyển ${nm} (${nextSz.w}×${nextSz.h}): chạm ô trống` : `Moving ${nm} (${nextSz.w}×${nextSz.h}): tap empty tile`, false);
+      }
+      playSfx('click');
+      return;
+    }
+    if (state.pendingTile && isStreetFixture(state.pendingTile.tool)) {
+      const edges = (getPlacementSlots(state.pendingTile.tool).byTile.get(state.pendingTile.ty*MAP_SIZE+state.pendingTile.tx)||[]).filter(a=>!a.occupied);
+      if (edges.length > 1) {
+        const curAnc = selectSlot186(state.pendingTile.tx,state.pendingTile.ty,state.pendingTile.tool,state.pendingFixtureSide,state.lastTapWorld);
+        const curIdx = edges.findIndex(e => curAnc && e.side === curAnc.side);
+        state.pendingFixtureSide = edges[(curIdx + 1) % edges.length].side;
+        playSfx('click');
+      } else {
+        toast(state.lang === 'vi' ? 'Ô này chỉ có 1 mép vỉa hè!' : 'Only 1 curb side here!');
+      }
+      return;
+    }
+    if (state.pendingTile && BUILDINGS[state.pendingTile.tool] && !isRoadType(state.pendingTile.tool)) {
+      state.pendingRot = (normalizeRot(state.pendingRot || 0) + 1) % 4;
+      state.pendingRotManual = true;
+      if (state.pendingBuild && state.pendingBuild.type === state.pendingTile.tool) state.pendingBuild.rot = state.pendingRot;
+      if (state.pendingTile.previewState) state.pendingTile.previewState.rot = state.pendingRot;
+      if (state.previewState) state.previewState.rot = state.pendingRot;
+      const _tTool = state.pendingTile.tool;
+      const _tDef = BUILDINGS[_tTool];
+      const _tName = (state.lang === 'vi' && I18N.vi.bnames[_tTool]) || (_tDef && _tDef.name) || _tTool;
+      const _tCost = (_tDef && _tDef.cost) ?? 0;
+      const _rs69=(utility69(_tTool)||_tTool==='park'||_tTool==='tile_house'||_tTool===NOIR_BANK144.id)?getBuildingFootprint(_tTool,state.pendingTile.previewState?.variant??0,state.pendingRot):null;
+      const _rLabel = state.lang === 'vi'
+        ? `Xây ${_tName} (${_rs69?`${_rs69.w}×${_rs69.h} · `:''}$${_tCost}) [Góc ${state.pendingRot + 1}/4]`
+        : `Build ${_tName} (${_rs69?`${_rs69.w}×${_rs69.h} · `:''}$${_tCost}) [Angle ${state.pendingRot + 1}/4]`;
+      updateModeBanner(_rLabel, true);
+      const _rVar = state.pendingTile.previewState?.variant ?? (state.pendingBuild?.type === state.pendingTile.tool ? state.pendingBuild.variant : null);
+      const sz = getBuildingFootprint(state.pendingTile.tool, _rVar, state.pendingRot);
+      const chk = canPlaceFootprint(state.pendingTile.tx, state.pendingTile.ty, sz.w, sz.h, state.pendingTile.tool);
+      const _cBtn = document.getElementById('btn-confirm-pending');
+      if (_cBtn) {
+        _cBtn.disabled = !chk.ok;
+        _cBtn.style.opacity = chk.ok ? '' : '0.38';
+        _cBtn.style.pointerEvents = chk.ok ? '' : 'none';
+      }
+      if (!chk.ok) toast(state.lang === 'vi' ? `Xoay ${sz.w}×${sz.h} bị vướng ở ô này!` : `Rotated ${sz.w}×${sz.h} does not fit here!`);
+      playSfx('click');
+      return;
+    }
+    if (state.selectedTile) {
+      rotateBuildingInPlace(state.selectedTile.tx, state.selectedTile.ty);
+    }
+  }
+
+  document.getElementById('insp-rotate').addEventListener('click', () => {
+    if (state.selectedTile) rotateBuildingInPlace(state.selectedTile.tx, state.selectedTile.ty);
+  });
+  // v103: replaced by 2-column #erase-modal
+  document.getElementById('btn-rotate-pending').addEventListener('click', (e) => {
+    e.stopPropagation();
+    rotateActiveTarget();
+  });
+  document.getElementById('insp-move').addEventListener('click', () => {
+    setInspectorTools87(false);
+    if (state.selectedTile) startMove(state.selectedTile.tx, state.selectedTile.ty);
+  });
+  document.getElementById('insp-demolish').addEventListener('click', () => {
+    setInspectorTools87(false);
+    if (state.selectedTile) demolishAt(state.selectedTile.tx, state.selectedTile.ty);
+  });
+  document.getElementById('btn-confirm-pending').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (zoneState.active) { confirmZonePlan(); return; }
+    if (state.tool === 'erase') { confirmPendingErase(); return; }
+    confirmPendingTile();
+  });
+  document.getElementById('btn-cancel-pending').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (zoneState.active) { exitZoneMode(); return; }
+    if (state.tool === 'erase') {
+      if (pendingEraseTiles.length > 0) { clearPendingErase(); return; }
+      updateModeBanner(null, false);
+      setTool('select');
+      return;
+    }
+    cancelPendingTile();
+  });
+  document.getElementById('btn-cancel-mode').addEventListener('click', () => {
+    state.movingFrom = null;
+    cancelPendingTile(true);
+    updateModeBanner(null, false);
+    setTool('select');
+  });
+
+
+
+
+  document.getElementById('btn-zoom-in').addEventListener('click', () => {
+    state.cam.zoom = Math.min(2.2, state.cam.zoom * 1.2);
+  });
+  document.getElementById('btn-zoom-out').addEventListener('click', () => {
+    state.cam.zoom = Math.max(0.45, state.cam.zoom / 1.2);
+  });
+  document.getElementById('btn-center').addEventListener('click', () => {
+    state.cam.x = 0;
+    state.cam.y = (MAP_SIZE - 1) * ISO_HH;
+    state.cam.zoom = vw < 560 ? 0.78 : 1.05;
+  });
+  document.getElementById('btn-expand').addEventListener('click', () => {
+    ensureAudio();
+    tryExpand();
+  });
+
+  /* MODAL TABS */
+  let activeTab = 'stats';
+  function openModal(tab = 'stats') {
+    activeTab = tab;
+    document.getElementById('modal-backdrop').classList.add('show');
+    renderModal();
+  }
+  function closeModal() {
+    document.getElementById('modal-backdrop').classList.remove('show');
+  }
+  function renderModal() {
+    document.querySelectorAll('.modal-tab').forEach(tb => {
+      tb.classList.toggle('active', tb.dataset.tab === activeTab);
+    });
+    const body = document.getElementById('modal-body');
+    const m = state.metrics;
+
+    if (activeTab === 'stats') {
+      const b = getActiveBounds();
+      body.innerHTML = `
+        <div class="stat-grid">
+          <div class="stat-card"><div class="lbl">Budget</div><div class="val">$${Math.floor(state.money)}</div></div>
+          <div class="stat-card"><div class="lbl">Net / Day</div><div class="val">${m.net >= 0 ? '+$' : '-$'}${Math.abs(m.net)}</div></div>
+          <div class="stat-card"><div class="lbl">Population</div><div class="val">${state.pop} / ${m.popCap}</div></div>
+          <div class="stat-card"><div class="lbl">Jobs</div><div class="val">${m.jobs}</div></div>
+          <div class="stat-card"><div class="lbl">Grid Size</div><div class="val">${b.size}×${b.size}</div></div>
+          <div class="stat-card"><div class="lbl">Peak Pop</div><div class="val">${state.stats.peakPop}</div></div>
+        </div>
+        <div class="bar-row"><div class="top"><span>Happiness</span><span>${m.happiness}%</span></div><div class="bar-track"><div class="bar-fill" style="width:${m.happiness}%"></div></div></div>
+        <div class="bar-row"><div class="top"><span>Pollution</span><span>${m.pollution}%</span></div><div class="bar-track"><div class="bar-fill" style="width:${m.pollution}%"></div></div></div>
+        <div class="bar-row"><div class="top"><span>Traffic Congestion</span><span>${m.traffic}%</span></div><div class="bar-track"><div class="bar-fill" style="width:${m.traffic}%"></div></div></div>
+        <div class="bar-row"><div class="top"><span>Education Bonus</span><span>${m.education}%</span></div><div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, m.education)}%"></div></div></div>
+        <div class="bar-row"><div class="top"><span>Healthcare Bonus</span><span>${m.health}%</span></div><div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, m.health)}%"></div></div></div>
+        <div style="font-size:11px;color:#4a4a44;margin-top:8px;">Income: +$${m.income}/day • Maintenance: -$${m.maint}/day • Power: ${m.infinitePower69?'∞':m.powerSup}/${m.powerDem} • Water: ${m.infiniteWater69?'∞':m.waterSup}/${m.waterDem}</div>
+      `;
+    } else if (activeTab === 'goals') {
+      const done = state.achievements.length;
+      body.innerHTML = `<div style="font-weight:800;margin-bottom:8px;">Completed ${done} / ${ACHIEVEMENTS.length}</div>` +
+        ACHIEVEMENTS.map(a => {
+          const isDone = state.achievements.includes(a.id);
+          return `<div class="ach-item ${isDone ? 'done' : 'locked'}">
+            <div class="ach-check">${isDone ? '✓' : ''}</div>
+            <div><div class="ach-title">${a.title}</div><div class="ach-desc">${a.desc}</div></div>
+          </div>`;
+        }).join('');
+    } else {
+      const nextEx = EXPAND_STEPS[state.expandIdx + 1];
+      body.innerHTML = `
+        <div class="menu-row">
+          <div><b>Save City</b><div style="font-size:11px;color:#4a4a44">Auto-saves every 15s to browser storage.</div></div>
+          <button class="hud-btn" id="m-save">Save</button>
+        </div>
+        <div class="menu-row">
+          <div><b>Expand Borders</b><div style="font-size:11px;color:#4a4a44">${nextEx ? `Next: ${nextEx.size}×${nextEx.size} ($${nextEx.cost}, ${nextEx.pop} Pop)` : 'Maximum size unlocked!'}</div></div>
+          <button class="hud-btn" id="m-expand" ${nextEx ? '' : 'disabled'}>Expand</button>
+        </div>
+        <div class="menu-row">
+          <div><b>Day / Night Skip</b><div style="font-size:11px;color:#4a4a44">Jump between sunny noon and cozy midnight.</div></div>
+          <button class="hud-btn" id="m-time">${state.timeOfDay > 6 && state.timeOfDay < 18 ? 'Night' : 'Day'}</button>
+        </div>
+        <div class="menu-row">
+          <div><b>New City</b><div style="font-size:11px;color:#4a4a44">Erase notebook & start fresh with $950.</div></div>
+          <button class="hud-btn" id="m-reset">Reset</button>
+        </div>
+      `;
+      document.getElementById('m-save')?.addEventListener('click', () => { if(saveGame())toast('City saved!'); });
+      document.getElementById('m-expand')?.addEventListener('click', () => { tryExpand(); renderModal(); });
+      document.getElementById('m-time')?.addEventListener('click', () => {
+        const stages = [6.4, 12, 17.5, 22];
+      state.timeOfDay = stages.find(t => t > state.timeOfDay + 0.35) ?? stages[0];
+        renderModal();
+      });
+      document.getElementById('m-reset')?.addEventListener('click', () => {
+        if(!confirm('Xóa thành phố hiện tại và tạo map mới?')||!resetCity505())return;
+        if(!isMountainWorld379)install466(null);state = createInitialState();roadSteps250=[];undoStack.length=redoStack.length=0;lanes237.reset();updateUndoRedoUI();
+        citizens = []; vehicles = []; particles = []; popups = [];
+        recalcCity();
+        buildToolbar();
+        closeModal();
+        toast('Started a fresh notebook page!');
+      });
+    }
+  }
+
+  document.querySelectorAll('.modal-tab').forEach(tb => {
+    tb.addEventListener('click', () => { activeTab = tb.dataset.tab; renderModal(); });
+  });
+
+
+  let drawerOpen = false;
+  let drawerViewCat = null; // null = category grid, string = building list for category
+  let roadSubFolder = false;
+  let schoolSubFolder = false;
+  let hospitalSubFolder = false;
+  let policeSubFolder = false;
+  let fireSubFolder = false;
+  let wasteSubFolder = false;
+  let waterSubFolder = false;
+  let pack196=null,section196=null;
+  let sportsSubFolder = null; // null | 'root' ('Thể thao') | 'football' | 'badminton' | 'pickleball'
+  let parkSubFolder = false; // false | true ('Công viên': 5 món)
+
+
+  let menuScrollLeft=0;
+  function syncFixturePill(){
+    let p=document.getElementById('fixture-pill');
+    if(!p){p=document.createElement('div');p.id='fixture-pill';p.style.cssText='position:fixed;left:50%;top:115px;transform:translateX(-50%);z-index:90;display:none;gap:6px;align-items:center;padding:6px 8px;background:#FFF5E5;border:1px solid #B6A18D;border-radius:18px;font:12px sans-serif;color:#59483B;white-space:nowrap;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x;max-width:min(90vw,720px);scrollbar-width:none';document.body.appendChild(p);}
+    if(!isStreetFixture(state.tool)){p.style.display='none';return;}
+    const id=state.tool,all=fixtureIds185;p.style.display='flex';p.replaceChildren();
+    const label=document.createElement('span');label.textContent=group186(id)+' · '+bName(id)+' · $'+BUILDINGS[id].cost;label.style.cssText='background:#A8CDB5;border:1px solid #658A72;border-radius:12px;padding:6px;font-weight:700;color:#304B3B';label.setAttribute('aria-current','true');p.appendChild(label);
+    for(const other of all){if(other===id)continue;const b=document.createElement('button');b.textContent=bName(other)+' · $'+BUILDINGS[other].cost;b.style.cssText='border:1px solid #C8B5A0;background:#FFF9EE;border-radius:12px;padding:5px;color:#59483B';b.onclick=()=>setTool(other);p.appendChild(b);}
+    const done=document.createElement('button');done.textContent='✕ Xong';done.style.cssText='border:1px solid #C8B5A0;background:#FFF9EE;border-radius:12px;padding:5px;color:#59483B';done.onclick=()=>setTool('select');p.prepend(done);
+    for(const el of p.children)el.style.flex='0 0 auto';
+    done.style.position='sticky';done.style.left='0';p.scrollLeft=0;
+  }
+  let noirBankIconReady144=false;
+  function openNoirBank144(){
+    drawerOpen=true;
+    const panel=document.getElementById('noir-bank-drawer144'), b=document.getElementById('noir-build143');
+    document.getElementById('build-drawer').classList.remove('open');
+    document.body.classList.remove('drawer-open');
+    document.getElementById('overlay-menu')?.classList.remove('open');
+    document.getElementById('globe-menu')?.classList.remove('open');
+    if(!noirBankIconReady144){
+      const cv=document.getElementById('noir-bank-icon144'),g=cv.getContext('2d'),m=bankMeta145(1);
+      const sp=bankSprite145({type:NOIR_BANK144.id,w:m.w,h:m.h,variant:1,rot:0},{w:m.w,h:m.h});
+      const scale=Math.min(104/sp.w,84/sp.h);g.drawImage(sp.canvas,(cv.width-sp.w*scale)/2,(cv.height-sp.h*scale)/2,sp.w*scale,sp.h*scale);
+      document.getElementById('noir-bank-name144').textContent=NOIR_BANK144.name;
+      document.getElementById('noir-bank-cost144').textContent='$'+NOIR_BANK144.cost+' · 5 mẫu';noirBankIconReady144=true;
+    }
+    panel.hidden=false;b.classList.add('active');b.setAttribute('aria-expanded','true');
+  }
+  function openDrawer(catId = null) {
+    if(tyMode110){openNoirBank144();return;}
+    drawerOpen = true;
+    if(catId!==null)drawerViewCat = catId;
+    document.getElementById('overlay-menu')?.classList.remove('open');
+    document.getElementById('globe-menu')?.classList.remove('open');
+    document.getElementById('build-drawer').classList.add('open');
+    document.body.classList.add('drawer-open');
+    document.getElementById('strip-build').classList.add('active');
+    if(tyMode110){const b=document.getElementById('noir-build143');b.classList.add('active');b.setAttribute('aria-expanded','true');}
+    renderDrawer();
+    if(drawerViewCat==='roads'&&roadSubFolder)document.getElementById('drawer-grid').scrollLeft=menuScrollLeft;
+  }
+  function closeDrawer() {
+    document.getElementById('noir-bank-drawer144').hidden=true;
+    if(!tyMode110&&drawerViewCat==='roads'&&roadSubFolder)menuScrollLeft=document.getElementById('drawer-grid').scrollLeft;
+    drawerOpen = false;
+    document.getElementById('build-drawer').classList.remove('open');
+    document.body.classList.remove('drawer-open');
+    document.getElementById('strip-build').classList.remove('active');
+    const b143=document.getElementById('noir-build143');b143.classList.remove('active');b143.setAttribute('aria-expanded','false');
+  }
+
+  function catSvg(id) {
+    const m = {
+      roads: toolSvg('road'), res: toolSvg('house'), com: toolSvg('commercial'),
+      ind: toolSvg('factory'), util: toolSvg('power_plant'), service: toolSvg('hospital'), special: toolSvg('park')
+    };
+    return m[id] || toolSvg('house');
+  }
+
+  const INK = '#4A3F35';
+  const SVG_OPEN = `<svg viewBox="0 0 24 24" fill="none" stroke="${INK}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">`;
+
+  const HAND_SVGS = {
+    metro_rail: `${SVG_OPEN}<path d="M10 12h4v9h-4z" fill="#bcc8cd"/><path d="m2 13 13-10 7 4-13 10-7-4z" fill="#87bec0"/><path d="m4 12 12-9m-8 12 12-9M7 9l5 3m-1-6 5 3M7 21h10"/></svg>`,
+    metro_station: `${SVG_OPEN}<path d="M3 13V9a9 7 0 0 1 18 0v4Z" fill="#8ecaca"/><path d="M2 13h20M10 14h4v7h-4zM2 21l6-7m8 0 6 7" fill="#c8d3d3"/><path d="M9 11V6l3 3 3-3v5"/></svg>`,
+    lock: `${SVG_OPEN}<rect x="5" y="10.5" width="14" height="10" rx="3" fill="#F8E2B8"/><path d="M8.5 10.5V7.8a3.5 3.5 0 0 1 7 0v2.7"/><circle cx="12" cy="15.5" r="1.4" fill="${INK}"/></svg>`,
+    road: `${SVG_OPEN}<path d="M4.5 20L7.5 4h9l3 16Z" fill="#B8AFA4" stroke="none"/><path d="M4.5 20L7.5 4M19.5 20L16.5 4" stroke="#FAF6F0" stroke-width="1.8"/><path d="M4.5 20L7.5 4M19.5 20L16.5 4" stroke="#EBA5A5" stroke-width="1.8" stroke-dasharray="3 3"/><path d="M12 6.5v2.8M12 11.8v2.8M12 17v1.8" stroke="#FAF6F0" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+    dirt_road: `${SVG_OPEN}<path d="M6.5 20L9.5 4h5l3 16Z" fill="#E3D2B6" stroke="#B59B78" stroke-width="1.0"/><circle cx="10.8" cy="8.5" r="0.9" fill="#B59B78" stroke="none"/><circle cx="13.5" cy="13.5" r="0.95" fill="#B59B78" stroke="none"/><circle cx="10.5" cy="17" r="0.8" fill="#B59B78" stroke="none"/></svg>`,
+    alley: `${SVG_OPEN}<path d="M7.5 20L10 4h4l2.5 16Z" fill="#C8C6BE" stroke="#8C867E" stroke-width="1.0"/><path d="M9.4 9h5.2M8.7 13.5h6.6M8.1 17.5h7.8" stroke="rgba(90,82,72,0.5)" stroke-width="0.9" stroke-linecap="round"/></svg>`,
+    narrow_asphalt: `${SVG_OPEN}<path d="M7.5 20L10 4h4l2.5 16Z" fill="#B2AAA0" stroke="none"/><path d="M7.5 20L10 4M16.5 20L14 4" stroke="#FAF6F0" stroke-width="1.5"/><path d="M7.5 20L10 4M16.5 20L14 4" stroke="#EBA5A5" stroke-width="1.5" stroke-dasharray="2.8 2.8"/></svg>`,
+    avenue: `${SVG_OPEN}<path d="M5 20L9 4h6l4 16Z" fill="#C4B9AA"/><path d="M12 5v14" stroke="#FFF9F0" stroke-width="1.5" stroke-dasharray="2.5 2.5"/><path d="M3.5 15c1.5-2 2.5-2 2.5 0M18 15c1.5-2 2.5-2 2.5 0" stroke="#7FA86D"/></svg>`,
+    highway: `${SVG_OPEN}<path d="M4 19L8 5h8l4 14Z" fill="#B8AEA0"/><path d="M12 6v12" stroke="#F8E6A4" stroke-width="1.6" stroke-dasharray="2.5 2.5"/><rect x="7" y="12" width="3" height="2" rx="0.6" fill="#F2BFC4"/></svg>`,
+    bridge: `${SVG_OPEN}<path d="M3 13h18v3H3Z" fill="#E8D8C2"/><path d="M5 16v3M19 16v3M5 13c3-6 11-6 14 0" fill="none"/><path d="M3 19c3 1 5-1 8 0s5 1 10 0" stroke="#7FB8D4" stroke-width="1.6"/></svg>`,
+    crosswalk: `${SVG_OPEN}<rect x="4" y="6" width="16" height="12" rx="2" fill="#CFC6B8"/><path d="M7 9v6M10.3 9v6M13.6 9v6M17 9v6" stroke="#FFF9F0" stroke-width="1.8"/></svg>`,
+    student_motel: `${SVG_OPEN}<rect x="2.5" y="9.5" width="19" height="10" rx="0.8" fill="#F6EBC4"/><polygon points="1.8,9.8 22.2,9.8 20.8,5.8 3.2,5.8" fill="#8DBFB3"/><rect x="4.5" y="13.2" width="3.6" height="6.3" fill="#89B0C4" stroke-width="0.7"/><rect x="10.2" y="13.2" width="3.6" height="6.3" fill="#8CA893" stroke-width="0.7"/><rect x="15.9" y="13.2" width="3.6" height="6.3" fill="#89B0C4" stroke-width="0.7"/><rect x="4.8" y="11" width="3" height="1.3" fill="#DCE6E8" stroke-width="0.5"/><rect x="10.5" y="11" width="3" height="1.3" fill="#DCE6E8" stroke-width="0.5"/><rect x="16.2" y="11" width="3" height="1.3" fill="#DCE6E8" stroke-width="0.5"/></svg>`,
+    chung_cu: `${SVG_OPEN}<rect x="5" y="3.8" width="14" height="16.4" rx="1" fill="#F4F0E7"/><rect x="10.6" y="4" width="2.2" height="16" fill="#7F97A6" stroke="none"/><rect x="6.6" y="5.8" width="2.8" height="2" fill="#C9DCE5" stroke-width="0.55"/><rect x="14.2" y="5.8" width="3" height="2" fill="#C9DCE5" stroke-width="0.55"/><rect x="6.6" y="9.2" width="2.8" height="2" fill="#E8B8B0" stroke-width="0.55"/><rect x="14.2" y="9.2" width="3" height="2" fill="#C9DCE5" stroke-width="0.55"/><rect x="6.6" y="12.6" width="2.8" height="2" fill="#C9DCE5" stroke-width="0.55"/><rect x="14.2" y="12.6" width="3" height="2" fill="#F0E0A8" stroke-width="0.55"/><rect x="9.6" y="16.6" width="4.8" height="3.6" fill="#8CA5B3" stroke-width="0.65"/><rect x="7.5" y="2.0" width="4.5" height="2" rx="0.4" fill="#7F97A6"/></svg>`,
+    old_ktt: `${SVG_OPEN}<rect x="3" y="6.5" width="18" height="13" rx="1" fill="#F5E7B8"/><path d="M3 10.8h18M3 15.1h18" stroke="#CBB582" stroke-width="1"/><rect x="5" y="8" width="3" height="1.8" fill="#DCE6E8" stroke-width="0.7"/><rect x="10.5" y="8" width="3" height="1.8" fill="#DCE6E8" stroke-width="0.7"/><rect x="15.8" y="7.8" width="3.6" height="2.4" rx="0.4" fill="#C6D6CC" stroke-width="0.8"/><rect x="5" y="12.2" width="3" height="1.8" fill="#DCE6E8" stroke-width="0.7"/><rect x="10.5" y="12.2" width="3" height="1.8" fill="#DCE6E8" stroke-width="0.7"/><rect x="16" y="12.2" width="3" height="1.8" fill="#DCE6E8" stroke-width="0.7"/><rect x="10" y="16.2" width="4" height="3.3" fill="#8C674E" stroke-width="0.7"/><rect x="15.5" y="3.8" width="3.5" height="2.7" rx="0.6" fill="#BCCBD1" stroke-width="0.8"/></svg>`,
+    tile_house: `${SVG_OPEN}<path d="M2.5 12.2L12 5.2l9.5 7Z" fill="#D4816C"/><path d="M5.2 12v7.2h13.6V12Z" fill="#F7EFE0"/><rect x="10.2" y="14" width="3.6" height="5.2" rx="0.5" fill="#9A6F52"/><rect x="6.6" y="14.2" width="2.5" height="2.4" rx="0.4" fill="#CFE3EC"/><rect x="14.9" y="14.2" width="2.5" height="2.4" rx="0.4" fill="#CFE3EC"/><path d="M2.5 12.2L12 5.2l9.5 7" fill="none" stroke="#5A4A3F" stroke-width="1.4"/></svg>`,
+    house: `${SVG_OPEN}<rect x="7" y="4" width="10" height="16" rx="1" fill="#F6E9C8"/><path d="M7 8.5h10M7 13h10" stroke="#D9C6A3" stroke-width="1"/><rect x="9" y="5.3" width="6" height="2.2" rx="0.4" fill="#BFE0ED" stroke-width="0.9"/><rect x="9" y="9.8" width="6" height="2.2" rx="0.4" fill="#BFE0ED" stroke-width="0.9"/><rect x="9.2" y="14.8" width="5.6" height="5.2" rx="0.4" fill="#C7CED3" stroke-width="0.9"/></svg>`,
+    cottage: `${SVG_OPEN}<path d="M3.5 12L12 5.5l8.5 6.5" fill="#B9D8B0"/><path d="M6 11.5V19.5h12V11.5Z" fill="#FAF0DC"/><rect x="10.2" y="14.5" width="3.6" height="5" rx="0.8" fill="#C9A282"/></svg>`,
+    bungalow: `${SVG_OPEN}<path d="M3 13L12 6.5l9 6.5Z" fill="#EFC3A4"/><rect x="5" y="12.5" width="14" height="7" rx="1" fill="#F7F1E5"/><rect x="7.5" y="14.5" width="3" height="2.5" fill="#FBE59E"/><rect x="13" y="14.5" width="3.2" height="5" fill="#CFA684"/></svg>`,
+    duplex: `${SVG_OPEN}<path d="M3 10.5L12 4.5l9 6Z" fill="#B8D2E8"/><rect x="4.5" y="10.5" width="15" height="9" fill="#F8F3EA"/><path d="M12 10.5v9"/><rect x="6.5" y="13" width="3" height="2.4" fill="#FBE59E"/><rect x="14.5" y="13" width="3" height="2.4" fill="#FBE59E"/></svg>`,
+    apartment: `${SVG_OPEN}<rect x="6" y="4" width="12" height="16" rx="1.5" fill="#DCE6EE"/><rect x="8.5" y="7" width="2.5" height="2.2" fill="#FBE59E"/><rect x="13" y="7" width="2.5" height="2.2" fill="#FBE59E"/><rect x="8.5" y="11" width="2.5" height="2.2" fill="#FBE59E"/><rect x="13" y="11" width="2.5" height="2.2" fill="#FBE59E"/><rect x="10.5" y="15.5" width="3" height="4.5" fill="#CFA684"/></svg>`,
+    highrise: `${SVG_OPEN}<rect x="7" y="2.5" width="10" height="17.5" rx="1.2" fill="#CFE0EC"/><path d="M7 7h10M7 11.5h10M7 16h10" stroke="#7A94A8" stroke-width="1.2"/><rect x="10.5" y="16.5" width="3" height="3.5" fill="#FBE59E"/></svg>`,
+    villa: `${SVG_OPEN}<path d="M4 11L12 5l8 6Z" fill="#E8B8C0"/><rect x="5.5" y="11" width="13" height="8.5" rx="1" fill="#FBF5E8"/><rect x="10" y="14" width="4" height="5.5" fill="#C9A282"/><circle cx="4.5" cy="17.5" r="2" fill="#A9CFA0"/></svg>`,
+    commercial: `${SVG_OPEN}<rect x="4.5" y="8" width="15" height="11.5" rx="1.2" fill="#F8E7BE"/><path d="M3.5 8.5L5.5 4.5h13l2 4Z" fill="#F2B8B4"/><path d="M4.5 11.5c1.5 1.2 3 1.2 4.5 0s3 1.2 4.5 0 3 1.2 4.5 0" stroke="#E08F8A"/><rect x="9" y="13.5" width="6" height="6" fill="#C9E1EC"/></svg>`,
+    cafe: `${SVG_OPEN}<path d="M5 10h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5Z" fill="#F7DEC4"/><path d="M16 11h1.5a2.2 2.2 0 0 1 0 4.4H16"/><path d="M8.5 7c0-1.2 1-1.2 1-2.4M12 7c0-1.2 1-1.2 1-2.4" stroke="#A68C72"/></svg>`,
+    bookstore: `${SVG_OPEN}<rect x="4.5" y="5" width="6.5" height="14" rx="1" fill="#F2C8C6"/><rect x="11" y="6.5" width="5" height="12.5" rx="1" fill="#C5DFD0"/><rect x="16" y="8" width="4" height="11" rx="1" fill="#F6E2A8"/></svg>`,
+    bakery: `${SVG_OPEN}<path d="M5 14c0-4 3.2-7 7-7s7 3 7 7c0 2.2-1.5 3.5-3.5 3.5h-7C6.5 17.5 5 16.2 5 14Z" fill="#F4CC96"/><path d="M9 9.5l1.5 4.5M15 9.5l-1.5 4.5" stroke="#B5804A"/></svg>`,
+    factory: `${SVG_OPEN}<path d="M3.5 19.5V11l5.5 3V11l5.5 3V8h5.5v11.5Z" fill="#D5DEE6"/><rect x="15.5" y="4" width="3" height="4" fill="#E6B8B0"/><circle cx="17" cy="2.6" r="1.2" fill="#EAE4D8" stroke="none"/></svg>`,
+    power_plant: `${SVG_OPEN}<rect x="4.5" y="10" width="15" height="9.5" rx="1" fill="#F5E4B2"/><path d="M13 4.5l-4.5 6.5h4l-1.5 5.5 4.5-6.5h-4Z" fill="#F7C948"/></svg>`,
+    water_tower: `${SVG_OPEN}<path d="M6.8 20.5l1-5.8h8.4l1 5.8M8 17.6h8M8.4 15.2l6.8 4.8M15.2 15.2l-6.8 4.8" stroke="#5C4C44" stroke-width="1.05" fill="none"/><rect x="5" y="4.2" width="8.6" height="10.8" rx="1.8" fill="#CDE1EC"/><rect x="5.2" y="6.8" width="8.2" height="2.2" fill="#4E7FA8" stroke="none"/><rect x="13.2" y="7.6" width="6.0" height="7.4" rx="1.4" fill="#E2EFF5"/><rect x="13.4" y="9.4" width="5.6" height="1.6" fill="#4E7FA8" stroke="none"/><rect x="7.8" y="2.8" width="3.0" height="1.4" rx="0.5" fill="#E4F0F5"/></svg>`,
+    water_pump: `${SVG_OPEN}<path d="M12 4.5c3.5 4.5 5.5 7 5.5 10a5.5 5.5 0 0 1-11 0c0-3 2-5.5 5.5-10Z" fill="#B8DDF0"/></svg>`,
+    recycling: `${SVG_OPEN}<path d="M2.5 19.5V10l6.5-3.5 6.5 3.5v9.5Z" fill="#EFEBE1"/><path d="M2 10.2L9 6l7 4.2Z" fill="#7DA896" stroke-width="0.9"/><rect x="4.5" y="13.5" width="4" height="6" fill="#6D7A82" stroke-width="0.7"/><rect x="10" y="13.5" width="4" height="6" fill="#6D7A82" stroke-width="0.7"/><rect x="16" y="12.5" width="5.5" height="7" fill="#9BC996" stroke-width="0.75"/><path d="M16 12.5h5.5M6.8 9.2h4.4" stroke-width="0.8"/><path d="M17.4 16l1.4-1.8 1.4 1.8Z" fill="#EFEBE1" stroke-width="0.6"/></svg>`,
+    school: `${SVG_OPEN}<path d="M3 10.5L12 5l9 5.5Z" fill="#F5D9A4"/><rect x="5" y="10.5" width="14" height="9" fill="#FAF0DC"/><rect x="10" y="14" width="4" height="5.5" fill="#C9A282"/><circle cx="12" cy="8.5" r="1.4" fill="#F2BFC4"/></svg>`,
+    hospital_folder: `${SVG_OPEN}<rect x="4.5" y="5.5" width="15" height="14" rx="2" fill="#FCE8EA"/><path d="M12 9v7M8.5 12.5h7" stroke="#DC4444" stroke-width="2.4"/></svg>`,
+    health_station: `${SVG_OPEN}<path d="M4 11l8-5 8 5v8.5H4Z" fill="#FAF6EE"/><rect x="4" y="15.5" width="16" height="4" fill="#96CFC4" stroke-width="0.8"/><path d="M3 11.5L12 5.5l9 6Z" fill="#D87A68"/><circle cx="12" cy="13" r="2.6" fill="#FFFFFF" stroke-width="0.8"/><path d="M12 11.5v3M10.5 13h3" stroke="#DC4444" stroke-width="1.3"/></svg>`,
+    health_center: `${SVG_OPEN}<rect x="3.5" y="8" width="17" height="11.5" rx="1" fill="#FAF6EE"/><rect x="3.5" y="15.5" width="17" height="4" fill="#85BBE0" stroke-width="0.8"/><rect x="3.5" y="5" width="10" height="3.2" rx="0.6" fill="#85BBE0"/><path d="M15.8 11v4M13.8 13h4" stroke="#DC4444" stroke-width="1.8"/><rect x="6" y="10.5" width="2.8" height="2.4" fill="#B8D4E6" stroke-width="0.7"/></svg>`,
+    hospital: `${SVG_OPEN}<rect x="3.5" y="5.5" width="17" height="14" rx="1.5" fill="#FAF6EE"/><rect x="3.5" y="15.5" width="17" height="4" fill="#85BBE0" stroke-width="0.8"/><rect x="7.5" y="3.2" width="9" height="3" rx="0.6" fill="#DC4444"/><path d="M12 8.2v4.6M9.7 10.5h4.6" stroke="#DC4444" stroke-width="2.1"/><rect x="6.5" y="16.5" width="4" height="3" fill="#FFFFFF" stroke-width="0.7"/></svg>`,
+    specialty_hospital: `${SVG_OPEN}<rect x="2.8" y="9" width="6.2" height="10.5" fill="#FAF6EE"/><rect x="15" y="9" width="6.2" height="10.5" fill="#FAF6EE"/><rect x="8.5" y="4.5" width="7" height="15" fill="#FAF6EE"/><rect x="8.5" y="4.5" width="7" height="2.4" fill="#85BBE0" stroke-width="0.8"/><rect x="2.8" y="16.5" width="6.2" height="3" fill="#F0B6C0" stroke-width="0.7"/><rect x="15" y="16.5" width="6.2" height="3" fill="#F0B6C0" stroke-width="0.7"/><path d="M12 8.5v4M10 10.5h4" stroke="#DC4444" stroke-width="1.8"/></svg>`,
+    central_hospital: `${SVG_OPEN}<rect x="3" y="4" width="7.2" height="15.5" fill="#FAF6EE"/><rect x="13.8" y="6.5" width="7.2" height="13" fill="#FAF6EE"/><rect x="9.8" y="10.5" width="4.4" height="3.2" fill="#96C2DC" stroke-width="0.8"/><circle cx="6.6" cy="4.2" r="2.1" fill="#6A757D" stroke-width="0.7"/><path d="M5.7 3.4v1.6M7.5 3.4v1.6M5.7 4.2h1.8" stroke="#F5DF9F" stroke-width="0.8"/><path d="M17.4 9.2v3.6M15.6 11h3.6" stroke="#DC4444" stroke-width="1.5"/></svg>`,
+    fire_folder: `${SVG_OPEN}<path d="M12 3c2 4 6 6 6 11a6 6 0 01-12 0c0-3 2-5 3-6 0 2 2 2 3-5Z" fill="#D65249"/><path d="M12 10c1 2 2.5 3 2.5 5a2.5 2.5 0 01-5 0c0-2 1.5-3 2.5-5Z" fill="#EBC865" stroke="none"/></svg>`,
+    fire_post: `${SVG_OPEN}<path d="M5 10.5L12 6l7 4.5v9H5Z" fill="#F3ECE0"/><path d="M4 11L12 5.5l8 5.5Z" fill="#D15F56"/><rect x="9.5" y="13.5" width="5" height="6" fill="#6D7780" stroke-width="0.7"/></svg>`,
+    fire_station: `${SVG_OPEN}<rect x="4" y="8" width="16" height="11.5" rx="1" fill="#F3ECE0"/><rect x="4" y="5.5" width="16" height="2.8" fill="#D15F56" stroke-width="0.8"/><rect x="6" y="13" width="5" height="6.5" fill="#6D7780" stroke-width="0.7"/><rect x="13" y="13" width="5" height="6.5" fill="#6D7780" stroke-width="0.7"/><rect x="4" y="8" width="16" height="1.6" fill="#EBC865" stroke="none"/></svg>`,
+    fire_district: `${SVG_OPEN}<rect x="3" y="9" width="13" height="10.5" fill="#F3ECE0"/><rect x="16" y="4.5" width="4.5" height="15" fill="#D15F56"/><rect x="4.5" y="13.5" width="4.5" height="6" fill="#6D7780" stroke-width="0.6"/><rect x="10" y="13.5" width="4.5" height="6" fill="#6D7780" stroke-width="0.6"/><rect x="3" y="8.2" width="13" height="2" fill="#D15F56" stroke-width="0.6"/></svg>`,
+    fire_rescue: `${SVG_OPEN}<rect x="2.8" y="9.5" width="18.4" height="10" fill="#F3ECE0"/><rect x="2.8" y="7.5" width="18.4" height="2.4" fill="#D15F56" stroke-width="0.7"/><rect x="5" y="13.5" width="4" height="6" fill="#6D7780" stroke-width="0.6"/><rect x="10" y="13.5" width="4" height="6" fill="#6D7780" stroke-width="0.6"/><rect x="15" y="13.5" width="4" height="6" fill="#6D7780" stroke-width="0.6"/><rect x="6" y="4" width="12" height="3.5" fill="#EBC865" stroke-width="0.6"/></svg>`,
+    water_folder: `${SVG_OPEN}<path d="M12 3.2c4.2 5.4 6.6 8.6 6.6 12a6.6 6.6 0 11-13.2 0c0-3.4 2.4-6.6 6.6-12Z" fill="#B8DDF2" stroke="#1C1C1A" stroke-width="1.4"/><path d="M9 15.2a3.4 3.4 0 002.6 2.8" fill="none" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+    waste_folder: `${SVG_OPEN}<rect x="5" y="7.5" width="14" height="12.5" rx="1.6" fill="#C9E2C4"/><path d="M4 7.5h16M9 7.5V5h6v2.5" stroke-width="1.2"/><path d="M9.5 14.5l2.5-3 2.5 3Z" fill="#82B886" stroke-width="0.8"/><path d="M9.5 16.8h5" stroke-width="1.1"/></svg>`,
+    waste_center: `${SVG_OPEN}<path d="M2.5 19.5V10l5.5-2.8 5.5 2.8v9.5Z" fill="#ECEAE2"/><path d="M2 10.2L8 6.8l6 3.4Z" fill="#6E958A" stroke-width="0.85"/><rect x="4" y="13.8" width="3.2" height="5.7" fill="#68747C" stroke-width="0.65"/><rect x="8.6" y="13.8" width="3.2" height="5.7" fill="#68747C" stroke-width="0.65"/><rect x="13.8" y="9" width="4.4" height="10.5" fill="#C9D8CC" stroke-width="0.75"/><rect x="18.2" y="4.2" width="2.8" height="15.3" fill="#E6E4DC" stroke-width="0.75"/><rect x="18.2" y="6.2" width="2.8" height="1.8" fill="#D4746A" stroke="none"/><rect x="18.2" y="9.6" width="2.8" height="1.8" fill="#D4746A" stroke="none"/><circle cx="19.6" cy="2.6" r="1.2" fill="#EAE6DC" stroke="none"/></svg>`,
+    fire_hq: `${SVG_OPEN}<rect x="3" y="8.5" width="6" height="11" fill="#F3ECE0"/><rect x="15" y="5" width="6" height="14.5" fill="#D15F56"/><rect x="8.5" y="4" width="7" height="15.5" fill="#F3ECE0"/><rect x="8.5" y="4" width="7" height="2.4" fill="#D15F56" stroke-width="0.7"/><circle cx="12" cy="10" r="2" fill="#EBC865" stroke-width="0.6"/><rect x="4" y="14.5" width="16" height="5" fill="#6D7780" stroke-width="0.6"/></svg>`,
+    police_folder: `${SVG_OPEN}<path d="M12 3.5l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9v-5Z" fill="#557FA3"/><path d="M12 7.5l1.3 2.6 2.8.4-2 2 .5 2.8-2.6-1.4-2.6 1.4.5-2.8-2-2 2.8-.4Z" fill="#F2D06B" stroke-width="0.6"/></svg>`,
+    police_post: `${SVG_OPEN}<path d="M5 10.5L12 6l7 4.5v9H5Z" fill="#F1E4BE"/><rect x="5" y="15.5" width="14" height="4" fill="#5D806B" stroke-width="0.8"/><rect x="9.5" y="13.5" width="5" height="6" fill="#557FA3" stroke-width="0.7"/><rect x="8" y="9.5" width="8" height="2.6" rx="0.5" fill="#CE4F47" stroke-width="0.6"/></svg>`,
+    police_station: `${SVG_OPEN}<rect x="4" y="8" width="16" height="11.5" rx="1" fill="#F1E4BE"/><rect x="4" y="15.5" width="16" height="4" fill="#5D806B" stroke-width="0.8"/><rect x="4" y="5.5" width="16" height="2.8" fill="#557FA3" stroke-width="0.8"/><path d="M12 9.5l1 2 2.2.3-1.6 1.5.4 2.2-2-1.1-2 1.1.4-2.2-1.6-1.5 2.2-.3Z" fill="#F2D06B" stroke-width="0.5"/></svg>`,
+    police_district: `${SVG_OPEN}<rect x="3.5" y="6.5" width="17" height="13" rx="1" fill="#F6F4ED"/><rect x="3.5" y="15.5" width="17" height="4" fill="#5D806B" stroke-width="0.8"/><rect x="3.5" y="4.5" width="11" height="2.5" fill="#557FA3" stroke-width="0.7"/><rect x="7" y="9" width="10" height="3" rx="0.5" fill="#CE4F47" stroke-width="0.6"/><circle cx="12" cy="10.5" r="0.9" fill="#F2D06B" stroke="none"/></svg>`,
+    police_city: `${SVG_OPEN}<rect x="3" y="9.5" width="5.5" height="10" fill="#F1E4BE"/><rect x="15.5" y="9.5" width="5.5" height="10" fill="#F1E4BE"/><rect x="8" y="4.5" width="8" height="15" fill="#F6F4ED"/><rect x="8" y="4.5" width="8" height="2.6" fill="#557FA3" stroke-width="0.8"/><rect x="9" y="8.2" width="6" height="2.2" fill="#CE4F47" stroke-width="0.5"/><rect x="3" y="16.5" width="18" height="3" fill="#5D806B" stroke-width="0.7"/></svg>`,
+    police_hq: `${SVG_OPEN}<rect x="4" y="8.5" width="16" height="11.5" rx="1" fill="#D3DCE3"/><rect x="6" y="10.5" width="12" height="6.2" fill="#3F505C" stroke-width="0.7"/><ellipse cx="12" cy="13.6" rx="4.2" ry="2" fill="#BFE2EB" stroke-width="0.6"/><circle cx="12" cy="13.6" r="1" fill="#2A3640" stroke="none"/><line x1="17" y1="8.5" x2="17" y2="3.5" stroke="#1C1C1A" stroke-width="1.2"/><circle cx="17" cy="3.2" r="1.1" fill="#C9524C" stroke="none"/><path d="M7.5 8.5Q8.5 5.2 11.5 6.8" fill="#EEF3F6" stroke="#1C1C1A" stroke-width="0.9"/><rect x="4" y="17.2" width="16" height="2.8" fill="#5E7485" stroke-width="0.7"/></svg>`,
+    park: `${SVG_OPEN}<path d="M12 20v-6" stroke="#8F6E52" stroke-width="2.2"/><circle cx="12" cy="10" r="5.5" fill="#B5D9A7"/><circle cx="8.5" cy="12" r="2.8" fill="#C8E4BC"/><circle cx="15.5" cy="11.5" r="2.6" fill="#A6CE96"/></svg>`,
+    forest: `${SVG_OPEN}<path d="M9 19v-4M15 19v-4" stroke="#8F6E52" stroke-width="2"/><path d="M9 5L4.5 15h9Z" fill="#9EC794"/><path d="M15 7l-4 8h8Z" fill="#B8D9AB"/></svg>`,
+    plaza: `${SVG_OPEN}<ellipse cx="12" cy="15.5" rx="8.5" ry="4" fill="#E8DFD1"/><ellipse cx="12" cy="14" rx="4" ry="2.2" fill="#B8DDF0"/><path d="M12 13V8M9.5 10.5c1-2 4-2 5 0" stroke="#7FB8D4" stroke-width="1.5"/></svg>`,
+    train_station: `${SVG_OPEN}<rect x="5" y="6" width="14" height="10" rx="2.5" fill="#E8C6B4"/><rect x="7.5" y="8.5" width="9" height="4" rx="1" fill="#C7E2EE"/><path d="M7 16l-2 4M17 16l2 4M6 19h12" stroke="#8F7865"/></svg>`,
+    power_line: `${SVG_OPEN}<path d="M13 3.5l-5 8.5h4.5L10.5 20l5.5-9h-4.5Z" fill="#F8D872"/></svg>`,
+    water_pipe: `${SVG_OPEN}<path d="M4 10h9a4 4 0 0 1 4 4v5h-4v-5H4Z" fill="#B4DCF0"/></svg>`,
+    wind_turbine: `${SVG_OPEN}<path d="M12 11v9.5M9.5 20.5h5" stroke="#7A868E" stroke-width="1.6"/><path d="M12 11L12 3.8M12 11L6.2 14.2M12 11L17.8 14.2" stroke="#5A4A3F" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="11" r="1.7" fill="#E8F4F8"/></svg>`,
+    solar_panel: `${SVG_OPEN}<path d="M4.5 14.5L7.5 6.5h11l-3 8Z" fill="#7DA8C8" stroke="#5A4A3F"/><path d="M6.2 10.5h10.8M11.6 6.5l-3 8" stroke="#DCEBF5" stroke-width="1.1"/><path d="M10 14.5v4.5M7 19h6" stroke="#5A4A3F" stroke-width="1.4"/></svg>`,
+    substation: `${SVG_OPEN}<rect x="5" y="9" width="14" height="10.5" rx="1.2" fill="#E6DEC8"/><path d="M8 9V5.5M12 9V4.5M16 9V5.5" stroke="#5A4A3F" stroke-width="1.5"/><circle cx="8" cy="5.2" r="1" fill="#F2F6F8"/><circle cx="12" cy="4.2" r="1" fill="#F2F6F8"/><circle cx="16" cy="5.2" r="1" fill="#F2F6F8"/><path d="M12.5 11.2l-2 3.2h2.4l-1.4 3.2" stroke="#D99B26" stroke-width="1.4" fill="none"/></svg>`,
+    utility_pole: `${SVG_OPEN}<path d="M9.3 20.8h5.4" stroke="#8E8072" stroke-width="1.05" stroke-linecap="round"/><path d="M9.8 20.8L10.7 4.2h2.6l.9 16.6Z" fill="#CEC5B7" stroke="#8E8072" stroke-width=".8" stroke-linejoin="round"/><path d="M10.1 20.3L10.9 4.7h.8l-.3 15.6Z" fill="#EEE7DA" opacity=".95"/><path d="M11.8 20.3L13 4.5h.5l-.6 15.8Z" fill="#B9B0A2" opacity=".95"/><rect x="11.55" y="7.3" width="1.0" height=".9" rx=".16" fill="#6F675F"/><rect x="11.55" y="9.6" width="1.0" height=".9" rx=".16" fill="#6F675F"/><rect x="11.55" y="11.9" width="1.0" height=".9" rx=".16" fill="#6F675F"/><rect x="11.55" y="14.2" width="1.0" height=".9" rx=".16" fill="#6F675F"/><path d="M6.2 6l11.5 5.5" stroke="#8E8072" stroke-width=".95" stroke-linecap="round"/><path d="M9 8.4l3 4 3-1.1" stroke="#8E8072" stroke-width=".85" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="7.3" cy="6.6" r=".95" fill="#F7EFE2" stroke="#8E8072" stroke-width=".55"/><circle cx="12" cy="8.8" r=".95" fill="#F7EFE2" stroke="#8E8072" stroke-width=".55"/><circle cx="16.7" cy="11" r=".95" fill="#F7EFE2" stroke="#8E8072" stroke-width=".55"/><rect x="13.6" y="11.8" width="3.3" height="4.2" rx=".45" fill="#F3EEE4" stroke="#8E8072" stroke-width=".65"/><rect x="14.35" y="12.55" width="1.3" height="1.0" rx=".16" fill="#BCD6DF"/><path d="M13.8 14.8Q12.8 15.1 12 16.6" stroke="#8C7B6C" stroke-width=".45" fill="none"/></svg>`,
+    street_lamp: `${SVG_OPEN}<path d="M9.3 20.6h5.2" stroke="#5A4A3F" stroke-width="1.35" stroke-linecap="round"/><path d="M10.9 20.4L11.6 6.1" stroke="#5A4A3F" stroke-width="1.55" stroke-linecap="round"/><path d="M11.6 6.1l5.1-2.3" stroke="#5A4A3F" stroke-width="1.4" stroke-linecap="round"/><path d="M10.4 20.5h2.6l.5-1.8H10.9Z" fill="#8AA0AA" stroke="#5A4A3F" stroke-width=".8" stroke-linejoin="round"/><path d="M14.9 3.7h3.8l-1.1 2.4h-3.5Z" fill="#7F919A" stroke="#5A4A3F" stroke-width=".9" stroke-linejoin="round"/><path d="M15.3 5.8h2.8" stroke="#E8E0B9" stroke-width="1.2" stroke-linecap="round"/><ellipse cx="16.7" cy="5.9" rx="1.6" ry=".72" fill="#FFF2B2" opacity=".92"/></svg>`,
+    road_decor_folder: `${SVG_OPEN}<path d="M3.5 8.5a2 2 0 0 1 2-2h4.2l1.8 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z" fill="#CFE0CA" stroke="#5A4A3F" stroke-width="1.45" stroke-linejoin="round"/><path d="M12 17v-5l3-1.2" stroke="#5A4A3F" stroke-width="1.35" stroke-linecap="round" fill="none"/><circle cx="15.4" cy="10.8" r="1.2" fill="#FFE98A" stroke="#5A4A3F" stroke-width="1"/></svg>`,
+    sidewalk_parking: `${SVG_OPEN}<path d="M4 16.8c0-1.8 1.6-3.2 3.6-3.2h8.1c2.4 0 4.3 1.6 4.3 3.7v1.6H4Z" fill="#E9D7B9"/><path d="M7.1 13.7l1.7-3.3h5.8l1.8 3.3" fill="#B7CDD6"/><circle cx="8.1" cy="18.2" r="1.45" fill="#5A4A3F" stroke="#5A4A3F" stroke-width=".8"/><circle cx="16" cy="18.2" r="1.45" fill="#5A4A3F" stroke="#5A4A3F" stroke-width=".8"/><path d="M5.2 19.3l4-6.7" stroke="#5A4A3F" stroke-width="1.2" stroke-linecap="round"/><path d="M6.8 17.3h3.9" stroke="#5A4A3F" stroke-width="1.2" stroke-linecap="round"/><circle cx="6.3" cy="19.1" r="1.05" fill="#5A4A3F"/><circle cx="9.9" cy="15.7" r="1.05" fill="#5A4A3F"/></svg>`,
+    sports_folder: `${SVG_OPEN}<circle cx="12" cy="12" r="8" fill="#E5F1DE"/><path d="M12 4.5v15M4.5 12h15M7 7l10 10M17 7L7 17" stroke="#6E9A74" stroke-width="0.9"/><circle cx="12" cy="12" r="3" fill="#FFFDF7"/></svg>`,
+    fb_folder: `${SVG_OPEN}<rect x="3.5" y="6.5" width="17" height="11" rx="1.6" fill="#8CC495"/><line x1="12" y1="6.5" x2="12" y2="17.5" stroke="#FFFFFF" stroke-width="1"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="#FFFFFF" stroke-width="1"/></svg>`,
+    bm_folder: `${SVG_OPEN}<ellipse cx="12" cy="16.8" rx="3.2" ry="2.2" fill="#FFFFFF"/><path d="M9.5 15.5L6.5 6.5h11l-3 9Z" fill="#CFEAE0"/><line x1="12" y1="6.5" x2="12" y2="15" stroke="#6C9E8C" stroke-width="0.9"/></svg>`,
+    pb_folder: `${SVG_OPEN}<rect x="7" y="4" width="10" height="11.5" rx="3.5" fill="#7BA3C2"/><rect x="10.6" y="15.5" width="2.8" height="4.8" rx="1" fill="#E2A486"/><circle cx="17.8" cy="17.2" r="2.3" fill="#F2D06B"/></svg>`,
+    fb_street: `${SVG_OPEN}<rect x="3.5" y="7" width="17" height="10" rx="1.2" fill="#92C68F"/><line x1="12" y1="7" x2="12" y2="17" stroke="#FFFFFF" stroke-width="0.9"/><rect x="3.5" y="9.8" width="2.4" height="4.4" fill="none" stroke="#FFFFFF" stroke-width="0.8"/><rect x="18.1" y="9.8" width="2.4" height="4.4" fill="none" stroke="#FFFFFF" stroke-width="0.8"/></svg>`,
+    fb_mini: `${SVG_OPEN}<rect x="3.5" y="6.5" width="17" height="11" rx="1.5" fill="#7AB89E"/><line x1="12" y1="6.5" x2="12" y2="17.5" stroke="#FFFFFF" stroke-width="1"/><circle cx="12" cy="12" r="2.4" fill="none" stroke="#FFFFFF" stroke-width="0.9"/><circle cx="5.5" cy="5.5" r="1.2" fill="#FFE082"/><circle cx="18.5" cy="5.5" r="1.2" fill="#FFE082"/></svg>`,
+    fb_7v7: `${SVG_OPEN}<rect x="3.5" y="9.5" width="17" height="9" rx="1.2" fill="#82BE98"/><path d="M5 9.5V5.5h14v4" fill="#DCEBF4"/><line x1="12" y1="9.5" x2="12" y2="18.5" stroke="#FFFFFF" stroke-width="0.9"/></svg>`,
+    fb_complex: `${SVG_OPEN}<rect x="2.8" y="8" width="12" height="11" rx="1.5" fill="#78B884"/><rect x="15.5" y="6" width="5.8" height="13" rx="1" fill="#F2ECE0"/><path d="M3 8V5h11.5v3" fill="#C9DFEE"/></svg>`,
+    bm_outdoor: `${SVG_OPEN}<rect x="5" y="6" width="14" height="12" rx="1.2" fill="#A8C7B8"/><line x1="5" y1="12" x2="19" y2="12" stroke="#FFFFFF" stroke-width="1.2"/><line x1="12" y1="6" x2="12" y2="18" stroke="#FFFFFF" stroke-width="0.7"/></svg>`,
+    bm_covered: `${SVG_OPEN}<path d="M3 10.5L12 5.5l9 5Z" fill="#CFE4F0"/><rect x="4.5" y="10.5" width="6.5" height="8" fill="#96C9BC"/><rect x="13" y="10.5" width="6.5" height="8" fill="#96C9BC"/></svg>`,
+    bm_hall: `${SVG_OPEN}<path d="M3.5 11.5Q12 4 20.5 11.5v8h-17Z" fill="#E8F0F6"/><rect x="7.5" y="13.5" width="9" height="6" fill="#85B3CE"/></svg>`,
+    pb_single: `${SVG_OPEN}<rect x="4.5" y="6" width="15" height="12" rx="1.2" fill="#7BA3C2"/><rect x="9.5" y="6" width="5" height="12" fill="#E2A486"/><line x1="12" y1="6" x2="12" y2="18" stroke="#FFFFFF" stroke-width="1.1"/></svg>`,
+    pb_double: `${SVG_OPEN}<rect x="3" y="6.5" width="8.2" height="11" rx="1" fill="#7BA3C2"/><rect x="5.8" y="6.5" width="2.6" height="11" fill="#DF9F98"/><rect x="12.8" y="6.5" width="8.2" height="11" rx="1" fill="#7BA3C2"/><rect x="15.6" y="6.5" width="2.6" height="11" fill="#DF9F98"/></svg>`,
+    pb_club: `${SVG_OPEN}<rect x="3.5" y="4.5" width="17" height="6.2" rx="1" fill="#F4EFE5"/><rect x="4.5" y="12" width="7" height="7.5" fill="#7BA3C2"/><rect x="12.8" y="12" width="7" height="7.5" fill="#E2A486"/></svg>`,
+    landmark_folder: `${SVG_OPEN}<path d="M3.5 8.5a2 2 0 0 1 2-2h4.2l1.8 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z" fill="#F6E2B8" stroke="#5C4C44" stroke-width="1.45" stroke-linejoin="round"/><path d="M4.2 11.2h15.6" stroke="#5C4C44" stroke-width="1.05" stroke-linecap="round" opacity="0.55"/></svg>`,
+    city_tphcm: `${SVG_OPEN}<path d="M3.5 8.5a2 2 0 0 1 2-2h4.2l1.8 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z" fill="#CFE3F0" stroke="#5C4C44" stroke-width="1.45" stroke-linejoin="round"/><path d="M4.2 11.2h15.6" stroke="#5C4C44" stroke-width="1.05" stroke-linecap="round" opacity="0.55"/></svg>`,
+    shop_lv1: `${SVG_OPEN}<rect x="4" y="10.5" width="16" height="9.5" rx="1" fill="#F5EEE1" stroke="#1C1C1A" stroke-width="1.2"/><path d="M3 11L4.6 7h14.8L21 11z" fill="#E89A82" stroke="#1C1C1A" stroke-width="1.2" stroke-linejoin="round"/><path d="M6.8 11l.7-4M10.2 11l.3-4M13.8 11l-.3-4M17.2 11l-.7-4" stroke="#FFF9F0" stroke-width="1.15"/><rect x="6.5" y="13.5" width="5" height="6.5" fill="#C9E2EE" stroke="#1C1C1A" stroke-width="0.9"/><rect x="13" y="13.5" width="4.5" height="3.8" rx="0.5" fill="#FFE6A8" stroke="#1C1C1A" stroke-width="0.9"/><rect x="13" y="5" width="5.5" height="2" rx="0.4" fill="#8FB39A" stroke="#1C1C1A" stroke-width="0.8"/></svg>`,
+    shop_lv2: `${SVG_OPEN}<rect x="3.5" y="7" width="9" height="13" rx="0.8" fill="#F5E6CC" stroke="#1C1C1A" stroke-width="1.15"/><path d="M2.8 7.5L8 3.6l5.2 3.9z" fill="#8FB39A" stroke="#1C1C1A" stroke-width="1.15" stroke-linejoin="round"/><rect x="12.5" y="10" width="8" height="10" rx="0.8" fill="#DCEBF5" stroke="#1C1C1A" stroke-width="1.15"/><rect x="5.3" y="9.8" width="2.4" height="2.4" fill="#FFE6A8" stroke="#1C1C1A" stroke-width="0.7"/><rect x="8.6" y="9.8" width="2.4" height="2.4" fill="#FFE6A8" stroke="#1C1C1A" stroke-width="0.7"/><rect x="5.6" y="14.5" width="4.8" height="5.5" fill="#C9E2EE" stroke="#1C1C1A" stroke-width="0.8"/><rect x="14.2" y="12.2" width="4.6" height="2.4" fill="#FFE6A8" stroke="#1C1C1A" stroke-width="0.7"/><rect x="14.5" y="16" width="4" height="4" fill="#E89A82" stroke="#1C1C1A" stroke-width="0.75"/></svg>`,
+    landmark_bitexco: `${SVG_OPEN}<path d="M9.5 21L10.2 5l2-2 1.8 2 .8 16z" fill="#9ECAE1" stroke="#5C4C44" stroke-width="1.35" stroke-linejoin="round"/><path d="M13.6 9.5h4.2l-.4 1.5h-3.8" fill="#B7D6C8" stroke="#5C4C44" stroke-width="1.2" stroke-linejoin="round"/><path d="M6 21h12" stroke="#5C4C44" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+    landmark_vietcombank: `${SVG_OPEN}<path d="M6.5 21v-4.2h11V21Z" fill="#EAE6D8" stroke="#1C1C1A" stroke-width="1.25" stroke-linejoin="round"/><path d="M8.4 16.8V8.8h7.2v8Z" fill="#9AC7B8" stroke="#1C1C1A" stroke-width="1.25" stroke-linejoin="round"/><path d="M9.6 8.8V6h4.8v2.8Z" fill="#7DB09F" stroke="#1C1C1A" stroke-width="1.2" stroke-linejoin="round"/><path d="M10.4 6V3.5h1.5V6" fill="#C2E0D6" stroke="#1C1C1A" stroke-width="1.1"/><path d="M11.15 3.5V1.6" stroke="#1C1C1A" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+    secondary_school: `${SVG_OPEN}<path d="M3.5 11L12 6l8.5 5v9h-17Z" fill="#F0E1B6" stroke="#1C1C1A" stroke-width="1.3" stroke-linejoin="round"/><path d="M2.5 11L12 5.4l9.5 5.6Z" fill="#C86D5B" stroke="#1C1C1A" stroke-width="1.3" stroke-linejoin="round"/><path d="M9.6 20v-4.6h4.8V20Z" fill="#6F9BB8" stroke="#1C1C1A" stroke-width="1.1"/><path d="M12 5.4V2.2" stroke="#1C1C1A" stroke-width="1.2" stroke-linecap="round"/><path d="M12 2.4h4.4l-.8 1.25.8 1.25H12Z" fill="#DA4B42" stroke="#1C1C1A" stroke-width="0.9" stroke-linejoin="round"/><polygon points="13.70,2.75 13.92,3.34 14.56,3.37 14.06,3.77 14.23,4.38 13.70,4.03 13.17,4.38 13.34,3.77 12.84,3.37 13.48,3.34" fill="#F5D66B"/></svg>`,
+    school_thcs: `${SVG_OPEN}<path d="M3.5 10.5L12 5.5l8.5 5v9.5h-17Z" fill="#F2E2B6" stroke="#1C1C1A" stroke-width="1.3" stroke-linejoin="round"/><path d="M2.5 10.5L12 5l9.5 5.5H2.5Z" fill="#D67C65" stroke="#1C1C1A" stroke-width="1.3" stroke-linejoin="round"/><rect x="9.5" y="14.5" width="5" height="5.5" fill="#95B9CC" stroke="#1C1C1A" stroke-width="1.15"/><path d="M12 5V2.2h3.8v2.2H12" fill="#E25D3A" stroke="#1C1C1A" stroke-width="1" stroke-linejoin="round"/></svg>`,
+  };
+
+  const CAT_PASTEL_STYLE = {
+    roads:   { bg: '#EFE6D8', bd: '#CFC0AA', bgAct: '#E6D6BF', bdAct: '#A99274', pill: '#EDE2D2', svgKey: 'road' },
+    res:     { bg: '#FCE6E8', bd: '#E4BDC1', bgAct: '#F7D0D5', bdAct: '#C78A92', pill: '#FCE4E6', svgKey: 'house' },
+    com:     { bg: '#FDF1D6', bd: '#E3CAA0', bgAct: '#FAE1AE', bdAct: '#C59A5B', pill: '#FDF0D2', svgKey: 'commercial' },
+    places: {bg:'#E3EEF0',bd:'#A3B9C1',bgAct:'#C8E2E6',bdAct:'#7698A0',pill:'#DFEBEA',svgKey:'city_tphcm'},
+    ind:     { bg: '#E4EEF5', bd: '#B8CDD9', bgAct: '#CFE2EE', bdAct: '#7E9FB2', pill: '#E1ECF4', svgKey: 'factory' },
+    util:    { bg: '#DEF2EC', bd: '#AED4C8', bgAct: '#C5E9DD', bdAct: '#6EA896', pill: '#DDF1EB', svgKey: 'water_tower' },
+    service: { bg: '#EEE5F8', bd: '#CBB8DE', bgAct: '#E1D2F2', bdAct: '#9A7FB8', pill: '#ECE2F7', svgKey: 'school' },
+    special: { bg: '#E4F4DD', bd: '#B8D4AA', bgAct: '#D0EBC4', bdAct: '#7BA66A', pill: '#E2F3DA', svgKey: 'park' },
+  };
+
+  function pastelItemSvg(id) {
+    if(id==='street_alley')return '<svg viewBox="0 0 32 32" width="28" height="28" fill="none"><path d="M5 27L27 5" stroke="#D4CBBE" stroke-width="10"/><path d="M5 27L27 5" stroke="#858C95" stroke-width="6"/></svg>';
+    if(id===diagType204)return '<svg viewBox="0 0 32 32" width="28" height="28" fill="none"><path d="M4 28L28 4" stroke="#D4CBBE" stroke-width="12"/><path d="M4 28L28 4" stroke="#858C95" stroke-width="8"/><path d="M4 28L28 4" stroke="#F6DF9F" stroke-width="1" stroke-dasharray="3 3"/></svg>';
+    if(cache192.has(id))return '';
+    if(isDecor185(id))return icons185[id];
+    if (HAND_SVGS[id]) return HAND_SVGS[id];
+    const cat = BUILDINGS[id]?.cat || 'special';
+    const key = CAT_PASTEL_STYLE[cat]?.svgKey || 'house';
+    return HAND_SVGS[key] || HAND_SVGS.house;
+  }
+
+  const spade201='<svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke="#594e43" stroke-width="1.6" stroke-linejoin="round"><path d="M18 5l8 8Q33 4 27 2Z" fill="#dca35d"/><path d="M11 19L21 8l3 3-11 11z" fill="#e6be87"/><path d="M3 29Q2 23 5 19l5-5 9 9-5 5q-4 3-11 1Z" fill="#a0b7ba"/><path d="M7 25l6-6"/></svg>';
+  function terrainMenu201(grid){
+    const back=document.createElement('button');
+    back.className='drawer-card road-decor-back';back.innerHTML='<span class="d-name">← Quay lại</span>';
+    back.onclick=()=>{drawerViewCat=previous201;renderDrawer();};grid.appendChild(back);
+    for(const [id,label,tip] of [
+      ['shovel201','Xẻng thần thánh','Gọt đất khô hoặc đắp góc nước. Chạm phía cần sửa, thả để chốt. Chọn Lấp ô để trả lại đất.'],
+      ['pond201','Ô nước','Chạm hoặc kéo để nối nước. Dùng Xẻng → Lấp ô để xóa.']
+    ]){
+      const card=document.createElement('button');
+      card.className='drawer-card'+(state.tool===id?' active':'');
+      const svg=id==='shovel201'?spade201:'<svg viewBox="0 0 32 32" width="28" height="28"><path d="M1 16L16 8L31 16L16 24Z" fill="#a8d8ea" stroke="#547d91"/><path d="M9 16h8m-3 3h7" stroke="#fff"/></svg>';
+      card.innerHTML='<span class="d-info-btn" role="button" aria-label="Thông tin">i</span><span class="d-icon-pill" style="--pill-bg:#deecdf">'+svg+'</span><span class="d-name">'+label+'</span><span class="d-cost">$0</span>';
+      card.querySelector('.d-info-btn').onclick=e=>{e.stopPropagation();toast(tip);};
+      card.onclick=()=>{
+        if(zoneState.active)exitZoneMode();
+        setTool(id);closeDrawer();updateModeBanner(label);
+        if(id==='shovel201'){
+          const host=document.getElementById('mode-banner-text');
+          host.textContent='';
+          const select=document.createElement('select');
+          select.setAttribute('aria-label',label);
+          select.style.cssText='font:inherit;color:inherit;border:1px solid #948670;background:#fff6da;border-radius:6px;padding:6px;max-width:49vw';
+          for(const [value,name] of [['cut','Gọt đất'],['fill','Đắp đất'],['land','Lấp ô']]){
+            const option=document.createElement('option');option.value=value;option.textContent=name;select.appendChild(option);
+          }
+          select.value=mode201;
+          const angle=document.createElement('button');
+          angle.type='button';angle.style.cssText='font:inherit;color:inherit;padding:6px;background:#d5e7ca;border-radius:6px;margin-left:4px';
+          const sync=()=>{angle.hidden=mode201==='land';angle.textContent=angle201?'Vát 45°':'Bo cong';};
+          select.onchange=()=>{mode201=select.value;sync();};
+          angle.onclick=()=>{angle201=!angle201;sync();};sync();
+          host.appendChild(select);host.appendChild(angle);
+        }
+      };
+      grid.appendChild(card);
+    }
+  }
+  let previous201='roads';
+
+  function renderDrawer() {
+    if(tyMode110)return; // independent static bank drawer
+    const titleEl = document.getElementById('drawer-title-text');
+    const backBtn = document.getElementById('drawer-back');
+    const catsRow = document.getElementById('drawer-cats-row');
+    const grid = document.getElementById('drawer-grid');
+    if (!grid || !catsRow) return;
+    grid.style.overscrollBehaviorX='contain';
+    grid.style.touchAction=(drawerViewCat==='roads'||drawerViewCat==='com'||drawerViewCat==='places'||drawerViewCat==='terrain201')?'pan-x':'';
+
+    catsRow.innerHTML = '';
+    grid.innerHTML = '';
+    if (backBtn) backBtn.style.display = 'none';
+
+    if (state.undergroundView) {
+      if (titleEl) { titleEl.style.display = 'inline'; titleEl.textContent = tr('underground'); }
+      [
+        { id: 'power_line', cost: '$5', bg: '#FDF0C8' },
+        { id: 'water_pipe', cost: '$5', bg: '#DCEEF8' },
+        { id: 'power_plant', cost: '$' + BUILDINGS.power_plant.cost, bg: '#FDF0C8' },
+        { id: 'water_tower', cost: '$' + BUILDINGS.water_tower.cost, bg: '#DCEEF8' },
+        { id: 'water_pump', cost: '$' + BUILDINGS.water_pump.cost, bg: '#DCEEF8' },
+        { id: 'substation', cost: '$' + BUILDINGS.substation.cost, bg: '#FDF0C8' },
+      ].forEach(it => {
+        const card = document.createElement('button');
+        card.className = 'drawer-card' + (state.tool === it.id ? ' active' : '');
+        card.innerHTML = `<span class="d-icon-pill" style="--pill-bg:${it.bg}">${pastelItemSvg(it.id)}</span><span class="d-name">${bName(it.id)}</span><span class="d-cost">${it.cost}</span>`;
+        card.addEventListener('click', () => {
+          ensureAudio(); playSfx('click');
+          setTool(it.id);
+          closeDrawer();
+          updateModeBanner(`${bName(it.id)} (${it.cost})`);
+        });
+        grid.appendChild(card);
+      });
+      return;
+    }
+
+    if (titleEl) titleEl.style.display = 'none';
+    if (!drawerViewCat) drawerViewCat = 'roads';
+
+
+    CATEGORIES.forEach(c => {
+      const st = CAT_PASTEL_STYLE[c.id] || CAT_PASTEL_STYLE.roads;
+      const p = document.createElement('button');
+      p.className = 'cat-tab' + (drawerViewCat === c.id ? ' active' : '');
+      p.dataset.cat = c.id;
+      p.style.setProperty('--cat-bg', st.bg);
+      p.style.setProperty('--cat-bd', st.bd);
+      p.style.setProperty('--cat-bg-act', st.bgAct);
+      p.style.setProperty('--cat-bd-act', st.bdAct);
+      p.innerHTML = `${c.id==='terrain201'?spade201:HAND_SVGS[st.svgKey] || HAND_SVGS.house}<span>${catName(c.id)}</span>`;
+      p.addEventListener('click', () => {
+        ensureAudio(); playSfx('click');
+        if(c.id==='terrain201'&&drawerViewCat!=='terrain201')previous201=drawerViewCat;
+        drawerViewCat = c.id;
+        if (c.id !== 'roads') roadSubFolder = false;
+        if (c.id !== 'service') { schoolSubFolder = false; hospitalSubFolder = false; policeSubFolder = false; fireSubFolder = false; wasteSubFolder = false; }
+        if (c.id !== 'util') waterSubFolder = false;
+        pack196=section196=null;
+        if (c.id !== 'special') { sportsSubFolder = null; parkSubFolder = false; }
+        renderDrawer();
+      });
+      catsRow.appendChild(p);
+    });
+
+    const catObj = CATEGORIES.find(c => c.id === drawerViewCat) || CATEGORIES[0];
+    if(drawerViewCat==='terrain201'){terrainMenu201(grid);return;}
+    const stCat = CAT_PASTEL_STYLE[catObj.id] || CAT_PASTEL_STYLE.roads;
+    if(catObj.id==='roads'&&!roadSubFolder){curveDrawer215(grid);lanes237.drawer(grid);}
+    const isRoadDecor = isStreetFixture;
+    const isSchoolItem = (id) => (id === 'kindergarten' || id === 'primary_school' || id === 'secondary_school' || id === 'school' || id === 'university');
+    const isHospitalItem = (id) => (id === 'health_station' || id === 'health_center' || id === 'hospital' || id === 'specialty_hospital' || id === 'central_hospital');
+    const isPoliceItem = (id) => (id === 'police_post' || id === 'police_station' || id === 'police_district' || id === 'police_city' || id === 'police_hq');
+    const isFireItem = (id) => (id === 'fire_post' || id === 'fire_station' || id === 'fire_district' || id === 'fire_rescue' || id === 'fire_hq');
+    const isWasteItem = (id) => (id === 'recycling' || id === 'waste_center');
+    const isWaterItem = (id) => (id === 'water_tower');
+    const SPORTS_FOOTBALL_IDS = ['fb_street', 'fb_mini', 'fb_7v7', 'stadium', 'fb_complex'];
+    const SPORTS_BADMINTON_IDS = ['bm_outdoor', 'bm_covered', 'bm_hall'];
+    const SPORTS_PICKLEBALL_IDS = ['pb_single', 'pb_double', 'pb_club'];
+    const PARK_SUB_IDS = ['forest', 'park', 'plaza', 'fountain_park', 'playground'];
+    const isSportsItem = (id) => SPORTS_FOOTBALL_IDS.includes(id) || SPORTS_BADMINTON_IDS.includes(id) || SPORTS_PICKLEBALL_IDS.includes(id);
+
+    if ((catObj.id === 'roads' && roadSubFolder) || (catObj.id === 'util' && waterSubFolder) || (catObj.id === 'service' && (schoolSubFolder || hospitalSubFolder || policeSubFolder || fireSubFolder || wasteSubFolder)) || (catObj.id === 'places' && pack196) || (catObj.id === 'special' && (sportsSubFolder || parkSubFolder))) {
+      const backCard = document.createElement('button');
+      backCard.className = 'drawer-card road-decor-back';
+      const backLabel = (catObj.id === 'special' && (sportsSubFolder === 'root' || parkSubFolder))
+            ? (state.lang === 'vi' ? 'Công cộng' : 'Public')
+            : (catObj.id === 'special' && sportsSubFolder)
+              ? (state.lang === 'vi' ? 'Thể thao' : 'Sports')
+              : (state.lang === 'vi' ? 'Quay lại' : 'Back');
+      backCard.innerHTML = `<span class="d-name">← ${backLabel}</span>`;
+      if(catObj.id==='places'){
+        const crumb=[catName('places'),pack196.name,section196&&(state.lang==='vi'?section196.name:section196.en)].filter(Boolean);
+        backCard.title=crumb.join(' › ');
+        const trail=document.createElement('small');
+        trail.style.cssText='font-size:9px;line-height:1.15;white-space:normal';
+        trail.textContent=backCard.title;
+        backCard.appendChild(trail);
+      }
+      backCard.addEventListener('click', () => {
+        ensureAudio(); playSfx('click');
+        if (catObj.id === 'roads') roadSubFolder = false;
+        if (catObj.id === 'service') { schoolSubFolder = false; hospitalSubFolder = false; policeSubFolder = false; fireSubFolder = false; wasteSubFolder = false; }
+        if (catObj.id === 'util') waterSubFolder = false;
+        if(catObj.id==='places'){if(section196)section196=null;else pack196=null;grid.scrollLeft=0;}
+        if (catObj.id === 'special') { if (parkSubFolder) parkSubFolder = false; else sportsSubFolder = (sportsSubFolder && sportsSubFolder !== 'root') ? 'root' : null; }
+        renderDrawer();
+      });
+      grid.appendChild(backCard);
+    }
+
+    const itemsToShow = (catObj.id === 'roads')
+      ? (roadSubFolder ? catObj.items.filter(isRoadDecor) : catObj.items.filter(id => !isRoadDecor(id)))
+      : (catObj.id === 'service')
+        ? (schoolSubFolder
+            ? catObj.items.filter(isSchoolItem)
+            : (hospitalSubFolder
+                ? catObj.items.filter(isHospitalItem)
+                : (policeSubFolder
+                    ? catObj.items.filter(isPoliceItem)
+                    : (fireSubFolder
+                        ? catObj.items.filter(isFireItem)
+                        : (wasteSubFolder
+                            ? catObj.items.filter(isWasteItem)
+                            : catObj.items.filter(id => !isSchoolItem(id) && !isHospitalItem(id) && !isPoliceItem(id) && !isFireItem(id) && !isWasteItem(id)))))))
+        : (catObj.id === 'util')
+          ? ['power_plant','water_tower']
+        : catObj.id==='places' ? (section196?.ids||[])
+          : (catObj.id === 'special')
+            ? (sportsSubFolder === 'root'
+                ? []
+                : sportsSubFolder === 'football'
+                  ? SPORTS_FOOTBALL_IDS
+                  : sportsSubFolder === 'badminton'
+                    ? SPORTS_BADMINTON_IDS
+                    : sportsSubFolder === 'pickleball'
+                      ? SPORTS_PICKLEBALL_IDS
+                      : (parkSubFolder ? PARK_SUB_IDS : []))
+            : catObj.items;
+
+    itemsToShow.forEach(id => {
+      const def = BUILDINGS[id];
+      if (!def) return;
+      const unlocked = state.unlocked.includes(id);
+      const card = document.createElement('button');
+      const extraCls = (catObj.id === 'roads' && isRoadDecor(id)) ? ' road-decor-card' : '';
+      card.className = 'drawer-card' + extraCls + (state.tool === id ? ' active' : '') + (unlocked ? '' : ' locked');
+      const tip=[def.subtitle,def.location,def.desc].filter(Boolean).join(' · ');
+      card.title = tip;
+      const lockHtml = unlocked ? '' : `<span class="d-lock-badge" aria-hidden="true">${HAND_SVGS.lock}</span>`;
+      const infoHtml = (def.desc && unlocked) ? `<span class="d-info-btn" role="button" aria-label="Thông tin" title="${tip}">i</span>` : '';
+      const _sz = getBuildingSize(id);
+      const _szTag = id==='park'?' · 2×1–3×2':id==='tile_house'?' · 1×1–2×1':utility69(id)?' · 2×2–3×3':(catObj.id==='places'||_sz.w > 1 || _sz.h > 1) ? ` · ${_sz.w}×${_sz.h}` : '';
+      card.innerHTML = `${lockHtml}${infoHtml}<span class="d-icon-pill" style="--pill-bg:${extraCls ? '#DCE8D9' : stCat.pill}">${pastelItemSvg(id)}</span><span class="d-name">${id === 'shop_lv1' ? 'Nhóm nhà<br>cấp 1' : (id === 'shop_lv2' ? 'Nhóm công trình<br>cấp 2' : (def.card||bName(id)))}</span><span class="d-cost">${unlocked ? (id === 'shop_lv2' ? '$130–$520' : '$' + def.cost + _szTag) : def.unlockPop + ' ' + tr('pop')}</span>`;
+      if(cache192.has(id)){
+        const sp=ensureShopTheme420(id,0,false),thumb=document.createElement('canvas');
+        thumb.width=thumb.height=80;
+        thumb.style.cssText='width:100%;height:100%;pointer-events:none';
+        const scale=78/Math.max(sp.w,sp.h),w=sp.w*scale,h=sp.h*scale;
+        thumb.getContext('2d').drawImage(sp.canvas,(80-w)/2,(80-h)/2,w,h);
+        card.querySelector('.d-icon-pill').appendChild(thumb);
+        card.setAttribute('aria-label',def.name+(isLandmarkItem(id)?' · ':' · Cấp 3 · ')+_sz.w+'×'+_sz.h+' · $'+def.cost);
+      }
+      const infoBtn = card.querySelector('.d-info-btn');
+      if (infoBtn) {
+        infoBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          ensureAudio(); playSfx('click');
+          toast(`${bName(id)} ($${def.cost}): ${tip}`);
+        });
+      }
+      let _lpFired = false;
+      if (unlocked && ZONABLE_TYPES.has(id)) {
+        card.classList.add('zonable');
+        const _zb = document.createElement('span');
+        _zb.className = 'd-zone-badge';
+        _zb.textContent = '⊞';
+        _zb.title = 'Nhấn giữ để quy hoạch kéo ô';
+        card.appendChild(_zb);
+        let _lpTimer = null, _lpSx = 0, _lpSy = 0;
+        const _clearLp = () => { if (_lpTimer) { clearTimeout(_lpTimer); _lpTimer = null; } };
+        card.addEventListener('contextmenu', (ev) => ev.preventDefault());
+        card.addEventListener('pointerdown', (ev) => {
+          _lpFired = false;
+          _lpSx = ev.clientX; _lpSy = ev.clientY;
+          _clearLp();
+          _lpTimer = setTimeout(() => {
+            _lpTimer = null;
+            _lpFired = true;
+            try { navigator.vibrate?.(15); } catch (_) {}
+            card.classList.add('lp-pulse');
+            setTimeout(() => card.classList.remove('lp-pulse'), 150);
+            ensureAudio(); playSfx('pop');
+            closeDrawer();
+            enterZoneMode(id);
+          }, 400);
+        });
+        card.addEventListener('pointermove', (ev) => {
+          if (_lpTimer && Math.hypot(ev.clientX - _lpSx, ev.clientY - _lpSy) > 10) _clearLp();
+        });
+        card.addEventListener('pointerup', _clearLp);
+        card.addEventListener('pointercancel', _clearLp);
+      }
+      card.addEventListener('click', () => {
+        if (_lpFired) { _lpFired = false; return; }
+        ensureAudio(); playSfx('click');
+        if (!unlocked) {
+          toast(`${bName(id)} — ${def.unlockPop} ${tr('pop')}`);
+          return;
+        }
+        if(id==='road'||id==='street_alley'){lanes237.streetOpen411(true,id==='street_alley'?'street_alley':'street');closeDrawer();return;}
+        setTool(id);
+        closeDrawer();
+        if(id==='forest')forestBanner163();else if(!isStreetFixture(id)||!POLE_UX.keepToolAfterPlace)updateModeBanner(`${bName(id)} ($${def.cost})`);
+      });
+      grid.appendChild(card);
+    });
+
+    if (catObj.id === 'roads' && !roadSubFolder) {
+      const folderCard = document.createElement('button');
+      folderCard.className = 'drawer-card road-decor-card';
+      folderCard.innerHTML = `<span class="d-icon-pill">${HAND_SVGS.road_decor_folder}</span><span class="d-name">${state.lang === 'vi' ? 'Trang trí đường' : 'Street Decor'}</span><span class="d-cost">${state.lang === 'vi' ? '11 món' : '11 items'}</span>`;
+      folderCard.addEventListener('click', () => {
+        ensureAudio(); playSfx('click');
+        roadSubFolder = true;
+        renderDrawer();
+      });
+      grid.appendChild(folderCard);
+    }
+    if (catObj.id === 'service' && !schoolSubFolder && !hospitalSubFolder && !policeSubFolder && !fireSubFolder && !wasteSubFolder) {
+      const wasteFolderCard = document.createElement('button');
+      wasteFolderCard.className = 'drawer-card road-decor-card';
+      wasteFolderCard.innerHTML = `<span class="d-icon-pill" style="--pill-bg:#E4F1E2">${HAND_SVGS.waste_folder}</span><span class="d-name">${state.lang === 'vi' ? 'Gom chất thải' : 'Waste Mgmt'}</span><span class="d-cost">${state.lang === 'vi' ? '2 món' : '2 items'}</span>`;
+      wasteFolderCard.addEventListener('click', () => {
+        ensureAudio(); playSfx('click');
+        wasteSubFolder = true;
+        renderDrawer();
+      });
+      grid.appendChild(wasteFolderCard);
+      const fireFolderCard = document.createElement('button');
+      fireFolderCard.className = 'drawer-card road-decor-card';
+      fireFolderCard.innerHTML = `<span class="d-icon-pill" style="--pill-bg:#FCE9E7">${HAND_SVGS.fire_folder}</span><span class="d-name">${state.lang === 'vi' ? 'Cứu hỏa' : 'Fire Dept'}</span><span class="d-cost">${state.lang === 'vi' ? '5 món' : '5 items'}</span>`;
+      fireFolderCard.addEventListener('click', () => {
+        ensureAudio(); playSfx('click');
+        fireSubFolder = true;
+        renderDrawer();
+      });
+      grid.appendChild(fireFolderCard);
+      const policeFolderCard = document.createElement('button');
+      policeFolderCard.className = 'drawer-card road-decor-card';
+      policeFolderCard.innerHTML = `<span class="d-icon-pill" style="--pill-bg:#E4EEF6">${HAND_SVGS.police_folder}</span><span class="d-name">${state.lang === 'vi' ? 'Cảnh sát' : 'Police'}</span><span class="d-cost">${state.lang === 'vi' ? '5 món' : '5 items'}</span>`;
+      policeFolderCard.addEventListener('click', () => {
+        ensureAudio(); playSfx('click');
+        policeSubFolder = true;
+        renderDrawer();
+      });
+      grid.appendChild(policeFolderCard);
+      const hospFolderCard = document.createElement('button');
+      hospFolderCard.className = 'drawer-card road-decor-card';
+      hospFolderCard.innerHTML = `<span class="d-icon-pill" style="--pill-bg:#FCE8EA">${HAND_SVGS.hospital_folder}</span><span class="d-name">${state.lang === 'vi' ? 'Bệnh viện' : 'Healthcare'}</span><span class="d-cost">${state.lang === 'vi' ? '5 món' : '5 items'}</span>`;
+      hospFolderCard.addEventListener('click', () => {
+        ensureAudio(); playSfx('click');
+        hospitalSubFolder = true;
+        renderDrawer();
+      });
+      grid.appendChild(hospFolderCard);
+      const schoolFolderCard = document.createElement('button');
+      schoolFolderCard.className = 'drawer-card road-decor-card';
+      schoolFolderCard.innerHTML = `<span class="d-icon-pill" style="--pill-bg:#ECE2F7">${HAND_SVGS.school}</span><span class="d-name">${state.lang === 'vi' ? 'Trường học' : 'Schools'}</span><span class="d-cost">${state.lang === 'vi' ? '5 món' : '5 items'}</span>`;
+      schoolFolderCard.addEventListener('click', () => {
+        ensureAudio(); playSfx('click');
+        schoolSubFolder = true;
+        renderDrawer();
+      });
+      grid.appendChild(schoolFolderCard);
+    }
+    if(catObj.id==='places'&&!section196){
+      for(const entry of pack196?pack196.groups:cityPacks196){
+        const folder=document.createElement('button'),vi=state.lang==='vi';
+        const count=entry.ids?.length??entry.groups.reduce((n,g)=>n+g.ids.length,0);
+        folder.className='drawer-card road-decor-card';
+        folder.innerHTML=`<span class="d-icon-pill" style="--pill-bg:#E4EFF7">${HAND_SVGS[entry.icon||'city_tphcm']}</span><span class="d-name">${vi?entry.name:entry.en||entry.name}</span><span class="d-cost">${count} ${vi?'món':'items'}</span>`;
+        folder.addEventListener('click',()=>{
+          ensureAudio();playSfx('click');
+          if(pack196)section196=entry;else pack196=entry;
+          grid.scrollLeft=0;renderDrawer();
+        });
+        grid.appendChild(folder);
+      }
+    }
+    if (catObj.id === 'special' && !sportsSubFolder && !parkSubFolder) {
+      const pkFolder = document.createElement('button');
+      pkFolder.className = 'drawer-card road-decor-card';
+      pkFolder.innerHTML = `<span class="d-icon-pill" style="--pill-bg:#E2F3DA">${HAND_SVGS.park}</span><span class="d-name">${state.lang === 'vi' ? 'Công viên' : 'Parks'}</span><span class="d-cost">${state.lang === 'vi' ? '5 món' : '5 items'}</span>`;
+      pkFolder.addEventListener('click', () => {
+        ensureAudio(); playSfx('click');
+        parkSubFolder = true;
+        renderDrawer();
+      });
+      grid.appendChild(pkFolder);
+      const spFolder = document.createElement('button');
+      spFolder.className = 'drawer-card road-decor-card';
+      spFolder.innerHTML = `<span class="d-icon-pill" style="--pill-bg:#E4F1DE">${HAND_SVGS.sports_folder}</span><span class="d-name">${state.lang === 'vi' ? 'Thể thao' : 'Sports'}</span><span class="d-cost">${state.lang === 'vi' ? '3 nhóm' : '3 groups'}</span>`;
+      spFolder.addEventListener('click', () => {
+        ensureAudio(); playSfx('click');
+        sportsSubFolder = 'root';
+        renderDrawer();
+      });
+      grid.appendChild(spFolder);
+    } else if (catObj.id === 'special' && sportsSubFolder === 'root') {
+      const groups = [
+        { key: 'football', icon: HAND_SVGS.fb_folder, bg: '#E3F2E6', name: state.lang === 'vi' ? 'Sân bóng đá' : 'Football', cnt: state.lang === 'vi' ? '5 món' : '5 items' },
+        { key: 'badminton', icon: HAND_SVGS.bm_folder, bg: '#E2F3EE', name: state.lang === 'vi' ? 'Sân cầu lông' : 'Badminton', cnt: state.lang === 'vi' ? '3 món' : '3 items' },
+        { key: 'pickleball', icon: HAND_SVGS.pb_folder, bg: '#E6EFF6', name: state.lang === 'vi' ? 'Sân Pickleball' : 'Pickleball', cnt: state.lang === 'vi' ? '3 món' : '3 items' },
+      ];
+      groups.forEach(g => {
+        const fc = document.createElement('button');
+        fc.className = 'drawer-card road-decor-card';
+        fc.innerHTML = `<span class="d-icon-pill" style="--pill-bg:${g.bg}">${g.icon}</span><span class="d-name">${g.name}</span><span class="d-cost">${g.cnt}</span>`;
+        fc.addEventListener('click', () => {
+          ensureAudio(); playSfx('click');
+          sportsSubFolder = g.key;
+          renderDrawer();
+        });
+        grid.appendChild(fc);
+      });
+    }
+  }
+
+  let cityView173=false,cityViewOverlay173='none';
+  function setCityView173(on){
+    on=!!on;if(on===cityView173)return;
+    if(on){
+      cityViewOverlay173=state.overlay;
+      document.getElementById('settings-backdrop').style.display='none';
+      closeDrawer();closeInspector();closeModal();
+      document.getElementById('overlay-menu')?.classList.remove('open');
+      document.getElementById('globe-menu')?.classList.remove('open');
+      if(zoneState.active)exitZoneMode();
+      cancelPendingTile(true);state.overlay='none';state.hoverTile=null;
+    }
+    cityView173=on;
+    document.body.classList.toggle('city-view173',on);
+    const close=document.getElementById('city-view-exit173');close.hidden=!on;
+    if(on)close.focus({preventScroll:true});else{state.overlay=cityViewOverlay173;document.getElementById('btn-settings')?.focus({preventScroll:true});}
+  }
+  function applyTranslations() {
+    document.getElementById('tl-city-name').textContent = tyMode110 ? 'PHỐ HẮC HOÁ' : tr('cityName');
+    const _bcb = document.getElementById('btn-color-bl'); if (_bcb) _bcb.textContent = '🎨 ' + (state.colorMode ? tr('pastel') : tr('bw'));
+    document.getElementById('ov-none').textContent = tr('normal');
+    document.getElementById('ov-happy').textContent = tr('happiness');
+    document.getElementById('ov-poll').textContent = tr('pollution');
+    document.getElementById('ov-under').textContent = tr('underground');
+    document.getElementById('btn-cancel-mode').textContent = tr('cancel');
+    document.getElementById('insp-move').textContent = tr('move');
+    document.getElementById('insp-deep80').textContent = state.lang === 'vi' ? 'Quản lý ▸' : 'Manage ▸';
+    document.getElementById('insp-tools87').textContent = state.lang === 'vi' ? 'Thao tác ▸' : 'Actions ▸';
+    document.getElementById('insp-manip136').textContent = state.lang === 'vi' ? 'Thao túng ▸' : 'Advanced ▸';
+    document.getElementById('insp-deep-title80').textContent = state.lang === 'vi' ? 'Quản lý' : 'Manage';
+    syncDeep81(false);
+    document.getElementById('insp-demolish').textContent = tr('demolish');
+    // Settings panel
+    document.getElementById('set-title').textContent = tr('settings');
+    const vi51=state.lang==='vi';
+    document.getElementById('set-city-view-label173').textContent=vi51?'Ngắm thành phố':'City view';
+    document.getElementById('set-city-view-sub173').textContent=vi51?'Ẩn giao diện · Chỉ giữ nút ×':'Hide interface · Only the × remains';
+    document.getElementById('set-city-view173').textContent=vi51?'Mở':'Open';
+    document.getElementById('city-view-exit173').setAttribute('aria-label',vi51?'Quay lại giao diện game':'Return to game interface');
+    document.getElementById('set-cap51-lbl').textContent=vi51?'Giới hạn FPS':'Frame rate cap';
+    document.getElementById('set-cap51-sub').textContent=vi51?'Độc lập với chất lượng đồ họa · 30 / 45 / 60':'Independent of graphics quality · 30 / 45 / 60';
+    document.getElementById('set-cap51-btn').setAttribute('aria-label',vi51?'Giới hạn FPS':'Frame rate cap');
+    document.getElementById('set-lang-lbl').textContent = tr('language');
+    document.getElementById('set-lang-sub').textContent = tr('langSub');
+    document.getElementById('set-lang-btn').textContent = state.lang === 'en' ? 'Tiếng Việt' : 'English';
+    document.getElementById('set-color-lbl').textContent = tr('colorStyle');
+    document.getElementById('set-color-sub').textContent = tr('colorSub');
+    document.getElementById('set-color-btn').textContent = state.colorMode ? tr('pastel') : tr('bw');
+    syncTheme420();
+    document.getElementById('set-sfx-lbl').textContent = tr('sfx');
+    document.getElementById('set-sfx-sub').textContent = tr('sfxSub');
+    document.getElementById('set-sfx-btn').textContent = state.muted ? tr('off') : tr('on');
+    document.getElementById('set-time-lbl').textContent = tr('dayNight');
+    document.getElementById('set-time-sub').textContent = '06:24 → 12:00 → 17:30 → 22:00';
+    document.getElementById('set-time-btn').textContent = tr('skip');
+    document.getElementById('set-save-lbl').textContent = tr('saveCity');
+    document.getElementById('set-save-sub').textContent = tr('saveSub');
+    document.getElementById('set-save-btn').textContent = tr('save');
+    document.getElementById('set-reset-lbl').textContent = tr('newCity');
+    document.getElementById('set-reset-sub').textContent = tr('resetSub');
+    document.getElementById('set-reset-btn').textContent = tr('reset');
+    // Modal tabs
+    const tabs = document.querySelectorAll('.modal-tab');
+    if (tabs[0]) tabs[0].textContent = tr('stats');
+    if (tabs[1]) tabs[1].textContent = tr('goals');
+    if (tabs[2]) tabs[2].textContent = tr('city');
+    if (drawerOpen) renderDrawer();
+  }
+

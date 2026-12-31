@@ -1,0 +1,392 @@
+{
+  "format": 1,
+  "entry": "index.html",
+  "baseline": "c80510763a71b001b70e62c384d427dbfa2118e1",
+  "parts": [
+    {
+      "path": "src/html/01-head.html.part",
+      "baselineLines": [
+        1,
+        11
+      ]
+    },
+    {
+      "path": "src/html/02-base-css.html.part",
+      "baselineLines": [
+        12,
+        3470
+      ]
+    },
+    {
+      "path": "src/html/03-head-patches.html.part",
+      "baselineLines": [
+        3471,
+        3530
+      ]
+    },
+    {
+      "path": "src/html/04-ui-a.html.part",
+      "baselineLines": [
+        3531,
+        3936
+      ]
+    },
+    {
+      "path": "src/html/05-ui-b.html.part",
+      "baselineLines": [
+        3937,
+        4861
+      ]
+    },
+    {
+      "path": "src/html/06-ui-c.html.part",
+      "baselineLines": [
+        4862,
+        5158
+      ]
+    },
+    {
+      "path": "src/core/01-start-theme.js.part",
+      "baselineLines": [
+        5159,
+        5630
+      ]
+    },
+    {
+      "path": "src/core/02-config-landmarks.js.part",
+      "baselineLines": [
+        5631,
+        7682
+      ]
+    },
+    {
+      "path": "src/core/03-utilities-streetlife.js.part",
+      "baselineLines": [
+        7683,
+        8378
+      ]
+    },
+    {
+      "path": "src/road/01-curve-basics.js.part",
+      "baselineLines": [
+        8379,
+        8902
+      ]
+    },
+    {
+      "path": "src/road/02-lane-core.js.part",
+      "baselineLines": [
+        8903,
+        10590
+      ]
+    },
+    {
+      "path": "src/road/03-merge-detection.js.part",
+      "baselineLines": [
+        10591,
+        11747
+      ]
+    },
+    {
+      "path": "src/road/04-auto-merge-three-tap.js.part",
+      "baselineLines": [
+        11748,
+        13392
+      ]
+    },
+    {
+      "path": "src/road/05-height-snap-dpad.js.part",
+      "baselineLines": [
+        13393,
+        14674
+      ]
+    },
+    {
+      "path": "src/road/06-parallel-overlap.js.part",
+      "baselineLines": [
+        14675,
+        15980
+      ]
+    },
+    {
+      "path": "src/road/07-width-grade-junctions.js.part",
+      "baselineLines": [
+        15981,
+        17479
+      ]
+    },
+    {
+      "path": "src/road/08-markings-merge-mouths.js.part",
+      "baselineLines": [
+        17480,
+        18342
+      ]
+    },
+    {
+      "path": "src/road/09-tunnel-bridge.js.part",
+      "baselineLines": [
+        18343,
+        19217
+      ]
+    },
+    {
+      "path": "src/road/10-preview-ruler-edit.js.part",
+      "baselineLines": [
+        19218,
+        20244
+      ]
+    },
+    {
+      "path": "src/road/11-commit-erase.js.part",
+      "baselineLines": [
+        20245,
+        21174
+      ]
+    },
+    {
+      "path": "src/core/04-building-placement.js.part",
+      "baselineLines": [
+        21175,
+        22786
+      ]
+    },
+    {
+      "path": "src/map/01-islands-terrain.js.part",
+      "baselineLines": [
+        22787,
+        23707
+      ]
+    },
+    {
+      "path": "src/core/05-drawing-audio-weather.js.part",
+      "baselineLines": [
+        23708,
+        24393
+      ]
+    },
+    {
+      "path": "src/map/02-grid-river.js.part",
+      "baselineLines": [
+        24394,
+        24808
+      ]
+    },
+    {
+      "path": "src/save/01-state-load-save.js.part",
+      "baselineLines": [
+        24809,
+        25168
+      ]
+    },
+    {
+      "path": "src/road/12-sidewalk-signals.js.part",
+      "baselineLines": [
+        25169,
+        25720
+      ]
+    },
+    {
+      "path": "src/perf/01-sprite-cache.js.part",
+      "baselineLines": [
+        25721,
+        26401
+      ]
+    },
+    {
+      "path": "src/road/13-bridge-dual-metro.js.part",
+      "baselineLines": [
+        26402,
+        27689
+      ]
+    },
+    {
+      "path": "src/core/06-economy-simulation.js.part",
+      "baselineLines": [
+        27690,
+        28075
+      ]
+    },
+    {
+      "path": "src/traffic/01-graph-simulation.js.part",
+      "baselineLines": [
+        28076,
+        28569
+      ]
+    },
+    {
+      "path": "src/art/01-tile-building.js.part",
+      "baselineLines": [
+        28570,
+        29146
+      ]
+    },
+    {
+      "path": "src/art/02-iso-trees.js.part",
+      "baselineLines": [
+        29147,
+        30088
+      ]
+    },
+    {
+      "path": "src/art/03-residential-a.js.part",
+      "baselineLines": [
+        30089,
+        31417
+      ]
+    },
+    {
+      "path": "src/art/04-residential-b.js.part",
+      "baselineLines": [
+        31418,
+        32836
+      ]
+    },
+    {
+      "path": "src/art/05-civic-a.js.part",
+      "baselineLines": [
+        32837,
+        35028
+      ]
+    },
+    {
+      "path": "src/art/06-civic-b.js.part",
+      "baselineLines": [
+        35029,
+        36889
+      ]
+    },
+    {
+      "path": "src/art/07-utilities-sports.js.part",
+      "baselineLines": [
+        36890,
+        38565
+      ]
+    },
+    {
+      "path": "src/art/08-sports-industry.js.part",
+      "baselineLines": [
+        38566,
+        40014
+      ]
+    },
+    {
+      "path": "src/art/09-commercial.js.part",
+      "baselineLines": [
+        40015,
+        41027
+      ]
+    },
+    {
+      "path": "src/art/10-street-props.js.part",
+      "baselineLines": [
+        41028,
+        42094
+      ]
+    },
+    {
+      "path": "src/traffic/02-vehicle-art.js.part",
+      "baselineLines": [
+        42095,
+        42517
+      ]
+    },
+    {
+      "path": "src/art/11-lighting-building-art.js.part",
+      "baselineLines": [
+        42518,
+        44933
+      ]
+    },
+    {
+      "path": "src/map/03-landscape-backdrop.js.part",
+      "baselineLines": [
+        44934,
+        45239
+      ]
+    },
+    {
+      "path": "src/perf/02-render-cache.js.part",
+      "baselineLines": [
+        45240,
+        45747
+      ]
+    },
+    {
+      "path": "src/render/01-main-render.js.part",
+      "baselineLines": [
+        45748,
+        47118
+      ]
+    },
+    {
+      "path": "src/core/07-construction-zoning.js.part",
+      "baselineLines": [
+        47119,
+        47717
+      ]
+    },
+    {
+      "path": "src/perf/03-loop-autosave.js.part",
+      "baselineLines": [
+        47718,
+        47949
+      ]
+    },
+    {
+      "path": "src/road/14-undo-demolish.js.part",
+      "baselineLines": [
+        47950,
+        48727
+      ]
+    },
+    {
+      "path": "src/ui/01-pointer-road-input.js.part",
+      "baselineLines": [
+        48728,
+        49304
+      ]
+    },
+    {
+      "path": "src/ui/02-build-actions.js.part",
+      "baselineLines": [
+        49305,
+        49826
+      ]
+    },
+    {
+      "path": "src/ui/03-tycoon-stock.js.part",
+      "baselineLines": [
+        49827,
+        50348
+      ]
+    },
+    {
+      "path": "src/ui/04-guide-inspector.js.part",
+      "baselineLines": [
+        50349,
+        51025
+      ]
+    },
+    {
+      "path": "src/ui/05-panels-menu.js.part",
+      "baselineLines": [
+        51026,
+        51950
+      ]
+    },
+    {
+      "path": "src/ui/06-init.js.part",
+      "baselineLines": [
+        51951,
+        52509
+      ]
+    },
+    {
+      "path": "src/html/07-splash-tail.html.part",
+      "baselineLines": [
+        52510,
+        52581
+      ]
+    }
+  ]
+}

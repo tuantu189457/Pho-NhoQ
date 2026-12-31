@@ -1,0 +1,1282 @@
+    function deckHeight479(d,w){
+      if(!d.deckLanes479||d.deckList506!==state.lanes237){
+        d.deckList506=state.lanes237;
+        d.deckLanes479=network().lanes.map(l=>{
+          let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+          for(const q of l.pts){
+            const half=width(l.s)/2;
+            for(const k of [-half,half]){
+              const p=project(section(l,q,k),q.h);
+              x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);
+              y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);
+            }
+          }
+          return {l,x0,y0,x1,y1};
+        });
+      }
+      const candidates=d.deckLanes479.filter(b=>w.x>=b.x0-.65&&w.x<=b.x1+.65&&w.y>=b.y0-.65&&w.y<=b.y1+.65).map(b=>b.l);
+      if(!candidates.length)return null;
+      return pick(w,false,true,false,candidates,true)
+        .filter(q=>q.s&&q.inside&&(lid340||q.h>ROOF340))
+        .sort((a,b)=>b.h-a.h||a.d-b.d)[0]||null;
+    }
+    // M506: recover a missing carriageway from its surviving one-way highway.
+    // Use the exact same left offset as pairMate370. No receiver/edge identity
+    // is returned: matching height must not turn a parallel road into a merge.
+    function parallelSource506(s){
+      return s&&s.oneWay===true&&!municipal418(s)&&[2,4].includes(count(s))&&count(s)===laneCount;
+    }
+    function parallelAt506(s,t){
+      const q=sourcePoint247(s,t),dir=unit(q.tangent);
+      return {p:add(q.p,normal(dir),-width(s)-.04),h:q.h,tangent:dir.map(v=>-v)};
+    }
+    function parallelHeight506(d,w,base){
+      const f=[w.x,w.y],z=state.cam.zoom;
+      if(!d.deckLanes479||d.deckList506!==state.lanes237)deckHeight479(d,w);
+      if(d.parallelList506!==state.lanes237){d.parallelList506=state.lanes237;d.parallelRows506=new Map();}
+      let best=null,score=Infinity;
+      const seen=new Set();
+      for(const b of d.deckLanes479){
+        const s=b.l.source;
+        if(seen.has(s)||!parallelSource506(s))continue;
+        const pad=(width(s)+.65)*Math.max(ISO_HW,ISO_HH)*2;
+        if(w.x<b.x0-pad||w.x>b.x1+pad||w.y<b.y0-pad||w.y>b.y1+pad)continue;
+        seen.add(s);
+        let rows=d.parallelRows506.get(s);
+        if(!rows){
+          const n=Math.max(1,Math.min(800,Math.ceil(spanLength246(s)/.18)));
+          rows=Array.from({length:n+1},(_,i)=>{const q=parallelAt506(s,i/n);return {t:i/n,f:project(q.p,q.h)};});
+          d.parallelRows506.set(s,rows);
+        }
+        let nearest=null,miss=Infinity;
+        for(let i=1;i<rows.length;i++){
+          const a=rows[i-1],b=rows[i],v=delta(a.f,b.f);
+          const t=clamp247(dot(delta(a.f,f),v)/(dot(v,v)||1)),d0=dist(mix(a.f,b.f,t),f);
+          if(d0<miss){miss=d0;nearest={lo:a.t,hi:b.t,t:a.t+(b.t-a.t)*t};}
+        }
+        if(!nearest||miss*z>17)continue;
+        let {lo,hi}=nearest;
+        const error=t=>{const q=parallelAt506(s,t);return dist(project(q.p,q.h),f);};
+        for(let j=0;j<16;j++){const a=(2*lo+hi)/3,b=(lo+2*hi)/3;if(error(a)<error(b))hi=b;else lo=a;}
+        const t=[nearest.t,nearest.lo,nearest.hi,(lo+hi)/2].reduce((a,b)=>error(b)<error(a)?b:a);
+        const q=parallelAt506(s,t),p=project(q.p,q.h),px=dist(p,f)*z;
+        if(!Number.isFinite(q.h)||(!lid340&&q.h<=ROOF340)||px>14||screenMiss364(p,f)>.30)continue;
+        if(px<score){score=px;best={...q,freeH479:base,gradeFree483:false,parallelTier506:true};}
+      }
+      return best;
+    }
+    // D-Pad preview: follow the surviving deck's longitudinal grade only
+    // when both ends of a flat-mode draft are actually on its missing mate.
+    function parallelGrade506(s){
+      if(!heightSnap501()||!pen?.parallelTier506||pendingSlope!=='flat')return null;
+      const end=sourcePoint247(s,1);
+      let best=null,score=Infinity;
+      for(const src of localSources278(s)){
+        if(!parallelSource506(src))continue;
+        const a=closest247(src,s.from),b=closest247(src,s.to);
+        const p=parallelAt506(src,a.t),q=parallelAt506(src,b.t);
+        const d0=dist(p.p,s.from),d1=dist(q.p,s.to);
+        if(d0>.32||d1>.32||Math.abs(p.h-s.h0)>.06||(!lid340&&q.h<=ROOF340))continue;
+        if(Math.abs(dot(unit(end.tangent),q.tangent))<.95)continue;
+        if(d0+d1<score){score=d0+d1;best=q;}
+      }
+      return best;
+    }
+    // M501: the same visible-deck resolver is used on both taps and drags.
+    // Only the chosen endpoint inherits the exact receiver station/height.
+    function heightSnap501(){return !edgeEnabled354&&!pairMode370&&!streetMode411;}
+    function endpoint501(index,w,base,cache){
+      const hit=deckHeight479(cache,w);
+      if(hit){
+        const q=station355(hit,[w.x,w.y]);
+        const other=index===2?pen:activeDraft.p2;
+        if(q?.s&&state.lanes237.includes(q.s)&&Number.isFinite(q.h)&&
+           (!other||dist(q.p,other.p)>.05)){
+          return {...q,p:q.p.slice(),freeH479:base,gradeFree483:false,autoTier491:true};
+        }
+      }
+      if(!hit){
+        const q=parallelHeight506(cache,w,base),other=index===2?pen:activeDraft.p2;
+        if(q&&(!other||dist(q.p,other.p)>.05))return q;
+      }
+      return {...ground355(w,base),freeH479:base,gradeFree483:true};
+    }
+    // Keep the unsnapped tier separately so moving away restores the manual grade.
+    // M508: live magnetic P0 capture of the complete open cross-section.
+    // The old tail supplies the world position, exact height and outgoing tangent.
+    function magnetStart508(w,base){
+      if(!pairMode370||edgeEnabled354||streetMode411)return null;
+      const finger=[w.x,w.y],q=pairTail404(finger,30)||singleHead517(finger,30);
+      if(!q)return null;
+      return {...q,p:q.p.slice(),tangent:unit(q.tangent),source251:laneKey250(q.s),freeH479:base,gradeFree483:false};
+    }
+    // M514: a destination cross-section faces the source. Its incoming lane
+    // is the START of the opposite carriageway, not its outward-facing tail.
+    // Only an actual open matching pair may override the freely selected grade.
+    function magnetEnd514(w,base){
+      if(!pairMode370||edgeEnabled354||streetMode411||!pen)return null;
+      if(pen.single517){
+        const q=singleHead517([w.x,w.y],32,pen);
+        return q?{...q,tangent:q.tangent.map(x=>-x),pairEnd514:{single517:true},freeH479:base,gradeFree483:false}:null;
+      }
+      const q=pairTail404([w.x,w.y],32,null,null,(tail,head)=>
+        tail.s!==pen.s&&head.s!==pen.s&&tail.s!==pen.mateHead514?.s&&head.s!==pen.mateHead514?.s&&dist(head.p,pen.p)>.05);
+      if(!q?.mateHead514)return null;
+      const b=q.mateHead514;
+      return {...b,p:b.p.slice(),tangent:unit(b.tangent).map(v=>-v),
+        pairEnd514:{other:q.s,p:q.p.slice(),h:q.h},freeH479:base,gradeFree483:false};
+    }
+    function softPen368(d,w){
+      if(d.index===1)return ground355(w,d.h);
+      const base=d.freeH479??d.h;
+      if(d.index===0){const q=magnetStart508(w,base);if(q)return q;}
+      if(d.index===2){const q=magnetEnd514(w,base);if(q)return q;}
+      // M512: a free paired D-Pad handle must not inherit the deck it crosses.
+      // An explicit height command remains authoritative until the anchor changes.
+      if(pairMode370&&!activeDraft.three&&!edgeEnabled354&&d.index===2&&pendingSlope==='flat'&&pen){
+        const h=elevation349?.pen===pen?elevation349.h:pen.h;
+        return {...ground355(w,h),freeH479:h,gradeFree483:true};
+      }
+      if(heightSnap501())return endpoint501(d.index,w,base,d);
+      const hit=deckHeight479(d,w);
+      const h=hit?hit.h:base;
+      const free={...ground355(w,h),freeH479:base,gradeFree483:!hit};
+      if(!d.final)return free;
+      // Retain the old narrow, deliberate position snap on release only.
+      // A deck-height hit itself does not create a merge or move the other end.
+      d.released366=false;
+      const q=snapPoint355(w,h,null);
+      d.released366=true;
+      if(!(q?.s||q?.edge354)||Math.abs(q.h-h)>1e-6)return free;
+      const p=project(q.p,h);
+      return Math.hypot(p[0]-w.x,p[1]-w.y)*d.zoom<=7?{...q,p:q.p.slice(),h,freeH479:base,gradeFree483:false}:free;
+    }
+    function dragPoint367(d,w){
+      const a=activeDraft;
+      if(!a.three&&!a.p2){
+        if(cleanGhost348?.stroke){
+          const g=cleanGhost348;importTap358(g);a.straight=!g.stroke.arc242;
+        }else{
+          const pts=padHandles476();
+          if(pts[1]&&pts[2]){
+            a.p1={p:pts[1].p.slice(),h:pts[1].h};
+            a.p2={p:pts[2].p.slice(),h:pts[2].h};
+            a.height=a.p2.h;a.straight=true;
+          }
+        }
+      }
+      // Never detach a connected paired highway when a touch lands on P0.
+      if(d.index===0&&pairMode370&&pen?.pairTail404)return;
+      const old0=pen?.p,old2=a.p2?.p,old1=a.p1?.p;
+      a.refChain=null;a.radiusMatch365=false;a.perfectArc358=null;
+      ruler365=lock365=null;
+      d.released366=true;
+      const q=softPen368(d,w);
+      if(d.index===0){
+        clearAim349();stack=[];cycle353=null;
+        pen=q;if(!pen.tangent&&d.heading)pen.tangent=d.heading.slice();
+        if(!a.p2)a.height=q.h;
+      }else if(d.index===1){
+        a.p1=q;a.straight=false;a.preferCircle358=false;a.axisOverride358=false;
+        if(a.p2){
+          const side=side358(pen.p,a.p2.p,q.p);
+          if(side)a.curveSide=side;
+          if(streetMode411&&a.three){
+            a.straight=!side;
+            if(!side){a.curveSide=0;a.forceCircle370=false;}
+          }
+        }
+      }else{
+        a.p2=q;a.height=q.h;
+      }
+      if(d.index!==1&&old0&&old2&&old1&&a.p2&&dist(pen.p,a.p2.p)>.05){
+        a.p1={...a.p1,p:mapBend358(old0,old2,pen.p,a.p2.p,old1)};
+      }
+      buildTap355();
+      if(d.index===1&&!(streetMode411&&a.three&&a.straight))a.p1=q;
+      if(a.three)tapUI355();
+      else{
+        draft353=true;ghostMemo305=arcMemo281=null;previewUntil305=Infinity;
+        if(a.shape)segmentLength309=spanLength246(a.shape.stroke);
+        if(d.final||!a.p2)sync();
+        else if(pen&&a.p2){
+          const out=hud.querySelector('output'),label=heightPath333(pen.h,a.p2.h);
+          if(out.textContent!==label)out.textContent=out.title=label;
+        }
+      }
+    }
+    function bindTap355(){
+      let hover=null;
+      const aim=e=>{
+        if(state.tool!=='lane237'||activeDraft.drag||activeDraft.three&&pen&&!activeDraft.p1&&!activeDraft.straight||!activeDraft.three&&draft353)return;
+        if(e.type==='pointerdown')rulerIndex365(network());
+        hover=screenToWorld(e.clientX,e.clientY);dirty313=true;
+      };
+      canvas.addEventListener('pointerdown',aim,true);
+      canvas.addEventListener('pointermove',e=>{if(!e.buttons)aim(e);},true);
+      canvas.addEventListener('pointerleave',()=>{hover=null;if(!activeDraft.drag){ruler365=lock365=null;dirty313=true;}});
+      hoverGuide365=()=>{if(hover&&state.tool==='lane237'&&!activeDraft.drag)guide365(hover);hover=null;};
+      const a=activeDraft;
+      for(const b of hud.querySelectorAll('[data-mode355]'))b.onclick=()=>mode355(b.dataset.mode355==='tap');
+      for(const b of hud.querySelectorAll('[data-tap]'))b.onclick=()=>tapAction355(b.dataset.tap);
+      const release=e=>{
+        if(!a.three&&e.target.closest('[data-dir],[data-count],[data-loop355],[data-flip316],[data-edge354],[data-apply349],input[type=range]')){
+          // Keep the endpoint tier only in flat mode. A grade is a length-dependent slope.
+          if(pen&&e.target.closest('input[type=range],[data-loop355]')){
+            const h=a.p2?.h??a.shape?.stroke?.h1;
+            if(pendingSlope==='flat'&&Number.isFinite(h))elevation349={pen,h,manual483:true};
+            else if(pendingSlope!=='flat'&&padGrade483?.pen===pen)elevation349=null;
+          }
+          clearHandles355();
+        }
+      };
+      for(const event of ['pointerdown','input','click'])hud.addEventListener(event,release,true);
+      const stop=()=>{const d=a.drag;if(!d)return;closeLens367(d);dropLayer355();a.move=a.drag=null;try{if(canvas.hasPointerCapture(d.id))canvas.releasePointerCapture(d.id);}catch{}queueSync348();};
+      window.addEventListener('blur',()=>{const d=a.drag;if(d?.dragDirty&&d.pendingDragPt){const w=d.pendingDragPt;d.dragDirty=false;d.pendingDragPt=null;try{dragPoint367(d,w);}finally{stop();}}else stop();clearChoice367();queueSync348();});
+      document.addEventListener('pointerdown',e=>{
+        if(a.drag&&e.pointerId!==a.drag.id){e.preventDefault();e.stopImmediatePropagation();return;}
+        if(e.target!==canvas&&!chips367?.contains(e.target))clearChoice367();
+      },true);
+      canvas.addEventListener('wheel',e=>{if(a.drag){e.preventDefault();e.stopImmediatePropagation();}else clearChoice367();},{capture:true,passive:false});
+      canvas.addEventListener('pointerdown',e=>{
+        if(!pen||state.tool!=='lane237'||state.undergroundView||manualMerge301||activePointers.size||e.button!==0)return;
+        const x=e.clientX,y=e.clientY,points=handles367(),locked=lock367?.pen===pen?lock367.i:-1;
+        const hits=[];
+        points.forEach((q,i)=>{
+          if(!q)return;
+          const p=worldToScreen(...project(q.p,q.h)),gap=Math.hypot(p.x-x,p.y-y);
+          if(gap<=28)hits.push({i,q,p,gap,rank:i===locked?0:Math.abs(q.h-(a.three?a.height:pen.h))<.01?1:2});
+        });
+        hits.sort((u,v)=>u.rank-v.rank||u.gap-v.gap);
+        clearChoice367();
+        if(!hits.length&&!points[locked])return;
+        // A direct handle touch resumes editing; other taps still select the join target.
+        if(connectMode247){if(!hits.length)return;connectMode247=false;connectA247=connectPreview247=null;clearPicker252();queueSync348();}
+        e.preventDefault();e.stopImmediatePropagation();
+        const index=hits[0]?.i??locked,q=points[index];
+        try{canvas.setPointerCapture(e.pointerId);}catch{}
+        const d=a.drag={id:e.pointerId,index,x,y,cx:x,cy:y,origin:project(q.p,q.h),h:q.h,zoom:state.cam.zoom,heading:pen.tangent?.slice(),
+          freeH479:q.freeH479??q.h,indirect:!hits.length,dragDirty:false,nearbySegCache:makeDragCache364()};
+        if(hits.some((u,j)=>hits.slice(j+1).some(v=>Math.hypot(u.p.x-v.p.x,u.p.y-v.p.y)<18))){
+          d.choices=hits;choices367(hits,x,y);
+        }
+        d.timer367=setTimeout(()=>{if(a.drag===d){d.show367=true;dirty313=true;}},210);
+      },true);
+      const move=e=>{
+        const d=a.drag;if(d?.id!==e.pointerId)return;
+        e.preventDefault();e.stopImmediatePropagation();
+        if(e.type==='pointercancel'||e.type==='lostpointercapture'){clearChoice367();stop();return;}
+        d.cx=e.clientX;d.cy=e.clientY;
+        const dx=d.cx-d.x,dy=d.cy-d.y;
+        if(!d.moved&&Math.hypot(dx,dy)<4){
+          if(e.type==='pointerup'){
+            stop();
+            if(!d.show367&&tapPair405(screenToWorld(d.cx,d.cy)))return;
+            if(d.indirect&&!d.show367)tap(screenToWorld(d.cx,d.cy));
+            else if(!d.choices)lock367={i:d.index,pen};
+          }
+          return;
+        }
+        if(!d.moved)clearChoice367();
+        d.moved=d.show367=true;
+        const w=deltaPen368(d,d.cx,d.cy);
+        if(e.type==='pointermove'){d.pendingDragPt=w;d.dragDirty=true;dirty313=true;return;}
+        d.final=true;d.dragDirty=false;
+        try{dragPoint367(d,w);}finally{stop();}
+      };
+      for(const type of ['pointermove','pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,move,true);
+    }
+
+    // CSS-sized handles share layout with tap picking, including paired bores.
+    let underground381;
+    function pins381(){
+      if(state.tool!=='lane237'||activeDraft.three||manualMerge301||connectMode247||state.undergroundView)return [];
+      const heads=heads276(),z=state.cam.zoom;
+      if(underground381?.heads!==heads)underground381={heads,free:heads.filter(q=>q.h<0)};
+      const pins=[];
+      for(const q of underground381.free){
+        const p=project(q.p,q.h),x=(p[0]-state.cam.x)*z+vw/2,y=(p[1]-state.cam.y)*z+vh/2;
+        if(x< -60||x>innerWidth+60||y< -60||y>innerHeight+60)continue;
+        let dy=y<52?34:-34;
+        if(pins.some(b=>Math.abs(b.x-x)<62&&Math.abs(b.y+b.dy-y-dy)<27))dy=-dy;
+        pins.push({q,p,x,y,dy});
+      }
+      return pins;
+    }
+    function paintPins381(ctx){
+      const u=1/state.cam.zoom;
+      for(const {q,p,dy} of pins381()){
+        ctx.save();ctx.translate(...p);ctx.scale(u,u);ctx.setLineDash([]);
+        ctx.strokeStyle='#08374b';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,dy);ctx.stroke();
+        ctx.strokeStyle='#6cf6ff';ctx.lineWidth=1;ctx.stroke();
+        dot349(ctx,[0,0],'#073144',1,8,true);dot349(ctx,[0,0],'#50efff',1,5);
+        ctx.fillStyle='#073144';ctx.beginPath();ctx.roundRect(-28,dy-11,56,22,8);ctx.fill();ctx.stroke();
+        ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 12px system-ui';ctx.fillStyle='#c5fcff';
+        ctx.fillText('T'+Number(q.h.toFixed(2)),0,dy);ctx.restore();
+      }
+    }
+    function pickPin381(world){
+      let best,score=Infinity;
+      for(const {q,p,dy} of pins381()){
+        const dx=(world.x-p[0])*state.cam.zoom,y=(world.y-p[1])*state.cam.zoom;
+        const d=Math.hypot(dx,y),label=Math.abs(dx)<=29&&Math.abs(y-dy)<=15;
+        const cost=label?Math.hypot(dx,y-dy)-35:d;
+        if((label||d<=24)&&cost<score){best=q;score=cost;}
+      }
+      if(!best)return false;
+      lid340=true;syncGlobal380?.();dirty313=true;cycle353=null;clearPicker252();
+      anchor352(best);return true;
+    }
+
+    // A divided road continues from the outgoing end. Its reverse lane
+    // starts at the other half of the same cross section.
+    function pairEndCount509(q){
+      return q.s.widen509&&widenFactor509(q.s.widen509,q.p)<1e-6?2:count(q.s);
+    }
+    function pairTail404(finger,limit,source=null,chain=null,accept514=null){
+      if(!pairMode370||edgeEnabled354)return null;
+      const heads=heads276(),starts=new Map();
+      for(const q of heads)if(!q.t&&[2,4].includes(pairEndCount509(q)))starts.set(node(q.p,q.h),q);
+      let best=null,score=Infinity;
+      for(const q of heads){
+        if(!q.t||![2,4].includes(pairEndCount509(q))||(!lid340&&q.h<=ROOF340))continue;
+        const other=add(q.p,normal(unit(q.tangent)),-widthAt509(q.s,q.p)-.04);
+        const b=starts.get(node(other,q.h));
+        if(!b||b.s===q.s||pairEndCount509(b)!==pairEndCount509(q)||dist(other,b.p)>.001||Math.abs(b.h-q.h)>.0001||
+           dot(q.tangent,b.tangent)<.999||source&&source!==q.s&&source!==b.s)continue;
+        if(chain&&!chain.has(q.s)&&!chain.has(b.s))continue;
+        const a=project(q.p,q.h),v=delta(a,project(b.p,b.h));
+        const t=clamp247(dot(delta(a,finger),v)/(dot(v,v)||1));
+        const miss=dist(add(a,v,t),finger)*state.cam.zoom;
+        if(miss<=limit&&miss<score&&(!accept514||accept514(q,b))){best={...q,pairTail404:true,mateHead514:b};score=miss;}
+      }
+      return best;
+    }
+    // Resolve a tap anywhere on either carriageway to its nearest open
+    // cross section. Stop at branches and keep stacked roads separate.
+    function tapPair405(world){
+      if(!pairMode370||edgeEnabled354||activeDraft.three)return false;
+      const finger=[world.x,world.y];
+      const hit=pick(world,false,false,false,null,true);
+      let tail=pairTail404(finger,30);
+      if(!tail){const solo=singleHead517(finger,30);if(solo){cycle353=null;clearPicker252();anchor352(solo);draft353=true;return true;}}
+      if(hit&&(hit.inside||hit.score-hit.d<=4)){
+        if(count(hit.s)!==pairMode370){
+          if(!tail||!(tail.s===hit.s||tail.mateHead514?.s===hit.s||hit.s.widen509&&tail.s.widen509?.id===hit.s.widen509.id))return false;
+          cycle353=null;clearPicker252();anchor352(tail);draft353=true;return true;
+        }
+        const links=new Map(),chain=new Set([hit.s]);
+        for(const s of state.lanes237)for(const key of [node(s.from,s.h0),node(s.to,s.h1)]){
+          if(!links.has(key))links.set(key,[]);
+          links.get(key).push(s);
+        }
+        for(const s of chain)for(const key of [node(s.from,s.h0),node(s.to,s.h1)]){
+          const arms=links.get(key);
+          if(arms?.length===2)for(const a of arms)if(count(a)===pairMode370)chain.add(a);
+        }
+        tail=pairTail404(finger,Infinity,null,chain);
+      }
+      if(!tail)return false;
+      cycle353=null;clearPicker252();anchor352(tail);
+      draft353=true;
+      return true;
+    }
+    function chooseAnchor353(world){
+      clearHandles355();
+      const {x,y,zoom:z}=state.cam;
+      const finger=[world.x,world.y],last=cycle353;
+      if(last&&!stack.length&&last.list===state.lanes237&&last.lid===lid340&&
+         last.x===x&&last.y===y&&last.z===z&&dist(last.finger,finger)*z<14){
+        last.index=(last.index+1)%last.hits.length;
+        anchor352(last.hits[last.index]);return;
+      }
+      cycle353=null;
+      if(heightSnap501()){
+        const cache={};
+        if(!deckHeight479(cache,world)){
+          const q=parallelHeight506(cache,world,0);
+          if(q){clearPicker252();anchor352(q);return;}
+        }
+      }
+      const distance=q=>dist(project(q.p,q.h),finger)*z;
+      const rank=(a,b)=>a.px-b.px||b.h-a.h||a.p[0]-b.p[0]||a.p[1]-b.p[1];
+      const heads=[];
+      for(const q of heads276()){
+        if(!lid340&&q.h<=ROOF340)continue;
+        const px=distance(q);
+        if(px<=28)heads.push({...q,px});
+      }
+      heads.sort(rank);
+      if(edgeEnabled354){
+        const edge=pickEdge354(finger);
+        if(edge){clearPicker252();anchor352(edge);return;}
+      }
+      const tail=pairTail404(finger,30)||singleHead517(finger,30);
+      const seen=new Set(heads.map(q=>q.s)),hits=tail?[tail,...heads.filter(q=>q.s!==tail.s&&dist(project(q.p,q.h),finger)*z>2)]:heads.slice();
+      const centers=[],edges=[];
+      for(const q of pick(world,false,true,true)){
+        if(seen.has(q.s)||!lid340&&q.h<=ROOF340)continue;
+        const px=distance(q);
+        if(px>28)continue;
+        if(q.inside||px<=6)centers.push({...q,px});
+        else if(q.s&&px<=18&&!(heads[0]?.px<=18))edges.push({...q,px});
+      }
+      hits.push(...centers.sort(rank),...edges.sort(rank));
+      for(const q of hits)if(q.s&&!q.head276)q.finger355=finger;
+      clearPicker252();
+      if(!hits.length){start(world);return;}
+      cycle353={list:state.lanes237,lid:lid340,x,y,z,finger,hits,index:0};
+      anchor352(hits[0]);
+    }
+    // The build tool owns the tap. Only place() or an explicit join writes roads.
+    function anchor352(hit,inheritWidth510=false){
+      clearHandles355();draft353=false;clearAim349();arcFlip316=axisFlip316=1;
+      preTurnDir305=lastTurnDir305=null;
+      ghostMemo305=arcMemo281=feedbackMemo311=rejectedArc310=matchTrim314=pendingMergeTarget=null;
+      let q=hit;
+      if(hit.s){
+        const s=hit.s;
+        const end=hit.end||(hit.px!==undefined?null:dist(hit.p,s.from)<.14?'from':dist(hit.p,s.to)<.14?'to':null);
+        q=hit.head276?hit:end?sourcePoint247(s,end==='to'?1:0):station355(hit,hit.finger355);
+        if(end){
+          const head=heads276().find(h=>h.s===s&&h.t===q.t);
+          if(head)q=head;
+        }
+        // M510: ordinary taps inherit geometry, never the selected lane preset.
+        if(inheritWidth510&&!streetMode411&&!pairMode370)laneCount=count(s);
+      }
+      if(q.head276&&!q.pairTail404)q=pairTail404(project(q.p,q.h),.1,q.s)||singleHead517(project(q.p,q.h),.1)||q;
+      // A paired draft always uses the selected number of lanes per carriageway.
+      if(streetMode411)laneCount=2;
+      else if(pairMode370)laneCount=pairMode370;
+      if(q.s&&!q.edge354&&!q.pairTail404)q=guide365(null,q);
+      pen={...q,h:q.h,p:q.p.slice(),tangent:q.tangent?.slice(),source251:q.s?laneKey250(q.s):undefined};
+      pendingSlope='flat';dir=null;ghostTurn=0;stack=[];
+      previewUntil305=Infinity;sync();
+    }
+    function continue352(){
+      if(!edit||!live252(edit)||(!lid340&&edit.h<=ROOF340))return;
+      const {s,p,h,end,curve,cell,tangent}=edit;
+      if(isStreet411(s))streetOpen411(false,s.roadClass);else setTool('lane237');
+      anchor352({s,p,h,end,curve,cell,tangent},true);
+    }
+    function start(world,chosen=null){
+      draft353=false;cleanGhost348=null;pendingMergeTarget=null;rejectedArc310=null;
+      if(chosen){anchor352(chosen);return;}
+      clearAim349();arcFlip316=axisFlip316=1;
+      const finger=[world.x,world.y];
+      let hit=null,best=Math.min(14,9/state.cam.zoom);
+      const x=world.x/ISO_HW,y=(world.y+ROAD_Z)/ISO_HH;
+      const p=[(y+x)/2,(y-x)/2];
+      // Touch beside an existing endpoint to start a flush parallel strip.
+      for(const s of state.lanes237)if(!s.arc242)for(const side of [-1,1]){
+        for(const [a,h] of [[s.from,s.h0],[s.to,s.h1]]){
+          if(!lid340&&h<=ROOF340)continue;
+          const q=add(a,normal(heading(s)),side*(spacing(s,{laneCount})+.04)),d=dist(project(q,h),finger);
+          if(d<best&&d<spacing(s,{laneCount})*ISO_HW*.8){hit={p:q,h};best=d;}
+        }
+      }
+      {
+        let near=Math.min(best,12/state.cam.zoom);
+        for(const s of state.lanes237)if(!s.arc242){
+          const d=heading(s),n=normal(d);
+          for(const side of [-1,1]){
+            const w=spacing(s,{laneCount}),a=project(add(s.from,n,side*w),s.h0),b=project(add(s.to,n,side*w),s.h1),v=delta(a,b);
+            const t=Math.max(0,Math.min(1,dot(delta(a,finger),v)/(dot(v,v)||1)));
+            const raw=add(mix(s.from,s.to,t),n,side*w),h=quant248(s.h0+(s.h1-s.h0)*t),miss=dist(project(raw,h),finger);
+            if((lid340||h>ROOF340)&&miss<near){near=miss;hit={p:raw,h,tangent:d};}
+          }
+        }
+      }
+      const q=hit?p:snap(p,0,.25);
+      pen=hit?{...hit,h:Number.isFinite(hit.h)?hit.h:0}:{p:q===p?p.map(v=>Math.round(v*4)/4):q,h:0,anchor:p};
+      pen.finger256=finger;
+      pendingSlope='flat';dir=null;ghostTurn=0;stack=[];preTurnDir305=lastTurnDir305=null;previewUntil305=0;ghostMemo305=null;sync();
+    }
+    function exitDirection(){
+      if(!pen)return null;
+      const previous=stack.at(-1)?.s||state.lanes237.find(s=>s.h1===pen.h&&dist(s.to,pen.p)<1e-5);
+      if(pen.tangent)return pairMode370&&pen.pairTail404?unit(pen.tangent):canonical244(pen.tangent);
+      if(previous)return canonical244(endDir244(previous));
+      const lane=network().lanes.find(l=>!l.s.arc242&&l.s.h0===pen.h&&dist(closestOn(l.s,pen.p),pen.p)<.01);
+      return lane?canonical244(lane.dir):null;
+    }
+    const slope246=mode=>mode==='up'?1:mode==='down'?-1:0;
+    // V483: slope modes respond to actual span length; only flat is a fixed endpoint tier.
+    function padSlopeHeight483(h,len,mode,anchor=null){
+      const sign=mode==='up'?1:mode==='down'?-1:0;
+      if(!sign)return anchor?.h??h;
+      const raw=anchor?anchor.h+sign*(Math.max(0,len)-anchor.L)/8:h+sign*Math.max(0,len)/8;
+      return quant248(raw);
+    }
+    const nextHeight246=(h,len,mode=pendingSlope)=>{
+      if(padGrade483?.pen===pen&&pen&&padGrade483.mode===mode&&mode!=='flat'&&Math.abs(h-pen.h)<1e-8)return padSlopeHeight483(h,len,mode,padGrade483);
+      if(elevation349?.pen===pen&&pen&&Math.abs(h-pen.h)<1e-8&&mode===pendingSlope)return elevation349.h;
+      const sign=slope246(mode);
+      if(!sign)return h;
+      const raw=Math.max(MIN_ELEVATION,Math.min(MAX_ELEVATION,h+sign*Math.max(0,len)/8));
+      const q=cleanNode355(raw);return Math.sign(q-h)===sign&&Math.abs(q-h)*TIER_TO_TILE246<=GRADE_WARN246*len?q:raw;
+    };
+    function spanLength246(s){
+      return s.arc242?(s.arc242.axis?spiral(s.arc242,0).length:dist(s.from,s.arc242.center)*(s.arc242.span||1)*Math.PI/2):dist(s.from,s.to);
+    }
+    const grade246=s=>Math.abs(s.h1-s.h0)*TIER_TO_TILE246/Math.max(1e-9,spanLength246(s));
+    function arcDraft(turn){
+      const axis=exitDirection();if(!axis)return;
+      const arc242={axis,origin:pen.p,turn,radius,degrees,lo:0,hi:1,fit244:true};
+      return {from:pen.p,to:spiral(arc242,1).p,arc242,h0:pen.h,h1:nextHeight246(pen.h,spiral(arc242,0).length),laneCount,oneWay:true,roadClass:'highway'};
+    }
+    // Facing shoulders share one barrier. The half-gap belongs to the
+    // divider on each side, never to a second row of outside rails.
+    const SEAM_CLEARANCE=.10,MIN_ALIGN274=Math.cos(35*radians244);
+    // Check both lips, not only the centerline. The same samples drive
+    // construction validation, the translucent preview and the saved deck.
+    function ribbon274(s,steps=1){
+      const r=width(s)/2+.042,pts=[];
+      const at=t=>{
+        const q=sourcePoint247(s,t);
+        return {...q,dir:q.tangent,gx:q.p[0],gy:q.p[1],hx:q.tangent[0],hy:q.tangent[1]};
+      };
+      const lip=(q,k)=>add(q.p,normal(q.dir),k*r);
+      function append(a,b){
+        const m=at((a.t+b.t)/2);
+        if(b.t-a.t>1e-6&&(dot(a.dir,b.dir)<.998||
+          [-1,1].some(k=>dist(lip(m,k),mix(lip(a,k),lip(b,k),.5))>.003))){
+          append(a,m);append(m,b);
+        }else pts.push(b);
+      }
+      pts.push(at(0));
+      for(let i=1;i<=steps;i++)append(pts.at(-1),at(i/steps));
+      return pts;
+    }
+    // V281: hard D-pad turns grow a true circular arc from the current
+    // endpoint instead of trimming a short or already saved straight.
+    // V301: fine nonlinear radius control; only the next stroke is changed.
+    let roundSlider301=.35,arcMemo281=null,lastArcR=0,lastArcL=0,exactR355=0;
+    try{lastArcR=Number(localStorage.getItem('lastArcR'));lastArcL=Number(localStorage.getItem('lastArcL'));}catch{}
+    function remember355(s){
+      if(!circle354(s))return;
+      lastArcR=Number(dist(s.from,s.arc242.center).toFixed(12));
+      lastArcL=lastArcR*(s.arc242.span||1)*Math.PI/2;
+      try{localStorage.setItem('lastArcR',lastArcR);localStorage.setItem('lastArcL',lastArcL);}catch{}
+    }
+    function recall355(){
+      if(!(lastArcR>0&&Number.isFinite(lastArcR)))return;
+      const [lo,hi]=radiusBounds301();
+      exactR355=lastArcR;
+      roundSlider301=Math.sqrt(clamp247((lastArcR-lo)/(hi-lo)));
+      arcMemo281=ghostMemo305=null;
+    }
+    function radiusBounds301(n=laneCount){
+      return [n>=2?Math.max(1.2,width({laneCount:n})/2+.35):Math.max(.85,width({laneCount:n})/2+.15),n>=2?5:4.5];
+    }
+    function radius301(n=laneCount,t=roundSlider301){
+      const [lo,hi]=radiusBounds301(n);
+      return exactR355||Math.round((lo+(hi-lo)*Math.pow(clamp247(t),2))*20)/20;
+    }
+    let manualMerge301=null;
+    // V309: the arrow selects the turning side, L sets the swept arc length.
+    const straight309=(axis,run)=>!!axis&&dot(axis,run)>=Math.cos(Math.PI/8)-1e-8;
+    const sweep309=(L,R)=>Math.min(L/R,Math.PI*1.5);
+    // Signed world-space bearing; never inherit the previous arc at 180 degrees.
+    function turnGeometry315(axis,run,R,L){
+      const cross=dot(normal(axis),run);
+      const turn=Math.abs(cross)>1e-8?Math.sign(cross):(run[0]-run[1]>=0?1:-1);
+      const angle=sweep309(L,R);
+      return {turn,angle};
+    }
+    // V369: exact world-heading detent; transient slider interaction only.
+    function aimDetent369(base,sign,R,L,kind,held,lo,hi,maxL){
+  const step=Math.PI/4, raw=L/R, cap=1.5*Math.PI;
+  if(!Number.isFinite(raw)||raw<=0||raw>cap+Math.PI/30)return null;
+  const enter=Math.PI/60,release=Math.PI/30;
+  const target=Number.isFinite(held)&&Math.abs(raw-held)<=release?held:
+    sign*(Math.round((base+sign*raw)/step)*step-base);
+  if(target<=1e-8||target>cap+1e-8||Math.abs(raw-target)>(target===held?release:enter))return null;
+  const value=kind==='radius'?L/target:R*target;
+  if(!Number.isFinite(value)||(kind==='radius'?(value<lo-1e-9||value>hi+1e-9):(value<.5-1e-9||value>maxL+1e-9)))return null;
+  return {target,value};
+}
+    function arcDraft281(run){
+      const baseAxis=exitDirection();
+      if(!baseAxis||straight309(baseAxis,run))return null;
+      const axis=baseAxis.map(v=>v*axisFlip316);
+      const from=pen.p,h0=pen.h,R=radius301(),L=dpadLength300();
+      const geometry=turnGeometry315(baseAxis,run,R,L),turn=geometry.turn*arcFlip316,angle=geometry.angle;
+      const key=[...from,h0,...axis,...run,R,L,turn,angle,pendingSlope,laneCount,elevation349?.pen===pen?elevation349.h:''].join(':');
+      if(arcMemo281?.list===state.lanes237&&arcMemo281.key===key)return arcMemo281.s;
+      const center=add(from,normal(axis),turn*R);
+      const theta=turn*angle,c=Math.cos(theta),v=Math.sin(theta);
+      const tangent=[axis[0]*c-axis[1]*v,axis[0]*v+axis[1]*c];
+      const to=add(center,normal(tangent),-turn*R);
+      const h1=nextHeight246(h0,R*angle);
+      const s={from,to,h0,h1,laneCount,oneWay:!streetMode411,roadClass:streetMode411?streetClass418:'highway',axis244:true,
+        arc242:{center,turn,span:angle/(Math.PI/2),auto281:true,grade297:[0,1]}};
+      arcMemo281={list:state.lanes237,key,s};return s;
+    }
+    // Snap an approaching end to the lane nearest the branch, not to the
+    // center of a two-lane carriageway or to its opposite-direction mate.
+    let edgeMemo283=null;
+    const EDGE_RADIUS287=1.8,EDGE_DH287=1.5;
+    // Resolve the real directed spans, not the stored A -> B of a road.
+    // Paired spans share a group even when the player tapped the other half.
+    const plans293=new WeakMap(),minFlow293=Math.cos(65*radians244);
+    // Follow the selected deck across short cuts in either direction.
+    // A different elevation or an unrelated crossing is never a receiver.
+    function receiver296(head,point){
+      const net=network(),sources=new Set(),seen=new Set();
+      const queue=[...(net.bySource296.get(head)||[])];
+      for(const l of queue){
+        if(seen.has(l))continue;
+        seen.add(l);sources.add(l.source);
+        if(l.mate)for(const peer of net.bySource296.get(l.mate.source)||[]){
+          if(peer.mate?.source===l.source&&!seen.has(peer))queue.push(peer);
+        }
+        for(const back of [false,true]){
+          if(dist(point,back?l.s.from:l.s.to)>2.3)continue;
+          const adjacent=through295(l,l.inner?-l.inner:0,back,seen);
+          if(adjacent)queue.push(adjacent);
+        }
+      }
+      return sources;
+    }
+    // Measure from the physical median, independent of source order. The
+    // sign is fixed before evaluating flow, space, elevation or curvature.
+    // V298: the graph's directed sample is the same one used by paint and traffic.
+    function trafficFrame298(lane,t){
+      const q=lane.sample(t);
+      return {p:[q.gx,q.gy],dir:unit([q.hx,q.hy])};
+    }
+    function rampFrame298(s,net){
+      const lane=(net.bySource296.get(s)||[]).find(l=>!l.mate&&
+        close245(l.s.to,s.to)&&Math.abs(l.s.h1-s.h1)<1e-6);
+      const length=lane?.length||spanLength246(s);
+      const at=t=>lane?trafficFrame298(lane,t):{p:sourcePoint247(s,t).p,dir:sourcePoint247(s,t).tangent};
+      const tip=at(1),before=at(Math.max(0,1-1.1/Math.max(length,.001)));
+      const chord=delta(before.p,tip.p);
+      return norm(chord)>.025?unit(chord):tip.dir;
+    }
+    function sideLock297(lane,q,probes){
+      const center=mix(q.p,closest247(lane.mate.s,q.p).p,.5);
+      // Use the existing directed carriageway's actual outer side, not a
+      // separate RHT convention or the stored order of the opposite source.
+      const side=-lane.inner,outer=unit(delta(center,q.p));
+      const signed=p=>dot(delta(center,p),outer)*side;
+      const samples=probes.map(signed),half=dist(center,q.p)+width(lane.s)/2;
+      // Follow the latest approach outside the deck. If the tip is already
+      // inside the deck, don't let its overshoot switch the chosen side.
+      const evidence=samples.find(d=>Math.abs(d)>half+.015) ??
+        samples.slice(1).find(d=>Math.abs(d)>.015) ?? samples[0];
+      const approachSide=Math.abs(evidence)>.015?Math.sign(evidence):0;
+      return {center,approachSide,distance:p=>signed(p)*approachSide};
+    }
+    // V298 direct: choose the physical shoulder first, then the sign of its axis.
+    function targets293(s,manual=false,preferred=null,diagnose=false){
+      const p=s.to,net=network(),targets=[],run=rampFrame298(s,net);
+      const span=spanLength246(s),local=new Set(localSources278(s));
+      const probes=[0,.15,.35,.65,.95,1.2,1.6].map(d=>sourcePoint247(s,1-Math.min(1,d/Math.max(span,.001))).p);
+      for(const lane of net.lanes){
+        const e=lane.source;
+        if(!local.has(e)||e===s||e.edgeFrom283||e.edgeTo283)continue;
+        if(preferred&&(preferred instanceof Set?!preferred.has(e):e!==preferred&&!lane.group?.has(preferred)))continue;
+        if(dist(lane.mid,p)>lane.length*.5+3.2)continue;
+        const q=closest247(lane.s,p),offset=delta(q.p,p),axis=q.tangent,n=normal(axis);
+        const lateral=dot(offset,n),paired=!!(lane.mate&&lane.inner);
+        const dh=Math.abs(q.h-s.h1);
+        if(dh>EDGE_DH287+1e-6)continue;
+        let side=paired?-lane.inner:Math.sign(lateral),lock=null;
+        if(paired){
+          lock=sideLock297(lane,q,probes);
+          if(!lock.approachSide){
+            const physical=dot(delta(lock.center,p),unit(delta(lock.center,q.p)));
+            if(physical<0)continue;
+            lock={center:lock.center,approachSide:side,distance:v=>dot(delta(lock.center,v),unit(delta(lock.center,q.p)))};
+          }
+          if(lock.approachSide!==side)continue;
+        }else{
+          if(!side)side=Math.sign(dot(delta(q.p,probes.at(-1)),n));
+          if(!side||dist(closest247(lane.s,s.from).p,s.from)<.015)continue;
+        }
+        const gap=Math.max(0,dist(q.p,p)-width(lane.s)/2);
+        if(gap>EDGE_RADIUS287+1e-6)continue;
+        if([lane.s.from,lane.s.to].some(a=>close245(a,s.from))&&Math.abs(q.h-s.h0)<.025)continue;
+        const signed=dot(run,axis),flip298=signed< -1e-8,align=Math.min(1,Math.abs(signed));
+        const chosen=flip298?axis.map(x=>-x):axis;
+        const mouth=add(q.p,n,side*width(lane.s)*(count(lane.s)-1)/(2*count(lane.s)));
+        targets.push({lane,side,q,gap,dh,mouth,error:'',target:e,lock,flip298,
+          debug298:{T_ramp:run,approachSide:lock?.approachSide??side,laneDirOnSide:chosen,dot:align},
+          rank:gap+.15*dh+.08*(1-align)});
+      }
+      return targets.sort((a,b)=>a.rank-b.rank);
+    }
+    // The graph and paint must agree on the selected flow. Reverse both
+    // halves of a paired corridor together, never move either half in XY.
+    // Existing linked ramps are checked before any new plan is committed.
+    function orientReceiver298(target,base,original){
+      if(!target.flip298)return {target,base};
+      const net=network(),selected=target.lane,group=new Set(selected.group||[selected.source]);
+      if(!selected.group){
+        const seen=new Set([selected]);
+        for(const back of [false,true]){
+          let lane=selected;
+          while((lane=through295(lane,target.side,back,seen))){
+            seen.add(lane);group.add(lane.source);
+          }
+        }
+      }
+      const mapped=new Map(),reverse=s=>{
+        const v={...s,from:s.to,to:s.from,h0:s.h1,h1:s.h0};
+        if(s.arc242){
+          const a=s.arc242;
+          v.arc242=a.axis?{...a,lo:a.hi,hi:a.lo}:{...a,turn:-a.turn};
+          if(a.grade297)v.arc242.grade297=[1-a.grade297[1],1-a.grade297[0]];
+        }
+        return v;
+      };
+      for(const s of group){
+        if(s.edgeTo283||s.edgeFrom283)return null;
+        const directed=(net.bySource296.get(s)||[])[0];
+        if(!directed)continue;
+        // The old source may already be opposite its derived lane.
+        mapped.set(s,dot(heading(s),directed.dir)>0?reverse(s):s);
+      }
+      const oriented=base.map(s=>mapped.get(s)||s);
+      const rebuilt=build(oriented);
+      for(const l of rebuilt.lanes){
+        if(l.s.edgeTo283&&l.b.edgeJoin283?.ramp!==l)return null;
+        if(l.s.edgeFrom283&&l.a.edgeJoin283?.ramp!==l)return null;
+      }
+      const source=mapped.get(selected.source)||selected.source;
+      const desired=target.debug298.laneDirOnSide;
+      const lane=rebuilt.lanes.filter(l=>l.source===source&&dot(l.dir,desired)>0)
+        .sort((a,b)=>dist(closest247(a.s,target.q.p).p,target.q.p)-dist(closest247(b.s,target.q.p).p,target.q.p))[0];
+      if(!lane)return null;
+      const q=closest247(lane.s,target.q.p);
+      if(dist(q.p,target.q.p)>.04)return null;
+      const side=-target.side;
+      const probes=[0,.15,.35,.65,.95,1.2,1.6].map(d=>sourcePoint247(original,1-Math.min(1,d/Math.max(spanLength246(original),.001))).p);
+      const lock=lane.mate?sideLock297(lane,q,probes):null;
+      if(lock&&lock.approachSide!==side)return null;
+      return {base:oriented,target:{...target,lane,q,side,lock,target:source,flip298:false}};
+    }
+    // Nodes already include elevation. Never jump to a crossing deck in XY.
+    // Follow the straightest through arm, ignoring branch order at a junction.
+    const cos25_295=Math.cos(25*radians244);
+    function through295(lane,side,back=false,seen=null){
+      const axis=back?startDir244(lane.s):endDir244(lane.s);
+      const arms=back?lane.a.ins:lane.b.outs;
+      let best=null,score=cos25_295-1e-8;
+      for(const other of arms){
+        if(seen?.has(other)||other.inner===side||count(other.s)!==count(lane.s)||
+           other.s.roadClass!==lane.s.roadClass||other.s.taper293||
+           (back?other.s.edgeTo283:other.s.edgeFrom283))continue;
+        const alignment=dot(axis,back?endDir244(other.s):startDir244(other.s));
+        if(alignment>score){best=other;score=alignment;}
+      }
+      return best;
+    }
+    function corridor295(target){
+      const rows=[],seen=new Set();
+      let lane=target.lane,d=-target.q.t*lane.length;
+      while(lane&&!seen.has(lane)&&d<10.5){
+        seen.add(lane);
+        rows.push({lane,start:d,end:d+lane.length});
+        d+=lane.length;
+        lane=through295(lane,target.side,false,seen);
+      }
+      // Land inside a real span. Reserve an outgoing traffic edge even if
+      // the final station coincides with a bend, fork or end of the road.
+      function at(distance,interior=false){
+        const walked=new Set();
+        for(const row of rows){
+          const {lane,start,end}=row;
+          walked.add(lane);
+          if(distance>end+1e-7)continue;
+          if(interior&&lane.length<.065)continue;
+          const pad=interior?Math.min(.035,lane.length*.28):0;
+          const station=Math.max(start+pad,Math.min(end-pad,distance));
+          return {lane,end:sourcePoint247(lane.s,(station-start)/lane.length),walked,station};
+        }
+        return null;
+      }
+      return {at,total:Math.max(0,d)};
+    }
+    // A single forward sweep. Elevate a cubic to the existing degree-five
+    // storage format so sampling, splitting and saved traffic paths agree.
+    function sweep297(start,run,to,axis,side,lock){
+      const v=delta(start,to),d=dot(v,axis),n=normal(axis);
+      const inward=-side*dot(run,n),offset=-side*dot(v,n);
+      const steep=lock&&inward>.85;
+      if(d<.04||norm(v)<.12||dot(run,axis)<-1e-7)return null;
+      if(lock&&offset<-.001)return null;
+      const a=Math.max(.025,Math.min(norm(v)*.40,d*.75/Math.max(.15,dot(run,axis)),inward>.01?Math.max(.025,offset*.98/inward):Infinity));
+      const b=Math.max(.025,Math.min(steep?norm(v)*.39:d*.42,Math.max(.035,d-a*dot(run,axis))*.8));
+      const A=add([0,0],run,a),B=add(v,axis,-b);
+      const cp=[[0,0],mix([0,0],A,.6),add(add([0,0],A,.6),B,.3),
+        add(add(add([0,0],A,.3),B,.6),v,.1),mix(B,v,.4),v];
+      // Convex hull bounds the entire curve between samples as well.
+      if(lock&&cp.some(p=>lock.distance(add(start,p,1))<=0))return null;
+      return {axis:run,origin:start,lo:0,hi:1,turn:1,degrees:90,radius:1,loop278:cp};
+    }
+    function checkSweep297(arc,target,walked,entry){
+      const f=loopProfile278(arc);
+      if(!f.valid)return 'Hình học nhập làn không hợp lệ';
+      const {lock,side,q}=target;
+      let last=entry,angle=0;
+      const medians=[];
+      if(lock)for(const l of walked){
+        if(!l.mate||l.inner!==-side)return 'Không giữ được sườn nối';
+        const a=mix(l.s.from,closest247(l.mate.s,l.s.from).p,.5);
+        const b=mix(l.s.to,closest247(l.mate.s,l.s.to).p,.5);
+        const axis=unit(delta(a,b));
+        if(dot(axis,q.tangent)<=0)return 'Đường chính đổi chiều';
+        medians.push({a,axis,n:normal(axis),length:dist(a,b)});
+      }
+      for(let i=0;i<=f.n;i++){
+        const t=i/f.n,p=add(arc.origin,f.xy(t),1),dir=unit(f.velocity(t));
+        angle+=Math.abs(Math.atan2(dot(normal(last),dir),dot(last,dir)));
+        if(dot(entry,dir)<-1e-6||dot(dir,q.tangent)<-1e-6)return 'Hình nối bị quay đầu';
+        last=dir;
+        if(!lock)continue;
+        let best=Infinity,signed=0;
+        for(const m of medians){
+          const v=delta(m.a,p),d=dot(v,m.axis),lateral=dot(v,m.n);
+          const score=lateral*lateral+Math.max(0,-d,d-m.length)**2;
+          if(score<best){best=score;signed=lateral*side;}
+        }
+        if(signed<=0)return 'Hình nối ra ngoài sườn đã chọn';
+      }
+      return '';
+    }
+    // Back up only the start of the blend. A circular prefix keeps its
+    // original center and radius, and a spiral keeps its original parameters.
+    function prefix295(s,retreat){
+      if(!retreat)return s;
+      const span=spanLength246(s);
+      if(span-retreat<.12)return null;
+      const t=1-retreat/span,q=sourcePoint247(s,t);
+      const prefix={...s,to:q.p,h1:q.h,exactHeight287:true};
+      const a=s.arc242;
+      if(a)prefix.arc242=a.axis?{...a,hi:a.lo+(a.hi-a.lo)*t}:{...a,span:(a.span||1)*t};
+      return prefix;
+    }
+    // V299: a monotone tangent sweep, real shoulder lane and separate taper.
+    // The persisted samples are shared by traffic, collision, paint and reload.
+    function accelSweep299(start,run,to,axis,side,lock){
+      const v=delta(start,to),cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
+      const den=cross(run,axis);
+      let a;
+      if(Math.abs(den)>.015){
+        const k=cross(v,axis)/den,remain=dot(add(v,run,-k),axis);
+        if(k>.045&&remain>.045&&dot(run,axis)>=-1e-7){
+          const c=add([0,0],run,k),cp=Array.from({length:6},(_,i)=>
+            add(add([0,0],c,2*i*(5-i)/20),v,i*(i-1)/20));
+          a={axis:run,origin:start,lo:0,hi:1,turn:1,degrees:90,radius:1,loop278:cp};
+        }
+      }
+      if(!a)a=sweep297(start,run,to,axis,side,lock);
+      if(!a)return null;
+      const f=loopProfile278(a);
+      let sign=0;
+      for(let i=0;i<f.n;i++){
+        const x=unit(f.velocity(i/f.n)),y=unit(f.velocity((i+1)/f.n)),z=cross(x,y);
+        if(Math.abs(z)<.00025)continue;
+        if(sign&&Math.sign(z)!==sign)return null;
+        sign=Math.sign(z);
+      }
+      return a;
+    }
+    // V300: match the retained curve's curvature at entry and relax to
+    // zero curvature at the shoulder. Try only forward, one-sign turns.
+    const ease300=u=>u*u*u*(10+u*(-15+6*u));
+    function smoothSweep300(start,run,to,axis,side,lock,branch){
+      const v=delta(start,to),cross=(a,b)=>a[0]*b[1]-a[1]*b[0],d=dot(v,axis);
+      if(d<.04||dot(run,axis)<-1e-7)return null;
+      const before=sourcePoint247(branch,.96),span=spanLength246(branch);
+      const curvature=Math.atan2(cross(before.tangent,run),dot(before.tangent,run))/Math.max(.001,span*.04);
+      const turn=Math.sign(cross(run,axis));
+      const den=cross(run,axis),k=Math.abs(den)>.015?cross(v,axis)/den:norm(v)*.5;
+      const remain=dot(add(v,run,-k),axis);
+      let best=null,score=Infinity;
+      for(const fa of [.16,.24,.34,.45,.56])for(const fb of [.14,.23,.34,.44]){
+        const a=Math.max(.025,Math.min(norm(v)*fa,k>0?k*.65:norm(v)*fa));
+        const b=Math.max(.025,Math.min(d*fb,remain>0?remain*.48:d*fb));
+        const p1=add([0,0],run,a),p4=add(v,axis,-b),p3=add(v,axis,-2*b);
+        const p2=add(add([0,0],run,2*a),normal(run),1.25*a*a*curvature);
+        const cp=[[0,0],p1,p2,p3,p4,v];
+        if(lock&&cp.some(p=>lock.distance(add(start,p,1))<=0))continue;
+        const arc={axis:run,origin:start,lo:0,hi:1,turn:1,degrees:90,radius:1,loop278:cp};
+        const f=loopProfile278(arc);
+        if(!f.valid||f.minRadius<width(branch)/2+.10)continue;
+        let valid=true,prev=run,penalty=0;
+        for(let i=1;i<=f.n;i++){
+          const dir=unit(f.velocity(i/f.n)),z=cross(prev,dir);
+          if(dot(dir,axis)<-1e-7||dot(dir,run)<-1e-7||turn*z< -1e-6||(!turn&&Math.abs(z)>1e-5)){valid=false;break;}
+          penalty+=Math.abs(z);prev=dir;
+        }
+        if(!valid)continue;
+        const rank=f.length/norm(v)+.15/Math.max(.1,f.minRadius)+penalty*.04;
+        if(rank<score){best=arc;score=rank;}
+      }
+      // A monotone quadratic remains a safe fallback for constrained decks.
+      return best||accelSweep299(start,run,to,axis,side,lock);
+    }
+    function accelPlan299(start,run,target,route,goal,branch){
+      const {entry,straight,taper}=goal.accel299,side=target.side;
+      const main=entry.lane.s,axis=entry.end.tangent,lw=width(main)/count(main);
+      const offset=width(main)/2+lw/2-.009;
+      const mouth=add(entry.end.p,normal(axis),side*offset);
+      const arc=smoothSweep300(start,run,mouth,axis,side,target.lock,branch);
+      if(!arc||checkSweep297(arc,target,entry.walked,run))return null;
+      const f=loopProfile278(arc);
+      if(!f.valid||f.minRadius<width(branch)/2+.10)return null;
+      const rows=[],guide=[],n=Math.max(12,Math.ceil(f.length/.15));
+      for(let i=0;i<=n;i++){
+        const q=loopPoint278(arc,i/n);
+        rows.push({p:q.p,dir:q.dir,h:entry.end.h});
+      }
+      const join=path240(rows).length,span=goal.station-entry.station,steps=Math.ceil(span/.15);
+      for(let i=0;i<=steps;i++){
+        const d=span*i/steps,hit=i===steps?goal:route.at(entry.station+d);
+        if(!hit)return null;
+        const q=hit.end,r=width(hit.lane.s)/2,w=width(hit.lane.s)/count(hit.lane.s);
+        if(Math.abs(w-lw)>.001||dot(q.tangent,axis)<.80||target.lock&&(!hit.lane.mate||hit.lane.inner!==-side))return null;
+        const u=clamp247((d-straight)/taper),z=ease300(u);
+        const off=(r+w/2-.009)*(1-z)+(r-w/2)*z;
+        const p=add(q.p,normal(q.tangent),side*off);
+        if(target.lock&&target.lock.distance(p)<=0)return null;
+        if(i)rows.push({p,dir:q.tangent,h:q.h});
+        guide.push({p:add(q.p,normal(q.tangent),side*(r-.012)),dir:q.tangent,h:q.h});
+      }
+      let radius=f.minRadius;
+      for(let i=n+1;i<rows.length-1;i++)rows[i].dir=unit(delta(rows[i-1].p,rows[i+1].p));
+      for(let i=1;i<rows.length;i++){
+        const a=rows[i-1],b=rows[i],d=dist(a.p,b.p),angle=Math.acos(Math.max(-1,Math.min(1,dot(a.dir,b.dir))));
+        if(d<1e-6||dot(a.dir,b.dir)<.90||dot(b.dir,axis)<-1e-7)return null;
+        if(angle>1e-5)radius=Math.min(radius,d/angle);
+      }
+      if(radius<width(branch)/2+.10)return null;
+      // JSON-safe finite radius for completely straight approaches.
+      const meta={rows,guide,join,straight,taper,side,lw,smooth300:true,radius:Math.min(10000,radius)};
+      return {axis:run,origin:start,lo:0,hi:1,turn:1,degrees:90,radius:1,accel299:meta};
+    }
+    function taper293(original,manual=false,preferred=null,resolved=null,projection342=false){
+      const list=state.lanes237,placed=list.includes(original);
+      const targets=resolved||targets293(original,manual,preferred);
+      if(!targets.length)return null;
+      const originalBase=placed?list.filter(e=>e!==original):splitPoints247(list,[{p:original.from,h:original.h0}]);
+      let error='',progress=-1;
+      function rejected(stage,reason,where){
+        if(stage>progress){progress=stage;error=reason+' ('+where+')';}
+      }
+      for(const rawTarget of targets){
+        const oriented=orientReceiver298(rawTarget,originalBase,original);
+        if(!oriented)continue;
+        const {target,base}=oriented;
+        const {side}=target,route=corridor295(target);
+        const maximum=Math.min(3.5,Math.max(.035,route.total-.035));
+        const ideal=target.gap>1||target.dh>1?3.5:3.25;
+        const lengths=[ideal,maximum,3,2.5,2,1.5,1,.75,.5,.25,.12];
+        // A tip on the median may need most of the bend before its
+        // projection. Keep the whole sweep, shorten just its forward reach.
+        if(target.lock&&dot(endDir244(original),target.q.tangent)<.85)lengths.push(.8,.65,.5,.42);
+        const goals=[],used=new Set();
+        for(const length of lengths){
+          const goal=route.at(Math.min(maximum,length),true);
+          if(!goal||used.has(goal.station.toFixed(4)))continue;
+          used.add(goal.station.toFixed(4));goals.push(goal);
+        }
+        // Retry at a different station or with more approach length instead
+        // of rejecting a whole arm on the first bad chord or tight radius.
+        if(!goals.length)rejected(0,'Không có cạnh đủ dài để tách nút','corridor295.at');
+        const accelGoals=[];
+        for(const start of [.75,1.35,2,2.7,3.3]){
+          const entry=route.at(start,true);
+          if(!entry)continue;
+          for(const [straight,nominalTaper] of [[1.6,3.2],[1.5,2.5],[2,3],[1,2.5]]){
+            const taper=Math.max(nominalTaper,1.875*(width(entry.lane.s)/count(entry.lane.s)-.009)/Math.tan(12*radians244));
+            if(entry.station+straight+taper>route.total-.04)continue;
+            const goal=route.at(entry.station+straight+taper,true);
+            if(goal&&Math.abs(goal.station-entry.station-straight-taper)<.06)
+              accelGoals.push({...goal,accel299:{entry,straight,taper:goal.station-entry.station-straight}});
+          }
+        }
+        const span299=spanLength246(original);
+        const retreats=(projection342?[.30,.25,.35,.45,.60,.75,.90]:[.30,.25,.35]).map(f=>span299*f).filter(d=>d<span299-.12);
+        const exact=projection342?route.at(0,true):null;
+        // First exhaust proper acceleration lanes; retain the old one-tap
+        // merge only for genuinely short receiving decks or impossible geometry.
+        for(const pass of (projection342?(exact?[[exact]]:[]):[accelGoals,goals]))for(const retreat of retreats){
+          const s=prefix295(original,retreat);
+          if(!s)break;
+          const run=endDir244(s);
+          if(target.lock&&target.lock.distance(s.to)<=0){
+            rejected(2,'Đầu nhánh đã vượt tim cầu','approachSide');continue;
+          }
+          // Start a curved approach outside the deck, even if its original
+          // tip was already over the shoulder at a different elevation.
+          // Keep the original curve unless a short retreat is necessary; the
+          // sampled same-side sweep, rather than a shoulder-distance gate, decides.
+          for(const goal of pass){
+            const {lane,end,walked}=goal,axis=end.tangent;
+            const length=goal.station;
+            if(length<=0&&!retreat){rejected(1,'Hết đường tại điểm nhập','corridor295.total');continue;}
+            const to=add(end.p,normal(axis),side*width(lane.s)*(count(lane.s)-1)/(2*count(lane.s)));
+            const start=s.to;
+            const arc242=goal.accel299?accelPlan299(start,run,target,route,goal,s):smoothSweep300(start,run,to,axis,side,target.lock,s);
+            if(!arc242)continue;
+            const issue=arc242.accel299?'':checkSweep297(arc242,target,walked,run);
+            if(issue){rejected(4,issue,'checkSweep297');continue;}
+            const profile=arc242.accel299?accelProfile299(arc242):loopProfile278(arc242);
+            // Split only the vertical profile of a long arc. Both pieces keep
+            // the original center, turn and exact parameter range in XY.
+            const span=spanLength246(s),tail=Math.min(span,2.4);
+            const approach=span>tail+.12&&s.arc242&&s.h1!==end.h?
+              splitPoints247([s],[{...sourcePoint247(s,1-tail/span),exact287:true}]):[s];
+            const last=approach.at(-1),a=spanLength246(last);
+            const ratio=a/(a+profile.length);
+            if(last.arc242&&end.h!==last.h0){
+              const h=last.h0+(end.h-last.h0)*easeGrade297(ratio);
+              approach[approach.length-1]={...last,h1:h,exactHeight287:true,
+                arc242:{...last.arc242,grade297:[0,ratio]}};
+              arc242.grade297=[ratio,1];
+            }else{
+              const h=last.h0+(end.h-last.h0)*ratio;
+              if(Math.abs(h-last.h1)>1e-8)approach[approach.length-1]={...last,h1:h,exactHeight287:true};
+            }
+            // Carriageway pairing must not flip the last parallel approach
+            // into an opposing span and detach it from its own connector.
+            if(!last.arc242)approach[approach.length-1]={...approach.at(-1),approach293:true,axis244:true};
+            if(arc242.accel299){
+              const m=arc242.accel299,dh=approach.at(-1).h1-m.rows[0].h;
+              let d=0;
+              for(let i=0;i<m.rows.length;i++){
+                if(i)d+=dist(m.rows[i-1].p,m.rows[i].p);
+                m.rows[i].h+=dh*(1-easeGrade297(clamp247(d/(m.join+Math.min(1.2,m.straight)))));
+              }
+              m.rows.at(-1).h=end.h;
+              accelProfiles299.delete(m);
+            }
+            const candidate={from:start,to,h0:approach.at(-1).h1,h1:end.h,laneCount:count(s),oneWay:true,
+              roadClass:'highway',axis244:true,exactHeight287:true,arc242,taper293:true,edgeTo283:{p:end.p,h:end.h,side}};
+            const pieces=[...approach,candidate];
+            if(normalize(pieces).length!==pieces.length){
+              const broken=pieces.find(e=>!normalize([e]).length);
+              if(broken?.arc242&&!validArc(broken))rejected(5,'Cung nối không hợp lệ','validArc');
+              else if(broken&&dist(broken.from,broken.to)<=.025)rejected(5,'Đốt nối quá ngắn','normalize.dist');
+              else rejected(5,'Đầu nối ngoài giới hạn bản đồ','normalize');
+              continue;
+            }
+            const parts=splitPoints247(base,[{p:end.p,h:end.h,exact287:true}]);
+            const result=[...parts,...pieces],net=build(result),built=net.lanes;
+            const ramp=built.find(l=>l.source===candidate);
+            if(ramp?.b.edgeJoin283?.ramp!==ramp||!ramp.a.ins.some(l=>l.source===approach.at(-1))){
+              if(ramp?.b.edgeJoin283?.ramp!==ramp)rejected(6,'Thiếu nút nối với làn chính','edgeGeometry283.edgeJoin283');
+              else rejected(6,'Đầu nhánh chưa nối với dốc','taper293.ramp.a.ins');
+              continue;
+            }
+            if(target.lock){
+              const main=ramp.b.loopJoin278.through;
+              if(!main.mate||main.inner!==-side||dot(endDir244(main.s),target.q.tangent)<=0||
+                 (ramp.edgeTravel283||ramp).pts.some(q=>target.lock.distance(q.p)<=0)){
+                rejected(6,'Không thể giữ làn cùng phía','approachSide');continue;
+              }
+            }
+            const receivers=new Set([...walked].map(l=>l.source));
+            // Include the continuation behind a projection at a span boundary.
+            // A retracted tip can move upstream farther than the remaining
+            // arc length. Include that portion of this same carriageway.
+            const upstream=dot(delta(start,target.q.p),target.q.tangent);
+            let back=target.lane,remaining=Math.max(a,upstream)+.25-target.q.t*back.length;
+            while(remaining>0){
+              const prev=through295(back,side,true);
+              if(!prev||receivers.has(prev.source))break;
+              receivers.add(prev.source);back=prev;remaining-=back.length;
+            }
+            for(const part of parts)if(!base.includes(part)&&dist(closest247(lane.source,part.from).p,part.from)<1e-5&&
+              dist(closest247(lane.source,part.to).p,part.to)<1e-5)receivers.add(part);
+            let bad='';
+            for(const e of pieces){
+              if(placed&&e===original)continue;
+              bad=invalid(e,result.filter(x=>x!==e),built,{receivers,tail:e===approach.at(-1)});
+              if(bad)break;
+            }
+            if(bad){rejected(7,bad,'invalid');continue;}
+            const plan={delta341:end.h-original.h1,candidate,list:result,before:list,q:end,mouth:to,target:lane.source,
+              preview:built.filter(l=>pieces.includes(l.source)),ramp};
+            plans293.set(candidate,plan);
+            return plan;
+          }
+        }
+      }
+      return {error:error?error.replace(/ \([^)]*\)$/,''):'Không đủ chỗ bo R='+radius301().toFixed(2),detail298:error};
+    }
+    // No implicit geometry changes while building: only Nối can solve a merge.
+    function penMerge287(){
+      return mergeTargets310(detectMerge288(mergeHead288()));
+    }
+    function applyPenMerge287(plan){
+      if(!plan?.candidate)return false;
+      const s=plan.candidate,price=buildPrice354(plan.list);
+      if(price==null)return false;
+      stack.push({s,before:state.lanes237,pen,after:plan.list,price});
+      pen={p:s.to,h:s.h1,tangent:canonical244(endDir244(s))};
+      pendingSlope='flat';dir=null;ghostTurn=0;connectMode247=false;manualMerge301=null;
+      connectA247=connectPreview247=null;clearPicker252();
+      const step=stack.at(-1);
+      commit(plan.list,step);
+      remember355(plan.pieces?.[0]||s);if(plan.pieces?.length>1)saveArc365(plan.pieces);
+      setTool('select');
+      if(!plan.snap345)mergeToast342('Đã nhập làn vào '+fmt(s.h1));
+      return true;
+    }
+    const LIMITS288={radius:1.2,dh:.50};
+    let selectionMemo288=null;
+    function mergeHead288(){
+      if(state.tool==='select')return edit?.s||null;
+      if(state.tool!=='lane237'||!pen||connectMode247)return null;
+      return state.lanes237.find(e=>e===pen.s&&close245(e.to,pen.p)&&Math.abs(e.h1-pen.h)<1e-6)||
+        state.lanes237.find(e=>close245(e.to,pen.p)&&Math.abs(e.h1-pen.h)<1e-6&&(!pen.source251||laneKey250(e)===pen.source251))||
+        state.lanes237.find(e=>close245(e.to,pen.p)&&Math.abs(e.h1-pen.h)<1e-6)||null;
+    }
+    function detectMerge288(terminal){
+      const list=state.lanes237;
+      if(!terminal||!list.includes(terminal)||terminal.edgeTo283)return null;
+      if(selectionMemo288?.list===list&&selectionMemo288.terminal===terminal)return selectionMemo288.value;
+      const finish=value=>(selectionMemo288={list,terminal,value},value);
+      if(!network().free296.has(terminal))return finish(null);
+      const targets=targets293(terminal,true,null,true);
+      if(!targets.length)return finish(null);
+      return finish({terminal,targets,error:targets[0].error});
+    }
+    let receivingMemo289=null;
+    function resolveMerge289(){
+      const picked=state.tool==='lane237'&&pen?.s&&!connectMode247?pen:null;
+      const head=picked?.s||mergeHead288(),list=state.lanes237;
+      if(!head||state.tool!=='select'&&!picked)return detectMerge288(head);
+      const point=picked?.p||edit?.p||head.to,h=picked?.h??edit?.h??closest247(head,point).h;
+      if(receivingMemo289?.list===list&&receivingMemo289.head===head&&receivingMemo289.point===point&&receivingMemo289.h===h)return receivingMemo289.value;
+      const finish=value=>(receivingMemo289={list,head,point,h,value},value);
+      const limit=d=>{if(!d||state.tool!=='select')return d;const targets=d.targets.filter(t=>t.gap<=1.200001&&Math.abs(t.q.h-d.terminal.h1)<=.500001);return targets.length?{...d,targets,error:targets[0].error}:null;};
+      const net=network(),direct=net.free296.has(head)?limit(detectMerge288(head)):null;
+      if(direct&&(head.arc242||dist(point,head.to)<.15))return finish(direct);
+      const receivers=receiver296(head,point),choices=[];
+      for(const branch of net.free296){
+        if(receivers.has(branch)||Math.abs(branch.h1-h)>LIMITS288.dh+1e-6)continue;
+        const distance=dist(branch.to,point);
+        if(distance>LIMITS288.radius+1e-6)continue;
+        const targets=targets293(branch,true,receivers,true).filter(t=>state.tool!=='select'||t.gap<=1.200001&&Math.abs(t.q.h-branch.h1)<=.500001);
+        if(!targets.length)continue;
+        choices.push({terminal:branch,targets,error:targets[0].error,distance,reverse289:true,receiver294:receivers});
+      }
+      choices.sort((a,b)=>Number(!!a.error)-Number(!!b.error)||a.distance-b.distance);
+      if(!choices.length)return finish(direct);
+      if(choices[0].error&&direct&&!direct.error)return finish(direct);
+      return finish(choices[0]);
+    }
+    function solveMerge288(detection){
+      if(detection.error)return {error:detection.error};
+      // Commit the exact source shown in the panel, even when several
+      // dangling branches are close enough to fit the selection radius.
+      return taper293(detection.terminal,true,detection.receiver294,detection.targets)||
+        {error:'Không đủ chỗ tạo đoạn nối R='+radius301().toFixed(2)};
+    }
+    function executeMerge301(detection){
+      let plan;
+      if(detection.terminal?.arc242){
+        const preferred=detection.targets[0]?.target;
+        const result=forceSnapPlan345(detection.terminal,null,preferred,state.tool==='select'?LIMITS288:null);
+        plan=result.plan;
+      }
+      if(!plan&&lastObstacle348){toast(obstacleText348(lastObstacle348));dirty313=true;return true;}
+      if(!plan&&circle354(detection.terminal)){
+        toast('Chưa đủ chỗ nối tiếp tuyến an toàn');return true;
+      }
+      if(!plan)plan=solveMerge288(detection);
+      if(!plan.candidate){toast(plan.error);return true;}
+      selectionMemo288=null;manualMerge301=null;connectMode247=false;
+      if(state.tool==='lane237')return applyPenMerge287(plan);
+      const s=plan.candidate,price=buildPrice354(plan.list);
+      if(price==null)return true;
+      clearPicker252();
+      selected=s;edit={s,p:s.to,h:s.h1,t:1,end:'to',tangent:endDir244(s)};
+      commit(plan.list,null,false,null,price);
+      editor(edit);toast('Đã nhập làn '+fmt(s.h1));return true;
+    }
+    // M504: explicit repair of an already-built curved mouth. Never raise a crossing,
+    // move XY anchors, or modify a receiver's elevation. Ambiguous stacked decks are rejected.
+    function repairSelectedHeight504(){
+      const s=edit?.s,list=state.lanes237;
+      if(!s?.arc242||!list.includes(s)||s.isOffsetCurve||s.arc242.accel299||s.rampConnector334||townStreet(s))return false;
+      if(network().lanes.some(l=>l.source===s&&l.mate))return false;
+      const z={...s,float355:true,exactHeight287:true},cuts=[];
+      for(const k of [0,1]){
+        const key=k?'edgeTo283':'edgeFrom283',hk=k?'h1':'h0',tip=sourcePoint247(s,k),edge=s[key],anchor=edge?.p||tip.p;
+        const near=list.filter(e=>e!==s&&!townStreet(e)&&!e.rampConnector334&&count(e)>=count(s));
+        // A valid existing connection (including a different member of the ramp chain) is locked.
+        if(list.some(e=>e!==s&&[0,1].some(t=>{const q=sourcePoint247(e,t);return Math.abs(q.h-tip.h)<.025&&dist(q.p,anchor)<.026;})))continue;
+        const candidates=[];
+        for(const e of near){
+          const q=closest247(e,anchor),gap=dist(q.p,anchor),align=dot(tip.tangent,q.tangent);
+          if(gap>.035||align<.82||(!lid340&&q.h<=ROOF340))continue;
+          if(Math.abs(q.h-tip.h)<.025)continue;
+          candidates.push({e,q,gap});
+        }
+        candidates.sort((a,b)=>a.gap-b.gap);
+        const c=candidates[0];if(!c||candidates.some(v=>Math.abs(v.q.h-c.q.h)>.025))continue;
+        z[hk]=c.q.h;
+        if(edge)z[key]={...edge,h:c.q.h,p:c.q.p};
+        else if(dist(tip.p,c.q.p)>1e-5){const inner=sourcePoint247(s,k?.92:.08);z[key]={p:c.q.p,h:c.q.h,side:Math.sign(dot(delta(c.q.p,inner.p),normal(c.q.tangent)))||1};}
+        cuts.push({p:c.q.p,h:c.q.h,exact287:true,receiver352:c.e});
+      }
+      if(!cuts.length)return false;
+      // Keep the old XY curve and re-evaluate its longitudinal profile from corrected endpoints.
+      const base=splitPoints247(list.filter(e=>e!==s),cuts),next=[...base,z];
+      const bad=invalid(z,base);if(bad){toast(bad);return true;}
+      const obstacle=roadObstacle348(z);if(obstacle){toast(obstacleText348(obstacle));return true;}
+      const built=build(next).lanes,branch=built.find(l=>l.source===z);
+      if(!branch||branch.error496||cuts.some(q=>![branch.a,branch.b].some(n=>[...n.ins,...n.outs].some(l=>l!==branch&&[l.s.h0,l.s.h1].some(h=>Math.abs(h-q.h)<.025))&&[lPoint504(n,branch.a===n?0:1)].some(p=>dist(p,q.p)<.05)))){toast('Chưa khớp được nút cao độ');return true;}
+      const p=edit.p;commit(next);clearPicker252();editor(closest247(z,p));toast('Đã khớp cao độ hai đầu · giữ nguyên cung');return true;
+      function lPoint504(n,k){const e=k?z.edgeTo283:z.edgeFrom283;return e?.p||(k?z.to:z.from);}
+    }
+    function clickMerge288(panel){
+      const detection=panel===hud?penMerge287():resolveMerge289();
+      if(!detection)return false;
+      if(panel===hud&&new Set(detection.targets.map(t=>t.target)).size>1){
+        manualMerge301=detection.terminal;connectMode247=true;
+        connectA247=connectPreview247=null;clearPicker252();sync();return true;
+      }
+      return executeMerge301(detection);
+    }
+    function manualTarget301(world,chosen=null){
+      const terminal=manualMerge301;
+      if(!terminal||!state.lanes237.includes(terminal)){manualMerge301=null;connectMode247=false;sync();return;}
+      const targets=mergeTargets310({terminal,targets:targets293(terminal,true,null,true)})?.targets||[];
+      const hits=chosen?[chosen]:pick(world,false,true).sort(rank252);
+      const target=hits.find(hit=>targets.some(t=>t.target===hit.s||t.lane.group?.has(hit.s)));
+      if(!target){toast('Chạm tuyến đích đang ở gần đầu nhánh');return;}
+      const resolved=targets.filter(t=>t.target===target.s||t.lane.group?.has(target.s));
+      executeMerge301({terminal,targets:resolved,error:resolved[0]?.error});
+    }
+    // Never auto-build a new acceleration lane while opening an old save.
+    function draft(){
+      if(!pen||dir===null)return null;
+
+      const {p:from,h:h0}=pen,L=dpadLength300(),requested=unit(step(dir)),axis=exitDirection();
+      const run=(straight309(axis,requested)?axis:requested).map(v=>v*axisFlip316),len=Math.min(12,L),raw=add(from,run,len);
+      const h1=nextHeight246(h0,len);
+      // No automatic join: preview and commit use the same exact length and tangent.
+      const s=arcDraft281(requested)||{grade355:[0,1],from,to:raw,h0,h1,laneCount,oneWay:true,roadClass:'highway',axis244:true};return streetMode411?streetTag411(s):s;
+    }
+    // V249: true XY intersection with independently interpolated Z.
+    function intersection249(a,b,c,d){
+      const u=delta(a,b),v=delta(c,d),w=delta(a,c),det=dot(normal(u),v);
+      if(Math.abs(det)<1e-9)return null;
+      const t=dot(normal(w),v)/det,k=dot(normal(w),u)/det;
+      return Math.min(t,k)>=-1e-7&&Math.max(t,k)<=1.0000001?{t:clamp247(t),k:clamp247(k)}:null;
+    }
+    const CLEARANCE_EPS249=1e-7;
+    const clearanceGap252=(a,b)=>Math.abs(a-b);
+    const clearanceMessage249=()=>connectMode247?'Vướng đường khác tầng · Chọn điểm nối khác':'Thiếu lọt lòng '+MIN_OVERPASS_CLEARANCE.toFixed(2)+' · Nâng lên ≥ đường dưới +'+MIN_OVERPASS_CLEARANCE.toFixed(2);
+    // Validate the original XY footprints before derived pairing, ramp recovery
+    // or shared-node exemptions can hide an overlapping deck.

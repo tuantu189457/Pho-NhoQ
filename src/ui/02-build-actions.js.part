@@ -1,0 +1,522 @@
+  /* =====================================================================
+     12. UI BINDINGS, TOOLBAR, INSPECTOR & MODAL
+     ===================================================================== */
+  let shiftedToastPanel353=null;
+  function clearToastOffset353(){
+    if(shiftedToastPanel353)shiftedToastPanel353.style.removeProperty('translate');
+    shiftedToastPanel353=null;
+  }
+  function positionToast352(){
+    clearToastOffset353();
+    const area=document.getElementById('toast-area');
+    if(!area?.childElementCount)return;
+    const box=id=>{
+      const e=document.getElementById(id);
+      return e&&!e.hidden&&e.getClientRects().length?e.getBoundingClientRect():null;
+    };
+    const top=Math.max(...['tt-tl-toprow','btn-undo','btn-redo','tr-level-wrap'].map(id=>box(id)?.bottom||0))+8;
+    let left=8,right=innerWidth-8;
+    const strip=box('left-strip');
+    if(strip)left=strip.right+8;
+    for(const id of ['lane237','laneActions237']){
+      const r=box(id);if(!r||r.bottom<=top||r.top>=top+58)continue;
+      if(right-r.right>r.left-left)left=r.right+8;
+      else right=r.left-8;
+    }
+    const style=area.style,set=(k,v)=>style.setProperty(k,v,'important');
+    set('position','fixed');set('bottom','auto');set('top',top+'px');
+    set('right','auto');set('margin','0');set('transform','none');
+    const room=right-left,fit=room>=80;
+    const width=Math.min(420,innerWidth*.9,fit?room:innerWidth-16);
+    set('width',width+'px');set('left',((fit?left:8)+((fit?room:innerWidth-16)-width)/2)+'px');
+    // A full-width panel can leave no lateral slot. Keep the toast at HUD+8
+    // and make temporary room without overwriting the user's saved position.
+    const bounds=area.getBoundingClientRect();
+    for(const id of ['lane237','laneActions237']){
+      const r=box(id);
+      if(!r||r.top>=bounds.bottom+4||r.bottom<=top||r.left>=bounds.right||r.right<=bounds.left)continue;
+      shiftedToastPanel353=document.getElementById(id);
+      shiftedToastPanel353.style.translate='0 '+(bounds.bottom+4-r.top)+'px';
+      break;
+    }
+  }
+  function toast(msg) {
+    if (document.body && document.body.classList.contains('is-loading')) return;
+    const area = document.getElementById('toast-area');
+    if(!area||Array.from(area.children).some(t=>t.textContent===msg))return;
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    area.replaceChildren(el);
+    positionToast352();
+    setTimeout(()=>{el.remove();if(!area.childElementCount)clearToastOffset353();},3600);
+  }
+
+  const MULTI_VARIANT_BUILDINGS = new Set([
+    NOIR_BANK144.id,'park',
+    'shop_lv1', 'shop_lv2', 'house', 'tile_house', 'student_motel', 'old_ktt', 'chung_cu', 'luxury_condo', 'kindergarten', 'primary_school', 'secondary_school', 'school_thcs',
+    'health_station', 'health_center', 'hospital', 'specialty_hospital', 'central_hospital', 'police_post', 'police_station', 'police_district', 'police_city', 'police_hq', 'fire_post', 'fire_station', 'fire_district', 'fire_rescue', 'fire_hq', 'recycling', 'waste_center', 'power_plant', 'water_tower', 'water_pump', 'fb_street', 'fb_mini', 'fb_7v7', 'stadium', 'fb_complex',
+    'factory', 'commercial', 'cafe', 'bookstore', 'restaurant'
+  ]);
+
+  function rollPendingBuild(type, prev = null) {
+    if(type==='forest'){const variant=prev?nextUrbanTree170(urbanTreeId170(prev.variant)):treeSelected166;return {type,variant,color:0,rot:0,seed:variant};}
+    const maxVar = type==='park'?5:type==='tile_house'?15:type===NOIR_BANK144.id?5:utility69(type) ? 5 : type === 'shop_lv1' ? 20 : ((type === 'luxury_condo' || type === 'primary_school') ? 10 : ((type === 'kindergarten' || type === 'secondary_school' || type === 'health_station' || type === 'health_center' || type === 'hospital' || type === 'specialty_hospital' || type === 'central_hospital' || type === 'police_post' || type === 'police_station' || type === 'police_district' || type === 'police_city' || type === 'police_hq' || type === 'fire_post' || type === 'fire_station' || type === 'fire_district' || type === 'fire_rescue' || type === 'fire_hq' || type === 'recycling' || type === 'waste_center' || type === 'power_plant' || FOOTBALL_TYPES.has(type)) ? 5 : 3));
+    const maxCol = (type === 'luxury_condo' || type === 'kindergarten' || type === 'primary_school') ? 4 : ((type === 'secondary_school' || type === 'school_thcs' || type === 'health_station' || type === 'health_center' || type === 'hospital' || type === 'specialty_hospital' || type === 'central_hospital' || type === 'police_post' || type === 'police_station' || type === 'police_district' || type === 'police_city' || type === 'police_hq' || type === 'fire_post' || type === 'fire_station' || type === 'fire_district' || type === 'fire_rescue' || type === 'fire_hq' || type === 'recycling' || type === 'waste_center' || type === 'power_plant' || FOOTBALL_TYPES.has(type)) ? 3 : 14);
+    let variant = Math.floor(Math.random() * maxVar);
+    let color = Math.floor(Math.random() * maxCol);
+    if (prev && prev.type === type) {
+      if (variant === prev.variant) variant = (variant + 1 + Math.floor(Math.random() * (maxVar - 1))) % maxVar;
+      if (color === prev.color) color = (color + 1 + Math.floor(Math.random() * (maxCol - 1))) % maxCol;
+    }
+    const seed = Math.floor(Math.random() * 8);
+    const rot = (prev && prev.type === type && typeof prev.rot === 'number') ? prev.rot : (state.pendingRot || 0);
+    return { type, variant, color, rot, seed };
+  }
+
+  function shufflePendingBuild() {
+    const tool = state.pendingTile?.tool || state.tool;
+    if(tool==='forest'){treeSelected166=nextUrbanTree170(treeSelected166);state.pendingBuild={type:'forest',variant:treeSelected166,rot:0,color:0,seed:treeSelected166};for(const f of state.pendingRoads||[])if(f.actualId==='forest')f.variant=treeSelected166;forestBanner163();playSfx('click');return;}
+    if (!tool || tool === 'move' || isRoadType(tool) || isStreetFixture(tool)) return;
+    if (!MULTI_VARIANT_BUILDINGS.has(tool)) return;
+
+    let next;
+    if (utility69(tool)) {
+      next=rollPendingBuild(tool,state.pendingBuild||state.pendingTile?.previewState);
+    } else if (tool === 'shop_lv1' || tool === 'shop_lv2') {
+      const curPb = state.pendingBuild || state.pendingTile?.previewState || {};
+      const curV = (typeof curPb.variant === 'number') ? ((curPb.variant % 20) + 20) % 20 : 0;
+      const nextV = (curV + 1) % 20;
+      next = { type: tool, variant: nextV, color: nextV % 6, rot: (typeof curPb.rot === 'number' ? curPb.rot : (state.pendingRot || 0)), seed: (curPb.seed || 0) + 1 };
+    } else if (tool === 'secondary_school' || tool === 'health_station' || tool === 'health_center' || tool === 'hospital' || tool === 'specialty_hospital' || tool === 'central_hospital' || tool === 'police_post' || tool === 'police_station' || tool === 'police_district' || tool === 'police_city' || tool === 'police_hq' || tool === 'fire_post' || tool === 'fire_station' || tool === 'fire_district' || tool === 'fire_rescue' || tool === 'fire_hq' || tool === 'recycling' || tool === 'waste_center' || tool === 'power_plant' || FOOTBALL_TYPES.has(tool)) {
+      const curPb = state.pendingBuild || state.pendingTile?.previewState || {};
+      const curV = (typeof curPb.variant === 'number') ? ((curPb.variant % 5) + 5) % 5 : 0;
+      const nextV = (curV + 1) % 5;
+      const nextC = nextV % 3;
+      next = { type: tool, variant: nextV, color: nextC, rot: (typeof curPb.rot === 'number' ? curPb.rot : (state.pendingRot || 0)), seed: (curPb.seed || 0) + 1 };
+    } else {
+      next = rollPendingBuild(tool, state.pendingBuild || state.pendingTile?.previewState);
+    }
+    if (state.pendingTile && !state.pendingRotManual) {
+      next.rot = state.pendingRot = autoFaceRoadRot(state.pendingTile.tx,state.pendingTile.ty,tool,null,null,next.variant);
+    }
+    state.pendingBuild = next;
+    if (state.previewState?.type === tool) state.previewState.rot = next.rot;
+    if (state.pendingTile?.previewState?.type === tool) state.pendingTile.previewState.rot = next.rot;
+
+    if (state.previewState && state.previewState.type === tool) {
+      state.previewState.variant = next.variant;
+      state.previewState.color = next.color;
+      state.previewState.seed = next.seed;
+    }
+    if (state.pendingTile) {
+      state.pendingTile.variant = next.variant;
+      state.pendingTile.color = next.color;
+      state.pendingTile.seed = next.seed;
+      if (state.pendingTile.previewState && state.pendingTile.previewState.type === tool) {
+        state.pendingTile.previewState.variant = next.variant;
+        state.pendingTile.previewState.color = next.color;
+        state.pendingTile.previewState.seed = next.seed;
+      }
+      if (tool === 'park' || tool === 'tile_house' || tool === 'shop_lv1' || tool === 'shop_lv2' || utility69(tool) || FOOTBALL_TYPES.has(tool)) {
+        const _pRotSh = normalizeRot(next.rot || 0);
+        const _pSzSh = getBuildingFootprint(tool, next.variant, _pRotSh);
+        const _defSh = BUILDINGS[tool];
+        const _nmSh = tool==='park'?parkName181(next.variant):(state.lang === 'vi' && I18N.vi.bnames[tool]) || (_defSh && _defSh.name) || tool;
+        const _costSh = tool === 'shop_lv2' ? getShopLv2Meta(next.variant).cost : ((_defSh && _defSh.cost) ?? 0);
+        const _vTotSh = tool==='park'?5:tool==='tile_house'?15:utility69(tool)?5:(tool === 'shop_lv1' || tool === 'shop_lv2') ? 20 : 5;
+        const _lblSh = state.lang === 'vi'
+          ? `Xây ${_nmSh} (${_pSzSh.w}×${_pSzSh.h} · $${_costSh}) [Mẫu ${next.variant + 1}/${_vTotSh}]`
+          : `Build ${_nmSh} (${_pSzSh.w}×${_pSzSh.h} · $${_costSh}) [Var ${next.variant + 1}/${_vTotSh}]`;
+        updateModeBanner(_lblSh, true);
+        syncConfirmBtnState(state.pendingTile.tx, state.pendingTile.ty, tool, _pRotSh);
+        const _fitSh = canPlaceFootprint(state.pendingTile.tx, state.pendingTile.ty, _pSzSh.w, _pSzSh.h, tool).ok;
+        if (!_fitSh) {
+          toast(state.lang === 'vi'
+            ? `Mẫu ${_pSzSh.w}×${_pSzSh.h} bị vướng ở ô này! Bấm 🎲 đổi mẫu khác.`
+            : `Variant ${_pSzSh.w}×${_pSzSh.h} does not fit here! Press 🎲 to cycle.`);
+        }
+      }
+    }
+    playSfx('click');
+    if (typeof render === 'function') render();
+  }
+
+  document.getElementById('btn-shuffle-pending')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    shufflePendingBuild();
+  });
+
+  function updateModeBanner(text, showConfirm = false) {
+    zoneButtons(!!text);
+    skyButton390();
+    if(state.tool==='metro_rail'&&text&&!showConfirm)text=skyMode390?(!anchor390?'1/3 Chấm đầu':railMid399||end392?'3/3 Chấm cuối':'2/3 Chấm uốn'):'Ray dải giữa';
+    const b = document.getElementById('mode-banner');
+    const confirmBtn = document.getElementById('btn-confirm-pending');
+    const rotateBtn = document.getElementById('btn-rotate-pending');
+    const shuffleBtn = document.getElementById('btn-shuffle-pending');
+    const _pToolSh = state.pendingTile?.tool || state.tool;
+    const canShufflePending = (state.tool==='forest'&&!!text) || (showConfirm
+      && !!_pToolSh
+      && _pToolSh !== 'move'
+      && !isRoadType(_pToolSh)
+      && !isStreetFixture(_pToolSh)
+      && MULTI_VARIANT_BUILDINGS.has(_pToolSh));
+    if (shuffleBtn) shuffleBtn.classList.toggle('show', canShufflePending);
+    const cancelPendingBtn = document.getElementById('btn-cancel-pending');
+    const cancelModeBtn = document.getElementById('btn-cancel-mode');
+    const canRotatePending = !movingTree165() && !!(
+      (state.pendingTile && !isRoadType(state.pendingTile.tool) && BUILDINGS[state.pendingTile.tool]) ||
+      (state.tool === 'move' && state.movingFrom && !isRoadType(state.movingFrom.type))
+    );
+    if (text) {
+      document.getElementById('mode-banner-text').textContent = text;
+      if (confirmBtn) confirmBtn.classList.toggle('show', !!showConfirm);
+      if (rotateBtn) rotateBtn.classList.toggle('show', canRotatePending);
+      if (cancelPendingBtn) cancelPendingBtn.classList.toggle('show', !!showConfirm);
+      if (cancelModeBtn) cancelModeBtn.classList.toggle('hide', !!showConfirm);
+      const swE = document.getElementById('btn-switch-erase');
+      if (swE) swE.classList.toggle('show', state.tool === 'erase');
+      b.classList.add('show');
+      if(showConfirm)syncPlacementHint223();else{placementHint223=null;const h=document.getElementById('btn-placement-hint223');if(h)h.style.display='none';}
+    } else {
+      placementHint223=null;const h=document.getElementById('btn-placement-hint223');if(h)h.style.display='none';
+      const swE = document.getElementById('btn-switch-erase');
+      if (swE) swE.classList.remove('show');
+      if (confirmBtn) {
+        confirmBtn.classList.remove('show');
+        confirmBtn.disabled = false;
+        confirmBtn.style.opacity = '';
+        confirmBtn.style.pointerEvents = '';
+      }
+      if (rotateBtn) rotateBtn.classList.remove('show');
+      if (shuffleBtn) shuffleBtn.classList.remove('show');
+      if (cancelPendingBtn) cancelPendingBtn.classList.remove('show');
+      if (cancelModeBtn) cancelModeBtn.classList.remove('hide');
+      b.classList.remove('show');
+    }
+  }
+
+  function setPendingTile(tx, ty, tool) {
+    if (!BUILDINGS[tool]) return;
+    if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) return;
+    const def = BUILDINGS[tool];
+    let _pRot = isRoadType(tool) ? 0 : normalizeRot(state.pendingRot || 0);
+    if (!isRoadType(tool) && !isStreetFixture(tool)) {
+      if (!state.pendingBuild || state.pendingBuild.type !== tool) {
+        const _initSeed = (((Math.random() * 0xFFFFFFFF) >>> 0) ^ ((Date.now() & 0xFFFF) << 16)) >>> 0;
+        state.pendingBuild = {
+          type: tool,
+          variant: Math.floor(Math.random() * (tool==='park'?5:tool==='tile_house'?15:utility69(tool)?5:(tool === 'shop_lv1' || tool === 'shop_lv2') ? 20 : 3)),
+          color: Math.floor(Math.random() * 14),
+          rot: _pRot,
+          seed: _initSeed
+        };
+      } else {
+        state.pendingBuild.rot = _pRot;
+      }
+    }
+    const _pb = (!isRoadType(tool) && !isStreetFixture(tool) && state.pendingBuild && state.pendingBuild.type === tool)
+      ? state.pendingBuild
+      : null;
+    if (_pb && !state.pendingRotManual && tool!==MELINH234) {
+      _pRot = state.pendingRot = autoFaceRoadRot(tx,ty,tool,null,null,_pb.variant);
+      _pb.rot = _pRot;
+    }
+    if(tool==='park'&&_pb){
+      const fit=(v,rot)=>{const q=getBuildingFootprint(tool,v,rot);return canPlaceFootprint(tx,ty,q.w,q.h,tool).ok;};
+      if(!fit(_pb.variant,_pRot)){
+        const order=[0,1,2,3,4].filter(v=>v!==_pb.variant).sort(()=>Math.random()-.5);
+        for(const v of [_pb.variant,...order]){
+          const rot=state.pendingRotManual?_pRot:autoFaceRoadRot(tx,ty,tool,null,null,v);
+          const choices=state.pendingRotManual?[rot]:[rot,(rot+1)%4];
+          const good=choices.find(a=>fit(v,a));if(good===undefined)continue;
+          _pb.variant=v;_pb.rot=_pRot=state.pendingRot=good;break;
+        }
+      }
+    }
+    const _previewState = _pb
+      ? { type: _pb.type, variant: _pb.variant, color: _pb.color, rot: _pRot, seed: _pb.seed }
+      : { type: tool, variant: 0, color: 0, rot: _pRot, seed: (((tx * 73856093) ^ (ty * 19349663)) >>> 0) };
+    state.previewState = _previewState;
+    if(activePose(tool))_previewState.pose=activePose(tool);
+    else if(tool==='old_ktt')_previewState.pose={angle:0,dx:0,dy:0};
+    if(freeTypes.has(tool)&&!state.pendingRotManual){
+      const sz=getBuildingFootprint(tool,_previewState.variant,_pRot);
+      const snap=snapHouse(_previewState,tx+(sz.w-1)/2,ty+(sz.h-1)/2);
+      if(snap){tx=snap.tx;ty=snap.ty;_pRot=_previewState.rot;}
+    }
+    state.pendingTile = { tx, ty, tool, previewState: _previewState };
+    const name = tool==='park'?parkName181(_previewState.variant):(state.lang === 'vi' && I18N.vi.bnames[tool]) || def.name || tool;
+    const cost = def.cost ?? 0;
+    const _pSz = getBuildingFootprint(tool, _previewState.variant || 0, _pRot);
+    const _m2i = tool === 'shop_lv2' ? getShopLv2Meta(_previewState.variant || 0) : null;
+    const _dispCost = _m2i ? _m2i.cost : cost;
+    const _szDisp = (_m2i||utility69(tool)||tool==='park'||tool==='tile_house'||tool===NOIR_BANK144.id) ? `${_pSz.w}×${_pSz.h} · ` : '';
+    const _vTag = tool==='park'?` [Mẫu ${parkId181(_previewState.variant)+1}/5]`:tool==='tile_house'?` [Mẫu ${tileHouseId180(_previewState.variant)+1}/15]`:tool===NOIR_BANK144.id?` [Mẫu ${_previewState.variant+1}/5]`:utility69(tool)?` [Mẫu ${utilVariant69(_previewState.variant)+1}/5]`:(tool === 'shop_lv1' || tool === 'shop_lv2') ? ` [Mẫu ${((_previewState.variant || 0) % 20) + 1}/20]` : '';
+    const _vTagEn = tool==='park'?` [Var ${parkId181(_previewState.variant)+1}/5]`:tool==='tile_house'?` [Var ${tileHouseId180(_previewState.variant)+1}/15]`:tool===NOIR_BANK144.id?` [Var ${_previewState.variant+1}/5]`:utility69(tool)?` [Var ${utilVariant69(_previewState.variant)+1}/5]`:(tool === 'shop_lv1' || tool === 'shop_lv2') ? ` [Var ${((_previewState.variant || 0) % 20) + 1}/20]` : '';
+    const _angTag = (!isRoadType(tool) && !isStreetFixture(tool)) ? ` [Góc ${_pRot + 1}/4]` : '';
+    const _angTagEn = (!isRoadType(tool) && !isStreetFixture(tool)) ? ` [Angle ${_pRot + 1}/4]` : '';
+    const label = state.lang === 'vi'
+      ? `Xây ${name} (${_szDisp}$${_dispCost})${_vTag}${_angTag}`
+      : `Build ${name} (${_szDisp}$${_dispCost})${_vTagEn}${_angTagEn}`;
+    updateModeBanner(label, true);
+    const _confirmEl = document.getElementById('btn-confirm-pending');
+    if (_confirmEl) {
+      const _pVarOpen = (state.pendingTile?.previewState?.type === tool ? state.pendingTile.previewState.variant : null)
+        ?? (state.pendingBuild?.type === tool ? state.pendingBuild.variant : null);
+      const _szChk = getBuildingFootprint(tool, _pVarOpen, _pRot);
+      const _validFit = isRoadType(tool) || isStreetFixture(tool) || canPlaceFootprint(tx, ty, _szChk.w, _szChk.h, tool).ok;
+      _confirmEl.disabled = !_validFit;
+      _confirmEl.style.opacity = _validFit ? '' : '0.38';
+      _confirmEl.style.pointerEvents = _validFit ? '' : 'none';
+    }
+    if(tool===MELINH234)syncConfirmBtnState(tx,ty,tool,_pRot);
+    playSfx('click');
+  }
+
+  function confirmPendingTile() {
+    if(metroTool187(state.tool)){confirm187();return;}
+    if(movingTree165()){if(state.pendingTile?.treeTarget&&!completeTreeMove165(state.pendingTile.treeTarget))toast(state.lang==='vi'?'Vị trí không hợp lệ.':'Invalid tree location.');return;}
+    if (state.pendingRoads && state.pendingRoads.length > 0) {
+      const planting=state.tool==='forest';
+      if(state.pendingRoads.some(q=>q.actualId===diagType204)){
+        const p=state.pendingRoads;
+        if(p.some(q=>!isInBounds(q.tx,q.ty)||isMountainTile379(q.tx,q.ty)||isWaterTile(q.tx,q.ty)||(diagCell204(q.tx,q.ty)&&!diagRoad207(diagCell204(q.tx,q.ty))))){toast('Đường xiên bị vướng.');cancelPendingTile(true);return;}
+        const m=new Map(p.map(q=>[q.ty*MAP_SIZE+q.tx,{...(diagCell204(q.tx,q.ty)||{type:diagType204,axis204:q.axis204}),diagEdges207:q.diagEdges207}]));
+        const get=(x,y)=>isInBounds(x,y)?m.get(y*MAP_SIZE+x)||diagCell204(x,y):null;
+        if(p.some(q=>!diagDirs204.slice(4).some(([dx,dy])=>diagLink204(q.tx,q.ty,q.tx+dx,q.ty+dy,get)))){toast('Đường xiên bị vướng.');cancelPendingTile(true);return;}
+      }
+      const valid = state.pendingRoads.filter(pr => pr.actualId===diagType204?true:pr.actualId==='forest'?(pr.side?curbTreeFree163(pr):forestCanPlace162(pr.tx,pr.ty)):roadVacant218(pr.tx,pr.ty,pr.actualId) && (isWaterTile(pr.tx,pr.ty) ? pr.actualId === 'bridge' : true));
+      if (valid.length === 0) {
+        cancelPendingTile(true);
+        return;
+      }
+      const totalCost = valid.reduce((sum, pr) => sum + pr.cost, 0);
+      if (state.money < totalCost) {
+        toast(planting?(state.lang==='vi'?'Cần $'+totalCost+' để trồng cây.':'Need $'+totalCost+' to plant trees.'):(state.lang === 'vi' ? `Cần $${totalCost} để xây đoạn đường này.` : `Need $${totalCost} to build these roads.`));
+        return;
+      }
+      pushUndoSnapshot();
+      state.money -= totalCost;
+      for (const pr of valid) {
+        if(pr.actualId==='forest'&&pr.side){state.streetFixtures.push({kind:'forest',tx:pr.tx,ty:pr.ty,side:pr.side,offset:pr.offset,variant:pr.variant});state.stats.totalBuilt++;continue;}
+        if(pr.actualId===diagType204&&diagCell204(pr.tx,pr.ty)){diagCell204(pr.tx,pr.ty).diagEdges207=pr.diagEdges207;continue;}
+        state.grid[pr.ty][pr.tx] = pr.actualId==='forest'?{type:'forest',builtAt:state.day,playerBuilt:true,w:1,h:1,rot:0,variant:pr.variant,seed:pr.variant}:{ type: pr.actualId, builtAt: state.day, ...(pr.actualId===diagType204?{axis204:pr.axis204,diagEdges207:pr.diagEdges207}:{}) };
+        ensureUndergroundTile(pr.tx, pr.ty);
+        state.stats.totalBuilt++;
+        spawnDust(pr.tx, pr.ty, 4);
+      }
+      invalidateRoadMaskCache();
+      playSfx('ting');
+      state.pendingTile = null;
+      state.pendingRoads = [];
+      state.roadAnchor = null;
+      updateModeBanner(null, false);
+      recalcCity();
+      saveGame();
+      setTool('select');
+      return;
+    }
+    if (!state.pendingTile) return;
+    const { tx, ty, tool, previewState: _lockedPreview } = state.pendingTile;
+    if (tool !== 'move' && !isRoadType(tool) && !isStreetFixture(tool)) {
+      const _cRot = (_lockedPreview && typeof _lockedPreview.rot === 'number') ? _lockedPreview.rot : (state.pendingRot || 0);
+      const _cVar = (_lockedPreview && typeof _lockedPreview.variant === 'number')
+        ? _lockedPreview.variant
+        : (state.pendingBuild?.type === tool ? state.pendingBuild.variant : null);
+      const _cSz = getBuildingFootprint(tool, _cVar, _cRot);
+      if (!canPlaceFootprint(tx, ty, _cSz.w, _cSz.h, tool,null,_cRot).ok) {
+        toast(placementReason223(canPlaceFootprint(tx,ty,_cSz.w,_cSz.h,tool,null,_cRot).reason));
+        return;
+      }
+    }
+    state.pendingTile = null;
+    state.previewState = null;
+    state.pendingBuild = null;
+    state.pendingRoads = [];
+    state.roadAnchor = null;
+
+    updateModeBanner(null, false);
+    if (tool === 'move' && state.movingFrom) {
+      if (!completeMove(tx, ty)) {
+        const nm = bName(state.movingFrom.type);
+        updateModeBanner(
+          state.lang === 'vi'
+            ? `Chuyển ${nm}: chạm ô trống`
+            : `Moving ${nm}: tap empty tile`,
+          false
+        );
+      }
+      return;
+    }
+    const _lType = (_lockedPreview && _lockedPreview.type) ? _lockedPreview.type : tool;
+    const _lRot = (_lockedPreview && typeof _lockedPreview.rot === 'number') ? _lockedPreview.rot : (state.pendingRot || 0);
+    if (placeAt(tx, ty, _lType, _lRot, state.pendingFixtureSide, _lockedPreview || null)) {
+      playSfx('ting');
+      if (MULTI_VARIANT_BUILDINGS.has(tool)) {
+        state.pendingBuild = rollPendingBuild(tool, _lockedPreview || state.pendingBuild);
+      }
+    }
+    state.pendingFixtureSide = null;
+    state.pendingRotManual = false;
+    setTool('select');
+  }
+
+  function cancelPendingTile(silent = false) {
+    state.pendingTile = null;
+    state.previewState = null;
+    state.pendingBuild = null;
+    state.pendingRoads = [];
+    state.roadAnchor = null;
+    state.movingFrom = null;
+    updateModeBanner(null, false);
+    setTool('select');
+    if (!silent) playSfx('cancel');
+  }
+
+  function setTool(t) {
+    if(zoneState.active)exitZoneMode();
+    stroke201=null;
+    railReset398(true);plan187=null;drag187=null;anchor390=end392=null;railZ395=null;railDelta397=0;skyMode390=t==='metro_rail';
+    if(retiredCommercial161.has(t)||(t===NOIR_BANK144.id&&!tyMode110))t='select';
+    if(t!=='curve215')curveReset215();
+    eraseAreaDrag377=null;eraseAreas377=[];
+    if(t!=='erase')eraseHover250=null;
+    state.tool = t;lanes237.reset();
+    treeHover164=null;
+    treeSlotCache171=null;
+    placementSlots=null;
+    state.fixtureGhost=null;
+    state.pendingFixtureSide=null;
+    state.pendingTile = null;
+    state.previewState = null;
+    state.pendingRoads = [];
+    state.roadAnchor = null;
+    if (BUILDINGS[t] && !metroTool187(t) && !isRoadType(t) && !isStreetFixture(t)) {
+      state.pendingBuild = t==='forest'?{type:'forest',variant:treeSelected166,rot:0,color:0,seed:treeSelected166}:rollPendingBuild(t);
+      state.pendingRot = 0;
+      state.pendingRotManual = false;
+    } else {
+      state.pendingBuild = null;
+    }
+    canvas.classList.remove('tool-build', 'tool-erase', 'tool-move');
+    if (t === 'erase') canvas.classList.add('tool-erase');
+    else if (t === 'move') canvas.classList.add('tool-move');
+    else if (BUILDINGS[t]) canvas.classList.add('tool-build');
+
+    if (t !== 'move') {
+      state.movingFrom = null;
+      updateModeBanner(null, false);
+    }
+    if (t !== 'select') closeInspector(t === 'power_line' || t === 'water_pipe');
+
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tool === t);
+    });
+    document.querySelectorAll('.drawer-card.active').forEach(c => {
+      c.classList.remove('active');
+    });
+    const sb = document.getElementById('strip-build');
+    const se = document.getElementById('strip-erase');
+    const ss = document.getElementById('strip-select');
+    if (sb && !BUILDINGS[t]) sb.classList.remove('active');
+    if (se) se.classList.toggle('active', t === 'erase');
+    if (ss) ss.classList.toggle('active', t === 'select');
+    syncFixturePill();
+  }
+
+  function buildToolbar() {
+    const bar = document.getElementById('toolbar');
+    bar.innerHTML = '';
+
+    const core = [
+      { id: 'select', label: 'Select', sub: 'Inspect' },
+      { id: 'move', label: 'Move', sub: 'Relocate' },
+      { id: 'erase', label: 'Erase', sub: '50% back' },
+    ];
+
+    core.forEach(c => {
+      const btn = document.createElement('button');
+      btn.className = 'tool-btn' + (state.tool === c.id ? ' active' : '');
+      btn.dataset.tool = c.id;
+      btn.innerHTML = `${toolSvg(c.id)}<span class="tool-name">${c.label}</span><span class="tool-cost">${c.sub}</span>`;
+      btn.addEventListener('click', () => {
+        ensureAudio();
+        playSfx('click');
+        setTool(c.id);
+        if (c.id === 'move') updateModeBanner('Tap any building to move it');
+      });
+      bar.appendChild(btn);
+    });
+
+    const sep = document.createElement('div');
+    sep.className = 'tool-sep';
+    bar.appendChild(sep);
+
+    if (state.undergroundView) {
+      [
+        { id: 'power_line', label: 'Wire', sub: '$5/tile' },
+        { id: 'water_pipe', label: 'Pipe', sub: '$5/tile' },
+        { id: 'power_plant', label: 'Power', sub: '$240' },
+        { id: 'water_tower', label: 'Water', sub: '$180' },
+      ].forEach(u => {
+        const btn = document.createElement('button');
+        btn.className = 'tool-btn' + (state.tool === u.id ? ' active' : '');
+        btn.dataset.tool = u.id;
+        btn.innerHTML = `${toolSvg(u.id)}<span class="tool-name">${u.label}</span><span class="tool-cost">${u.sub}</span>`;
+        btn.addEventListener('click', () => {
+          ensureAudio(); playSfx('click');
+          setTool(u.id);
+          updateModeBanner(u.id === 'power_line' ? 'Drag to lay underground power lines ($5)' : (u.id === 'water_pipe' ? 'Drag to lay underground water pipes ($5)' : `${BUILDINGS[u.id].name} ($${BUILDINGS[u.id].cost}) — tap to place`));
+        });
+        bar.appendChild(btn);
+      });
+      return;
+    }
+
+    // Build Category Tabs
+    const tabsEl = document.getElementById('cat-tabs');
+    if (tabsEl) {
+      tabsEl.innerHTML = '';
+      CATEGORIES.forEach(cat => {
+        const tb = document.createElement('button');
+        tb.className = 'cat-tab' + (activeCategory === cat.id ? ' active' : '');
+        tb.dataset.cat = cat.id;
+        tb.textContent = cat.id==='places'||cat.id==='terrain201'?catName(cat.id):cat.label;
+        tb.addEventListener('click', () => {
+          ensureAudio(); playSfx('click');
+          if(cat.id==='places'||cat.id==='terrain201'){pack196=section196=null;openDrawer(cat.id);return;}
+          activeCategory = cat.id;
+          buildToolbar();
+        });
+        tabsEl.appendChild(tb);
+      });
+    }
+
+
+    const activeCatObj = CATEGORIES.find(c => c.id === activeCategory) || CATEGORIES[0];
+    activeCatObj.items.forEach(id => {
+      const def = BUILDINGS[id];
+      if (!def) return;
+      const unlocked = state.unlocked.includes(id);
+      const btn = document.createElement('button');
+      btn.className = 'tool-btn' + (state.tool === id ? ' active' : '') + (unlocked ? '' : ' locked');
+      btn.dataset.tool = id;
+      btn.title = `${def.name}: ${def.desc}`;
+      btn.innerHTML = `${toolSvg(id)}<span class="tool-name">${def.name}</span><span class="tool-cost">${unlocked ? '$' + def.cost : def.unlockPop + ' Pop'}</span>`;
+      btn.addEventListener('click', () => {
+        ensureAudio();
+        playSfx('click');
+        if (!unlocked) {
+          toast(`${def.name} unlocks at ${def.unlockPop} population!`);
+          return;
+        }
+        setTool(id);
+        if(id==='forest')forestBanner163();else updateModeBanner(isRoadType(id) ? `Drag to sketch ${def.name}` : `${def.name} ($${def.cost}) — ${def.needsRiver ? 'place next to river' : 'tap to place'}`);
+      });
+      bar.appendChild(btn);
+    });
+  }
+
+  function walletAmount108(v){return typeof v==='number'&&Number.isFinite(v)?Math.max(0,Math.min(Number.MAX_SAFE_INTEGER,Math.round(v))):0;}

@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Phố Nhỏ — Cozy Pastel City Builder</title>
+<script>(function(){var p=new URLSearchParams(location.search);if(p.get('map')!=='skyline'&&!['legacy','32','48','60','64','120'].includes(p.get('world'))){window.__phoMenuRedirect378=true;document.documentElement.style.visibility='hidden';location.replace(new URL('menu.html',location.href).href);}})();</script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+

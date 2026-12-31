@@ -1,0 +1,386 @@
+  function utilityKey89(cell){return cell?.type==='power_plant'?'power':utility69(cell?.type)?'water':null;}
+  function cleanBudget89(raw){const result={};for(const k of ['power','water']){const v=raw?.[k];if(typeof v==='number'&&Number.isFinite(v)&&v>=0)result[k]=Math.min(Number.MAX_SAFE_INTEGER,Math.round(v));}return result;}
+  // V106: rotating outages, one deterministic group per game day. No per-frame grid scan.
+  function blackoutPct106(v){return typeof v==='number'&&Number.isFinite(v)?Math.max(0,Math.min(100,Math.round(v))):100;}
+  function blackoutPlan106(consumers,pct,day){
+    const n=consumers.length, count=Math.round(n*(100-pct)/100), cut=new Set();let saved=0;
+    const start=n?((Math.max(0,Math.floor(Number(day)||1))-1)*Math.max(1,count))%n:0;
+    for(let i=0;i<count;i++){const c=consumers[(start+i)%n];cut.add(c);saved+=Math.max(0,-(BUILDINGS[c.type]?.power||0));}
+    return {cut,count,saved,total:n};
+  }
+  function blackoutSaving106(plan){const a=state.allocatedBudget?.power||0;return state.utilityFunding89?.active.power?Math.min(plan.saved,Math.max(0,a-12)):0;}
+  function computeUtilityBudget89(){
+    const demand={power:0,water:0},present={power:false,water:false},active={power:false,water:false};
+    const consumers=[],powerOrigins114=[];
+    for(const [gy,row] of state.grid.entries())for(const [gx,cell] of row.entries()){if(!cell||cell.partOf)continue;const d=BUILDINGS[cell.type];if(!d)continue;
+      if(d.power<0&&!cell.construction)consumers.push(cell);
+      demand.power+=Math.max(0,-(d.power||0));demand.water+=Math.max(0,-(d.water||0));
+      const k=utilityKey89(cell);if(k){present[k]=true;if(!cell.construction){active[k]=true;if(k==='power')powerOrigins114.push({gx,gy,w:cell.w||1,h:cell.h||1});}}}
+    // Base network upkeep plus $1 per unit of citywide demand, not per station.
+    state.rollingBlackoutPct=blackoutPct106(state.rollingBlackoutPct);
+    const plan=blackoutPlan106(consumers,active.power?state.rollingBlackoutPct:100,state.day);
+    state.blackout106={...plan,consumers,fullDemand:demand.power};
+    const required={power:12+Math.max(0,demand.power-plan.saved),water:6+demand.water};
+    state.allocatedBudget=cleanBudget89(state.allocatedBudget);
+    for(const k of ['power','water'])if(present[k]&&state.allocatedBudget[k]===undefined)state.allocatedBudget[k]=required[k];
+    state.utilityFunding89={required,active,present,powerOrigins114};
+  }
+  function funding89(cell,preview){const k=utilityKey89(cell);if(!k)return null;
+    const required=state.utilityFunding89?.required[k]??(k==='power'?12:6);
+    const allocated=typeof preview==='number'&&Number.isFinite(preview)?Math.max(0,Math.round(preview)):(state.allocatedBudget?.[k]??required);
+    const exact=required>0?allocated/required*100:100;
+    const pct=exact<100?Math.min(99,Math.round(exact)):Math.max(100,Math.round(exact));
+    return {k,required,allocated,exact,pct,max:Math.max(1,required*2)};
+  }
+  function budget81(cell) { if(utilityKey89(cell))return funding89(cell).exact; const n=cell?.budgetRatio; return typeof n==='number'&&Number.isFinite(n)?Math.max(0,Math.min(200,Math.round(n/5)*5)):100; }
+  function upkeep81(cell,ratio=budget81(cell)) { return Math.round((BUILDINGS[cell?.type]?.maint||0)*ratio/100); }
+  function debt81(cell) { return cell?.isMortgaged===true ? Math.max(0,Math.floor(Number(cell.mortgageDebt)||0)) : 0; }
+  function mortgageValue81(cell) { const d=BUILDINGS[cell?.type]; if(!d||isRoadType(cell.type)||isNaturalTreeCell(cell)||d.cat==='special'||cell.construction)return 0; return Math.floor((cell.type==='shop_lv2'?getShopLv2Meta(cell.variant||0).cost:d.cost||0)*.4); }
+  // Reuse access only across non-structural ticks. A newly fitted curb can move the facade.
+  let access464=null;
+  function roadAccess464(x,y,w,h,c){
+    const cells=occupiedCells56(),surface=diagScope212().surface;
+    let a=access464;
+    if(!a||a.cells!==cells||a.surface!==surface||a.curves!==state.curveRoads||a.lanes!==state.lanes237||a.metro!==state.metro187||a.shore!==shore201.revision)
+      a=access464={cells,surface,curves:state.curveRoads,lanes:state.lanes237,metro:state.metro187,shore:shore201.revision,memo:new WeakMap()};
+    const prev=a.memo.get(c);
+    if(prev&&prev.x===x&&prev.y===y&&prev.w===w&&prev.h===h&&prev.rot===c.rot&&prev.type===c.type&&prev.pose===c.pose&&prev.snap===c.curbSnap233)return prev.ok;
+    const ok=footprintHasRoadAccess(x,y,w,h);
+    a.memo.set(c,{x,y,w,h,rot:c.rot,type:c.type,pose:c.pose,snap:c.curbSnap233,ok});
+    return ok;
+  }
+  function recalcCity(geometryChanged=true) {
+    if(geometryChanged){
+    shadowCityRevision39++;
+    poleGraph=null; placementSlots=null; streetLifeItems=null; lampCache42=null; parkingCache43=null; parkingObstacleCache43=null; state.fixtureGhost=null;
+    if (typeof roadYardDirty !== 'undefined') roadYardDirty = true;
+    }
+    tileHappy = Array.from({ length: MAP_SIZE }, () => new Float32Array(MAP_SIZE));
+    tilePoll = Array.from({ length: MAP_SIZE }, () => new Float32Array(MAP_SIZE));
+
+    const counts = {};
+    let powerSup = 0, powerDem = 0, waterSup = 0, waterDem = 0;
+    let popCap = 0, jobs = 0, maint = 0, rawIncome = 0;
+    let stationCount = 0, roadCount = 0, schoolCount = 0, hospitalCount = 0;
+    let sumLocalHappy = 0, happySamples = 0, totalPoll = 0;
+
+    computeUtilityBudget89();
+    for(const k of ['power','water'])if(state.utilityFunding89.active[k])maint+=state.allocatedBudget[k];
+    // First pass: accumulate supply/demand & spatial effects
+    const stations = [];
+    let infinitePower69=false,infiniteWater69=false, powerBudget81=0,waterBudget81=0,shortfall81=0,budgetCount81=0;
+    for (let y = 0; y < MAP_SIZE; y++) {
+      for (let x = 0; x < MAP_SIZE; x++) {
+        const cell = state.grid[y][x];
+        if (!cell || cell.partOf) continue;
+        const def = BUILDINGS[cell.type];
+        if (!def) continue;
+        counts[cell.type] = (counts[cell.type] || 0) + 1;
+        const be81=Math.min(1,budget81(cell)/100);
+        if(!utilityKey89(cell))maint += upkeep81(cell);
+        if(!isRoadType(cell.type)&&def.cat!=='special'){shortfall81+=1-be81;budgetCount81++;}
+
+        if(cell.type==='power_plant'&&!cell.construction){powerBudget81=Math.max(powerBudget81,be81);if(be81===1)infinitePower69=true;}
+        if((cell.type==='water_tower'||cell.type==='water_pump')&&!cell.construction){waterBudget81=Math.max(waterBudget81,be81);if(be81===1)infiniteWater69=true;}
+        if (def.power > 0 && !utility69(cell.type)) powerSup += Math.floor(def.power*be81);
+        else if(def.power<0&&!state.blackout106.cut.has(cell)) powerDem += -def.power;
+        if (def.water > 0 && !utility69(cell.type)) waterSup += Math.floor(def.water*be81);
+        else if(def.water<0) waterDem += -def.water;
+
+        if (isRoadType(cell.type)) roadCount += (BUILDINGS[cell.type].cap || 1);
+        if (cell.type === 'school') schoolCount++;
+        if (cell.type === 'university') schoolCount += 2.2;
+        if (cell.type === 'health_station') hospitalCount += 0.55;
+        if (cell.type === 'health_center') hospitalCount += 0.85;
+        if (cell.type === 'hospital') hospitalCount += 1.2;
+        if (cell.type === 'specialty_hospital') hospitalCount += 1.8;
+        if (cell.type === 'central_hospital') hospitalCount += 2.8;
+        if (cell.type === 'train_station') { stationCount++; stations.push({ x, y }); }
+        if (cell.type === 'subway') stationCount += 0.7;
+        if (cell.type === 'bus_stop') stationCount += 0.25;
+
+        if (def.radius > 0 && (def.happy !== 0 || def.poll !== 0)) {
+          const r = def.radius;
+          for (let dy = -r; dy <= r; dy++) {
+            for (let dx = -r; dx <= r; dx++) {
+              const nx = x + dx, ny = y + dy;
+              if (nx < 0 || ny < 0 || nx >= MAP_SIZE || ny >= MAP_SIZE) continue;
+              const d = Math.hypot(dx, dy);
+              if (d <= r + 0.25) {
+                const falloff = Math.max(0.25, 1 - d / (r + 1));
+                tileHappy[ny][nx] += def.happy * falloff * (def.happy>0?be81:1);
+                tilePoll[ny][nx] += def.poll * falloff;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if(infinitePower69)powerSup=Math.max(powerDem,powerSup,1);
+    if(infiniteWater69)waterSup=Math.max(waterDem,waterSup,1);
+    // Infinite utility capacity is curtailed deterministically when underfunded.
+    if(!infinitePower69&&powerBudget81>0)powerSup+=Math.floor(powerDem*powerBudget81);
+    if(!infiniteWater69&&waterBudget81>0)waterSup+=Math.floor(waterDem*waterBudget81);
+    // Physical flood-fill connectivity for Power & Water along roads or underground conduits
+    const powerCond = Array.from({ length: MAP_SIZE }, () => new Uint8Array(MAP_SIZE));
+    const waterCond = Array.from({ length: MAP_SIZE }, () => new Uint8Array(MAP_SIZE));
+    const allP=infinitePower69||powerBudget81>0,allW=infiniteWater69||waterBudget81>0;
+    const pQueue = [], wQueue = [];
+    const dirs4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+    // Power & water propagate automatically across ALL roads, sources, underground conduits, AND adjacent buildings!
+    const isAnyBldgTile = (t) => !!t && BUILDINGS[t]?.cat !== 'special';
+    const hasPowerConduit = (x, y) => {
+      if (x < 0 || y < 0 || x >= MAP_SIZE || y >= MAP_SIZE) return false;
+      const t = state.grid[y][x]?.type;
+      return isRoadType(t) || POWER_SOURCES.has(t) || t === 'subway' || isAnyBldgTile(t) || Boolean(state.underground[y]?.[x]?.power);
+    };
+    const hasWaterConduit = (x, y) => {
+      if (x < 0 || y < 0 || x >= MAP_SIZE || y >= MAP_SIZE) return false;
+      const t = state.grid[y][x]?.type;
+      return isRoadType(t) || WATER_SOURCES.has(t) || isAnyBldgTile(t) || Boolean(state.underground[y]?.[x]?.water);
+    };
+
+    if(!allP||!allW)for (let y = 0; y < MAP_SIZE; y++) {
+      for (let x = 0; x < MAP_SIZE; x++) {
+        const t = state.grid[y][x]?.type;
+        const c=state.grid[y][x],origin=c?.partOf?state.grid[c.partOf.y]?.[c.partOf.x]:c;
+        if (!allP && POWER_SOURCES.has(t) && !(utility69(t)&&origin?.construction) && budget81(origin)>0) { powerCond[y][x] = 1; pQueue.push([x, y]); }
+        if (!allW && WATER_SOURCES.has(t) && !(utility69(t)&&origin?.construction) && budget81(origin)>0) { waterCond[y][x] = 1; wQueue.push([x, y]); }
+      }
+    }
+    for(let head=0;head<pQueue.length;head++){
+      const [cx,cy]=pQueue[head];
+      for (const [dx, dy] of dirs4) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= MAP_SIZE || ny >= MAP_SIZE) continue;
+        if (!powerCond[ny][nx] && hasPowerConduit(nx, ny)) {
+          powerCond[ny][nx] = 1;
+          pQueue.push([nx, ny]);
+        }
+      }
+    }
+    for(let head=0;head<wQueue.length;head++){
+      const [cx,cy]=wQueue[head];
+      for (const [dx, dy] of dirs4) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= MAP_SIZE || ny >= MAP_SIZE) continue;
+        if (!waterCond[ny][nx] && hasWaterConduit(nx, ny)) {
+          waterCond[ny][nx] = 1;
+          wQueue.push([nx, ny]);
+        }
+      }
+    }
+    // Auto-bridge standalone buildings within short radius (<= 4 tiles) of any powered/watered tile so players never need manual wiring
+    const autoBridge = (condGrid,queue) => {
+      if(!queue.length)return;
+      // Only original seeds can bridge a gap. Never chain through newly connected lots.
+      const seeds=condGrid.map(row=>row.slice());
+      for(let y=0;y<MAP_SIZE;y++)for(let x=0;x<MAP_SIZE;x++){
+        const cell=state.grid[y][x];
+        if(!cell||seeds[y][x]||BUILDINGS[cell.type]?.cat==='special')continue;
+        for(let sy=Math.max(0,y-4);sy<=Math.min(MAP_SIZE-1,y+4);sy++){
+          const r=4-Math.abs(sy-y);
+          let sx=Math.max(0,x-r),end=Math.min(MAP_SIZE-1,x+r);
+          while(sx<=end&&!seeds[sy][sx])sx++;
+          if(sx<=end){
+            condGrid[y][x]=1;ensureUndergroundTile(x,y);break;
+          }
+        }
+      }
+    };
+    if(allP)powerCond.forEach(row=>row.fill(1));else autoBridge(powerCond,pQueue);
+    if(allW)waterCond.forEach(row=>row.fill(1));else autoBridge(waterCond,wQueue);
+    state.powerFlow = powerCond;
+    state.waterFlow = waterCond;
+
+    const isTilePowered = (x, y) => {
+      if (powerCond[y][x]) return true;
+      for (const [dx, dy] of dirs4) {
+        const nx = x + dx, ny = y + dy;
+        if (nx >= 0 && ny >= 0 && nx < MAP_SIZE && ny < MAP_SIZE && powerCond[ny][nx]) return true;
+      }
+      return false;
+    };
+    const isTileWatered = (x, y) => {
+      if (waterCond[y][x]) return true;
+      for (const [dx, dy] of dirs4) {
+        const nx = x + dx, ny = y + dy;
+        if (nx >= 0 && ny >= 0 && nx < MAP_SIZE && ny < MAP_SIZE && waterCond[ny][nx]) return true;
+      }
+      return false;
+    };
+
+    const powerOk = powerDem === 0 || powerSup >= powerDem;
+    const waterOk = waterDem === 0 || waterSup >= waterDem;
+    const powerFactor = powerDem === 0 ? 1 : Math.min(1, powerSup / powerDem);
+    const waterFactor = waterDem === 0 ? 1 : Math.min(1, waterSup / waterDem);
+    const eduBonus = Math.min(0.45, schoolCount * 0.12);
+    const healthBonus = Math.min(0.4, hospitalCount * 0.15);
+
+    // Second pass: building output factoring road/power/water & neighbors
+    let trafficDemand = 0;
+    let totalStationsMitigation = 0;
+
+    for (let y = 0; y < MAP_SIZE; y++) {
+      for (let x = 0; x < MAP_SIZE; x++) {
+        const cell = state.grid[y][x];
+        if (!cell || cell.partOf) continue;
+        const def = BUILDINGS[cell.type];
+        if (!def) continue;
+        const sz = cell.w && cell.h ? { w: cell.w, h: cell.h } : getBuildingSize(cell.type);
+
+        const roadOk = isRoadType(cell.type) || BUILDINGS[cell.type].cat === 'special' || POWER_SOURCES.has(cell.type) || WATER_SOURCES.has(cell.type) || roadAccess464(x,y,sz.w,sz.h,cell);
+        const connP = def.power >= 0 || footprintHasConduit(x, y, sz.w, sz.h, powerCond);
+        const connW = def.water >= 0 || footprintHasConduit(x, y, sz.w, sz.h, waterCond);
+        cell.roadOk = roadOk;
+        cell.powerConnected = def.power >= 0 || connP;
+        cell.waterConnected = def.water >= 0 || connW;
+        cell.powerDeficit = connP && !powerOk && def.power < 0;
+        cell.waterDeficit = connW && !waterOk && def.water < 0;
+        cell.rollingCut106=state.blackout106.cut.has(cell);
+        cell.powerOk = !cell.rollingCut106 && (def.power >= 0 || (powerOk && connP));
+        cell.waterOk = def.water >= 0 || (waterOk && connW);
+        const pEff = cell.rollingCut106 ? 0.25 : def.power < 0 ? (connP ? (0.4 + 0.6 * powerFactor) : 0.25) : 1;
+        const wEff = def.water < 0 ? (connW ? (0.4 + 0.6 * waterFactor) : 0.25) : 1;
+        const eff = (roadOk ? 1 : 0.15) * pEff * wEff * Math.min(1,budget81(cell)/100);
+
+        if (def.popCap > 0) {
+          popCap += Math.round(def.popCap * (roadOk ? 1 : 0));
+          trafficDemand += def.id === 'apartment' ? 3 : 1;
+          const lh = 70 + tileHappy[y][x] - Math.max(0, tilePoll[y][x]) * 0.9 + (cell.powerOk ? 0 : -15) + (cell.waterOk ? 0 : -15) + (roadOk ? 0 : -20);
+          sumLocalHappy += lh;
+          happySamples++;
+        }
+
+        if (def.jobs > 0) jobs += Math.round(def.jobs * eff);
+
+        let bIncome = def.income * eff;
+        if (cell.type === 'commercial') {
+          trafficDemand += 2.2;
+          // Boost near houses/apartments and train stations
+          let nearRes = 0;
+          for (let dy = -2; dy <= 2; dy++) {
+            for (let dx = -2; dx <= 2; dx++) {
+              const nc = state.grid[y + dy]?.[x + dx];
+              if (nc && (nc.type === 'house' || nc.type === 'tile_house' || nc.type === 'student_motel' || nc.type === 'old_ktt' || nc.type === 'chung_cu' || nc.type === 'apartment')) nearRes++;
+            }
+          }
+          bIncome *= (1 + Math.min(0.6, nearRes * 0.12));
+          for (const st of stations) {
+            if (Math.hypot(st.x - x, st.y - y) <= 4.2) { bIncome *= 1.25; break; }
+          }
+        }
+        if (cell.type === 'factory') trafficDemand += 2.5;
+        if (tilePoll[y][x] > 0 && def.popCap > 0) totalPoll += tilePoll[y][x];
+        else if (def.poll > 0) totalPoll += def.poll * 0.6;
+
+        rawIncome += bIncome;
+      }
+    }
+
+    totalStationsMitigation = Math.min(0.6, stationCount * 0.25);
+    const roadCap = Math.max(4, roadCount * 1.45);
+    const traffic = Math.max(0, Math.min(100, Math.round((trafficDemand / roadCap) * 42 * (1 - totalStationsMitigation))));
+    const pollution = Math.max(0, Math.min(100, Math.round(totalPoll * 1.1)));
+
+    let happiness = happySamples > 0 ? sumLocalHappy / happySamples : 72;
+    happiness += eduBonus * 14 + healthBonus * 16;
+    happiness -= traffic * 0.18;
+    if(budgetCount81)happiness -= 20*shortfall81/budgetCount81;
+    if(state.blackout106.total)happiness-=8*state.blackout106.count/state.blackout106.total;
+    if (state.weather === 'rain') happiness -= 3;
+    happiness -= stockCityPenalty135(); // V135: temporary shared-city incident, no new render work.
+    happiness += bankMoodValue146(); // temporary city-wide effect of a completed game-only exchange.
+    if (!powerOk && powerDem > 0) happiness -= 12;
+    if (!waterOk && waterDem > 0) happiness -= 12;
+    happiness = Math.max(5, Math.min(100, Math.round(happiness)));
+
+    const income = Math.round(rawIncome * (0.75 + happiness / 200) * (1 + eduBonus * 0.65));
+    const net = income - maint;
+
+    // R/C/I Demand
+    const rDemand = Math.max(5, Math.min(100, Math.round((jobs - state.pop * 0.6) * 2.5 + happiness * 0.5 + (popCap <= state.pop + 2 ? 25 : 0))));
+    const cDemand = Math.max(5, Math.min(100, Math.round(state.pop * 0.9 - (counts.commercial || 0) * 14 + happiness * 0.25)));
+    const iDemand = Math.max(5, Math.min(100, Math.round(state.pop * 0.7 - (counts.factory || 0) * 18 + 20)));
+
+    state.counts = counts;
+    state.metrics = {
+      popCap, jobs, income, maint, net,
+      powerSup, powerDem, waterSup, waterDem, infinitePower69, infiniteWater69,
+      happiness, pollution, traffic,
+      education: Math.round(eduBonus * 220),
+      health: Math.round(healthBonus * 250),
+      rDemand, cDemand, iDemand
+    };
+
+    // Unlocks check
+    for (const id of TOOLBAR_ORDER) {
+      const def = BUILDINGS[id];
+      if (!state.unlocked.includes(id) && state.pop >= def.unlockPop) {
+        state.unlocked.push(id);
+        toast(`Unlocked: ${def.name}!`);
+        playSfx('chime');
+        buildToolbar();
+      }
+    }
+
+    // Achievements check
+    for (const ach of ACHIEVEMENTS) {
+      if (!state.achievements.includes(ach.id) && ach.check(state)) {
+        state.achievements.push(ach.id);
+        toast(state.lang === 'vi' ? `Đạt thành tựu: ${ach.title}` : `Goal Done: ${ach.title}`);
+        playSfx('chime');
+      }
+    }
+
+    // Train activation
+    if (stations.length > 0 && !state.train.active) {
+      state.train.active = true;
+      state.train.y = stations[0].y;
+      state.train.x = -TILE_SIZE * 5;
+    } else if (stations.length === 0) {
+      state.train.active = false;
+    } else {
+      state.train.y = stations[0].y;
+    }
+
+    updateHUD();
+    if(document.getElementById('inspector').classList.contains('show')){
+      const o=selected81();if(o&&utilityKey89(o.cell)&&!budgetDragging89){syncUtilityBadge86(o.cell);syncDeep81(true);}
+    }
+  }
+
+  function stepEconomyDay() {
+    state.day += 1;
+    const net = state.metrics.net;
+    state.money += net;
+    if(state.rollingBlackoutPct<100){const amount=blackoutSaving106(state.blackout106||{saved:0});if(addToPersonalWallet(amount,'Cắt điện luân phiên'))queueAutosave56();}
+    if (net > 0) state.stats.totalEarned += net;
+
+    // Population growth toward cap
+    const { popCap, happiness, health } = state.metrics;
+    if (state.pop < popCap && happiness >= 35) {
+      const rate = Math.max(1, Math.round((popCap - state.pop) * (0.18 + happiness / 400 + health / 500)));
+      state.pop = Math.min(popCap, state.pop + rate);
+    } else if (state.pop > popCap) {
+      state.pop = Math.max(0, state.pop - Math.ceil((state.pop - popCap) * 0.4));
+    } else if (happiness < 22 && state.pop > 0) {
+      state.pop = Math.max(0, state.pop - 1);
+    }
+    if (state.pop > state.stats.peakPop) state.stats.peakPop = state.pop;
+
+    // Floating cash popup near center of town
+    const b = getActiveBounds();
+    const cx = ((b.min + b.max + 1) / 2) * TILE_SIZE;
+    const cy = ((b.min + b.max + 1) / 2) * TILE_SIZE - 18;
+    if (net !== 0) {
+      popups.push({ x: cx, y: cy, text: (net > 0 ? '+$' : '-$') + Math.abs(net), life: 1.5, max: 1.5 });
+    }
+
+    // Rebalance economy without invalidating static geometry.
+    recalcCity(false);
+    if (state.day % 3 === 0) queueAutosave56();
+  }
+
