@@ -9248,6 +9248,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     // The second carriageway is a real, independently selectable, reverse-flow road.
     // Keep the first centerline unchanged and offset to the driver's left.
     function pairMate370(s){
+      if(s.widen509?.transition516?.single517)return null;
       if(s.widen509?.transition516)return transitionMate516(s);
       const w=width(s)+.04,n=s.arc242?Math.max(16,Math.min(800,Math.ceil(spanLength246(s)/.025))):1;
       const rows=[];
@@ -9265,7 +9266,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
     const pairPreview370=new WeakMap();
     function pairGhost370(g){
-      if(!g?.stroke||!pairMode370||count(g.stroke)!==pairMode370&&!g.stroke.widen509?.transition516)return null;
+      if(!g?.stroke||!pairMode370||pen?.single517||g.stroke.widen509?.transition516?.single517||count(g.stroke)!==pairMode370&&!g.stroke.widen509?.transition516)return null;
       if(pairPreview370.has(g.stroke))return pairPreview370.get(g.stroke);
       const s=pairMate370(g.stroke);let p=null;
       if(s){const n=s.arc242?Math.max(16,Math.min(800,Math.ceil(spanLength246(s)/.025))):1;
@@ -9964,6 +9965,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const widening509=new Map();
       for(const l of lanes)if(l.s.widen509){
         const m=l.s.widen509,peers=widening509.get(m.id)||[];
+        if(m.transition516?.single517){l.inside406=-1;continue;}
         const mate=peers.find(o=>dot(m.axis,o.s.widen509.axis)<-.999&&
           Math.abs(l.s.h0-o.s.h1)<1e-6&&Math.abs(l.s.h1-o.s.h0)<1e-6&&
           Math.abs(dot(delta(l.s.from,o.s.to),m.axis))<.001&&
@@ -12504,6 +12506,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(a.imported){draft353=false;lastTurnDir305=preTurnDir305=null;clearAim349();}
       a.shape=a.imported=null;a.circularSubSpan=null;a.pairError516='';
       if(!pen||!b||dist(pen.p,b.p)<.05)return;
+      if(pen.single517&&pairMode370){buildSingle517(a,b);return;}
       if(transitionNeeded516()){buildTransition516(a,b);return;}
       const chain=edgeEnabled354?chainTap364(pen.edge354,b.edge354):null;
       if(chain?.length){const g=parallel356(pen,b,chain);
@@ -13232,7 +13235,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     // The old tail supplies the world position, exact height and outgoing tangent.
     function magnetStart508(w,base){
       if(!pairMode370||edgeEnabled354||streetMode411)return null;
-      const q=pairTail404([w.x,w.y],30);
+      const finger=[w.x,w.y],q=pairTail404(finger,30)||singleHead517(finger,30);
       if(!q)return null;
       return {...q,p:q.p.slice(),tangent:unit(q.tangent),source251:laneKey250(q.s),freeH479:base,gradeFree483:false};
     }
@@ -13241,6 +13244,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     // Only an actual open matching pair may override the freely selected grade.
     function magnetEnd514(w,base){
       if(!pairMode370||edgeEnabled354||streetMode411||!pen)return null;
+      if(pen.single517){
+        const q=singleHead517([w.x,w.y],32,pen);
+        return q?{...q,tangent:q.tangent.map(x=>-x),pairEnd514:{single517:true},freeH479:base,gradeFree483:false}:null;
+      }
       const q=pairTail404([w.x,w.y],32,null,null,(tail,head)=>
         tail.s!==pen.s&&head.s!==pen.s&&tail.s!==pen.mateHead514?.s&&head.s!==pen.mateHead514?.s&&dist(head.p,pen.p)>.05);
       if(!q?.mateHead514)return null;
@@ -13481,6 +13488,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const finger=[world.x,world.y];
       const hit=pick(world,false,false,false,null,true);
       let tail=pairTail404(finger,30);
+      if(!tail){const solo=singleHead517(finger,30);if(solo){cycle353=null;clearPicker252();anchor352(solo);draft353=true;return true;}}
       if(hit&&(hit.inside||hit.score-hit.d<=4)){
         if(count(hit.s)!==pairMode370){
           if(!tail||!(tail.s===hit.s||tail.mateHead514?.s===hit.s||hit.s.widen509&&tail.s.widen509?.id===hit.s.widen509.id))return false;
@@ -13532,7 +13540,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         const edge=pickEdge354(finger);
         if(edge){clearPicker252();anchor352(edge);return;}
       }
-      const tail=pairTail404(finger,30);
+      const tail=pairTail404(finger,30)||singleHead517(finger,30);
       const seen=new Set(heads.map(q=>q.s)),hits=tail?[tail,...heads.filter(q=>q.s!==tail.s&&dist(project(q.p,q.h),finger)*z>2)]:heads.slice();
       const centers=[],edges=[];
       for(const q of pick(world,false,true,true)){
@@ -13566,7 +13574,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         // M510: ordinary taps inherit geometry, never the selected lane preset.
         if(inheritWidth510&&!streetMode411&&!pairMode370)laneCount=count(s);
       }
-      if(q.head276&&!q.pairTail404)q=pairTail404(project(q.p,q.h),.1,q.s)||q;
+      if(q.head276&&!q.pairTail404)q=pairTail404(project(q.p,q.h),.1,q.s)||singleHead517(project(q.p,q.h),.1)||q;
       // A paired draft always uses the selected number of lanes per carriageway.
       if(streetMode411)laneCount=2;
       else if(pairMode370)laneCount=pairMode370;
@@ -15498,14 +15506,112 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       toast('Đã mở 2+2 → 4+4 → 2+2 · giữ cao độ');
     }
     // M512: never mistake one carriageway of a different-width road for a full cross-section.
-    function incompatiblePair512(){return !!(pairMode370&&pen?.s&&pairEndCount509(pen)!==pairMode370&&!transitionNeeded516());}
+    function incompatiblePair512(){return !!(pairMode370&&pen?.s&&!pen.single517&&pairEndCount509(pen)!==pairMode370&&!transitionNeeded516());}
+
+
+    // M517: replace a missing carriageway without creating a reverse copy.
+    // All geometry follows the median-facing edge of the surviving road.
+    function opposite517(p,h,axis,w,exclude){
+      const n=normal(axis),edge=add(p,n,-w/2);
+      for(const o of state.lanes237){
+        if(exclude.includes(o)||townStreet(o)||![2,4].includes(count(o)))continue;
+        const maxReach=width(o)/2+w/2+.14;
+        if(!o.arc242&&Math.abs(dot(delta(o.from,p),n))>maxReach)continue;
+        const q=closest247(o,p);
+        if(dot(unit(q.tangent),axis)>-.995||Math.abs(q.h-h)>.09)continue;
+        const side=dot(delta(edge,q.p),n),gap=-side-widthAt509(o,q.p)/2;
+        if(Math.abs(dot(delta(edge,q.p),axis))<.08&&Math.abs(gap-.04)<.06)return true;
+      }
+      return false;
+    }
+    function singleHead517(finger,limit,from=null){
+      if(!pairMode370||edgeEnabled354||streetMode411)return null;
+      let best=null,score=Infinity;
+      for(const q of heads276()){
+        if(townStreet(q.s)||![2,4].includes(pairEndCount509(q))||(!lid340&&q.h<=ROOF340))continue;
+        if(from&&(q.s===from.s||q.t===from.t||dist(q.p,from.p)<.05||
+          dot(unit(q.tangent),unit(from.tangent))>-.999))continue;
+        const d=dist(project(q.p,q.h),finger)*state.cam.zoom;
+        if(d>limit||d>=score)continue;
+        // Do not use this fallback on a complete divided-road cross-section.
+        if(pairTail404(project(q.p,q.h),.1,q.s))continue;
+        const flow=unit(q.t?q.tangent:q.tangent.map(x=>-x));
+        if(!opposite517(q.p,q.h,flow,widthAt509(q.s,q.p),[q.s]))continue;
+        best={...q,p:q.p.slice(),pairTail404:true,single517:true};score=d;
+      }
+      return best;
+    }
+    function singleSpec517(){
+      const p=pen,b=activeDraft.p2;
+      if(!p?.single517||!b?.pairEnd514?.single517)return {error:'Chạm đầu hở còn lại · nối một chiều'};
+      if(!state.lanes237.includes(p.s)||!state.lanes237.includes(b.s)||p.t===b.t)return {error:'Hai đầu đường đã thay đổi'};
+      const a=p.t?p:b,z=p.t?b:p;
+      const d0=unit(sourcePoint247(a.s,1).tangent),d1=unit(sourcePoint247(z.s,0).tangent);
+      const w0=widthAt509(a.s,a.p),w1=widthAt509(z.s,z.p),oldWidth=width({laneCount:2});
+      const f0=pairEndCount509(a)===4?1:0,f1=pairEndCount509(z)===4?1:0,peak=pairMode370===4?1:0;
+      if(Math.abs(w0-oldWidth*(1+f0))>.002||Math.abs(w1-oldWidth*(1+f1))>.002)return {error:'Mặt cắt đầu nối không hợp lệ'};
+      const m0=add(a.p,normal(d0),-w0/2),m1=add(z.p,normal(d1),-w1/2),L=dist(m0,m1),axis=unit(delta(m0,m1));
+      if(L<.05||dot(axis,d0)<.99999||dot(axis,d1)<.99999||
+         Math.abs(dot(delta(m0,m1),normal(d0)))>.002)return {error:'Hai mép trong phải thẳng hàng'};
+      if(L<Math.max(.65,oldWidth*.85))return {error:'Khoảng hở quá ngắn · xóa thêm đoạn'};
+      return {a,z,m0,m1,L,axis,oldWidth,f0,f1,peak,taper:L*.40};
+    }
+    function singleRoad517(v,linear=false){
+      const {a,z,m0,m1,L,axis,oldWidth,f0,f1,peak,taper}=v;
+      const id='single517:'+node(a.p,a.h)+'|'+node(z.p,z.h);
+      const m={id,origin:a.p.slice(),axis:axis.slice(),length:L,taper,oldWidth,
+        transition516:{f0,f1,peak,single517:true}};
+      const n=normal(axis),N=Math.max(48,Math.min(700,Math.ceil(L/.025))),rows=[];
+      const at=t=>add(mix(m0,m1,t),n,oldWidth*(1+transitionFactor516(m,t))/2);
+      for(let i=0;i<=N;i++){
+        const t=i/N,u=linear?t:t*t*(3-2*t),p=at(t);
+        const dir=i===0||i===N?axis.slice():unit(delta(at(Math.max(0,t-.0001)),at(Math.min(1,t+.0001))));
+        rows.push({p,h:a.h+(z.h-a.h)*u,dir});
+      }
+      rows[0].p=a.p.slice();rows[N].p=z.p.slice();
+      return {from:a.p.slice(),to:z.p.slice(),h0:a.h,h1:z.h,laneCount:4,oneWay:true,roadClass:'highway',
+        axis244:true,exactHeight287:true,float355:true,follow266:true,widen509:m,
+        arc242:{axis:axis.slice(),lo:0,hi:1,edgeRows354:rows}};
+    }
+    function solveSingle517(validate){
+      const v=singleSpec517();if(v.error)return v;
+      let s=singleRoad517(v);
+      if(transitionPeak516(s)>GRADE_WARN246+1e-7)s=singleRoad517(v,true);
+      if(transitionPeak516(s)>GRADE_WARN246+1e-7)return {s,error:'Dốc quá lớn · kéo dài đoạn nối'};
+      if(!validate)return {s};
+      // Verify the reverse carriageway at multiple stations before accepting.
+      for(const t of [0,.25,.5,.75,1]){
+        const q=sourcePoint247(s,t);
+        if(!opposite517(q.p,q.h,v.axis,widthAt509(s,q.p),[v.a.s,v.z.s]))
+          return {s,error:'Không tìm thấy chiều đối diện liên tục'};
+      }
+      const parts=validate==='full'?state.lanes237:[...new Set([...localSources278(s),v.a.s,v.z.s])];
+      const list=[...parts,s],err=invalid(s,parts,build(list).lanes);
+      return err?{s,error:err}:{s,list};
+    }
+    function buildSingle517(a,b){
+      const q=solveSingle517(!tapDragging364());
+      if(!q.s){a.pairError516=q.error;return;}
+      const rows=Array.from({length:49},(_,i)=>sourcePoint247(q.s,i/48));
+      a.p1={p:rows[24].p.slice(),h:rows[24].h};a.straight=true;
+      a.shape={stroke:q.s,rows,end:rows.at(-1),warn:!!q.error,
+        feedback:{text:q.error||'Nối một chiều · giữ chiều đối diện',color:q.error?'#ff8c75':'#8bffb0'}};
+    }
+    function acceptSingle517(){
+      const q=solveSingle517('full');if(q.error||!q.list)return toast(q.error||'Chưa khóa đủ hai đầu');
+      const price=buildPrice354(q.list);if(price==null)return;
+      const s=q.s;draft353=false;cycle353=null;ghostTurn=0;
+      stack.push({s,before:state.lanes237,pen,price});
+      pen={p:s.to.slice(),h:s.h1,tangent:unit(sourcePoint247(s,1).tangent)};
+      commit(q.list,stack.at(-1));remember355(s);toast('Đã nối một chiều · giữ nguyên đường đối diện');
+    }
 
     // M516: width-independent paired locks; use the existing M509 variable-width
     // cross-section and sampled-road save representation. Only straight, aligned
     // median transitions are enabled; other curves retain the old solver.
     function transitionNeeded516(){
       const b=activeDraft.p2;
-      return !!(pairMode370&&pen?.pairTail404&&b?.pairEnd514&&pen.s&&b.s&&
+      return !!(pairMode370&&pen?.pairTail404&&!pen.single517&&b?.pairEnd514&&!b.pairEnd514.single517&&pen.s&&b.s&&
         (pairEndCount509(pen)!==pairMode370||pairEndCount509(b)!==pairMode370));
     }
     function transitionFactor516(m,t){
@@ -15648,6 +15754,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       return {stroke:s,error:last?'Không tìm được dốc an toàn · '+last+' · cần thêm chỗ nối':steep?'Dốc quá lớn · cần kéo dài đoạn nối':'Không tìm được đường nối an toàn'};
     }
     function acceptPair370(s){
+      if(pen?.single517||s?.widen509?.transition516?.single517)return acceptSingle517();
       if(s?.widen509?.transition516||transitionNeeded516())return acceptTransition516();
       if(activeDraft.p2?.pairEnd514&&pairEndCount509(activeDraft.p2)!==pairMode370)return toast('Cần khóa đủ hai đầu đường đôi để chuyển số làn');
       if(!s||count(s)!==pairMode370)return;
@@ -19617,7 +19724,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(a.drag?.dragDirty&&a.drag.pendingDragPt){const d=a.drag,w=d.pendingDragPt;d.dragDirty=false;d.pendingDragPt=null;dragPoint367(d,w);}
         if(syncPending348||sliderDirty311)serviceSlider311();
         const sources=new Map(state.lanes237.map((v,i)=>[v,i]));
-        const point=q=>q&&Object.fromEntries(['p','h','tangent','anchor','finger256','freeH479','gradeFree483','autoTier491','parallelTier506','edge354','lift366','s','t','end','head276','step251','source251','pairTail404','mateHead514','pairEnd514','sign','side','inside'].filter(k=>q[k]!==undefined).map(k=>[k,q[k]]));
+        const point=q=>q&&Object.fromEntries(['p','h','tangent','anchor','finger256','freeH479','gradeFree483','autoTier491','parallelTier506','edge354','lift366','s','t','end','head276','step251','source251','pairTail404','mateHead514','pairEnd514','single517','sign','side','inside'].filter(k=>q[k]!==undefined).map(k=>[k,q[k]]));
         const shape=a.shape&&!a.imported&&!a.shape.parallel356?{stroke:a.shape.stroke,rows:a.shape.rows?.map(q=>({p:q.p,h:q.h,tangent:q.tangent,t:q.t})),warn:a.shape.warn,feedback:{text:a.shape.feedback?.text||'',color:a.shape.feedback?.color||'#8bffb0'}}:null;
         const data={count:state.lanes237.length,pen:point(pen),p1:point(a.p1),p2:point(a.p2),shape,three:a.three,straight:a.straight,height:a.height,curveSide:a.curveSide,p0DirSign:a.p0DirSign,p2DirSign:a.p2DirSign,preferCircle358:a.preferCircle358,axisOverride358:a.axisOverride358,perfectArc358:a.perfectArc358,bo370:a.bo370,forceCircle370:a.forceCircle370,laneCount,pairMode370,streetMode411,streetPrevEdge411,streetClass418,pendingSlope,dir,ghostTurn,segmentLength309,roundSlider301,exactR355,arcFlip316,axisFlip316,edgeEnabled354,auto353,draft353,lastTurnDir305,connectMode247:connectMode247&&!manualMerge301,connectA247:point(connectA247),elevation:elevation349?.pen===pen?{h:elevation349.h,source:elevation349.source,manual483:elevation349.manual483}:null,grade:padGrade483?.pen===pen?{mode:padGrade483.mode,h:padGrade483.h,L:padGrade483.L}:null};
         sessionStorage.setItem(draftKey502(),JSON.stringify(data,(k,v)=>sources.has(v)?{__lane502:sources.get(v),key:laneKey250({...v,isTunnel:undefined})}:v));
@@ -44553,7 +44660,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M516 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M517 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
