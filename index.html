@@ -15954,7 +15954,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
     function drawExposedRails259(ctx,l,night,r,edge,line,ink,cap){
       ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
-      for(const k of [-1,1])if(!l.hidden.has(k)||l.flare?.has(k))for(const run of exposed259(l,k)){
+      for(const pts of l.returns495||[]){
+        line(pts,cap?'#DCD6C9':ink,cap?1.25:2.05);
+      }
+      for(const k of [-1,1])if(!l.hidden.has(k)||l.flare?.has(k))for(const run of l.rails495?.[k]||exposed259(l,k)){
         const rail=run.map(q=>{
           const p=project(q.lip366||q.outer366?.[k]||edge(q,k*r),q.h);
           p[1]-=2.4+(run.lift366?.get(q)||0);return p;
@@ -16425,6 +16428,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           }
         for(const k of [-1,1]){
           if(!street448&&(l.hidden.has(k)||a.contact259?.[k]||b.contact259?.[k]||a.grade365||b.grade365))continue;
+          if(a.mouth495?.[k]||b.mouth495?.[k])continue;
           const open=a.edge364?.[k]||b.edge364?.[k]||a.edgeOpen283?.[k]||b.edgeOpen283?.[k];
           if(!street448&&k===profile.inner)continue;
           const boundary=k<0?profile.lo:profile.hi,x=strip(a,boundary),y=strip(b,boundary);
@@ -16483,8 +16487,109 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           if(u>0&&u<1)line(paths.hatch,project(a,h),project(mix(nose,right,u),h));
         }
       }
+      for(const {nose,x,y} of l.ends495||[]){
+        paths.gore.moveTo(...x);paths.gore.lineTo(...nose);paths.gore.lineTo(...y);
+        for(const t of [.56,.82]){
+          const a=mix(nose,x,t),b=mix(nose,y,t);
+          paths.hatch.moveTo(...mix(a,b,.16));
+          paths.hatch.lineTo(...mix(nose,mix(x,y,.5),t-.15));
+          paths.hatch.lineTo(...mix(a,b,.84));
+        }
+      }
       paths.edge.addPath(paths.gore);
       return paths;
+    }
+    // M495: finish only the two facing shoulders of a ramp mouth. Use
+    // existing M491 samples, never edit a source, station, or vehicle path.
+    function finishMouth495(main,arm,side,back){
+      if([main,arm,back].some(v=>townStreet(v.l.s)))return false;
+      const rows=(a,k)=>{
+        const l=a.l,profile=roadSection406(l);
+        if(l.inner===k||l.hidden.has(k)||!l.rails366?.[k]?.length)return [];
+        const out=[];
+        for(let i=0;i<l.pts.length;i++){
+          const q=l.pts[a.end?l.pts.length-1-i:i],d=a.end?l.length-q.d:q.d;
+          if(d>Math.min(2.2,l.length*.48))break;
+          const p=q.outer366?.[k]||section(l,q,k*width(l.s)/2);
+          const stripe=section(l,q,k<0?profile.lo:profile.hi);
+          out.push({q,d,p,stripe});
+        }
+        return out;
+      };
+      const left=rows(main,side),right=rows(arm,-side);
+      if(!left.length||!right.length)return false;
+      // Stop on the first narrow opening. Never bridge a crossing,
+      // a median or the far end of a short segment.
+      let j=0,tip=null;
+      for(const b of right){
+        while(j+1<left.length&&dist(left[j+1].p,b.p)<dist(left[j].p,b.p))j++;
+        const a=left[j],gap=side*dot(delta(a.p,b.p),normal(a.q.dir));
+        if(Math.abs(a.q.h-b.q.h)>.08||dot(a.q.dir,b.q.dir)<.65)return false;
+        if(gap<-.04)continue;
+        if(!tip)tip={p:mix(a.p,b.p,.5),h:(a.q.h+b.q.h)/2};
+        if(gap<.105||dist(tip.p,a.p)<.24)continue;
+        if(dist(a.p,b.p)>.24||dist(tip.p,a.p)>.95)return false;
+        const trim=(end,k,last)=>{
+          const l=end.l,inside=q=>(end.end?l.length-q.d:q.d)<last.d-1e-6;
+          const kept=[];
+          for(const run of l.rails495?.[k]||l.rails366[k]){
+            const part=run.filter(q=>!inside(q));
+            if(part.length<2)continue;
+            if(part.length!==run.length)part.lift366=run.lift366;
+            kept.push(part);
+          }
+          if(!kept.some(run=>run.includes(last.q)))return null;
+          return ()=>{
+            (l.rails495??={})[k]=kept;
+            for(const q of l.pts)if(inside(q))(q.mouth495??={})[k]=true;
+          };
+        };
+        const cutA=trim(main,side,a),cutB=trim(arm,-side,b);
+        if(!cutA||!cutB)return false;
+        cutA();cutB();
+        const nose=project(tip.p,tip.h),x=project(a.stripe,a.q.h),y=project(b.stripe,b.q.h);
+        const A=project(a.p,a.q.h),B=project(b.p,b.q.h);
+        // Round the exposed end of the existing asphalt apron, and use
+        // the exact same endpoints for its short guardrail return.
+        const control=mix(mix(A,B,.5),nose,.32);
+        const patch=new Path2D();
+        patch.moveTo(...nose);patch.lineTo(...x);patch.lineTo(...A);
+        patch.quadraticCurveTo(...control,...B);patch.lineTo(...y);patch.closePath();
+        (main.l.patches365??=[]).push(patch);
+        (main.l.ends495??=[]).push({nose,x,y});
+        // Sample the two short returns once, with the deck's rail offset.
+        const rail=(l,a,c,e,b)=>{
+          const pts=[];
+          for(let i=0;i<=10;i++){
+            const t=i/10,m=mix(c,e,t);
+            const p=mix(mix(mix(a,c,t),m,t),mix(m,mix(e,b,t),t),t);
+            pts.push([p[0],p[1]-2.4]);
+          }
+          (l.returns495??=[]).push(pts);
+        };
+        rail(main.l,A,mix(A,control,2/3),mix(B,control,2/3),B);
+        // Match the actual cut on the outside of the same branch only.
+        const lip=v=>{
+          const l=v.l,runs=l.rails366?.[side];
+          if(l.hidden.has(side)||!runs?.length)return;
+          const q=v.end?runs.at(-1).at(-1):runs[0][0];
+          if((v.end?l.length-q.d:q.d)>1.25)return;
+          const p=q.lip366||q.outer366?.[side]||section(l,q,side*width(l.s)/2);
+          return {q,p};
+        };
+        const u=lip(back),v=lip(arm);
+        if(u&&v&&Math.abs(u.q.h-v.q.h)<.08){
+          const d=dist(u.p,v.p),s=arm.end?-1:1;
+          const towards=dir=>s*dot(delta(u.p,v.p),dir)>.6*d;
+          if(d>.005&&d<1.35&&towards(u.q.dir)&&towards(v.q.dir)){
+            rail(back.l,project(u.p,u.q.h),project(add(u.p,u.q.dir,s*d/3),u.q.h),
+              project(add(v.p,v.q.dir,-s*d/3),v.q.h),project(v.p,v.q.h));
+          }
+        }
+
+        return true;
+      }
+      return false;
     }
     function corners365(clusters){
       for(const c of clusters)for(const v of c.members){
@@ -16500,7 +16605,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           const side=Math.sign(dot(normal(main.q.dir),delta(main.q.p,along(arm,max*.7).p)))||1;
           for(const a of v.main)for(const q of a.l.pts)if(q.main365)(q.rampSide365??=new Set()).add(side);
           let nose=null;
-          for(let t=0;t<max;t+=.05){
+          if(v.kind!=="RAMP_MERGE"||!finishMouth495(main,arm,side,back))for(let t=0;t<max;t+=.05){
             const b=along(arm,t),u=dot(delta(main.q.p,b.p),main.q.dir)*sign;
             if(u<0||u>main.l.length)continue;
             const a=along(main,u);
@@ -16554,7 +16659,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           ctx.strokeStyle=dim?'#A3A6AC':'#EDE9DF';ctx.lineWidth=dim?.82:Math.max(.82,.78/z);ctx.stroke(p.zebra);
           ctx.lineWidth=dim?2.4:Math.max(2.4,1.35/z);ctx.stroke(p.stop);
         }
-        if(fade&&l.gores365){ctx.save();ctx.globalAlpha*=fade;ctx.lineWidth=dim?.92:Math.max(.92,.9/z);ctx.stroke(p.hatch);ctx.restore();}
+        if(fade&&(l.gores365||l.ends495)){ctx.save();ctx.globalAlpha*=fade;ctx.lineWidth=dim?.92:Math.max(.92,.9/z);ctx.stroke(p.hatch);ctx.restore();}
       }
       ctx.restore();
     }
@@ -43358,7 +43463,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M491 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M495 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
