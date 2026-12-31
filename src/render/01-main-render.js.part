@@ -456,9 +456,10 @@
     if(tyMode110){noirPerf116.groundPaints++;ctx.save();try{ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='saturation';ctx.fillStyle='#808080';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);ctx.globalCompositeOperation='multiply';ctx.fillStyle='#1B2029';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);}finally{ctx.restore();ctx.globalCompositeOperation='source-over';}} // V129: ground only, before roads and all foreground sprites
     // Stagger ground materials and illuminated windows during dawn/dusk.
     const yardNight461=state.colorMode&&!tyMode110?lighting.night>.18:isNight;
-    const _drawRoadYardPass = (targetCtx, visFn) => {
+    const _drawRoadYardPass = (targetCtx, visFn, strip7=null) => {
+      const near7=strip7?.near||visFn;let part7=mark56();
       beginMarkings39();
-      nearCurbMasks.clear();swTreeItems.clear();swRailItems.clear();roadDecorCache49.clear();
+      if(!strip7?.retainDecor){nearCurbMasks.clear();swTreeItems.clear();swRailItems.clear();roadDecorCache49.clear();}
       ribbonBakeQueue=[];
       try {
       for (let sum = 0; sum <= (MAP_SIZE - 1) * 2; sum++) {
@@ -468,7 +469,7 @@
           const cell = state.grid[y][x];
           if (cell && isRoadType(cell.type) && cell.type!=='bridge' && !junctionOwned212(x,y)) {
             const _rp = gridToIso(x, y);
-            if (visFn(_rp.x, _rp.y)) {
+            if (near7(_rp.x, _rp.y)) {
               nearCurbBakeKey=y*MAP_SIZE+x;
               try{drawIsoTile(targetCtx, x, y, cell, 0, yardNight461);}finally{nearCurbBakeKey=-1;}
               if (cell.type !== 'highway' && cell.type !== 'bridge' && cell.type !== 'dirt_road') {
@@ -479,26 +480,27 @@
         }
       }
       } finally { flushRibbonBake(targetCtx); }
-      drawBridgeDecks72(targetCtx,visFn,yardNight461);
+      add56('roadTiles7',part7);part7=mark56();
+      drawBridgeDecks72(targetCtx,visFn,yardNight461);add56('roadBridges7',part7);part7=mark56();
       drawDualRoadMedians(targetCtx, visFn);
-      drawDualRoadFallbackCenterLines(targetCtx, visFn);
-      gridWear448(targetCtx,visFn,yardNight461);
+      drawDualRoadFallbackCenterLines(targetCtx, visFn);add56('roadMedians7',part7);part7=mark56();
+      gridWear448(targetCtx,visFn,yardNight461);add56('roadWear7',part7);part7=mark56();
       flushMarkings39(targetCtx);beginCrossings39();
       for(let yy=0;yy<MAP_SIZE;yy++)for(let xx=0;xx<MAP_SIZE;xx++){
         if(!rcWide(xx,yy)||junctionOwned212(xx,yy)||bridgeDeckInfo174(xx,yy))continue;const p=gridToIso(xx,yy);if(visFn(p.x,p.y))roadCrosswalk34(targetCtx,xx,yy);
       }
-      flushCrossings39(targetCtx);
+      flushCrossings39(targetCtx);add56('roadCross7',part7);part7=mark56();
       // Finish mixed junctions after legacy median and marking passes so no
       // stale curb or zebra fragment can be painted over the union.
-      diagPaint204(targetCtx,[...diagScope212().cells.values()],diagCell204,yardNight461);
-      paintIslands432(targetCtx,yardNight461);
-      foundations446(targetCtx,yardNight461,visFn);
+      let j8=mark56();hwPaintJunction(targetCtx,[...diagScope212().cells.values()],diagCell204,yardNight461);add56('diagPaint8',j8);j8=mark56();
+      paintIslands432(targetCtx,yardNight461);add56('islands8',j8);j8=mark56();
+      foundations446(targetCtx,yardNight461,visFn);add56('foundations8',j8);j8=mark56();
 
       for(const {x,y} of occupiedCells56()){
         const cell=state.grid[y]?.[x];
         if(cell?.type===MELINH234&&!cell.partOf&&!cell.construction&&!isMovingOriginCell(x,y))drawMeLinhOuter234(targetCtx,cell,x,y,yardNight461);
       }
-      bakeStreetLifeBays(targetCtx,visFn);
+      add56('melinh8',j8);j8=mark56();bakeStreetLifeBays(targetCtx,visFn);add56('streetBays8',j8);add56('roadJunction7',part7);part7=mark56();
       const _apTop = state.colorMode ? '#EAE1D4' : '#ecebe3';
       const _apSW = state.colorMode ? '#B4A79A' : '#bfbdb5';
       const _apSE = state.colorMode ? '#A6998C' : '#b2b0a8';
@@ -530,7 +532,7 @@
         for (let x = 0; x < MAP_SIZE; x++) {
           if (!isApronTile(x, y) || isMovingOriginCell(x, y)) continue;
           const _cIso = gridToIso(x, y);
-          if (!visFn(_cIso.x, _cIso.y)) continue;
+          if (!near7(_cIso.x, _cIso.y)) continue;
           const rN = isRoadType(state.grid[y - 1]?.[x]?.type);
           const rE = isRoadType(state.grid[y]?.[x + 1]?.type);
           const rS = isRoadType(state.grid[y + 1]?.[x]?.type);
@@ -544,6 +546,7 @@
           if (rE) _fillApronStrip(x, y, 0.46, vMin, 1.03, vMax, !_hasEdgeSlab(x, y + 1), false);
         }
       }
+      add56('roadAprons7',part7);part7=mark56();
       for (let y = 0; y < MAP_SIZE; y++) {
         for (let x = 0; x < MAP_SIZE; x++) {
           const cell = state.grid[y][x];
@@ -563,18 +566,20 @@
           }
         }
       }
+      add56('roadYards7',part7);
     };
 
     ctx.save();
     if (state.undergroundView) ctx.globalAlpha = 0.24;
     const _mvKey = (state.tool === 'move' && state.movingFrom) ? `${state.movingFrom.tx},${state.movingFrom.ty}` : '';
     // Both day/night caches must cover the same region at the same resolution.
-    const yardSpec528=roadYardSpec528(MAP_SIZE,ISO_HW,ISO_HH,cam.zoom,dpr,SPRITE_SCALE,gfxPreset,effectiveLevel45(),_vLeft,_vTop,_vRight,_vBot);
+    if(hwChunkOpt&&roadYardDirty)hwChunkClear();if(hwJunctionOpt&&roadYardDirty)hwJunctionClear();
+    const yardSpec528=hwRoadPick(roadYardSpec528(MAP_SIZE,ISO_HW,ISO_HH,cam.zoom,dpr,SPRITE_SCALE,gfxPreset,effectiveLevel45(),_vLeft,_vTop,_vRight,_vBot),gfxPreset,cam.zoom,_vLeft,_vTop,_vRight,_vBot);
     const yardWindowChanged528=roadYardMeta.local528!==yardSpec528.local||
       roadYardMeta.preset528!==gfxPreset||
       (yardSpec528.local&&(_vLeft<roadYardMeta.ox||_vTop<roadYardMeta.oy||
       _vRight>roadYardMeta.ox+roadYardMeta.w||_vBot>roadYardMeta.oy+roadYardMeta.h||
-      roadYardMeta.scale<yardSpec528.scale*.85));
+      roadYardMeta.scale<yardSpec528.scale*(hwZoomOpt&&!hwZoom.preview?.999999:.85)));
     // The opposite lighting variant is valid only for an unchanged static map.
     const structural461=roadYardDirty||!roadYardCanvas||roadYardCanvas.width<=0||yardWindowChanged528||
       roadYardMeta.colorMode!==!!state.colorMode||roadYardMeta.noir117!==!!tyMode110||
@@ -583,7 +588,9 @@
     const flip461=roadYardMeta.isNight!==yardNight461;
     let _ryNeedsBuild=!roadYardFailed&&(structural461||flip461&&
       ((state.colorMode&&!tyMode110)||getRoadTiles().some(({x,y})=>!!state.grid[y]?.[x]?.construction)));
+    let hwRoadTrace=null;
     if(_ryNeedsBuild){
+      if(structural461&&hwChunkReuse(yardSpec528,yardNight461,gfxPreset,_vLeft,_vTop,_vRight,_vBot,flip461,_mvKey)){_ryNeedsBuild=false;hwRoadDone(hwRoadTrace,'chunkRestore');}
       const stable=!structural461&&state.colorMode&&!tyMode110&&!_mvKey&&
         !sites464().length;
       if(!stable){
@@ -593,7 +600,7 @@
         const prev=roadYardCanvas;
         roadYardCanvas=otherYard461;otherYard461=prev;
         roadYardCtx=roadYardCanvas.getContext('2d');
-        _ryNeedsBuild=false;roadBake53++;
+        _ryNeedsBuild=false;roadBake53++;hwRoadDone(hwRoadTrace,'lightingCacheSwap');
       }else if(roadYardCanvas.width*roadYardCanvas.height<=5*1024*1024){
         otherYard461=roadYardCanvas;
         roadYardCanvas=null;roadYardCtx=null;
@@ -609,6 +616,10 @@
         const _ryCW=Math.min(_ryCap45,Math.ceil(_ryWorldW*_ryScale));
         const _ryCH=Math.min(_ryCap45,Math.ceil(_ryWorldH*_ryScale));
         if (_ryCW > 3072 || _ryCH > 3072) throw new Error('roadYardCanvas exceeds GPU cap');
+        const stripJob7=hwStripCandidate(spec528,_ryCW,_ryCH,yardNight461,_mvKey,flip461);
+        const stripMark7=mark56(),stripResult7=hwStripDraw(stripJob7,_drawRoadYardPass);add56('stripCopyPaint7',stripMark7);
+        if(stripResult7){roadYardCanvas=stripResult7.cv;roadYardCtx=stripResult7.g;stripJob7.old.width=0;if(hwRoadTrace)hwRoadTrace.strip={copiedPixels:stripJob7.plan.area,paintedPixels:_ryCW*_ryCH-stripJob7.plan.area,rectCount:stripJob7.plan.rects.length};}
+        else{
         if (!roadYardCanvas) roadYardCanvas = document.createElement('canvas');
         if (roadYardCanvas.width !== _ryCW || roadYardCanvas.height !== _ryCH) {
           roadYardCanvas.width = _ryCW;
@@ -621,6 +632,7 @@
         roadYardCtx.setTransform(_ryScale, 0, 0, _ryScale, -_ryOx * _ryScale, -_ryOy * _ryScale);
         if(roadYardMeta.colorMode!==!!state.colorMode)streetLifeItems=null;
         _drawRoadYardPass(tyMode110?noirRoadContext117(roadYardCtx):roadYardCtx, () => true);
+        }
         roadYardMeta.noir117=!!tyMode110;
         roadYardMeta.colorMode = !!state.colorMode;
         roadYardMeta.isNight = yardNight461;
@@ -636,7 +648,7 @@
         roadYardDirty = false;roadBake53++;
       } catch (_ryErr) {
         roadYardFailed = true;
-      } finally {add56('bake',bake56);}
+      } finally {add56('bake',bake56);hwRoadDone(hwRoadTrace,roadYardFailed?'failed':'rebuilt');}
     }
     if (!roadYardFailed && roadYardCanvas && roadYardCanvas.width > 0) {
       // Clip source rect to the current viewport so GPU only blits visible pixels!

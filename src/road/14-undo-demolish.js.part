@@ -78,7 +78,8 @@
     if (br) br.disabled = redoStack.length === 0;
     lanes237.refreshStep250();
   }
-  function makeHistorySnapshot(withPopulation135=false,roadPen250=lanes237.penHistory250()) {
+  function makeHistorySnapshot(){return hwMeasureCall("makeHistorySnapshot",hwOrig13_makeHistorySnapshot,this,arguments);}
+  function hwOrig13_makeHistorySnapshot(withPopulation135=false,roadPen250=lanes237.penHistory250()) {
     return JSON.stringify({
       relief466,grid: state.grid,
       curveRoads: state.curveRoads || [], lanes237: state.lanes237, roadSteps250, roadPen250,
@@ -149,7 +150,8 @@
       updateUndoRedoUI();
     } catch (e) { /* ignore bad snapshot */ }
   }
-  function doUndo() {
+  function doUndo(){return hwMeasureCall("doUndo",hwOrig13_doUndo,this,arguments);}
+  function hwOrig13_doUndo() {
     if(zoneState.active)exitZoneMode();
     if (!undoStack.length) return;
     if(swapRoadHistory278(undoStack,redoStack))return;
@@ -158,7 +160,8 @@
     applyHistorySnapshot(undoStack.pop());
     playSfx('click');
   }
-  function doRedo() {
+  function doRedo(){return hwMeasureCall("doRedo",hwOrig13_doRedo,this,arguments);}
+  function hwOrig13_doRedo() {
     if(zoneState.active)exitZoneMode();
     if (!redoStack.length) return;
     if(swapRoadHistory278(redoStack,undoStack))return;
@@ -168,7 +171,8 @@
     playSfx('click');
   }
 
-  function placeAt(tx, ty, id, forcedRot = null, forcedSide = null, lockedPreview = null) {
+  function placeAt(){return hwMeasureCall("placeAt",hwOrig13_placeAt,this,arguments);}
+  function hwOrig13_placeAt(tx, ty, id, forcedRot = null, forcedSide = null, lockedPreview = null) {
     if(retiredCommercial161.has(id)||(id===NOIR_BANK144.id&&!tyMode110))return false;
     if (isStreetFixture(id)) {
       const def = BUILDINGS[id];
@@ -275,7 +279,8 @@
     return true;
   }
 
-  function demolishAt(tx, ty, worldPt = null) {
+  function demolishAt(){return hwMeasureCall("demolishAt",hwOrig13_demolishAt,this,arguments);}
+  function hwOrig13_demolishAt(tx, ty, worldPt = null) {
     if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) return false;
     if (state.undergroundView) {
       const u = state.underground[ty][tx];
@@ -593,7 +598,8 @@
     playSfx('click');
     refreshEraseBanner();
   }
-  function confirmPendingErase() {
+  function confirmPendingErase(){return hwMeasureCall("confirmPendingErase",hwOrig13_confirmPendingErase,this,arguments);}
+  function hwOrig13_confirmPendingErase() {
     lanes237.clearPicker252();
     if (!pendingEraseTiles.length) return;
     const list = pendingEraseTiles.slice();
@@ -610,7 +616,8 @@
     if(cut.count){state.curveRoads=cut.out;markRoadYardDirty();layer65.key='';}
     let totalRef = 0;
     const savedPush = pushUndoSnapshot;
-    for (const item of list) {
+    const grouped16=hwEraseBatchEligible(list,cut,lanePlan);let cleared16=0,plain16=true;
+    try{for (const item of list) {
       if(item.curveCut||item.laneCut)continue;
       const { tx, ty, worldPt } = item;
       if(item.metroKey){
@@ -658,7 +665,7 @@
       const def = BUILDINGS[cell.type];
       if(debt81(cell)>0){toast(state.lang==='vi'?'Bỏ qua công trình đang cầm cố.':'Mortgaged building skipped.');continue;}
       totalRef += Math.floor((def?.cost || 0) * 0.5);
-      clearFootprint(ox, oy, sz.w, sz.h);
+      const wasPlain16=clearFootprint(ox, oy, sz.w, sz.h,grouped16);if(grouped16){cleared16++;plain16=plain16&&wasPlain16;}
       state.stats.totalDemolished++;
       if (state.selectedTile) {
         const selO = getOrigin(state.selectedTile.tx, state.selectedTile.ty);
@@ -666,7 +673,7 @@
       }
       spawnDust(ox + (sz.w - 1) / 2, oy + (sz.h - 1) / 2, 10);
       count++;
-    }
+    }}finally{if(grouped16)hwEraseFlush16(cleared16,plain16);}
     if (count > 0) {
       if(Object.keys(state.metro187).length){
         for(const key of unsupported187()){

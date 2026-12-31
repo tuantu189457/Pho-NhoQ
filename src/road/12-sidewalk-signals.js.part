@@ -512,7 +512,8 @@
   const dualRoadCache = new Map(), medianRailCache = new Map(), medianRunCache = new Map();
   const roadMaskCache = new Map();
   let trafficRoadRevision38=0;
-  function invalidateRoadMaskCache() {
+  function invalidateRoadMaskCache(){return hwInvalidate16(false);}
+  function hwOrigInvalidate16() {
     trafficRoadRevision38++;
     poleGraph=null; placementSlots=null; streetLifeItems=null; lampCache42=null; parkingCache43=null; parkingObstacleCache43=null; state.fixtureGhost=null;
     if (typeof roadSpriteCache !== 'undefined') roadSpriteCache.clear();

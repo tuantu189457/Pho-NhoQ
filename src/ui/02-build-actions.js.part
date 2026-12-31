@@ -278,7 +278,8 @@
     playSfx('click');
   }
 
-  function confirmPendingTile() {
+  function confirmPendingTile(){return hwMeasureCall("confirmPendingTile",hwOrig15_confirmPendingTile,this,arguments);}
+  function hwOrig15_confirmPendingTile() {
     if(metroTool187(state.tool)){confirm187();return;}
     if(movingTree165()){if(state.pendingTile?.treeTarget&&!completeTreeMove165(state.pendingTile.treeTarget))toast(state.lang==='vi'?'Vị trí không hợp lệ.':'Invalid tree location.');return;}
     if (state.pendingRoads && state.pendingRoads.length > 0) {
@@ -378,7 +379,8 @@
     if (!silent) playSfx('cancel');
   }
 
-  function setTool(t) {
+  function setTool(){return hwMeasureCall("setTool",hwOrig15_setTool,this,arguments);}
+  function hwOrig15_setTool(t) {
     if(zoneState.active)exitZoneMode();
     stroke201=null;
     railReset398(true);plan187=null;drag187=null;anchor390=end392=null;railZ395=null;railDelta397=0;skyMode390=t==='metro_rail';

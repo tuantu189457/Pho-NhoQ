@@ -1461,6 +1461,7 @@
   }
 
   function writeFootprint(ox, oy, w, h, cellData, batch=false) {
+    const plain16=hwNonRoadFootprint(ox,oy,w,h,cellData);
     state.grid[oy][ox] = { ...cellData, w, h };
     ensureUndergroundTile(ox, oy);
     for (let dy = 0; dy < h; dy++) {
@@ -1470,10 +1471,11 @@
         state.grid[oy + dy][ox + dx] = { partOf: { x: ox, y: oy }, type: cellData.type };
       }
     }
-    if(!batch)invalidateRoadMaskCache();
+    if(!batch)hwInvalidate16(plain16);
   }
 
-  function clearFootprint(ox, oy, w, h) {
+  function clearFootprint(ox, oy, w, h, defer16=false) {
+    const plain16=hwNonRoadFootprint(ox,oy,w,h,state.grid[oy]?.[ox]);
     for (let dy = 0; dy < h; dy++) {
       for (let dx = 0; dx < w; dx++) {
         const tx = ox + dx, ty = oy + dy;
@@ -1485,7 +1487,8 @@
         }
       }
     }
-    invalidateRoadMaskCache();
+    if(!defer16)hwInvalidate16(plain16);
+    return plain16;
   }
 
   function footprintHasRoadAccess(ox, oy, w, h) {
@@ -1711,7 +1714,8 @@
     }
     return best;
   }
-  function diagScope212(){
+  function diagScope212(){return hwMeasureCall("diagScope212",hwOrig13_diagScope212,this,arguments);}
+  function hwOrig13_diagScope212(){
     if(junctionScope212?.rev===trafficRoadRevision38&&junctionScope212.grid===state.grid&&junctionScope212.curveRef===state.curveRoads&&junctionScope212.streetRef===state.lanes237)return junctionScope212;
     const cells=new Map(),pairs=new Map(),pairCells=new Set();
     const add=(x,y)=>{if(isInBounds(x,y)&&diagRoad207(diagCell204(x,y)))cells.set(junctionKey212(x,y),{x,y});};

@@ -88,9 +88,9 @@
         if(isRoadType(c?.type)&&!['highway','bridge'].includes(c.type)&&!scope.cells.has(junctionKey212(x,y)))
           roads.push(plotBox(x-.5,y-.5,x+.5,y+.5));
       }
-      const faces=roads.length?islands432.detect(roads,MAP_SIZE):[];
+      const faces=roads.length?hwMeasureCall('islands.detect',islands432.detect,islands432,[roads,MAP_SIZE]):[];
       if(old.lots.length)islandShadowRev445++;
-      islandCache432={scope,roads,grid:state.grid,lanes:state.lanes237,curves:state.curveRoads,faces,lots:[],sprites:[],memo:old.memo};
+      islandCache432={scope,roads,grid:state.grid,lanes:state.lanes237,curves:state.curveRoads,faces,lots:[],sprites:[],memo:old.memo,hwVegDone14:hwSliceOpt?old.hwVegDone14:undefined};
     }
     const cache=islandCache432;
     // When road geometry deletes an island, discard authorization rather than resurrecting houses.
@@ -110,17 +110,24 @@
     if(state.colorMode&&!tyMode110){
       const key=JSON.stringify([occupied,shadowCityRevision39]);
       if(key!==cache.vegKey||cache.terrain!==state.terrain||cache.metro!==state.metro187){
-        cache.vegetation=natural433.layout(MAP_SIZE,cache.roads,cache.faces,occupied,
-          (x,y)=>!isInBounds(x,y)||!!state.grid[y]?.[x]||isWaterTile(x,y)||isMountainTile379(x,y)||rails.has(y*MAP_SIZE+x),gridToIso);
+        if(hwSliceOpt)cache.vegetation=hwVegRequest(cache,key,MAP_SIZE,cache.roads,cache.faces,occupied,(x,y)=>!isInBounds(x,y)||!!state.grid[y]?.[x]||isWaterTile(x,y)||isMountainTile379(x,y)||rails.has(y*MAP_SIZE+x),gridToIso);
+        else{
+        cache.vegetation=hwMeasureCall('natural.layout',natural433.layout,natural433,[MAP_SIZE,cache.roads,cache.faces,occupied,
+          (x,y)=>!isInBounds(x,y)||!!state.grid[y]?.[x]||isWaterTile(x,y)||isMountainTile379(x,y)||rails.has(y*MAP_SIZE+x),gridToIso]);
         // Cull hidden roots once when the planting layout changes, never in the frame loop.
         if(mountainMap379?.columns){
           cache.vegetation.plants=cache.vegetation.plants.filter(p=>pick466(p).a===undefined);
         }
+        }
         cache.vegKey=key;cache.terrain=state.terrain;cache.metro=state.metro187;
       }
-      natural433.bedding(g,cache.vegetation);
+      hwIslandDraw(g,cache.vegetation,'bedding',night,t=>natural433.bedding(t,cache.vegetation));
     }
     if(!cache.faces.length)return;
+    const planKey9=hwVectorOpt?JSON.stringify([occupied,mode448,choices448,shadowCityRevision39,MAP_SIZE]):null;
+    const plan9=hwVectorOpt&&cache.plan9?.key===planKey9&&cache.plan9.terrain===state.terrain&&cache.plan9.metro===state.metro187?cache.plan9:null;
+    if(plan9){hwVector.islandPlanHits++;for(const lot of cache.lots){if(state.colorMode&&!tyMode110){hwIslandDraw(g,lot,'ground',night,t=>islands432.ground(t,lot,night,triDebug));if(!triDebug&&!night)hwIslandDraw(g,lot,'garden',night,t=>natural433.garden(t,lot,gridToIso));}}return;}
+    if(hwVectorOpt)hwVector.islandPlanMisses++;
     const memo=new Map(),lots=[],sprites=[];
     for(const face of cache.faces){
       const [l,t,r,b]=face.box;
@@ -134,7 +141,7 @@
       let key=JSON.stringify([style448,face.land,blocks,fixed448]);
       let lot=cache.memo?.get(key);
       if(!lot){
-        lot=islands432.plan(face,blocks,style448,fixed448);
+        lot=hwMeasureCall('islands.plan',islands432.plan,islands432,[face,blocks,style448,fixed448]);
         if(authorized448){
           const next=pack448(lot);
           if(JSON.stringify(next)!==JSON.stringify(fixed448)){
@@ -145,8 +152,8 @@
       }
       memo.set(key,lot);lots.push(lot);
       if(state.colorMode&&!tyMode110){
-        islands432.ground(g,lot,night,triDebug);
-        if(!triDebug&&!night)natural433.garden(g,lot,gridToIso);
+        hwIslandDraw(g,lot,'ground',night,t=>islands432.ground(t,lot,night,triDebug));
+        if(!triDebug&&!night)hwIslandDraw(g,lot,'garden',night,t=>natural433.garden(t,lot,gridToIso));
       }
       for(const obj of lot.items){
         const {x,y}=gridToIso(...obj.p);
@@ -157,9 +164,10 @@
       }
     }
     if(cache.lots.length!==lots.length||lots.some((lot,i)=>lot!==cache.lots[i]))islandShadowRev445++;
-    Object.assign(cache,{memo,lots,sprites});
+    Object.assign(cache,{memo,lots,sprites});if(hwVectorOpt)cache.plan9={key:JSON.stringify([occupied,mode448,choices448,shadowCityRevision39,MAP_SIZE]),terrain:state.terrain,metro:state.metro187};
   }
-  function junctionCornerFill215(index,centers){
+  function junctionCornerFill215(){return hwMeasureCall("junctionCornerFill215",hwOrig13_junctionCornerFill215,this,arguments);}
+  function hwOrig13_junctionCornerFill215(index,centers){
     const result=[],seen=new Set();
     const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
     const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
