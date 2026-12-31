@@ -19,7 +19,7 @@
 <button id="import" type="button" disabled>Nhập save vào máy này</button>
 </section>
 <p id="status" role="status"></p>
-<a href="./menu.html">Quay về game</a>
+<a href="./menu.html">Về danh sách thành phố</a><p>Xuất map: <a href="?world=32">32</a> · <a href="?world=48">48</a> · <a href="?world=60">60</a> · <a href="?world=64">64</a> · <a href="?world=120">120</a></p>
 <hr>
 <small>Save được xử lý ngay trên thiết bị, không gửi dữ liệu lên GitHub. Nếu đang dùng file HTML cục bộ thay vì GitHub Pages, trang này không đọc được bộ nhớ riêng của file đó.</small>
 </main>
@@ -27,30 +27,96 @@
 'use strict';
 const key='doodle_city_save_v1', backupKey=key+'_transfer_backup';
 const $=id=>document.getElementById(id);
-let incoming=null;
-function valid(d){
- return d&&Array.isArray(d.grid)&&d.grid.length===32&&d.grid.every(row=>Array.isArray(row)&&row.length===32&&row.every(c=>c===null||(c&&typeof c==='object'&&!Array.isArray(c)&&typeof c.type==='string')))&&Number.isFinite(d.money)&&Number.isFinite(d.pop)&&Number.isFinite(d.day)&&Number.isFinite(d.timeOfDay);
+let incoming=null,legacyRaw=null;
+const sizes=[32,48,60,64,120],prefix=key+'_world378_';
+function identify(d){
+ if(!d||!Array.isArray(d.grid))return null;
+ const n=d.mapSize??d.grid.length;
+ if(!sizes.includes(n)||d.grid.length!==n||!d.grid.every(row=>Array.isArray(row)&&row.length===n&&row.every(c=>c===null||(c&&typeof c==='object'&&!Array.isArray(c)&&typeof c.type==='string')))||![d.money,d.pop,d.day,d.timeOfDay].every(Number.isFinite))return null;
+ if(d.lanes237!=null&&!Array.isArray(d.lanes237)||d.curveRoads!=null&&!Array.isArray(d.curveRoads))return null;
+ const t=d.terrainPreset??'legacy';
+ let id;
+ if(t==='legacy'){if(n!==32)return null;id=key;}
+ else if(['flat','river','hills','mountain'].includes(t)){
+  id=prefix+n+'_'+t;
+  if(t==='hills'||t==='mountain'){
+   const m=d.mountain379;if(!m)return null;
+   const vals=['seed','density','height','rough','trees'].map(k=>m[k]);
+   if(!vals.every(v=>Number.isSafeInteger(v)&&v>=0))return null;
+   id+='_ridge472_'+vals.join('_');
+  }
+ }else return null;
+ if(d.cityId513!=null&&d.cityId513!==id)return null;
+ return {id,n,t,roads:(d.lanes237?.length||0)+(d.curveRoads?.length||0)};
 }
-function summary(d){return 'Ngày '+d.day+' · Dân số '+d.pop+' · Ngân sách $'+Math.round(d.money).toLocaleString('vi-VN');}
-function refresh(){
- try{const raw=localStorage.getItem(key);const d=raw?JSON.parse(raw):null;$('info').textContent=valid(d)?'Save hiện tại: '+summary(d):'Chưa tìm thấy save hợp lệ trên trình duyệt này.';$('export').disabled=!valid(d);}catch(e){$('info').textContent='Không đọc được bộ nhớ trình duyệt.';$('export').disabled=true;}
+function summary(d){const a=identify(d);return a.n+' × '+a.n+' · '+a.t+' · '+a.roads+' đoạn đường · Ngày '+d.day+' · Dân số '+d.pop+' · Ngân sách $'+Math.round(d.money).toLocaleString('vi-VN');}
+function openDB(){return new Promise((resolve,reject)=>{
+ let done=false;const finish=(error,db)=>{if(done){if(db)db.close();return;}done=true;clearTimeout(timer);error?reject(error):resolve(db);};
+ const timer=setTimeout(()=>finish(Error('IndexedDB không phản hồi. Đóng các tab game rồi thử lại.')),8000);
+ try{const q=indexedDB.open('phonho_city_storage',1);q.onupgradeneeded=()=>{if(!q.result.objectStoreNames.contains('cities'))q.result.createObjectStore('cities');};q.onsuccess=()=>finish(null,q.result);q.onerror=()=>finish(q.error||Error('Không mở được IndexedDB.'));q.onblocked=()=>finish(Error('IndexedDB đang bị tab khác khóa.'));}catch(e){finish(e);}
+});}
+function readDB(db,id){return new Promise((resolve,reject)=>{try{const q=db.transaction('cities','readonly').objectStore('cities').get(id);q.onsuccess=()=>resolve(q.result||null);q.onerror=()=>reject(q.error);}catch(e){reject(e);}});}
+function parseFor(raw,id){try{const d=JSON.parse(raw);return identify(d)?.id===id?d:null;}catch{return null;}}
+async function refresh(){
+ if($('classic').hidden)return;
+ legacyRaw=null;$('export').disabled=true;
+ try{
+  const local=localStorage.getItem(key);let remote=null,db;
+  try{db=await openDB();remote=(await readDB(db,key))?.raw;}catch{}finally{db?.close();}
+  const options=[local,remote].map(raw=>({raw,d:parseFor(raw,key)})).filter(x=>x.d).sort((a,b)=>(Number(b.d.savedAt505)||0)-(Number(a.d.savedAt505)||0));
+  if(options.length){legacyRaw=options[0].raw;$('info').textContent='Save 32 × 32 cũ: '+summary(options[0].d);$('export').disabled=false;}
+  else $('info').textContent='Nhập map JSON 32, 48, 60, 64 hoặc 120 ô. Muốn xuất map lớn, chọn kích thước bên dưới.';
+ }catch(e){$('info').textContent='Không đọc được bộ nhớ trình duyệt.';}
 }
-$('export').onclick=()=>{
- try{const raw=localStorage.getItem(key);if(!raw||!valid(JSON.parse(raw)))throw new Error('Không có save hợp lệ.');const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='Pho-Nho-save.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);$('status').textContent='Đã yêu cầu tải file save.';}catch(e){$('status').textContent=e.message;}
-};
+function download(raw,name){const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);}
+$('export').onclick=()=>{if(legacyRaw)download(legacyRaw,'Pho-Nho-save.json');};
 $('file').onchange=async()=>{
  incoming=null;$('import').disabled=true;$('preview').textContent='';$('status').textContent='';
  const f=$('file').files[0];if(!f)return;
- try{if(f.size>10*1024*1024)throw new Error('File quá lớn.');const raw=await f.text(),d=JSON.parse(raw);if(!valid(d))throw new Error('Không phải save Phố Nhỏ 32×32 hợp lệ. Hãy chọn JSON, không chọn file game HTML.');incoming=raw;$('preview').textContent='Sẽ nhập: '+summary(d);$('import').disabled=false;}catch(e){$('status').textContent=e.message;}
+ try{if(f.size>100*1024*1024)throw Error('File vượt quá 100 MB.');const raw=await f.text(),d=JSON.parse(raw),meta=identify(d);if(!meta)throw Error('Save không hợp lệ hoặc mã thành phố không khớp địa hình/kích thước.');if($('file').files[0]!==f)return;incoming={raw,d,...meta};$('preview').textContent='Sẽ nhập: '+summary(d);$('import').disabled=false;}catch(e){$('status').textContent=e.message;}
 };
-$('import').onclick=()=>{
- if(!incoming)return;
- try{const old=localStorage.getItem(key);if(old&&!confirm('Thay thế tiến trình hiện tại bằng save đã chọn? Bản cũ sẽ được giữ trong bộ nhớ dự phòng.'))return;if(old)localStorage.setItem(backupKey,old);localStorage.setItem(key,incoming);$('status').textContent='Đã nhập save. Mở lại game để chơi.';incoming=null;$('file').value='';$('import').disabled=true;$('preview').textContent='';refresh();}catch(e){$('status').textContent='Không nhập được save: '+e.message;}
+async function importSave(item){
+ const {id,raw,d}=item;
+ const db=await openDB();let local,marker,localChanged=false,committed=false;
+ try{
+  local=localStorage.getItem(id);
+  const old=await readDB(db,id);
+  if((local||old?.raw)&&!confirm('Thành phố này đã có save. Thay thế bằng file đã chọn? Bản cũ sẽ được giữ dự phòng.'))return false;
+  // IndexedDB is authoritative when a local marker is present (M505/M513).
+  // Write a tiny marker even for large maps; never duplicate the imported JSON in localStorage.
+  marker=JSON.stringify({idb505:true,savedAt505:Number(d.savedAt505)||0});
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction('cities','readwrite'),store=tx.objectStore('cities');
+   const q=store.get(id);let problem;
+   tx.oncomplete=()=>{committed=true;resolve();};
+   tx.onabort=()=>reject(problem||tx.error||Error('Không ghi được IndexedDB.'));
+   q.onsuccess=()=>{try{
+    if((q.result?.raw||null)!==(old?.raw||null)||localStorage.getItem(id)!==local)throw Error('Save vừa thay đổi trong tab khác. Đóng game rồi thử lại.');
+    const stamp=Date.now()+'_'+Math.random().toString(36).slice(2);
+    if(q.result?.raw&&q.result.raw!==raw)store.put(q.result,id+'::transfer_'+stamp+'_db');
+    if(parseFor(local,id)&&local!==raw&&local!==q.result?.raw)store.put({raw:local},id+'::transfer_'+stamp+'_local');
+    // Keep the original payload untouched, including lanes, terrain, and elevation.
+    store.put({raw,writer:'transfer_'+stamp},id);
+    localStorage.setItem(id,marker);localChanged=true;
+   }catch(e){problem=e;tx.abort();}};
+  });
+  const check=await readDB(db,id);
+  if(check?.raw!==raw)throw Error('Không xác minh được save sau khi nhập.');
+  try{localStorage.setItem('ckeem_last_save_key',id);}catch{}
+  return true;
+ }catch(e){
+  if(!committed&&localChanged)try{if(localStorage.getItem(id)===marker){if(local===null)localStorage.removeItem(id);else localStorage.setItem(id,local);}}catch{}
+  throw e;
+ }finally{db.close();}
+}
+$('import').onclick=async()=>{
+ if(!incoming)return;const item=incoming;$('import').disabled=true;$('file').disabled=true;$('status').textContent='Đang nhập và kiểm tra dữ liệu…';
+ try{if(!await importSave(item)){$('status').textContent='Đã hủy, không thay đổi save.';return;}$('status').textContent='Đã nhập và xác minh '+item.n+' × '+item.n+' · '+item.roads+' đoạn đường. Về danh sách thành phố để mở đúng map.';incoming=null;$('file').value='';$('preview').textContent='';if(sizes.includes(size))exportWorld(size);else await refresh();}catch(e){$('status').textContent='Không nhập được save: '+e.message;}finally{$('file').disabled=false;$('import').disabled=!incoming;}
 };
 function exportWorld(size){
- $('classic').hidden=true;$('export').hidden=true;
+ $('classic').hidden=false;$('export').hidden=true;
  document.querySelector('h1').textContent='Xuất map '+size+' × '+size;
- document.querySelector('main p').textContent='Chọn thành phố để tải bản sao JSON. Dữ liệu trong game được giữ nguyên.';
+ document.querySelector('main p').textContent='Chọn thành phố để xuất JSON hoặc nhập file bên dưới. Đóng các tab game khác trước khi nhập.';
  const root=$('info'),prefix=key+'_world378_'+size+'_',copies=new Map();
  function add(id,raw){
   if(typeof id!=='string'||!id.startsWith(prefix)||id.includes('::')||!raw)return;
@@ -66,7 +132,7 @@ function exportWorld(size){
  }
  function show(){
   root.replaceChildren();
-  if(!copies.size)root.textContent='Chưa tìm thấy map có đường. Mở bằng đúng trình duyệt đang chơi.';
+  if(!copies.size)root.textContent='Chưa tìm thấy map có đường ở kích thước này. Có thể nhập file bên dưới.';
   for(const [id,d] of copies){
    const button=document.createElement('button');
    button.textContent='Xuất '+size+' × '+size+' · '+id.slice(prefix.length).split('_')[0]+' · Ngày '+d.day+' · '+d.roads+' đoạn đường';
