@@ -9959,9 +9959,21 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         a.outs.push(lane);b.ins.push(lane);
         return lane;
       });
+      // M509: pair only the two explicitly generated reverse carriageways.
+      const widening509=new Map();
+      for(const l of lanes)if(l.s.widen509){
+        const m=l.s.widen509,peers=widening509.get(m.id)||[];
+        const mate=peers.find(o=>dot(m.axis,o.s.widen509.axis)<-.999&&
+          Math.abs(l.s.h0-o.s.h1)<1e-6&&Math.abs(l.s.h1-o.s.h0)<1e-6&&
+          Math.abs(dot(delta(l.s.from,o.s.to),m.axis))<.001&&
+          Math.abs(dot(delta(l.s.to,o.s.from),m.axis))<.001);
+        if(mate){l.inside406=mate.inside406=-1;l.pairCurve407=mate.pairCurve407=true;
+          l.curveMate409=mate;mate.curveMate409=l;l.hidden.add(-1);mate.hidden.add(-1);}
+        peers.push(l);widening509.set(m.id,peers);
+      }
       // Offset arcs have no straight-road mate. Match both reversed ends
       // without changing routing, saved coordinates or collision widths.
-      for(const l of lanes)if(l.s.arc242&&!l.inner&&!l.s.isOffsetCurve){
+      for(const l of lanes)if(l.s.arc242&&!l.inner&&!l.s.isOffsetCurve&&!l.s.widen509){
         const s=l.s,w=width(s)+.04;
         const a=add(s.from,normal(unit(startDir244(s))),-w);
         const b=add(s.to,normal(unit(endDir244(s))),-w);
@@ -14489,7 +14501,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(!s||isStreet411(s))return null;
       const memo=new Map(),N=Math.max(12,Math.min(160,Math.ceil(spanLength246(s)/.10)));
       const pts=rows||Array.from({length:N+1},(_,i)=>sourcePoint247(s,i/N));
-      for(const q of pts){const hit=obstacleAt348(q.p,q.h,width(s)/2,memo);if(hit)return hit;}
+      for(const q of pts){const hit=obstacleAt348(q.p,q.h,widthAt509(s,q.p)/2,memo);if(hit)return hit;}
       return null;
     }
     function obstacleText348(hit){if(hit?.short496)return short496;return 'Vướng '+(hit?.name||'công trình')+' — giảm R hoặc chỉnh cao độ';}
@@ -14589,7 +14601,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           }
         }
         for(const o of all){
-          if(exempt.has(o.source)||o.source===s||l.mate===o||o.mate===l)continue;
+          if(exempt.has(o.source)||o.source===s||l.mate===o||o.mate===l||l.s.widen509&&l.curveMate409===o)continue;
           let lb=laneBounds311.get(l),ob=laneBounds311.get(o);if(!lb){lb=bounds311(l.pts);laneBounds311.set(l,lb);}if(!ob){ob=bounds311(o.pts);laneBounds311.set(o,ob);}
           if(!nearBounds311(lb,ob,spacing(l.s,o.s)+SIDE_GAP248+.05)||dist(l.mid,o.mid)>(l.length+o.length)/2+spacing(l.s,o.s)+.30)continue;
           const joined=l.a===o.a||l.a===o.b||l.b===o.a||l.b===o.b;
@@ -14687,6 +14699,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           // Validation sees one candidate pair, never starts a network scan.
           // Center-line intersections have already gone through clearance checks.
           for(const [a,b] of contacts282()){
+            const limit=(widthAt509(l.s,a.p)+widthAt509(o.s,b.p))/2;
             const d=dist(a.p,b.p),gap=Math.abs(a.h-b.h);
             if(!strictOverlap423&&gap<=.15+1e-7)continue;
             if(gap>=MIN_OVERPASS_CLEARANCE-CLEARANCE_EPS249)continue;
@@ -14724,7 +14737,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       for(const lane of segments)for(let i=0,N=Math.max(ARC_SAMPLES,lane.pts.length,Math.ceil(spanLength246(s)/.20));i<=N;i++){
         const q=lane.sample(i/N),n=normal(unit([q.hx,q.hy]));
         const p=[q.gx,q.gy];let blocked248=false;
-        const radius248=width(s)/2+diagWidths209().asphalt;
+        const radius248=widthAt509(s,p)/2+diagWidths209().asphalt;
         legacy(p,radius248,(c,d,g,t,h)=>{
           const gap=Math.abs(q.h-h);
           if(!strictOverlap423&&gap<=.15+1e-7)return;
@@ -14734,7 +14747,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           blocked248=true;
         });
         if(blocked248)return report(clearanceMessage249(),{p,h:q.h},0);
-        for(const offset of [-width(s)/2,0,width(s)/2]){
+        const half509=widthAt509(s,p)/2;
+        for(const offset of [-half509,0,half509]){
           const [x,y]=add([q.gx,q.gy],n,offset).map(Math.round);
           if(!isInBounds(x,y))return 'Ngoài bản đồ';
           if(isMountainTile379(x,y))return 'Vướng địa hình núi';
@@ -15372,6 +15386,74 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(s){const before=state.lanes237;accept(s,true);if(state.lanes237!==before){arcFlip316=axisFlip316=1;ghostMemo305=arcMemo281=null;dirty313=true;}}else{sync();toast('Không thể đặt đoạn đường theo hướng này');}
       }finally{perfPlace278=performance.now()-start278;}
     }
+    // M509: explicit, local 2+2 -> 4+4 -> 2+2 widening. The existing
+    // endpoints, grade and median stay fixed. The added lanes open outward.
+    function widenFactor509(m,p){
+      const x=clamp247(dot(delta(m.origin,p),m.axis)/m.length)*m.length;
+      const u=clamp247(Math.min(x,m.length-x)/m.taper);
+      return u*u*u*(10+u*(-15+6*u));
+    }
+    function widthAt509(s,p){
+      return s.widen509?s.widen509.oldWidth*(1+widenFactor509(s.widen509,p)):width(s);
+    }
+    function widenSection509(l,q,k){
+      const m=l.s.widen509,r=width(l.s)/2,half=widthAt509(l.s,q.p)/2;
+      const f=widenFactor509(m,q.p),p=roadSection406(l),mid=p.offset(2);
+      const innerReserve=p.lo+r,outerReserve=r-p.hi;
+      const core=m.oldWidth-innerReserve-outerReserve+
+        f*(2*p.pitch-(m.oldWidth-innerReserve-outerReserve));
+      const lo=-half+innerReserve,hi=half-outerReserve,split=lo+core;
+      let x;
+      if(k<=p.lo)x=-half+(k+r)*innerReserve/(p.lo+r||1);
+      else if(k<=mid)x=lo+(k-p.lo)*core/(mid-p.lo||1);
+      else if(k<=p.hi)x=split+(k-mid)*(hi-split)/(p.hi-mid||1);
+      else x=hi+(k-p.hi)*outerReserve/(r-p.hi||1);
+      return add(q.p,normal(m.axis),x);
+    }
+    function widenCandidate509(s){
+      if(!s||!state.lanes237.includes(s)||s.arc242||townStreet(s)||isBore340(s)||
+         count(s)!==2||s.oneWay!==true||s.edgeFrom283||s.edgeTo283||
+         s.rampConnector334||s.flare337||s.approach293||s.taper293)return null;
+      const d=heading(s),w=width(s)+.04;
+      const a=add(s.to,normal(d),-w),b=add(s.from,normal(d),-w);
+      const mates=state.lanes237.filter(o=>o!==s&&!o.arc242&&!townStreet(o)&&!isBore340(o)&&
+        o.oneWay===true&&count(o)===2&&!o.edgeFrom283&&!o.edgeTo283&&!o.rampConnector334&&
+        !o.flare337&&!o.approach293&&!o.taper293&&dist(o.from,a)<.001&&dist(o.to,b)<.001&&
+        Math.abs(o.h0-s.h1)<1e-6&&Math.abs(o.h1-s.h0)<1e-6&&
+        [0,.25,.5,.75,1].every(t=>Math.abs(sourcePoint247(o,1-t).h-sourcePoint247(s,t).h)<1e-6));
+      return mates.length===1?mates[0]:null;
+    }
+    function widenStroke509(s,id,taper){
+      const axis=heading(s),length=dist(s.from,s.to),oldWidth=width(s);
+      const m={id,origin:s.from.slice(),axis:axis.slice(),length,taper,oldWidth};
+      const N=Math.max(48,Math.ceil(length/.04)),rows=[];
+      for(let i=0;i<=N;i++){
+        const t=i/N,x=length*t,u=clamp247(Math.min(x,length-x)/taper);
+        const f=u*u*u*(10+u*(-15+6*u));
+        const df=(x<length/2?1:-1)*30*u*u*(1-u)*(1-u)/taper;
+        const q=sourcePoint247(s,t),p=add(q.p,normal(axis),oldWidth*f/2);
+        rows.push({p,h:q.h,dir:unit(add(axis,normal(axis),oldWidth*df/2))});
+      }
+      rows[0].p=s.from.slice();rows.at(-1).p=s.to.slice();
+      return {...s,laneCount:4,widen509:m,arc242:{axis:axis.slice(),lo:0,hi:1,edgeRows354:rows},
+        exactHeight287:true,float355:true,follow266:true};
+    }
+    function widenSelected509(){
+      const s=edit?.s,mate=widenCandidate509(s);
+      if(!mate)return toast('Chọn đoạn 2+2 thẳng, hai nửa khớp nhau');
+      const length=dist(s.from,s.to),taper=Math.max(1.8,width(s)*2.5);
+      if(length<2*taper+1)return toast('Đoạn quá ngắn · cần ít nhất '+(2*taper+1).toFixed(1)+' ô');
+      const id=[node(s.from,s.h0),node(s.to,s.h1),node(mate.from,mate.h0),node(mate.to,mate.h1)].sort().join('|');
+      const a=widenStroke509(s,id,taper),b=widenStroke509(mate,id,taper);
+      const rest=state.lanes237.filter(o=>o!==s&&o!==mate),list=[...rest,a,b];
+      const built=build(list).lanes;
+      const err=invalid(a,[...rest,b],built)||invalid(b,[...rest,a],built);
+      if(err)return toast(err);
+      const price=buildPrice354(list);if(price==null)return;
+      commit(list,null,false,null,price);
+      edit=selected=null;menu.hidden=true;clearPicker252();
+      toast('Đã mở 2+2 → 4+4 → 2+2 · giữ cao độ');
+    }
     function acceptPair370(s){
       if(!s||count(s)!==pairMode370)return;
       const mate=pairMate370(s);if(!mate)return toast('R quá nhỏ cho đường đôi · Tăng R');
@@ -15761,6 +15843,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       }
     }
     function section(l,q,k){
+      if(l.s.widen509)return widenSection509(l,q,k);
       const r=width(l.s)/2,t=q.d/l.length;
       const fit=q.edgeFit500?.[Math.sign(k)];
       if(fit!=null){
@@ -16379,7 +16462,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
             // A confirmed offset curve pair owns the exact center of its .04 median gap.
             // Contact samples at a curve/straight seam can disappear or select a different ribbon.
             const mate=curvePair?l.curveMate409:l.inner===side&&l.mate?(bySpan.get(l.mate.s)||l.mate):null;
-            const exact=mate?{p:add(q.p,normal(unit(q.dir)),side*(width(l.s)/2+(curvePair?.02:l.seam258||0))),h:q.h,other:mate}:null;
+            const exact=mate?{p:l.s.widen509?add(section(l,q,side*width(l.s)/2),normal(l.s.widen509.axis),side*.02):add(q.p,normal(unit(q.dir)),side*(width(l.s)/2+(curvePair?.02:l.seam258||0))),h:q.h,other:mate}:null;
             const c=q.grade365||spur?null:keep?(exact||contact||{p:section(l,q,side*width(l.s)/2),h:q.h,other:l.mate}):contact?.open312?contact:null;
             const other=c?.other||l.mate;
             if(!c){run=null;continue;}
@@ -16815,6 +16898,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(count(l.s)>1&&(street448?l.s.roadClass!=='street_alley':(!a.grade365&&!b.grade365&&(!l.s.rampConnector334||l.smooth339)&&!l.taper313&&
           (!(a.clear364||b.clear364)||a.main365&&b.main365))))
           for(let j=1;j<count(l.s);j++){
+            if(l.s.widen509&&j>=2&&Math.max(widenFactor509(l.s.widen509,a.p),widenFactor509(l.s.widen509,b.p))<.08)continue;
             const k=profile.offset(j),x=strip(a,k),y=strip(b,k);
             if(!street448){dash(paths.lane,x,y,d,len,.27,.72);continue;}
             const p=stripePoint452(a,k),q=stripePoint452(b,k),N=Math.max(1,Math.ceil(dist(p,q)/.025));
@@ -19081,6 +19165,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       for(const button of menu.querySelectorAll('[data-dh]')){const d=Number(button.dataset.dh);button.disabled=edit.h+d<MIN_ELEVATION||edit.h+d>MAX_ELEVATION;}
       menu.querySelector('[data-continue352]').disabled=(!edit.s&&!edit.curve&&!isRoadType(edit.cell?.type))||(!lid340&&edit.h<=ROOF340);
       menu.querySelector('[data-selectedjoin348]').disabled=!edit.s;
+      menu.querySelector('[data-widen509]').hidden=!widenCandidate509(edit.s);
       menu.querySelector('[data-remove348]').disabled=!selected;
     }
     function adjust(h,exact303=false){
@@ -19588,6 +19673,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         '<div class="selectedRow348 normal356"><button data-continue352>Kéo tiếp</button><button data-selectedjoin348>Nối</button><button data-remove348>Xóa</button><button data-close348>Xong</button></div>'+
         '<aside class="edit356" style="grid-template-columns:repeat(4,minmax(0,1fr));touch-action:manipulation"><button data-style356>Kéo uốn</button><button data-round356>Bo tròn</button><button data-radius365="-.15">R-</button><button data-radius365=".15">R+</button></aside>'+
         '<div class="selectedRow348 edit356"><button data-shapeheight356="-.25">H-</button><button data-shapeheight356=".25">H+</button><button data-cancel356>Hủy</button><button data-save356>Xong</button></div>';
+      const wb509=document.createElement('button');wb509.type='button';wb509.dataset.widen509='';wb509.textContent='Mở 4+4';wb509.style.cssText='font-size:11px;touch-action:manipulation';menu.querySelector('header').append(wb509);wb509.onclick=widenSelected509;
       const copy=document.createElement('button');
       copy.type='button';copy.dataset.copy355='';copy.textContent='Lấy R';
       copy.style.cssText='touch-action:manipulation;flex:none;padding:2px 4px;font-size:11px';
@@ -44198,7 +44284,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M508 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M509 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
