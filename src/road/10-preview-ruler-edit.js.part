@@ -254,7 +254,7 @@
       chip.title='Cao độ tuyến được tia ngắm phát hiện; chạm để áp dụng';
       if(chip.textContent!==text){
         chip.textContent=text;
-        chip.style.color=chip.style.borderColor=getTierColor(hit.h);
+        chip.style.color=chip.style.borderColor=rayStepColor349(hit.h);
       }
     }
     function applyAimHeight349(){
@@ -360,10 +360,10 @@
       if(pen.tangent){
         const a=project(pen.p,pen.h),v=unit(delta(a,project(add(pen.p,pen.tangent,axisFlip316),pen.h)));
         const tip=add(a,v,17*u),neck=add(a,v,12*u),n=normal(v);
-        ctx.save();dot349(ctx,a,'#ff861c',u);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...tip);
+        ctx.save();dot349(ctx,a,rayStepColor349(pen.h),u);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...tip);
         ctx.moveTo(...add(neck,n,3*u));ctx.lineTo(...tip);ctx.lineTo(...add(neck,n,-3*u));
         ctx.lineJoin='round';ctx.strokeStyle='#142331';ctx.lineWidth=3*u;ctx.stroke();
-        ctx.strokeStyle='#ffbf4a';ctx.lineWidth=1.5*u;ctx.stroke();ctx.restore();
+        ctx.strokeStyle=rayStepColor349(pen.h);ctx.lineWidth=1.5*u;ctx.stroke();ctx.restore();
       }
       paintPadHandles476(ctx,u);
     }
