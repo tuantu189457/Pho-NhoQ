@@ -42,7 +42,7 @@ Chỉ cần gửi: "Phố Nhỏ ROAD", "Phố Nhỏ ART", "Phố Nhỏ MAP", "Ph
 ## Bàn giao hiện tại
 | Nhóm | Mốc | Trạng thái / việc tiếp |
 | --- | --- | --- |
-| ROAD | M510 (75b50380) | Bắt điểm giữ preset 1/2/2+2/4+4; đồng bộ laneCount và pairMode370, giữ Kéo tiếp kế thừa loại đường. 4 script qua kiểm tra cú pháp, 16 ca logic anchor với stub; chưa test hình thực tế/Android, chưa thêm taper tự động khác bề rộng. |
+| ROAD | M516 | Bắt cả mặt cắt 2+2/4+4; khóa độc lập cao độ hai đầu; chuyển bề rộng thẳng hàng bằng hình học M509, kiểm tra dốc và khoảng thông; không đổi map/save. 4 script qua cú pháp, 1.104 kiểm tra hình học mô phỏng (không phải test runtime), chưa test Android/Pages. Chuyển bề rộng đường cong và một đầu chưa khóa vẫn chưa hỗ trợ. Commit 94b7f24c3f22f3b738b73e73b9b184a6eb0951ff. |
 | ART | V474 | Chi tiết mái/công viên đã commit; kiểm tra hình thực tế. |
 | MAP | V472 | Kiểm thử tất cả kích thước, rìa map, núi và save. |
 | PERF | Chưa có xác nhận mới | Đo zoom min-max, chuyển ngày/đêm trên 765G và 888. |
