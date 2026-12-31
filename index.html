@@ -23609,11 +23609,68 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     return tx >= b.min && tx <= b.max && ty >= b.min && ty <= b.max;
   }
 
+  // M505: city save journal. Keep the legacy key for the menu and old saves.
+  let cityDb505=null, cityReady505=false, cityBlocked505=false, cityWarn505=false;
+  function warnSave505(msg){
+    console.warn('[M505]',msg);
+    if(cityWarn505)return;cityWarn505=true;
+    const el=document.createElement('div');
+    el.setAttribute('role','alert');el.style.cssText='position:fixed;top:75px;left:50%;transform:translateX(-50%);z-index:99999;background:#873b2d;color:white;padding:10px;border-radius:8px;max-width:85vw;font:13px sans-serif';
+    el.textContent=msg;document.body.append(el);setTimeout(()=>{el.remove();cityWarn505=false;},8000);
+  }
+  function openCity505(){
+    return new Promise(resolve=>{
+      let done=false;const finish=v=>{if(!done){done=true;clearTimeout(timer);resolve(v);}};
+      const timer=setTimeout(()=>finish(null),2500);
+      try{const r=indexedDB.open('phonho_city_storage',1);
+        r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('cities'))r.result.createObjectStore('cities');};
+        r.onsuccess=()=>{if(done){r.result.close();return;}finish(r.result);};
+        r.onerror=r.onblocked=()=>finish(null);
+      }catch(e){finish(null);}
+    });
+  }
+  function readCity505(){
+    return new Promise((resolve,reject)=>{
+      if(!cityDb505){resolve(null);return;}
+      const timer=setTimeout(()=>reject(Error('save read timeout')),2500);
+      try{const r=cityDb505.transaction('cities').objectStore('cities').get(SAVE_KEY);
+        r.onsuccess=()=>{clearTimeout(timer);resolve(r.result||null);};
+        r.onerror=()=>{clearTimeout(timer);reject(r.error);};
+      }catch(e){clearTimeout(timer);reject(e);}
+    });
+  }
+  function writeCity505(raw,localOK){
+    if(!cityDb505){if(!localOK)warnSave505('Không lưu được thành phố: bộ nhớ đầy hoặc bị chặn.');return;}
+    try{
+      const tx=cityDb505.transaction('cities','readwrite'),store=tx.objectStore('cities'),r=store.get(SAVE_KEY);
+      r.onsuccess=()=>{const old=r.result;if(old?.raw&&old.raw!==raw){store.put(old,SAVE_KEY+'::backup');}store.put({raw},SAVE_KEY);};
+      tx.oncomplete=()=>{if(!localOK){try{localStorage.removeItem(SAVE_KEY);localStorage.setItem(SAVE_KEY,JSON.stringify({idb505:true}));}catch(e){warnSave505('Đã lưu thành phố nhưng không cập nhật được danh sách map.');}}};
+      tx.onabort=tx.onerror=()=>{if(!localOK)warnSave505('Không lưu được thành phố. Đừng đóng game!');};
+    }catch(e){if(!localOK)warnSave505('Không lưu được thành phố. Đừng đóng game!');}
+  }
+  function resetCity505(){
+    cityBlocked505=false;
+    try{localStorage.removeItem(SAVE_KEY);}catch(e){}
+    if(cityDb505)try{const tx=cityDb505.transaction('cities','readwrite');tx.objectStore('cities').delete(SAVE_KEY);tx.objectStore('cities').delete(SAVE_KEY+'::backup');}catch(e){warnSave505('Không xóa được bản lưu cũ.');}
+  }
+  async function restoreCity505(){
+    let local=null,db=null;
+    try{local=localStorage.getItem(SAVE_KEY);}catch(e){}
+    cityDb505=await openCity505();
+    try{db=await readCity505();}catch(e){cityBlocked505=true;warnSave505('Không đọc được bản lưu. Game đã khóa ghi đè.');return false;}
+    const candidates=[local,db?.raw].filter(Boolean).map(raw=>{try{return {raw,d:JSON.parse(raw)}}catch(e){return {raw,d:null}}});
+    const valid=candidates.filter(({d})=>Array.isArray(d?.grid)&&d.grid.length===MAP_SIZE&&d.grid.every(row=>Array.isArray(row)&&row.length===MAP_SIZE));
+    valid.sort((a,b)=>(b.d.savedAt505||0)-(a.d.savedAt505||0));
+    for(const {raw} of valid){if(loadGame(raw))return true;}
+    if(candidates.length){cityBlocked505=true;warnSave505('Bản lưu không tải được. Đã khóa ghi đè để giữ dữ liệu cũ.');}
+    return false;
+  }
   function saveGame() {
+    if(!cityReady505||cityBlocked505){pendingSave56=0;return;}
     const p56=mark56();
     try {
       const payload = {
-        relief466, mapSize:MAP_SIZE, terrainPreset:customWorld378?worldTerrain378:'legacy',
+        savedAt505:Date.now(), relief466, mapSize:MAP_SIZE, terrainPreset:customWorld378?worldTerrain378:'legacy',
         ...(isMountainWorld379?{mountain379:{seed:mountainSeed379,density:mountainDensity379,height:mountainHeight379,rough:mountainRough379,trees:mountainTrees379}}:{}),
         grid: state.grid,
         curveRoads: state.curveRoads || [], lanes237: state.lanes237, tunnelOpen380:state.tunnelOpen380||{},
@@ -23641,8 +23698,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         stats: state.stats,
         cam: state.cam
       };
-      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
-    } catch (e) { /* sandboxed storage fallback */ }
+      const raw=JSON.stringify(payload);let localOK=false;
+      try{localStorage.setItem(SAVE_KEY,raw);localOK=true;}catch(e){console.warn('[M505] local save',e);}
+      writeCity505(raw,localOK);
+    } catch (e) { warnSave505('Không thể tạo dữ liệu lưu thành phố.');console.error(e); }
     finally {pendingSave56=0;add56('save',p56);}
   }
 
@@ -23659,9 +23718,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }}
     return {origins,tiles};
   }
-  function loadGame() {
+  function loadGame(raw) {
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return false;
       const d = JSON.parse(raw);
       if (!d || !Array.isArray(d.grid) || d.grid.length !== MAP_SIZE) return false;
@@ -23741,7 +23799,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         state.cam = { x: d.cam.x, y: d.cam.y, zoom: Math.max(worldMinZoom378, Math.min(2.2, d.cam.zoom)) };
       }
       return true;
-    } catch (e) { return false; }
+    } catch (e) { console.error('[M505] load',e);return false; }
   }
 
   // --- [HẾT 2. STATE & SAVE] ---
@@ -43945,7 +44003,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M504 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M505 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
@@ -49882,7 +49940,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
         renderModal();
       });
       document.getElementById('m-reset')?.addEventListener('click', () => {
-        try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+        resetCity505();
         if(!isMountainWorld379)install466(null);state = createInitialState();roadSteps250=[];undoStack.length=redoStack.length=0;lanes237.reset();updateUndoRedoUI();
         citizens = []; vehicles = []; particles = []; popups = [];
         recalcCity();
@@ -50530,7 +50588,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   /* =====================================================================
      13. BOOTSTRAP
      ===================================================================== */
-  window.addEventListener('load', () => {
+  window.addEventListener('load', async () => {
     resizeCanvas();
   // Skyline showcase: original game assets, real grid and underground network.
   function createSkyline175(){
@@ -50649,7 +50707,8 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     initDecor185();
     initShops192();
     initWater201();
-    const loaded = loadGame();
+    const loaded = await restoreCity505();
+    cityReady505=true;
     state.colorMode=true;
     if(hnTest430&&!loaded){
       state.grid=createEmptyGrid();state.underground=createEmptyUnderground();
@@ -50930,7 +50989,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     });
     document.getElementById('set-world-menu378')?.addEventListener('click',()=>{saveGame();location.assign(new URL('menu.html',location.href).href);});
     document.getElementById('set-reset-btn').addEventListener('click', () => {
-      try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+      resetCity505();
       if(!isMountainWorld379)install466(null);state = createInitialState();roadSteps250=[];undoStack.length=redoStack.length=0;lanes237.reset();updateUndoRedoUI();
       citizens = []; vehicles = []; particles = []; popups = [];
       recalcCity();
