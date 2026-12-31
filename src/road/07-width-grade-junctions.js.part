@@ -165,8 +165,9 @@
     // median transitions are enabled; other curves retain the old solver.
     function transitionNeeded516(){
       const b=activeDraft.p2;
-      return !!(pairMode370&&pen?.pairTail404&&!pen.single517&&b?.pairEnd514&&!b.pairEnd514.single517&&pen.s&&b.s&&
-        (pairEndCount509(pen)!==pairMode370||pairEndCount509(b)!==pairMode370));
+      if(!pairMode370||!pen?.pairTail404||pen.single517||!pen.s||!b)return false;
+      if(b.pairEnd514&&!b.pairEnd514.single517&&b.s)return pairEndCount509(pen)!==pairMode370||pairEndCount509(b)!==pairMode370;
+      return !!(!b.s&&!b.edge354&&pen.mateHead514?.s&&pairEndCount509(pen)!==pairMode370);
     }
     function transitionFactor516(m,t){
       const v=m.transition516, u=clamp247(t),smooth=x=>x*x*x*(10+x*(-15+6*x));
@@ -176,22 +177,34 @@
       return v.f0+(v.peak-v.f0)*smooth(k);
     }
     function transitionSpec516(a,b,chosen){
-      const lock=b?.pairEnd514;
-      if(!a?.pairTail404||!lock||!a.s||!b.s)return {error:'Cần khóa đủ hai đầu đường đôi'};
-      const c0=pairEndCount509(a),c1=pairEndCount509(b);
+      const lock=b?.pairEnd514,free=!!(b&&!lock&&!b.s&&!b.edge354&&a?.mateHead514?.s);
+      if(!a?.pairTail404||!a.s||!b||(!free&&(!lock||!b.s)))return {error:'Cần khóa đủ hai đầu đường đôi'};
+      const c0=pairEndCount509(a),c1=free?chosen:pairEndCount509(b);
       if(![2,4].includes(c0)||![2,4].includes(c1))return {error:'Chỉ nối chuyển tiếp 2+2 và 4+4'};
-      const d0=unit(a.tangent),d1=unit(b.tangent);
-      const p0=a.mateHead514?.p||add(a.p,normal(d0),-widthAt509(a.s,a.p)-.04),p1=lock.p;
-      const m0=mix(a.p,p0,.5),m1=mix(b.p,p1,.5),L=dist(m0,m1),axis=unit(delta(m0,m1));
-      if(L<.05||dot(axis,d0)<.99999999||dot(axis,d1)<.99999999||
-         Math.abs(dot(delta(m0,m1),normal(d0)))>.001)return {error:'Chuyển số làn cần hai đầu thẳng hàng'};
       const oldWidth=width({laneCount:2}),f0=c0===4?1:0,f1=c1===4?1:0,peak=chosen===4?1:0;
+      const d0=unit(a.tangent),p0=a.mateHead514?.p||add(a.p,normal(d0),-widthAt509(a.s,a.p)-.04),m0=mix(a.p,p0,.5);
+      let p1,m1,L,axis;
+      if(free){
+        // Free end: preserve median, start cross-section and grade. Only straight tapers are supported.
+        const n=normal(d0),along=dot(delta(a.p,b.p),d0),lateral=dot(delta(a.p,b.p),n);
+        const offset=oldWidth*(f1-f0)/2,mid=activeDraft.p1;
+        if(along<.05||Math.abs(lateral)>Math.abs(offset)+.035||
+           !activeDraft.straight&&mid&&Math.abs(dot(delta(a.p,mid.p),n))>Math.abs(offset)+.035)
+          return {error:'Chuyển số làn ở đoạn thẳng · căn P2 theo tuyến'};
+        axis=d0;L=along;m1=add(m0,axis,L);
+        const half=(oldWidth*(1+f1)+.04)/2;
+        b={...b,p:add(m1,n,half),tangent:axis};p1=add(m1,n,-half);
+      }else{
+        const d1=unit(b.tangent);p1=lock.p;m1=mix(b.p,p1,.5);L=dist(m0,m1);axis=unit(delta(m0,m1));
+        if(L<.05||dot(axis,d0)<.99999999||dot(axis,d1)<.99999999||
+           Math.abs(dot(delta(m0,m1),normal(d0)))>.001)return {error:'Chuyển số làn cần hai đầu thẳng hàng'};
+      }
       const taper=Math.max(1.8,oldWidth*2.5);
       if(L<(f0===f1?2*taper+.4:taper))return {error:'Đoạn chuyển làn quá ngắn · kéo dài'};
       if(Math.abs(dist(a.p,p0)-(oldWidth*(1+f0)+.04))>.001||
          Math.abs(dist(b.p,p1)-(oldWidth*(1+f1)+.04))>.001)return {error:'Mặt cắt đường cũ không khớp'};
       const id=[node(a.p,a.h),node(p0,a.h),node(b.p,b.h),node(p1,b.h)].sort().join('|');
-      return {a,b,p0,p1,m0,m1,L,axis,oldWidth,taper,id,f0,f1,peak};
+      return {a,b,p0,p1,m0,m1,L,axis,oldWidth,taper,id,f0,f1,peak,free};
     }
     function transitionRoad516(v,profile){
       const {a,b,p0,p1,m0,m1,L,axis,oldWidth,taper,id,f0,f1,peak}=v;
@@ -229,15 +242,15 @@
     function solveTransition516(validate){
       const v=transitionSpec516(pen,activeDraft.p2,pairMode370);
       if(v.error)return v;
-      if(!state.lanes237.includes(v.a.s)||!state.lanes237.includes(v.b.s)||!state.lanes237.includes(v.b.pairEnd514.other)||
-         v.a.mateHead514?.s&&!state.lanes237.includes(v.a.mateHead514.s))return {error:'Đường đích đã thay đổi · kéo lại hai đầu'};
+      const locked=[v.a.s,v.a.mateHead514?.s,...(v.free?[]:[v.b.s,v.b.pairEnd514.other])].filter(Boolean);
+      if(!locked.every(s=>state.lanes237.includes(s)))return {error:'Đường đích đã thay đổi · kéo lại hai đầu'};
       let error='Dốc quá lớn · cần kéo dài đoạn nối',first=null;
       for(const profile of [[0,1],null,[.2,.8],[.5,1],[0,.5],[.75,1],[0,.25]]){
         const s=transitionRoad516(v,profile),mate=transitionMate516(s);
         first??={s,mate};
         if(Math.max(transitionPeak516(s),transitionPeak516(mate))>GRADE_WARN246+1e-7)continue;
         if(!validate)return {s,mate};
-        const parts=validate==='full'?state.lanes237:[...new Set([...localSources278(s),...localSources278(mate),v.a.s,v.b.s,v.b.pairEnd514.other,...(v.a.mateHead514?.s?[v.a.mateHead514.s]:[])])];
+        const parts=validate==='full'?state.lanes237:[...new Set([...localSources278(s),...localSources278(mate),...locked])];
         const list=[...parts,mate,s],built=build(list).lanes;
         const err=invalid(s,[...parts,mate],built)||invalid(mate,[...parts,s],built);
         if(!err)return {s,mate,list};
@@ -250,7 +263,8 @@
       if(!q.s){a.pairError516=q.error;return;}
       const rows=Array.from({length:49},(_,i)=>sourcePoint247(q.s,i/48));
       a.p1={p:rows[24].p.slice(),h:rows[24].h};a.straight=true;
-      a.shape={stroke:q.s,rows,end:rows.at(-1),warn:!!q.error,feedback:{text:q.error||'Hai đầu khóa · tự mở/thu làn',color:q.error?'#ff8c75':'#8bffb0'}};
+      if(!b.s&&!b.edge354)a.p2={...b,p:q.s.to.slice()};
+      a.shape={stroke:q.s,rows,end:rows.at(-1),warn:!!q.error,feedback:{text:q.error||(!b.s?'Tự mở/thu làn · giữ dải phân cách':'Hai đầu khóa · tự mở/thu làn'),color:q.error?'#ff8c75':'#8bffb0'}};
     }
     function acceptTransition516(){
       const q=solveTransition516('full');

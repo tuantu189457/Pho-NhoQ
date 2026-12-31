@@ -1,3 +1,82 @@
+    // M530: lane preset changes are cross-section edits, not grade edits.
+    // Resolve real paired locks again; never carry a stale repair flag into a new preset.
+    function changeLane530(choice){
+      if(streetMode411||![1,2,22,44].includes(choice)||choice===laneChoice370())return;
+      if(syncPending348||sliderDirty311)serviceSlider311();
+      const a=activeDraft,g=a.shape||cleanGhost348,old=g?.stroke,oldPen=pen;
+      if(old?.arc242?.accel299)return toast('Đoạn nhập làn đang khóa mặt cắt · chọn đoạn mới');
+      if(pen&&g?.stroke&&!a.p2)importTap358(g);
+      const prevEnd=a.p2,old0=pen?.p?.slice(),old2=prevEnd?.p?.slice(),old1=a.p1?.p?.slice();
+      const oldRepair=!!pen?.single517;
+      const strip=q=>{
+        if(!q)return q;
+        const next={...q};delete next.single517;delete next.pairTail404;delete next.mateHead514;delete next.pairEnd514;
+        return next;
+      };
+      const atHead=q=>q?.s&&state.lanes237.includes(q.s)&&
+        Math.min(dist(q.p,q.s.from),dist(q.p,q.s.to))<.025;
+      const samePoint=(q,b)=>!!q&&!!b&&dist(q.p,b.p)<1e-7&&Math.abs(q.h-b.h)<1e-7;
+      selectLane370(choice);
+      pen=strip(pen);a.p2=strip(a.p2);
+      if(pairMode370&&!edgeEnabled354&&atHead(pen)){
+        const f=project(pen.p,pen.h),q=pairTail404(f,.15,pen.s);
+        if(q&&Math.abs(q.h-pen.h)<.001)pen={...pen,...q,p:q.p.slice(),tangent:unit(q.tangent),source251:laneKey250(q.s)};
+        else if(oldRepair&&atHead(a.p2)){
+          const solo=singleHead517(f,.15);
+          if(solo?.s===pen.s&&Math.abs(solo.h-pen.h)<.001)pen={...pen,...solo,p:solo.p.slice(),source251:laneKey250(solo.s)};
+        }
+      }
+      if(pairMode370&&!edgeEnabled354&&pen&&atHead(a.p2)){
+        const f=project(a.p2.p,a.p2.h),q=magnetEnd514({x:f[0],y:f[1]},a.p2.freeH479??a.p2.h);
+        if(q&&(q.s===a.p2.s||q.pairEnd514?.other===a.p2.s)&&Math.abs(q.h-a.p2.h)<.001)a.p2={...a.p2,...q,p:q.p.slice()};
+      }
+      if(edgeEnabled354){
+        if(pen?.edge354)pen=edgePoint356(pen.edge354);
+        if(a.p2?.edge354)a.p2=edgePoint356(a.p2.edge354);
+      }
+      // Recenter only an unlocked taper end on the unchanged median when selecting another pair width.
+      if(pairMode370&&old?.widen509?.transition516&&!old.widen509.transition516.single517&&
+         pen?.mateHead514&&a.p2&&!a.p2.s&&!a.p2.edge354){
+        const d=unit(pen.tangent),shift=(width({laneCount:pairMode370})-widthAt509(old,old.to))/2;
+        a.p2={...a.p2,p:add(a.p2.p,normal(d),shift)};
+      }
+      if(old0&&old1&&old2&&pen&&a.p2&&(!samePoint(oldPen,pen)||!samePoint(prevEnd,a.p2))&&dist(pen.p,a.p2.p)>.05){
+        a.p1={...a.p1,p:mapBend358(old0,old2,pen.p,a.p2.p,old1)};
+        a.perfectArc358=null;a.radiusMatch365=false;
+      }
+      if(elevation349?.pen===oldPen)elevation349=samePoint(oldPen,pen)?{...elevation349,pen}:null;
+      if(padGrade483?.pen===oldPen)padGrade483=samePoint(oldPen,pen)?{...padGrade483,pen}:null;
+      a.shape=a.imported=null;a.pairError516='';a.rayMemo357=null;a.rayHitTarget=null;
+      arcMemo281=ghostMemo305=feedbackMemo311=rejectedArc310=matchTrim314=pendingMergeTarget=null;
+      cleanGhost348=null;ordinaryPreview278=null;preview=null;
+      if(pen&&a.p2){
+        const rebuild=!old||edgeEnabled354||pen.pairTail404||a.p2.pairEnd514||
+          old.widen509||old.rawMerge344||old.edgeFrom283||old.edgeTo283||
+          !samePoint(oldPen,pen)||!samePoint(prevEnd,a.p2);
+        if(rebuild)buildTap355();
+        else {
+          const stroke={...old,laneCount,oneWay:true,roadClass:'highway'};
+          if(stroke.arc242&&!validArc(stroke))a.pairError516='Bán kính quá nhỏ cho số làn đã chọn · tăng R';
+          else {
+            const n=Math.max(48,Math.min(800,Math.ceil(spanLength246(stroke)/.15)));
+            const rows=Array.from({length:n+1},(_,i)=>sourcePoint247(stroke,i/n));
+            a.shape={stroke,rows,end:rows.at(-1),warn:grade246(stroke)>GRADE_WARN246,
+              feedback:{text:laneLabel370(),color:'#8bffb0'}};
+            const obstacle=roadObstacle348(stroke,rows);
+            if(obstacle)a.shape.feedback={obstacle348:obstacle,color:'#ff7869',text:obstacleText348(obstacle)};
+            refreshCircular358();
+          }
+        }
+        if(!a.shape&&!a.pairError516)a.pairError516='Không khớp mặt cắt · chỉnh lại điểm đầu/cuối';
+        if(a.shape&&pairMode370&&!pen.single517&&!pairMate370(a.shape.stroke)){
+          a.shape=null;a.pairError516='Bán kính quá nhỏ cho đường đôi · tăng R';
+        }
+        draft353=true;previewUntil305=Infinity;
+      }
+      autoRadius245=radius301();arcMemo281=ghostMemo305=null;
+      if(a.three)tapUI355();else sync();
+      queueSync348();
+    }
     function sync(){
       preview=null;cleanGhost348=null;if(!hud)return;
       const wasHidden=hud.hidden;hud.hidden=state.tool!=='lane237';
@@ -14,7 +93,7 @@
         const {s,t,side}=pen.edge354;pen.p=edgeAt354(s,t,side).center;
       }
       const output=hud.querySelector('output'),next=pen&&(dir!==null?draft():ghostTurn?arcDraft(ghostTurn):null),nominalLen=dpadLength300();
-      const g=activeDraft.shape||(pen&&!connectMode247&&!activeDraft.p2?.pairEnd514?ghostGeometry305(pen,lastTurnDir305!==null||preTurnDir305!==null?target303(pen):null):null);
+      const g=activeDraft.shape||(pen&&!connectMode247&&!activeDraft.pairError516&&!activeDraft.p2?.pairEnd514?ghostGeometry305(pen,lastTurnDir305!==null||preTurnDir305!==null?target303(pen):null):null);
       cleanGhost348=g;updateAim349(g);syncAimChip349();
       if(next&&!g){
         const key=laneKey250(next);
@@ -281,14 +360,7 @@
           held=false;preTurnDir305=null;previewUntil305=0;sliderActive305=false;sliderDirty311=sliderRadiusDirty311=false;feedbackMemo311=null;dirty313=true;place(i);};
         hud.querySelector('.compass').append(b);
       });
-      for(const b of hud.querySelectorAll('[data-count]'))b.onclick=()=>{
-        if(syncPending348||sliderDirty311)serviceSlider311();
-        const a=activeDraft,g=a.shape||cleanGhost348;
-        selectLane370(Number(b.dataset.count));
-        if(pen&&a.p2?.pairEnd514&&pairMode370){buildTap355();draft353=true;previewUntil305=Infinity;}
-        else if(pen&&g?.stroke){gradeDraft477({...g,stroke:{...g.stroke,laneCount}},g.stroke.h1);draft353=true;previewUntil305=Infinity;}
-        autoRadius245=radius301();arcMemo281=ghostMemo305=null;queueSync348();
-      };
+      for(const b of hud.querySelectorAll('[data-count]'))b.onclick=()=>changeLane530(Number(b.dataset.count));
       // V477: preserve the current draft even with Mép H enabled.
       for(const b of hud.querySelectorAll('[data-grade]'))b.onclick=()=>{
         if(!pen)return;

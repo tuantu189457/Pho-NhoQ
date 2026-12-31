@@ -1328,10 +1328,10 @@
       const hit=a.rayHitTarget,chip=hud.querySelector('[data-apply349]');
       chip.hidden=!hit;
       if(hit){chip.textContent='Đặt = '+rayTier357(hit.h);chip.style.color=chip.style.borderColor=getTierColor(hit.h);}
-      const text=(streetMode411?(!pen?'Chấm đầu đường':!a.p2?'Chấm cuối đường':a.straight?'Kéo đầu · Giữa để bo':'Kéo đầu / giữa · Xong'):(!pen?'1/3 Chấm đầu':a.p2?(hit?'Kéo · Xong':'Kéo P0/P1/P2 · Xong'):a.p1||a.straight?'3/3 Chấm cuối':'2/3 Chấm uốn'))+(a.shape?.edge354?' · '+a.shape.feedback.text:'')+(a.circularSubSpan?.isFullArc?' · Tròn R='+a.circularSubSpan.R_med.toFixed(2)+' ô':'')+(a.radiusMatch365?' · R = R trước':'')+(a.shape?.warn?' · ⚠ Dốc/bo':'');edgeButtons356();
+      const text=(streetMode411?(!pen?'Chấm đầu đường':!a.p2?'Chấm cuối đường':a.straight?'Kéo đầu · Giữa để bo':'Kéo đầu / giữa · Xong'):(!pen?'1/3 Chấm đầu':a.p2?(hit?'Kéo · Xong':'Kéo P0/P1/P2 · Xong'):a.p1||a.straight?'3/3 Chấm cuối':'2/3 Chấm uốn'))+(a.shape?.edge354?' · '+a.shape.feedback.text:'')+(a.circularSubSpan?.isFullArc?' · Tròn R='+a.circularSubSpan.R_med.toFixed(2)+' ô':'')+(a.radiusMatch365?' · R = R trước':'')+(a.shape?.warn?' · ⚠ Dốc/bo':'')+(a.pairError516?' · '+a.pairError516:'');edgeButtons356();
       const out=hud.querySelector('output');
       if(out.textContent!==text)out.textContent=out.title=text;
-      out.style.color='#fff';
+      out.style.color=a.pairError516?'#ffb879':'#fff';
       hud.querySelector('[data-tap="lanes"]').textContent=laneLabel370();
       const straight=hud.querySelector('[data-tap="straight"]');
       straight.disabled=!pen;straight.setAttribute('aria-pressed',String(a.straight));
@@ -1405,7 +1405,7 @@
     }
     function endTap355(){
       const a=activeDraft,g=a.shape;
-      if(a.p2?.pairEnd514&&!g)return toast(a.pairError516||'Hai đầu chưa khớp hướng · chỉnh P1 hoặc kéo lại P2');
+      if(!g&&(a.pairError516||a.p2?.pairEnd514))return toast(a.pairError516||'Hai đầu chưa khớp hướng · chỉnh P1 hoặc kéo lại P2');
       if(a.forceCircle370&&g&&!circle354(g.stroke))return toast('Chưa có cung tròn hợp lệ · chỉnh P1 hoặc chọn Tự do');
       if(a.bo370&&g&&pen&&a.p2&&(dist(g.stroke.from,pen.p)>1e-7||dist(g.stroke.to,a.p2.p)>1e-7||g.stroke.h0!==pen.h||g.stroke.h1!==a.p2.h))return toast('Hai đầu đã khóa · không thể nối');
       if(streetMode411&&g)return streetCommit411(g.stroke,true);
@@ -1458,7 +1458,7 @@
       if(action==='flip'||action==='axis'){flipTap358(action);tapUI355();return;}
       if(action==='edge'&&streetMode411)return;
       if(action==='edge'){edgeEnabled354=!edgeEnabled354;try{localStorage.setItem(edgeKey354,edgeEnabled354?'1':'0');}catch{}edgeButtons356();if(!edgeEnabled354){a.refChain=null;for(const q of [pen,a.p1,a.p2])if(q)delete q.edge354;}else if(pen){pen=worldEdge366(pen,null)||pen;}buildTap355();tapUI355();return;}
-      if(action==='lanes'){const choices=[2,22,44,1];selectLane370(choices[(choices.indexOf(laneChoice370())+1)%choices.length]);if(edgeEnabled354){if(pen?.edge354)pen=edgePoint356(pen.edge354);if(a.p2?.edge354)a.p2=edgePoint356(a.p2.edge354);}}
+      if(action==='lanes'){const choices=[2,22,44,1];return changeLane530(choices[(choices.indexOf(laneChoice370())+1)%choices.length]);}
       else if(action==='back'){
         if(streetMode411){a.p2=a.p1=null;pen=null;a.straight=true;a.curveSide=0;a.forceCircle370=false;a.preferCircle358=false;a.axisOverride358=false;a.perfectArc358=null;}
         else if(a.p2){a.p2=null;a.curveSide=0;a.axisOverride358=false;a.perfectArc358=null;}

@@ -1060,7 +1060,7 @@
       return !!side&&prev-base>.035;
     }
     function finish353(){
-      if(activeDraft.p2?.pairEnd514&&!activeDraft.shape)return toast(activeDraft.pairError516||'Hai đầu chưa khớp hướng · chỉnh P1 hoặc kéo lại P2');
+      if(!activeDraft.shape&&(activeDraft.pairError516||activeDraft.p2?.pairEnd514))return toast(activeDraft.pairError516||'Hai đầu chưa khớp hướng · chỉnh P1 hoặc kéo lại P2');
       if(activeDraft.shape&&!activeDraft.imported)return endTap355();
       if(syncPending348||sliderDirty311)serviceSlider311();
       const g=cleanGhost348;
