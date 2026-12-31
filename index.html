@@ -17731,6 +17731,65 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(lid340)capture340(ctx,view,shapes);
       ctx.restore();
     }
+    // M503: a single nonzero mask per softness band, shared across all decks.
+    // Adjacent/overlapping ramp shadows cannot multiply their darkness.
+    const bridgeShadowPaths503=new WeakMap();
+    function bridgeShadowLane503(l){
+      let paths=bridgeShadowPaths503.get(l);
+      if(paths)return paths;
+      paths=[new Path2D(),new Path2D(),new Path2D()];
+      const r=width(l.s)/2;
+      const bands=[1.05,.94,.80];
+      for(let j=0;j<bands.length;j++){
+        const path=paths[j];
+        const row=q=>{
+          const h=Math.max(0,q.h);
+          const w=r*bands[j]*Math.min(1,h/.18);
+          const dx=Math.min(10,h*rise*.15),dy=Math.min(12,h*rise*.20);
+          return [-w,w].map(k=>{
+            const p=project(section(l,q,k),0);
+            return [p[0]+dx,p[1]+dy];
+          });
+        };
+        for(let i=1;i<l.pts.length;i++){
+          const a=l.pts[i-1],b=l.pts[i];
+          if(a.h<=.0001&&b.h<=.0001)continue;
+          // Start/end at the ground contact rather than projecting buried roads.
+          const trim=(u,v)=>{
+            if(u.h>=0)return u;
+            const t=-u.h/(v.h-u.h);
+            return {...u,p:u.p.map((n,k)=>n+(v.p[k]-n)*t),d:u.d+(v.d-u.d)*t,h:0,dir:v.dir};
+          };
+          const A=row(trim(a,b)),B=row(trim(b,a));
+          // Each sampled quad contributes with the same winding, even on curves.
+          const p=[A[0],B[0],B[1],A[1]];
+          const area=p.reduce((sum,u,k)=>{const v=p[(k+1)%4];return sum+u[0]*v[1]-u[1]*v[0];},0);
+          if(!Number.isFinite(area)||Math.abs(area)<1e-7)continue;
+          if(area<0)p.reverse();
+          path.moveTo(...p[0]);for(let k=1;k<4;k++)path.lineTo(...p[k]);path.closePath();
+        }
+      }
+      bridgeShadowPaths503.set(l,paths);
+      return paths;
+    }
+    function paintBridgeShadows503(ctx,view,night){
+      if(!view.shadow503){
+        const paths=[new Path2D(),new Path2D(),new Path2D()];
+        for(const group of view.levels.values())for(const l of group){
+          const lane=bridgeShadowLane503(l);
+          for(let j=0;j<paths.length;j++)paths[j].addPath(lane[j]);
+        }
+        view.shadow503=paths;
+      }
+      const light=night?.55:state.weather==='rain'?.70:state.weather==='cloudy'?.82:1;
+      const opacity=[.018,.030,.045];
+      ctx.save();
+      for(let j=0;j<3;j++){
+        ctx.fillStyle='rgba(62,74,58,'+(opacity[j]*light)+')';
+        ctx.fill(view.shadow503[j],'nonzero');
+      }
+      ctx.restore();
+    }
     function paint(ctx,night,visible,cars=null,belowCars=[]){
       if(state.undergroundView)return;
       if(!state.lanes237.length)return;
@@ -17868,7 +17927,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(!cars){
         paintTunnel340(ctx,net.view277,belowCars,night);
         deckLayer(net.view277.ground,0);paintMedian261(ctx,medianLevels261.get(0),night);
-        for(const [level,group] of net.view277.levels)deckLayer(group,'shadow'+level);
+        paintBridgeShadows503(ctx,net.view277,night);
       }else{
         const levels=net.view277.levels,carLevels=new Map();
         for(const car of cars){
@@ -43843,7 +43902,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M502 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M503 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
