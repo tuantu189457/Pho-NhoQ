@@ -11377,6 +11377,29 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
     // V305: an independent, lightweight preview path (never writes the road graph).
     let preTurnDir305=null,lastTurnDir305=null,sliderActive305=false,previewUntil305=0,ghostMemo305=null;
+    // M491: height-only snapping is independent of automatic lane merging.
+    // Search only the actual tip; never follow a distant aim ray or an
+    // intermediate crossing. Keep the unsnapped geometry as the input.
+    function autoReceiver491(s){
+      if(!pen||streetMode411||pairMode370||edgeEnabled354||s.arc242?.accel299)return null;
+      const net=network(),excluded=new Set([...sourceSet306(pen,net),...parentDeck310(net)]);
+      const end=sourcePoint247(s,1),run=end.tangent;
+      let best=null,score=Infinity;
+      for(const source of localSources278({from:s.to,to:s.to})){
+        if(excluded.has(source)||source===s)continue;
+        for(const lane of net.bySource296.get(source)||[]){
+          const half=width(lane.s)/2,q=closest247(lane.s,s.to);
+          if(!Number.isFinite(q.h)||(!lid340&&q.h<=ROOF340))continue;
+          if(dist(q.p,s.from)<.35)continue;
+          const gap=dist(q.p,s.to),alignment=Math.abs(dot(run,q.tangent));
+          if(gap>half+.18||alignment<.45)continue;
+          const rank=gap/Math.max(.1,half)+.20*(1-alignment)+.025*Math.abs(q.h-s.h1);
+          if(rank>=score)continue;
+          score=rank;best={target:source,lane,q,near354:true,cut:0};
+        }
+      }
+      return best;
+    }
     function ghostGeometry305(f,q){
       if(edgeEnabled354&&pen?.edge354&&!connectMode247){
         if(pen.step251&&!draft353&&preTurnDir305===null)return null;
@@ -11406,11 +11429,16 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       let geometry=null;
       if(rejected)best=rejected;
       if(best){
-        const raw=streetMode411?streetTag411(best):best,N=Math.max(24,Math.min(96,Math.ceil(spanLength246(raw)/.16))),rawRows=Array.from({length:N+1},(_,i)=>sourcePoint247(raw,i/N));
+        let raw=streetMode411?streetTag411(best):best;
+        const tier491=autoReceiver491(raw);
+        if(tier491){
+          raw=best={...raw,h1:tier491.q.h,exactHeight287:true,float355:true};
+        }
+        const N=Math.max(24,Math.min(96,Math.ceil(spanLength246(raw)/.16))),rawRows=Array.from({length:N+1},(_,i)=>sourcePoint247(raw,i/N));
         const {hit,under}=inspectTrim314(raw,rawRows);
         // Check the intended endpoint before an earlier shoulder can shorten the arc.
-        const reach=!sliderActive305&&preTurnDir305===null&&
-          (auto353||hit||!freeDeparture376(raw,rawRows))?reach354(raw):null;
+        const reach=tier491||(!sliderActive305&&preTurnDir305===null&&
+          (auto353||hit||!freeDeparture376(raw,rawRows))?reach354(raw):null);
         const trim=!reach&&hit&&Math.abs(hit.q.h-raw.h1)<MIN_OVERPASS_CLEARANCE&&trimmed314(raw,hit);
         if(trim)trim.h1=quant248(raw.h1);
         if(trim)best=trim;
@@ -11433,8 +11461,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           join341={target:hit341.s,q:{p:hit341.p,h:hit341.h},cut:0};
           feedback={...feedback,kind:'merge341',text:mergeText341(hit341.h-end.h),color:'#4ade80',bad:new Set()};
         }
-        const crossing=under&&(!hit||under.t<hit.t)?under:null;
-        geometry={path,end,rows,h:best.h1,stroke:best,feedback,tail,trim:join341,crossing,direction353:preTurnDir305??lastTurnDir305};
+        const crossing=under&&under.target!==tier491?.target&&(!hit||under.t<hit.t)?under:null;
+        geometry={path,end,rows,h:best.h1,stroke:best,feedback,tail,trim:join341,crossing,direction353:preTurnDir305??lastTurnDir305,autoTier491:tier491};
         if(!join341&&feedback.kind==='hit'&&hit341?.s){
           join341=geometry.trim={target:hit341.s,q:{p:hit341.p,h:hit341.h},cut:0};
         }
@@ -12976,11 +13004,19 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         .filter(q=>q.s&&q.inside&&(lid340||q.h>ROOF340))
         .sort((a,b)=>b.h-a.h||a.d-b.d)[0]||null;
     }
+    // M491: a visible receiver supplies its exact station and elevation.
+    // Keep the unsnapped tier separately so moving away restores the manual grade.
     function softPen368(d,w){
       if(d.index===1)return ground355(w,d.h);
       const base=d.freeH479??d.h,hit=deckHeight479(d,w);
       const h=hit?hit.h:base;
       const free={...ground355(w,h),freeH479:base,gradeFree483:!hit};
+      if(d.index===2&&hit&&!edgeEnabled354&&!pairMode370&&!streetMode411){
+        const q=station355(hit,[w.x,w.y]);
+        if(q?.s&&state.lanes237.includes(q.s)&&dist(q.p,pen.p)>.05){
+          return {...q,p:q.p.slice(),freeH479:base,gradeFree483:false,autoTier491:true};
+        }
+      }
       if(!d.final)return free;
       // Retain the old narrow, deliberate position snap on release only.
       // A deck-height hit itself does not create a merge or move the other end.
@@ -18657,6 +18693,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       let status=pen?heightPath333(pen.h,pen.h+dh):'Chạm điểm đầu';
       if(g?.edge354)status=fmt(pen.h)+' · '+g.feedback.text;else if(g?.feedback)status+=' · '+g.feedback.text;else if(preview?.error)status+=' · '+preview.error;
       if(connectMode247)status=manualMerge301?'Chạm tuyến nhập làn':connectA247?fmt(connectA247.h)+' · Chạm đường B':'Chạm đường A';
+      if(g?.autoTier491||activeDraft.p2?.autoTier491)status+=' · Tự khớp cao độ';
       if(steep&&!g?.edge354)status+=' · ⚠ Dốc';
       if(output.textContent!==status){output.textContent=status;output.title=status;}
       output.style.color=g?.feedback?.color||(preview?.error||steep?'#ffb879':'#8bffb0');
@@ -43321,7 +43358,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M490 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M491 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
