@@ -16473,14 +16473,21 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         const {a,b,c,e}=f;
         paths.edge.moveTo(...a);paths.edge.bezierCurveTo(...c,...e,...b);
       }
-      for(const {nose,left,right,h,wide} of street448?[]:(l.gores365||[])){
-        const p=paths.gore;p.moveTo(...project(left,h));p.lineTo(...project(nose,h));p.lineTo(...project(right,h));
-        if(!wide)continue;
-        const axis=unit(delta(nose,mix(left,right,.5))),v=add(axis,normal(axis),.86);
-        const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
-        for(let t=.16;t<.98;t+=.21){
-          const a=mix(nose,left,t),w=delta(nose,right),u=cross(delta(nose,a),v)/cross(w,v);
-          if(u>0&&u<1)line(paths.hatch,project(a,h),project(mix(nose,right,u),h));
+      for(const rows of street448?[]:(l.gores365||[])){
+        const p=paths.gore;
+        for(const k of ['a','b']){
+          p.moveTo(...rows[0][k]);
+          for(const row of rows.slice(1))p.lineTo(...row[k]);
+        }
+        let next=.18;
+        for(let i=2;i<rows.length-1;i++){
+          const r=rows[i];
+          if(r.d<next||r.gap<.14)continue;
+          const tip=rows[Math.max(0,i-2)];
+          paths.hatch.moveTo(...mix(r.a,r.b,.14));
+          paths.hatch.lineTo(...mix(tip.a,tip.b,.5));
+          paths.hatch.lineTo(...mix(r.a,r.b,.86));
+          next=r.d+.22;
         }
       }
       paths.edge.addPath(paths.gore);
@@ -16494,27 +16501,60 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           if(townStreet(arm.l.s)&&v.main.every(a=>townStreet(a.l.s)))continue; // municipal union, no highway gore
           const main=v.main[arm.end?0:1],back=v.main[arm.end?1:0],sign=arm.end?-1:1;
           const along=(a,t)=>stationAt365(a.l.route365,a.l.phase365+(a.end?a.l.length-t:t));
-          const edge=(q,k)=>section(q.l,{...q,d:q.l.length*.5},k*(width(q.l.s)*.41));
-          const max=Math.min(arm.l.length,main.l.length,3.8);
-          if(max<.15)continue;
-          const side=Math.sign(dot(normal(main.q.dir),delta(main.q.p,along(arm,max*.7).p)))||1;
-          for(const a of v.main)for(const q of a.l.pts)if(q.main365)(q.rampSide365??=new Set()).add(side);
-          let nose=null;
-          for(let t=0;t<max;t+=.05){
-            const b=along(arm,t),u=dot(delta(main.q.p,b.p),main.q.dir)*sign;
-            if(u<0||u>main.l.length)continue;
-            const a=along(main,u);
-            if(Math.abs(a.h-b.h)>.3)break;
-            const left=edge(a,side),right=edge(b,-side),gap=side*dot(delta(left,right),normal(a.dir));
-            if(gap<.075)continue;
-            if(!nose)nose=mix(left,right,.5);
-            if(dist(nose,left)<.25)continue;
-            if(gap>=.32||t+.06>=max){
-              const patch=new Path2D();patch.moveTo(...project(nose,a.h));patch.lineTo(...project(left,a.h));patch.lineTo(...project(right,a.h));patch.closePath();
-              (main.l.patches365??=[]).push(patch);
-              (main.l.gores365??=[]).push({nose,left,right,h:a.h,wide:gap>=.22});break;
+          // M492: follow continuous spans up to the next junction.
+          const reach=a=>{
+            const r=a.l.route365,d=a.l.phase365+(a.end?a.l.length:0);
+            let n=a.end?d:r.length-d;
+            for(const ref of r.refs){const t=(ref-d)*sign;if(t>.001)n=Math.min(n,t);}
+            return n;
+          };
+          const max=Math.min(8,reach(arm)),limit=reach(main);
+          if(max<.15||limit<.12)continue;
+          const edge=(q,k)=>{
+            const profile=roadSection406(q.l);
+            return add(q.p,normal(q.dir),k<0?profile.lo:profile.hi);
+          };
+          let side=0,u=0;
+          const rows=[];
+          for(let t=.04;t<=max+.00001;t+=.04){
+            const b=along(arm,t);
+            let a=along(main,u);
+            // Project onto the local tangent twice on curved receivers.
+            for(let i=0;i<2;i++){
+              u=Math.max(0,Math.min(limit,u+sign*dot(delta(a.p,b.p),a.dir)));
+              a=along(main,u);
             }
+            if(u>=limit-.001||Math.abs(a.h-b.h)>.24||dot(a.dir,b.dir)<.4)break;
+            const n=normal(a.dir),offset=dot(delta(a.p,b.p),n);
+            if(!side){
+              if(Math.abs(offset)<.025)continue;
+              side=Math.sign(offset);
+              for(const part of v.main)for(const q of part.l.pts)if(q.main365)(q.rampSide365??=new Set()).add(side);
+            }
+            if(side*offset<-.035)break;
+            const left=edge(a,side),right=edge(b,-side),gap=side*dot(delta(left,right),n);
+            if(gap<.025){if(rows.length)break;continue;}
+            if(gap>.58||dist(left,right)>.82)break;
+            const x=project(left,a.h),y=project(right,b.h);
+            if(!rows.length){
+              const tip=mix(x,y,.5);
+              rows.push({a:tip,b:tip,d:0,gap:0,t});
+              continue;
+            }
+            const d=t-rows[0].t;
+            rows.push({a:x,b:y,gap,d});
+            if(gap>=.44||d>=1.65)break;
           }
+          if(rows.length>=4&&rows.at(-1).gap>.085){
+            const patch=new Path2D();
+            patch.moveTo(...rows[0].a);
+            for(const r of rows)patch.lineTo(...r.a);
+            for(let i=rows.length-1;i>=0;i--)patch.lineTo(...rows[i].b);
+            patch.closePath();
+            (main.l.patches365??=[]).push(patch);
+            (main.l.gores365??=[]).push(rows);
+          }
+          if(!side)continue;
           // Join the exposed outer boundaries with their own oriented tangents.
           const exposed=(a,k)=>{
             const rows=a.end?a.l.pts.slice().reverse():a.l.pts;
@@ -43358,7 +43398,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M491 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M492 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
