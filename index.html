@@ -5504,7 +5504,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Temporary diagnostic: reflects the JS that actually executed, not URL text.
   {
     const badge=document.createElement('span');
-    badge.id='build-version307';badge.textContent='v0.1 · M529';
+    badge.id='build-version307';badge.textContent='v0.1 · M532';
     badge.style.cssText='position:absolute;top:calc(100% + 4px);right:0;width:max-content;max-width:calc(100vw - 12px);padding:2px 5px;background:rgba(30,35,40,.78);color:#fff;font:9px monospace;white-space:nowrap;z-index:9999;pointer-events:none;border-radius:3px';
     const versionHost=document.getElementById('tr-level-wrap');if(versionHost){if(getComputedStyle(versionHost).position==='static')versionHost.style.position='relative';versionHost.appendChild(badge);}else{badge.style.position='fixed';badge.style.top='calc(env(safe-area-inset-top,0px) + 4px)';badge.style.right='4px';document.body.appendChild(badge);}
   }
@@ -12028,9 +12028,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           raw=best={...raw,h1:tier491?tier491.q.h:parallel506.h,exactHeight287:true,float355:true};
         }
         const N=Math.max(24,Math.min(96,Math.ceil(spanLength246(raw)/.16))),rawRows=Array.from({length:N+1},(_,i)=>sourcePoint247(raw,i/N));
-        const {hit,under}=inspectTrim314(raw,rawRows);
+        const divided=pairMode370&&!edgeEnabled354;
+        const {hit,under}=divided?{}:inspectTrim314(raw,rawRows);
         // Check the intended endpoint before an earlier shoulder can shorten the arc.
-        const reach=tier491||(!sliderActive305&&preTurnDir305===null&&
+        const reach=divided?null:tier491||(!sliderActive305&&preTurnDir305===null&&
           (auto353||hit||!freeDeparture376(raw,rawRows))?reach354(raw):null);
         const trim=!reach&&hit&&Math.abs(hit.q.h-raw.h1)<MIN_OVERPASS_CLEARANCE&&trimmed314(raw,hit);
         if(trim)trim.h1=quant248(raw.h1);
@@ -12050,13 +12051,13 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           feedback={...feedback,kind:'merge341',text:mergeText341(hit.q.h-end.h),color:'#4ade80',
             hit:{edge:hit.q.p,h:hit.q.h,s:hit.target}};
         }
-        if(!join341&&hit341?.s&&hit341.i===rows.length-1&&joint341(best,hit341.s,null).merge&&!feedback.error){
+        if(!divided&&!join341&&hit341?.s&&hit341.i===rows.length-1&&joint341(best,hit341.s,null).merge&&!feedback.error){
           join341={target:hit341.s,q:{p:hit341.p,h:hit341.h},cut:0};
           feedback={...feedback,kind:'merge341',text:mergeText341(hit341.h-end.h),color:'#4ade80',bad:new Set()};
         }
         const crossing=under&&under.target!==tier491?.target&&(!hit||under.t<hit.t)?under:null;
         geometry={path,end,rows,h:best.h1,stroke:best,feedback,tail,trim:join341,crossing,direction353:preTurnDir305??lastTurnDir305,autoTier491:tier491,parallelTier506:!!parallel506};
-        if(!join341&&feedback.kind==='hit'&&hit341?.s){
+        if(!divided&&!join341&&feedback.kind==='hit'&&hit341?.s){
           join341=geometry.trim={target:hit341.s,q:{p:hit341.p,h:hit341.h},cut:0};
         }
         if(join341){
@@ -12981,7 +12982,67 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(a.drag?.index===1&&typeof navigator!=='undefined')navigator.vibrate?.(10);
       return chosen.arc;
     }
+    // M532: locked ends are optional constraints. Keep the input handles separate
+    // from the fitted midpoint, and only expose a complete pair to paint/commit.
+    function freePoint532(q){
+      return {p:q.p.slice(),h:q.h,freeH479:q.freeH479??q.h,gradeFree483:q.gradeFree483};
+    }
     function buildTap355(retry=0){
+      const a=activeDraft,b=a.p2;
+      if(!pairMode370||streetMode411||edgeEnabled354||!pen||!b)return solveTap532(retry);
+      const original=pen,control=a.p1,straight=a.straight,side=a.curveSide;
+      const restore=()=>{a.p1=control;a.p2=b;a.straight=straight;a.curveSide=side;};
+      // A single surviving half is a repair only with two matching repair ends.
+      if(b.pairEnd514?.single517&&pen.repair532)pen=pen.repair532;
+      if(pen.single517&&b.pairEnd514?.single517){
+        solveTap532(retry);
+        if(a.shape)return;
+        restore();
+      }
+      if(pen.single517)pen={...freePoint532(pen),repair532:pen};
+      else if(pen.s&&!pen.pairTail404)pen=freePoint532(pen);
+      if(b.pairEnd514?.single517||b.s&&!b.pairEnd514)a.p2=freePoint532(b);
+      const end=a.p2;
+      const usable=()=>{
+        const s=a.shape?.stroke;
+        if(!s||s.arc242&&!validArc(s))return false;
+        if(s.arc242?.loop278&&loopProfile278(s.arc242).minRadius<width(s)/2+.10)return false;
+        return !!pairGhost370(a.shape);
+      };
+      const transition=transitionNeeded516();
+      if(!end.pairEnd514||transition||pairEndCount509(end)===pairMode370){
+        solveTap532(retry);
+        if(usable()&&(!transition||!a.shape.warn)){
+          // A width transition offsets its lane center around the median.
+          // Keep P2 as the input station for the same solver at commit.
+          if(transition)a.p2=end;
+          if(control)a.p1=control;
+          return;
+        }
+      }
+      restore();
+      // Retry without receiver metadata. Never manufacture a connection, move
+      // an endpoint, or route the free pair through the ramp/merge fitter.
+      if(pen.pairTail404||pen.tangent)pen=freePoint532(pen);
+      a.p2=freePoint532(end);
+      if(a.drag)a.drag.pairHold531=null;
+      a.perfectArc358=null;a.radiusMatch365=false;
+      const mid=mix(pen.p,end.p,.5);
+      const constrained=transition||pen!==original||b!==end||end.pairEnd514||a.preferCircle358;
+      for(const k of constrained?[1,.75,.5,.25,0]:[.75,.5,.25,0]){
+        a.straight=straight||!control||!k;
+        if(control)a.p1={...control,p:mix(mid,control.p,k)};
+        solveTap532(retry);
+        if(usable()){
+          if(control)a.p1=control;
+          a.straight=straight;
+          return;
+        }
+      }
+      a.p1=control;a.straight=straight;a.shape=a.circularSubSpan=null;
+      a.pairError516='Hai điểm quá gần · kéo dài đường';
+    }
+    function solveTap532(retry=0){
       const a=activeDraft,b=a.p2;
       if(a.imported){draft353=false;lastTurnDir305=preTurnDir305=null;clearAim349();}
       a.shape=a.imported=null;a.circularSubSpan=null;a.pairError516='';a.dragPreview531=null;
@@ -13028,8 +13089,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         const along=dot(axis,delta(from,bend)),L=norm(v);
         bend=add(bend,axis,Math.max(.30*L,Math.min(.70*L,along))-along);
       }
-      const start=pairStart427?{dir:pairStart427,sign:1}:a.straight||(streetFree473&&(shallow473||streetBody473(pen)))?null:direction358(pen,false,axis,bend,a.curveSide,a.p0DirSign,a.axisOverride358);
-      const end=pairEnd514?{dir:pairEnd514,sign:1}:a.straight||(streetFree473&&(shallow473||streetBody473(b)))?null:direction358(b,true,axis,bend,a.curveSide,a.p2DirSign);
+      const freeAxis532=a.straight||(pairMode370&&!edgeEnabled354);
+      const start=pairStart427?{dir:pairStart427,sign:1}:freeAxis532||(streetFree473&&(shallow473||streetBody473(pen)))?null:direction358(pen,false,axis,bend,a.curveSide,a.p0DirSign,a.axisOverride358);
+      const end=pairEnd514?{dir:pairEnd514,sign:1}:freeAxis532||(streetFree473&&(shallow473||streetBody473(b)))?null:direction358(b,true,axis,bend,a.curveSide,a.p2DirSign);
       if(start)a.p0DirSign=start.sign;if(end)a.p2DirSign=end.sign;
       const s={from,to,h0:pen.h,h1:b.h,laneCount,oneWay:!streetMode411,roadClass:streetMode411?streetClass418:'highway',axis244:true,exactHeight287:true,float355:true};
       const score=arc=>{
@@ -13075,7 +13137,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(a.straight&&a.p1)a.p1.h=sourcePoint247(s,.5).h;
       }
       const body=q=>q.s&&!q.head276&&q.t>1e-5&&q.t<.99999;
-      if(!streetMode411&&(body(pen)||body(b))){
+      if(!streetMode411&&(!pairMode370||edgeEnabled354)&&(body(pen)||body(b))){
         s.rawMerge344=true;
         const edge=(q,p)=>({p:q.p,h:q.h,side:Math.sign(dot(delta(q.p,p),normal(q.tangent)))||1});
         if(body(pen))s.edgeFrom283=edge(pen,sourcePoint247(s,.25).p);
@@ -13759,9 +13821,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     // Only an actual open matching pair may override the freely selected grade.
     function magnetEnd514(w,base){
       if(!pairMode370||edgeEnabled354||streetMode411||!pen)return null;
-      if(pen.single517){
-        const q=singleHead517([w.x,w.y],32,pen);
-        return q?{...q,tangent:q.tangent.map(x=>-x),pairEnd514:{single517:true},freeH479:base,gradeFree483:false}:null;
+      if(pen.single517||pen.repair532){
+        const q=singleHead517([w.x,w.y],32,pen.repair532||pen);
+        if(q)return {...q,tangent:q.tangent.map(x=>-x),pairEnd514:{single517:true},freeH479:base,gradeFree483:false};
       }
       const q=pairTail404([w.x,w.y],32,null,null,(tail,head)=>
         tail.s!==pen.s&&head.s!==pen.s&&tail.s!==pen.mateHead514?.s&&head.s!==pen.mateHead514?.s&&dist(head.p,pen.p)>.05);
@@ -13815,7 +13877,6 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     function dragPoint367(d,w){
       const a=activeDraft;
       // P21: capture visible handles once; the solver cannot reposition them.
-      if(d.index===0&&d.fixedStart531)return;
       if(d.preset531!==undefined&&d.preset531!==laneChoice370())return;
       if(!a.three&&!a.p2){
         const pts=d.seed531||padHandles476();
@@ -13835,7 +13896,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const q=softPen368(d,w);
       if(d.index===0){
         clearAim349();stack=[];cycle353=null;
-        pen=q;if(!pen.tangent&&d.heading)pen.tangent=d.heading.slice();
+        pen=q;if(!pairMode370&&!pen.tangent&&d.heading)pen.tangent=d.heading.slice();
         if(!a.p2)a.height=q.h;
       }else if(d.index===1){
         a.p1=q;a.straight=false;a.preferCircle358=false;a.axisOverride358=false;
@@ -13857,12 +13918,6 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       }
       buildTap355();
       if(control)a.p1=control;
-      // A full divided draft cannot be presented as a successful single strip.
-      if(pairMode370&&!edgeEnabled354&&!streetMode411&&!pen?.single517){
-        if(a.shape&&!pairGhost370(a.shape)){
-          a.shape=null;a.circularSubSpan=null;a.pairError516='Cua quá gắt hoặc không khớp đường đôi · chỉnh P1/P2';
-        }else if(!a.shape&&!a.pairError516)a.pairError516='Chưa tạo được mặt cắt đường đôi · chỉnh P1/P2';
-      }
       if(a.shape){d.good531=a.shape;a.dragPreview531=null;}
       else if(a.pairError516)a.dragPreview531=d.good531||null;
       if(a.three)tapUI355();
@@ -13893,7 +13948,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       for(const b of hud.querySelectorAll('[data-mode355]'))b.onclick=()=>mode355(b.dataset.mode355==='tap');
       for(const b of hud.querySelectorAll('[data-tap]'))b.onclick=()=>tapAction355(b.dataset.tap);
       const release=e=>{
-        if(!a.three&&e.target.closest('[data-dir],[data-count],[data-loop355],[data-flip316],[data-edge354],[data-apply349],input[type=range]')){
+        if(!a.three&&e.target.closest('[data-dir],[data-loop355],[data-flip316],[data-edge354],[data-apply349],input[type=range]')){
           // Keep the endpoint tier only in flat mode. A grade is a length-dependent slope.
           if(pen&&e.target.closest('input[type=range],[data-loop355]')){
             const h=a.p2?.h??a.shape?.stroke?.h1;
@@ -13934,7 +13989,6 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           freeH479:q.freeH479??q.h,indirect:!hits.length,dragDirty:false,nearbySegCache:makeDragCache364(),
           preset531:laneChoice370(),seed531:points.map(pt=>pt?{...pt,p:pt.p.slice()}:null),
           good531:a.shape||a.dragPreview531||null,
-          fixedStart531:index===0&&!!(pairMode370&&pen?.pairTail404),
           pairHold531:pairMode370&&!edgeEnabled354&&!streetMode411&&
             (index===0&&q.pairTail404||index===2&&q.pairEnd514)?q:null};
         if(hits.some((u,j)=>hits.slice(j+1).some(v=>Math.hypot(u.p.x-v.p.x,u.p.y-v.p.y)<18))){
@@ -14145,7 +14199,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       // A paired draft always uses the selected number of lanes per carriageway.
       if(streetMode411)laneCount=2;
       else if(pairMode370)laneCount=pairMode370;
-      if(q.s&&!q.edge354&&!q.pairTail404)q=guide365(null,q);
+      if(pairMode370&&!edgeEnabled354&&!streetMode411&&q.single517)q={...freePoint532(q),repair532:q,tangent:q.tangent};
+      else if(pairMode370&&!edgeEnabled354&&!streetMode411&&q.s&&!q.pairTail404)q={...freePoint532(q),tangent:q.tangent};
+      else if(q.s&&!q.edge354&&!q.pairTail404)q=guide365(null,q);
       pen={...q,h:q.h,p:q.p.slice(),tangent:q.tangent?.slice(),source251:q.s?laneKey250(q.s):undefined};
       pendingSlope='flat';dir=null;ghostTurn=0;stack=[];
       previewUntil305=Infinity;sync();
@@ -20569,7 +20625,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           if(!choose252(world,'connect',list))connectTap247(world,list[0]);
           return true;
         }
-        if(pairMode370&&pen?.pairTail404&&!edgeEnabled354){
+        if(pairMode370&&(pen?.pairTail404||pen?.repair532)&&!edgeEnabled354){
           const target=magnetEnd514(world,activeDraft.p2?.freeH479??pen.h);
           if(target){
             const a=activeDraft;a.p2=target;a.height=target.h;
@@ -20673,7 +20729,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const oldRepair=!!pen?.single517;
       const strip=q=>{
         if(!q)return q;
-        const next={...q};delete next.single517;delete next.pairTail404;delete next.mateHead514;delete next.pairEnd514;
+        const next={...q};delete next.repair532;delete next.single517;delete next.pairTail404;delete next.mateHead514;delete next.pairEnd514;
         return next;
       };
       // Deck picks can land inside an open end instead of its exact saved node.
@@ -20711,21 +20767,11 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(pen?.edge354)pen=edgePoint356(pen.edge354);
         if(a.p2?.edge354)a.p2=edgePoint356(a.p2.edge354);
       }
-      // If the old single-lane draft was picked on the opposite half, translate its
-      // unlocked straight tip with the recovered outgoing head. Do not move a locked destination.
-      if(pairMode370&&pen?.pairTail404&&oldPen?.s&&pen.s!==oldPen.s&&
-         a.p2&&!a.p2.s&&!a.p2.edge354&&!old?.widen509?.transition516){
-        const d=unit(pen.tangent),v=delta(oldPen.p,a.p2.p);
-        if(a.straight||Math.abs(dot(v,normal(d)))<.035&&(!a.p1||Math.abs(dot(delta(oldPen.p,a.p1.p),normal(d)))<.035)){
-          a.p2={...a.p2,p:add(a.p2.p,delta(oldPen.p,pen.p),1)};
-          a.straight=true;
-        }
-      }
-      // Recenter only an unlocked taper end on the unchanged median when selecting another pair width.
-      if(pairMode370&&old?.widen509?.transition516&&!old.widen509.transition516.single517&&
-         pen?.mateHead514&&a.p2&&!a.p2.s&&!a.p2.edge354){
-        const d=unit(pen.tangent),shift=(width({laneCount:pairMode370})-widthAt509(old,old.to))/2;
-        a.p2={...a.p2,p:add(a.p2.p,normal(d),shift)};
+      // Changing the cross-section must never translate the user's handles.
+      if(pairMode370&&!edgeEnabled354){
+        if(old0&&dist(old0,pen.p)>1e-6)pen=freePoint532(oldPen);
+        if(old2&&dist(old2,a.p2.p)>1e-6)a.p2=freePoint532(prevEnd);
+        if(pen?.s&&!pen.pairTail404)pen=freePoint532(pen);
       }
       if(old0&&old1&&old2&&pen&&a.p2&&(!samePoint(oldPen,pen)||!samePoint(prevEnd,a.p2))&&dist(pen.p,a.p2.p)>.05){
         a.p1={...a.p1,p:mapBend358(old0,old2,pen.p,a.p2.p,old1)};
@@ -20737,13 +20783,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       arcMemo281=ghostMemo305=feedbackMemo311=rejectedArc310=matchTrim314=pendingMergeTarget=null;
       cleanGhost348=null;ordinaryPreview278=null;preview=null;
       if(pen&&a.p2){
-        const missingPair=pairMode370&&!edgeEnabled354&&
-          (atHead(pen)&&!pen.pairTail404||atHead(a.p2)&&!a.p2.pairEnd514);
-        const rebuild=!old||edgeEnabled354||pen.pairTail404||a.p2.pairEnd514||
-          old.widen509||old.rawMerge344||old.edgeFrom283||old.edgeTo283||
-          !samePoint(oldPen,pen)||!samePoint(prevEnd,a.p2);
-        if(missingPair)a.pairError516='Chưa khóa đủ hai nửa đường · kéo lại đầu nối';
-        else if(rebuild)buildTap355();
+        const rebuild=pairMode370||!old||edgeEnabled354||old.widen509||old.rawMerge344||
+          old.edgeFrom283||old.edgeTo283||!samePoint(oldPen,pen)||!samePoint(prevEnd,a.p2);
+        if(rebuild)buildTap355();
         else {
           const stroke={...old,laneCount,oneWay:true,roadClass:'highway'};
           if(stroke.arc242&&!validArc(stroke))a.pairError516='Bán kính quá nhỏ cho số làn đã chọn · tăng R';
@@ -20758,9 +20800,6 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           }
         }
         if(!a.shape&&!a.pairError516)a.pairError516='Không khớp mặt cắt · chỉnh lại điểm đầu/cuối';
-        if(a.shape&&pairMode370&&!pen.single517&&!pairMate370(a.shape.stroke)){
-          a.shape=null;a.pairError516='Bán kính quá nhỏ cho đường đôi · tăng R';
-        }
         draft353=true;previewUntil305=Infinity;
       }
       autoRadius245=radius301();arcMemo281=ghostMemo305=null;
@@ -20860,7 +20899,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(d.elevation)elevation349={...d.elevation,pen};
         if(d.grade)padGrade483={...d.grade,pen};
         previewUntil305=Infinity;connectMode247=d.connectMode247;connectA247=d.connectA247||null;
-        if(a.p2?.pairEnd514&&pairMode370)buildTap355();
+        if(a.p2&&pairMode370&&(a.p2.pairEnd514||!d.shape))buildTap355();
         else if(d.shape?.stroke&&d.shape.rows?.length>1){a.shape={...d.shape,end:d.shape.rows.at(-1)};refreshCircular358();}
         else if(a.p2?.pairEnd514||a.three&&a.p2||a.p2&&pen.edge354&&a.p2.edge354)buildTap355();
         hud.classList.toggle('three355',a.three);for(const b of hud.querySelectorAll('[data-mode355]'))b.setAttribute('aria-pressed',String((b.dataset.mode355==='tap')===a.three));
@@ -46215,7 +46254,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M531-P21 TEST · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M532 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});

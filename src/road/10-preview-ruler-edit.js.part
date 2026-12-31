@@ -936,7 +936,7 @@
           if(!choose252(world,'connect',list))connectTap247(world,list[0]);
           return true;
         }
-        if(pairMode370&&pen?.pairTail404&&!edgeEnabled354){
+        if(pairMode370&&(pen?.pairTail404||pen?.repair532)&&!edgeEnabled354){
           const target=magnetEnd514(world,activeDraft.p2?.freeH479??pen.h);
           if(target){
             const a=activeDraft;a.p2=target;a.height=target.h;

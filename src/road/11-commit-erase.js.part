@@ -10,7 +10,7 @@
       const oldRepair=!!pen?.single517;
       const strip=q=>{
         if(!q)return q;
-        const next={...q};delete next.single517;delete next.pairTail404;delete next.mateHead514;delete next.pairEnd514;
+        const next={...q};delete next.repair532;delete next.single517;delete next.pairTail404;delete next.mateHead514;delete next.pairEnd514;
         return next;
       };
       // Deck picks can land inside an open end instead of its exact saved node.
@@ -48,21 +48,11 @@
         if(pen?.edge354)pen=edgePoint356(pen.edge354);
         if(a.p2?.edge354)a.p2=edgePoint356(a.p2.edge354);
       }
-      // If the old single-lane draft was picked on the opposite half, translate its
-      // unlocked straight tip with the recovered outgoing head. Do not move a locked destination.
-      if(pairMode370&&pen?.pairTail404&&oldPen?.s&&pen.s!==oldPen.s&&
-         a.p2&&!a.p2.s&&!a.p2.edge354&&!old?.widen509?.transition516){
-        const d=unit(pen.tangent),v=delta(oldPen.p,a.p2.p);
-        if(a.straight||Math.abs(dot(v,normal(d)))<.035&&(!a.p1||Math.abs(dot(delta(oldPen.p,a.p1.p),normal(d)))<.035)){
-          a.p2={...a.p2,p:add(a.p2.p,delta(oldPen.p,pen.p),1)};
-          a.straight=true;
-        }
-      }
-      // Recenter only an unlocked taper end on the unchanged median when selecting another pair width.
-      if(pairMode370&&old?.widen509?.transition516&&!old.widen509.transition516.single517&&
-         pen?.mateHead514&&a.p2&&!a.p2.s&&!a.p2.edge354){
-        const d=unit(pen.tangent),shift=(width({laneCount:pairMode370})-widthAt509(old,old.to))/2;
-        a.p2={...a.p2,p:add(a.p2.p,normal(d),shift)};
+      // Changing the cross-section must never translate the user's handles.
+      if(pairMode370&&!edgeEnabled354){
+        if(old0&&dist(old0,pen.p)>1e-6)pen=freePoint532(oldPen);
+        if(old2&&dist(old2,a.p2.p)>1e-6)a.p2=freePoint532(prevEnd);
+        if(pen?.s&&!pen.pairTail404)pen=freePoint532(pen);
       }
       if(old0&&old1&&old2&&pen&&a.p2&&(!samePoint(oldPen,pen)||!samePoint(prevEnd,a.p2))&&dist(pen.p,a.p2.p)>.05){
         a.p1={...a.p1,p:mapBend358(old0,old2,pen.p,a.p2.p,old1)};
@@ -74,13 +64,9 @@
       arcMemo281=ghostMemo305=feedbackMemo311=rejectedArc310=matchTrim314=pendingMergeTarget=null;
       cleanGhost348=null;ordinaryPreview278=null;preview=null;
       if(pen&&a.p2){
-        const missingPair=pairMode370&&!edgeEnabled354&&
-          (atHead(pen)&&!pen.pairTail404||atHead(a.p2)&&!a.p2.pairEnd514);
-        const rebuild=!old||edgeEnabled354||pen.pairTail404||a.p2.pairEnd514||
-          old.widen509||old.rawMerge344||old.edgeFrom283||old.edgeTo283||
-          !samePoint(oldPen,pen)||!samePoint(prevEnd,a.p2);
-        if(missingPair)a.pairError516='Chưa khóa đủ hai nửa đường · kéo lại đầu nối';
-        else if(rebuild)buildTap355();
+        const rebuild=pairMode370||!old||edgeEnabled354||old.widen509||old.rawMerge344||
+          old.edgeFrom283||old.edgeTo283||!samePoint(oldPen,pen)||!samePoint(prevEnd,a.p2);
+        if(rebuild)buildTap355();
         else {
           const stroke={...old,laneCount,oneWay:true,roadClass:'highway'};
           if(stroke.arc242&&!validArc(stroke))a.pairError516='Bán kính quá nhỏ cho số làn đã chọn · tăng R';
@@ -95,9 +81,6 @@
           }
         }
         if(!a.shape&&!a.pairError516)a.pairError516='Không khớp mặt cắt · chỉnh lại điểm đầu/cuối';
-        if(a.shape&&pairMode370&&!pen.single517&&!pairMate370(a.shape.stroke)){
-          a.shape=null;a.pairError516='Bán kính quá nhỏ cho đường đôi · tăng R';
-        }
         draft353=true;previewUntil305=Infinity;
       }
       autoRadius245=radius301();arcMemo281=ghostMemo305=null;
@@ -197,7 +180,7 @@
         if(d.elevation)elevation349={...d.elevation,pen};
         if(d.grade)padGrade483={...d.grade,pen};
         previewUntil305=Infinity;connectMode247=d.connectMode247;connectA247=d.connectA247||null;
-        if(a.p2?.pairEnd514&&pairMode370)buildTap355();
+        if(a.p2&&pairMode370&&(a.p2.pairEnd514||!d.shape))buildTap355();
         else if(d.shape?.stroke&&d.shape.rows?.length>1){a.shape={...d.shape,end:d.shape.rows.at(-1)};refreshCircular358();}
         else if(a.p2?.pairEnd514||a.three&&a.p2||a.p2&&pen.edge354&&a.p2.edge354)buildTap355();
         hud.classList.toggle('three355',a.three);for(const b of hud.querySelectorAll('[data-mode355]'))b.setAttribute('aria-pressed',String((b.dataset.mode355==='tap')===a.three));

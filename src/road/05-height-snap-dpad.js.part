@@ -115,9 +115,9 @@
     // Only an actual open matching pair may override the freely selected grade.
     function magnetEnd514(w,base){
       if(!pairMode370||edgeEnabled354||streetMode411||!pen)return null;
-      if(pen.single517){
-        const q=singleHead517([w.x,w.y],32,pen);
-        return q?{...q,tangent:q.tangent.map(x=>-x),pairEnd514:{single517:true},freeH479:base,gradeFree483:false}:null;
+      if(pen.single517||pen.repair532){
+        const q=singleHead517([w.x,w.y],32,pen.repair532||pen);
+        if(q)return {...q,tangent:q.tangent.map(x=>-x),pairEnd514:{single517:true},freeH479:base,gradeFree483:false};
       }
       const q=pairTail404([w.x,w.y],32,null,null,(tail,head)=>
         tail.s!==pen.s&&head.s!==pen.s&&tail.s!==pen.mateHead514?.s&&head.s!==pen.mateHead514?.s&&dist(head.p,pen.p)>.05);
@@ -171,7 +171,6 @@
     function dragPoint367(d,w){
       const a=activeDraft;
       // P21: capture visible handles once; the solver cannot reposition them.
-      if(d.index===0&&d.fixedStart531)return;
       if(d.preset531!==undefined&&d.preset531!==laneChoice370())return;
       if(!a.three&&!a.p2){
         const pts=d.seed531||padHandles476();
@@ -191,7 +190,7 @@
       const q=softPen368(d,w);
       if(d.index===0){
         clearAim349();stack=[];cycle353=null;
-        pen=q;if(!pen.tangent&&d.heading)pen.tangent=d.heading.slice();
+        pen=q;if(!pairMode370&&!pen.tangent&&d.heading)pen.tangent=d.heading.slice();
         if(!a.p2)a.height=q.h;
       }else if(d.index===1){
         a.p1=q;a.straight=false;a.preferCircle358=false;a.axisOverride358=false;
@@ -213,12 +212,6 @@
       }
       buildTap355();
       if(control)a.p1=control;
-      // A full divided draft cannot be presented as a successful single strip.
-      if(pairMode370&&!edgeEnabled354&&!streetMode411&&!pen?.single517){
-        if(a.shape&&!pairGhost370(a.shape)){
-          a.shape=null;a.circularSubSpan=null;a.pairError516='Cua quá gắt hoặc không khớp đường đôi · chỉnh P1/P2';
-        }else if(!a.shape&&!a.pairError516)a.pairError516='Chưa tạo được mặt cắt đường đôi · chỉnh P1/P2';
-      }
       if(a.shape){d.good531=a.shape;a.dragPreview531=null;}
       else if(a.pairError516)a.dragPreview531=d.good531||null;
       if(a.three)tapUI355();
@@ -249,7 +242,7 @@
       for(const b of hud.querySelectorAll('[data-mode355]'))b.onclick=()=>mode355(b.dataset.mode355==='tap');
       for(const b of hud.querySelectorAll('[data-tap]'))b.onclick=()=>tapAction355(b.dataset.tap);
       const release=e=>{
-        if(!a.three&&e.target.closest('[data-dir],[data-count],[data-loop355],[data-flip316],[data-edge354],[data-apply349],input[type=range]')){
+        if(!a.three&&e.target.closest('[data-dir],[data-loop355],[data-flip316],[data-edge354],[data-apply349],input[type=range]')){
           // Keep the endpoint tier only in flat mode. A grade is a length-dependent slope.
           if(pen&&e.target.closest('input[type=range],[data-loop355]')){
             const h=a.p2?.h??a.shape?.stroke?.h1;
@@ -290,7 +283,6 @@
           freeH479:q.freeH479??q.h,indirect:!hits.length,dragDirty:false,nearbySegCache:makeDragCache364(),
           preset531:laneChoice370(),seed531:points.map(pt=>pt?{...pt,p:pt.p.slice()}:null),
           good531:a.shape||a.dragPreview531||null,
-          fixedStart531:index===0&&!!(pairMode370&&pen?.pairTail404),
           pairHold531:pairMode370&&!edgeEnabled354&&!streetMode411&&
             (index===0&&q.pairTail404||index===2&&q.pairEnd514)?q:null};
         if(hits.some((u,j)=>hits.slice(j+1).some(v=>Math.hypot(u.p.x-v.p.x,u.p.y-v.p.y)<18))){
@@ -501,7 +493,9 @@
       // A paired draft always uses the selected number of lanes per carriageway.
       if(streetMode411)laneCount=2;
       else if(pairMode370)laneCount=pairMode370;
-      if(q.s&&!q.edge354&&!q.pairTail404)q=guide365(null,q);
+      if(pairMode370&&!edgeEnabled354&&!streetMode411&&q.single517)q={...freePoint532(q),repair532:q,tangent:q.tangent};
+      else if(pairMode370&&!edgeEnabled354&&!streetMode411&&q.s&&!q.pairTail404)q={...freePoint532(q),tangent:q.tangent};
+      else if(q.s&&!q.edge354&&!q.pairTail404)q=guide365(null,q);
       pen={...q,h:q.h,p:q.p.slice(),tangent:q.tangent?.slice(),source251:q.s?laneKey250(q.s):undefined};
       pendingSlope='flat';dir=null;ghostTurn=0;stack=[];
       previewUntil305=Infinity;sync();
