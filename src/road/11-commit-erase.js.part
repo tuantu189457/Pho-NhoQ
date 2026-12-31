@@ -415,7 +415,7 @@
       const network522=net345||network(),routes522=[],cuts522=new Map();
       for(const arm of network522.lanes){
         const plan=arm.shoulder521;
-        if(!plan?.approachRows.length||plan.scale<.1)continue;
+        if(!plan?.approachRows.length||plan.scale<.1&&!arm.s.rampConnector334?.guide339?.station524)continue;
         const {back,leadReach,approachRows}=plan;
         let walked=0;
         for(const row of approachRows){

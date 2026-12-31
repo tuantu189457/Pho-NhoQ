@@ -677,7 +677,7 @@
         }
         group.push({p,gap});
       }
-      return overlapsCache348={list,pairs:regions.filter(p=>!discard.has(p)),ends};
+      return overlapsCache348={list,pairs:regions.filter(p=>!discard.has(p)),ends,contacts:contacts524(list,ends)};
     }
     // M520. Parameterize from the shared station into the branch, regardless
     // of storage direction. X follows the receiver, Y points out of its deck.
@@ -693,7 +693,7 @@
     }
     function mouth520(s,m,back){
       const sign=back?-1:1,tip=sourcePoint247(s,+back),tail=m.tail523||sourcePoint247(s,+!back);
-      const foot=closest247(m,m.anchor523||tip.p),forward=dot(foot.tangent,tip.tangent)*sign;
+      const foot=closest247(m,m.anchor523||tip.p),forward=m.station524?sign:dot(foot.tangent,tip.tangent)*sign;
       if(Math.abs(forward)<(m.adaptive523?.05:.55)||Math.abs(foot.h-tip.h)>1e-5)return;
       const X=foot.tangent.map(x=>x*Math.sign(forward)),Y=normal(foot.tangent).map(x=>x*m.side);
       const r=width(s)/2,w=width(m)/2,L=spanLength246(s);
@@ -708,8 +708,10 @@
       for(let i=0;i<=steps;i++){
         const u=i/steps,z=1-u,t=back?z:u;
         const dx=z*z*a+2*z*u*(B-a)+u*u*(x-B),dy=2*z*u*C+u*u*(y-C);
-        const p=add(add(origin,X,u*(3*z*z*a+u*(3*z*B+u*x))),Y,u*u*(3*z*C+u*y));
-        const dir=unit(add(X.map(d=>d*dx),Y,dy)).map(d=>d*sign);
+        const original=m.preserve524?sourcePoint247(s,t):null;
+        const p=original?.p||add(add(origin,X,u*(3*z*z*a+u*(3*z*B+u*x))),Y,u*u*(3*z*C+u*y));
+        if(original&&dot(delta(origin,p),Y)<-1e-6)return;
+        const dir=original?.tangent||unit(add(X.map(d=>d*dx),Y,dy)).map(d=>d*sign);
         let h=sourcePoint247(s,t).h;
         if(m.adaptive523){
           const first=sourcePoint247(s,back?.999:.001);
@@ -736,8 +738,8 @@
       for(const s of list){
         if(!s.arc242||s.isOffsetCurve||s.arc242.accel299||s.rampConnector334||townStreet(s)||isBore340(s)||linear523(s))continue;
         if(s.fair523){handled.add(s);continue;}
-        if(!s.rawMerge344&&!s.edgeFrom283&&!s.edgeTo283&&!scan.pairs.some(p=>p.s===s||p.m===s))continue;
-        const plans=solve523(s,roads,list);
+        if(!scan.contacts?.has(s)&&!s.rawMerge344&&!s.edgeFrom283&&!s.edgeTo283&&!scan.pairs.some(p=>p.s===s||p.m===s))continue;
+        const plans=solve523(s,roads,list,scan.contacts?.get(s));
         if(!plans.length){
           if(plans.expected){handled.add(s);total+=plans.expected;reasons.add('vướng vật cản hoặc thiếu bán kính');}
           continue;
@@ -795,7 +797,8 @@
       return {list:out,count,total,reasons};
     }
     function legacyRepair523(list,changed=null,scan){
-      const {ends}=scan,all=scan.pairs.filter(p=>!changed||changed.has(p.s)||p.receivers.some(v=>changed.has(v.m)));
+      const {ends}=scan,all=scan.pairs.filter(p=>!p.s.fair523&&!p.m.fair523&&
+        (!changed||changed.has(p.s)||p.receivers.some(v=>changed.has(v.m))));
       const pairs=[],used=new Map(),reasons=new Set(),total=all.length;
       for(const p of all){
         if(p.ambiguous){reasons.add('trùng tim, chưa rõ bên tách');continue;}
@@ -1011,9 +1014,9 @@
         if(meta.canonical520&&!canonical)continue;
         if(canonical)join.canonical520=true;
         const reach=canonical?len:Math.min(4.2,len),r=width(first.s)/2,w=width(m)/2;
-        const tip=back?first.pts.at(-1):first.pts[0],axis=closest247(m,tip.p).tangent,out=normal(axis);
-        const forward=dot(axis,tip.dir)<0?-1:1;
-        const anchor=closest247(m,tip.p).p,goal=add(anchor,out,m.side*(r+w));
+        const tip=back?first.pts.at(-1):first.pts[0],axis=closest247(m,m.anchor523||tip.p).tangent,out=normal(axis);
+        const forward=m.station524?1:dot(axis,tip.dir)<0?-1:1;
+        const anchor=m.anchor523||closest247(m,tip.p).p,goal=add(anchor,out,m.side*(r+w));
         const shift=delta(tip.p,goal),slope=delta(tip.dir,axis.map(v=>forward*v));
         // Walk only the continuous straight shoulder behind the mouth.
         // The parent center and opposite edge stay fixed. The auxiliary
@@ -1051,15 +1054,16 @@
         const scale=leadReach/(plan?plan.total:wanted);
         const gore=plan?plan.gore*scale:0,hold=plan?gore+plan.parallel*scale:0;
         const reserve=Math.min(.16,r*.32);
-        const shoulder=plan?Math.min(reserve,.18*width(first.s)/count(first.s)):reserve;
+        const shoulder=plan?Math.min(reserve,(m.station524?.13+.05*Math.min(1,scale):.18)*width(first.s)/count(first.s)):reserve;
         const pitch=width(first.s)/count(first.s),safety=Math.min(.1*pitch,shoulder*.62);
         // A single auxiliary lane splits into the full branch section near the nose.
         // World-space widths are shared by the deck, rail cuts, markings and traffic.
         const ease=t=>t*t*t*(10+t*(-15+6*t));
+        const strip=m.station524?pitch*(.86+.14*Math.min(1,scale)):pitch;
         const profile522=d=>{
           const u=clamp247((leadReach-d)/(leadReach-hold));
           const fan=clamp247(1-d/(gore+(m.adaptive523?.52:.32)*(hold-gore)));
-          return pitch*ease(u)+(2*r-pitch)*ease(fan);
+          return strip*ease(u)+(2*r-strip)*ease(fan);
         };
         if(plan)first.shoulder521={side:meta.side,shoulder,safety,reach,scale,approachRows,leadReach,hold,gore,profile522,back};
         if(leadReach>1e-6)for(const {main,side,from} of approachRows){
@@ -1071,7 +1075,7 @@
             if(plan){
               if(main.inner===side||q.aux521?.[side]&&u>0&&q.lead339[side]>0)main.conflict521=true;
               if(q.aux521?.[side]&&q.lead339[side]>=profile522(d))continue;
-              (q.aux521??={})[side]={d,gore,shoulder,reserve,blend:ease(u),W:pitch,n:count(first.s),hold};
+              (q.aux521??={})[side]={d,gore,shoulder,reserve,blend:ease(u),W:strip,n:count(first.s),hold};
             }
             // Quintic: zero first and second derivatives at both ends.
             // Keep an explicit zero at the shared station so all passes agree.
@@ -1215,7 +1219,7 @@
       const owned=new Set(state.lanes237.filter(s=>s.fair523));
       const scan={...raw,pairs:raw.pairs.filter(p=>!owned.has(p.s)&&!owned.has(p.m))};
 
-      if(!scan.pairs.length&&owned.size&&!state.lanes237.some(s=>s.rawMerge344&&!s.fair523)){
+      if(!scan.contacts?.size&&!scan.pairs.length&&owned.size&&!state.lanes237.some(s=>s.rawMerge344&&!s.fair523)){
         toast('Đầu nối đã dùng làn phụ · Không thay đổi bản đồ');return;
       }
       const fixed=repairOverlap334(state.lanes237,null,scan);
