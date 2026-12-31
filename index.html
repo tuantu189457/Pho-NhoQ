@@ -20379,6 +20379,65 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(hi<1-1e-8)delete part.edgeTo283;
       return part;
     }
+    // M519: a receiver's open shoulder is derived from surviving ramp pieces.
+    // Keep source geometry and all unrelated metadata intact; never weld or
+    // extend the main deck during demolition or legacy-save recovery.
+    function restoreMerge519(list){
+      if(!list.some(s=>s.overlapMain334?.length||s.flare337))return list;
+      const profiles=list.filter(s=>s.rampConnector334||s.flare337);
+      const connectors=profiles.filter(s=>s.rampConnector334);
+      // A transition-only flare has no mouth if its connected connector is gone.
+      const byNode=new Map(),live=new Set(connectors),queue=connectors.slice();
+      for(const s of profiles)for(const k of [node(s.from,s.h0),node(s.to,s.h1)]){
+        if(!byNode.has(k))byNode.set(k,[]);
+        byNode.get(k).push(s);
+      }
+      for(let i=0;i<queue.length;i++){
+        const s=queue[i],meta=s.rampConnector334||s.flare337;
+        for(const k of [node(s.from,s.h0),node(s.to,s.h1)])for(const p of byNode.get(k)||[]){
+          if(live.has(p)||p.flare337?.side!==meta.side)continue;
+          live.add(p);queue.push(p);
+        }
+      }
+      const ramps=connectors.map(s=>ribbon338(s));
+      const supported=(main,side)=>{
+        const b=ribbon338(main),[x,y,X,Y]=b.box;
+        for(const a of ramps){
+          if(a.s===main)continue;
+          const [l,t,R,B]=a.box,extra=.085;
+          if(l>X+extra||t>Y+extra||R<x-extra||B<y-extra||
+             Math.min(a.s.h0,a.s.h1)>Math.max(main.h0,main.h1)+.65||
+             Math.min(main.h0,main.h1)>Math.max(a.s.h0,a.s.h1)+.65)continue;
+          if(bands338(a,b).some(p=>!p.ambiguous&&p.side===side))return true;
+          // A previously split, nearly tangent lip may be below the detector's
+          // minimum new-overlap length. Retain it only on the same physical side
+          // and within the main segment's actual longitudinal extent.
+          const n=Math.max(4,Math.ceil(a.length/.055)),limit=(width(a.s)+width(main))/2;
+          for(let i=0;i<=n;i++){
+            const q=sourcePoint247(a.s,i/n),v=foot338(b,q),d=delta(v.p,q.p),
+              align=dot(q.tangent,v.tangent),cross=dot(d,normal(v.tangent)),
+              along=dot(d,v.tangent),extent=width(a.s)/2*Math.abs(dot(normal(q.tangent),v.tangent));
+            if(Math.abs(align)<.55||cross*side<.002||
+               a.s.rampConnector334.side!==side*Math.sign(align)||
+               Math.abs(q.h-v.h)>.25||norm(d)>limit+.084)continue;
+            if(v.t<=1e-6&&along<-extent+.001||v.t>=1-1e-6&&along>extent-.001)continue;
+            return true;
+          }
+        }
+        return false;
+      };
+      let changed=false;
+      const out=list.map(s=>{
+        const sides=s.overlapMain334||[],keep=sides.filter(k=>supported(s,k));
+        const orphan=!!s.flare337&&!s.rampConnector334&&!live.has(s);
+        if(keep.length===sides.length&&!orphan)return s;
+        const p={...s};changed=true;
+        if(keep.length)p.overlapMain334=keep;else delete p.overlapMain334;
+        if(orphan)delete p.flare337;
+        return p;
+      });
+      return changed?out:list;
+    }
     function erasePlan507(list,selected){
       const cuts=new Map(),out=[];let count=0;
       for(const {laneCut:q} of selected)if(q&&Number.isFinite(q.lo)&&Number.isFinite(q.hi)){
@@ -20399,7 +20458,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         keep(cursor,1);
         if(failed)return {out:list,count:0,error:'Phần còn lại quá ngắn hoặc không hợp lệ · chọn thêm ô liền kề'};
       }
-      return {out,count};
+      return {out:count?restoreMerge519(out):out,count};
     }
     function erasePick250(world,all=false){
       if(!world||state.undergroundView||eraseMode==='decor')return all?[]:null;
@@ -20506,7 +20565,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     return {islandDeck432:s=>{
       const g=streetStrip(s,sourcePoint247,spanLength246(s)),w=width(s)/2+.12;
       return [...stripFaces(g,w),...curveCaps219(g,w)];
-    },streetStrip:s=>streetStrip(s,sourcePoint247,spanLength246(s)),metroClear390,paintPins381,paintLens367,dragLayer355:()=>!!activeDraft.layer,priority340,halfGrid,buildGridVisible360,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,onHighway,pedestrianBlocked,walkRoutes453,parallel,drawer,streetOpen411,reset,tap,paint,ghost,rise,normalize,cleanTunnelSave380,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,eraseArea377,erasePaint250,erasePlan507,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
+    },streetStrip:s=>streetStrip(s,sourcePoint247,spanLength246(s)),metroClear390,paintPins381,paintLens367,dragLayer355:()=>!!activeDraft.layer,priority340,halfGrid,buildGridVisible360,serviceSlider311,sliderDragging311:()=>sliderActive305,matches,init,podium,legacyDeck,gridHeight,onHighway,pedestrianBlocked,walkRoutes453,parallel,drawer,streetOpen411,reset,tap,paint,ghost,rise,normalize,cleanTunnelSave380,reserved,nearRoad,cuts,extend,spawn,yieldTo,penHistory250,restorePen250,refreshStep250,fallbackRoadStep251,erasePick250,eraseArea377,erasePaint250,erasePlan507,restoreMerge519,erasePicker252,clearPicker252,pickerActive252:()=>picker252?.mode==='erase'};
   })();
 
   function curveDrawer215(grid){
@@ -24458,7 +24517,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       state.grid = d.grid;
       if(!isMountainWorld379)install466(d.relief466);
       state.curveRoads=curveNormalize215(d.curveRoads);
-      state.lanes237=lanes237.normalize(d.lanes237);state.tunnelOpen380=lanes237.cleanTunnelSave380(d.tunnelOpen380);lanes237.reset();
+      state.lanes237=lanes237.restoreMerge519(lanes237.normalize(d.lanes237));state.tunnelOpen380=lanes237.cleanTunnelSave380(d.tunnelOpen380);lanes237.reset();
       for(const row of state.grid)for(const c of row||[])if(c?.type==='park'&&!c.partOf&&(!c.w||!c.h||c.w===1&&c.h===1)){c.w=1;c.h=1;c.variant=-1;}
       state.allocatedBudget = cleanBudget89(d.allocatedBudget);
       state.rollingBlackoutPct=blackoutPct106(d.rollingBlackoutPct);
@@ -44728,7 +44787,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M518 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M519 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
