@@ -11527,9 +11527,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(rejected)best=rejected;
       if(best){
         let raw=streetMode411?streetTag411(best):best;
-        const tier491=autoReceiver491(raw);
-        if(tier491){
-          raw=best={...raw,h1:tier491.q.h,exactHeight287:true,float355:true};
+        const tier491=autoReceiver491(raw),parallel506=tier491?null:parallelGrade506(raw);
+        if(tier491||parallel506){
+          raw=best={...raw,h1:tier491?tier491.q.h:parallel506.h,exactHeight287:true,float355:true};
         }
         const N=Math.max(24,Math.min(96,Math.ceil(spanLength246(raw)/.16))),rawRows=Array.from({length:N+1},(_,i)=>sourcePoint247(raw,i/N));
         const {hit,under}=inspectTrim314(raw,rawRows);
@@ -11559,7 +11559,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           feedback={...feedback,kind:'merge341',text:mergeText341(hit341.h-end.h),color:'#4ade80',bad:new Set()};
         }
         const crossing=under&&under.target!==tier491?.target&&(!hit||under.t<hit.t)?under:null;
-        geometry={path,end,rows,h:best.h1,stroke:best,feedback,tail,trim:join341,crossing,direction353:preTurnDir305??lastTurnDir305,autoTier491:tier491};
+        geometry={path,end,rows,h:best.h1,stroke:best,feedback,tail,trim:join341,crossing,direction353:preTurnDir305??lastTurnDir305,autoTier491:tier491,parallelTier506:!!parallel506};
         if(!join341&&feedback.kind==='hit'&&hit341?.s){
           join341=geometry.trim={target:hit341.s,q:{p:hit341.p,h:hit341.h},cut:0};
         }
@@ -13100,7 +13100,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     // V479: endpoint height follows the visible deck, not the drag's initial tier.
     // Keep the original free tier separate so leaving the deck restores it.
     function deckHeight479(d,w){
-      if(!d.deckLanes479){
+      if(!d.deckLanes479||d.deckList506!==state.lanes237){
+        d.deckList506=state.lanes237;
         d.deckLanes479=network().lanes.map(l=>{
           let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
           for(const q of l.pts){
@@ -13120,6 +13121,68 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         .filter(q=>q.s&&q.inside&&(lid340||q.h>ROOF340))
         .sort((a,b)=>b.h-a.h||a.d-b.d)[0]||null;
     }
+    // M506: recover a missing carriageway from its surviving one-way highway.
+    // Use the exact same left offset as pairMate370. No receiver/edge identity
+    // is returned: matching height must not turn a parallel road into a merge.
+    function parallelSource506(s){
+      return s&&s.oneWay===true&&!municipal418(s)&&[2,4].includes(count(s))&&count(s)===laneCount;
+    }
+    function parallelAt506(s,t){
+      const q=sourcePoint247(s,t),dir=unit(q.tangent);
+      return {p:add(q.p,normal(dir),-width(s)-.04),h:q.h,tangent:dir.map(v=>-v)};
+    }
+    function parallelHeight506(d,w,base){
+      const f=[w.x,w.y],z=state.cam.zoom;
+      if(!d.deckLanes479||d.deckList506!==state.lanes237)deckHeight479(d,w);
+      if(d.parallelList506!==state.lanes237){d.parallelList506=state.lanes237;d.parallelRows506=new Map();}
+      let best=null,score=Infinity;
+      const seen=new Set();
+      for(const b of d.deckLanes479){
+        const s=b.l.source;
+        if(seen.has(s)||!parallelSource506(s))continue;
+        const pad=(width(s)+.65)*Math.max(ISO_HW,ISO_HH)*2;
+        if(w.x<b.x0-pad||w.x>b.x1+pad||w.y<b.y0-pad||w.y>b.y1+pad)continue;
+        seen.add(s);
+        let rows=d.parallelRows506.get(s);
+        if(!rows){
+          const n=Math.max(1,Math.min(800,Math.ceil(spanLength246(s)/.18)));
+          rows=Array.from({length:n+1},(_,i)=>{const q=parallelAt506(s,i/n);return {t:i/n,f:project(q.p,q.h)};});
+          d.parallelRows506.set(s,rows);
+        }
+        let nearest=null,miss=Infinity;
+        for(let i=1;i<rows.length;i++){
+          const a=rows[i-1],b=rows[i],v=delta(a.f,b.f);
+          const t=clamp247(dot(delta(a.f,f),v)/(dot(v,v)||1)),d0=dist(mix(a.f,b.f,t),f);
+          if(d0<miss){miss=d0;nearest={lo:a.t,hi:b.t,t:a.t+(b.t-a.t)*t};}
+        }
+        if(!nearest||miss*z>17)continue;
+        let {lo,hi}=nearest;
+        const error=t=>{const q=parallelAt506(s,t);return dist(project(q.p,q.h),f);};
+        for(let j=0;j<16;j++){const a=(2*lo+hi)/3,b=(lo+2*hi)/3;if(error(a)<error(b))hi=b;else lo=a;}
+        const t=[nearest.t,nearest.lo,nearest.hi,(lo+hi)/2].reduce((a,b)=>error(b)<error(a)?b:a);
+        const q=parallelAt506(s,t),p=project(q.p,q.h),px=dist(p,f)*z;
+        if(!Number.isFinite(q.h)||(!lid340&&q.h<=ROOF340)||px>14||screenMiss364(p,f)>.30)continue;
+        if(px<score){score=px;best={...q,freeH479:base,gradeFree483:false,parallelTier506:true};}
+      }
+      return best;
+    }
+    // D-Pad preview: follow the surviving deck's longitudinal grade only
+    // when both ends of a flat-mode draft are actually on its missing mate.
+    function parallelGrade506(s){
+      if(!heightSnap501()||!pen?.parallelTier506||pendingSlope!=='flat')return null;
+      const end=sourcePoint247(s,1);
+      let best=null,score=Infinity;
+      for(const src of localSources278(s)){
+        if(!parallelSource506(src))continue;
+        const a=closest247(src,s.from),b=closest247(src,s.to);
+        const p=parallelAt506(src,a.t),q=parallelAt506(src,b.t);
+        const d0=dist(p.p,s.from),d1=dist(q.p,s.to);
+        if(d0>.32||d1>.32||Math.abs(p.h-s.h0)>.06||(!lid340&&q.h<=ROOF340))continue;
+        if(Math.abs(dot(unit(end.tangent),q.tangent))<.95)continue;
+        if(d0+d1<score){score=d0+d1;best=q;}
+      }
+      return best;
+    }
     // M501: the same visible-deck resolver is used on both taps and drags.
     // Only the chosen endpoint inherits the exact receiver station/height.
     function heightSnap501(){return !edgeEnabled354&&!pairMode370&&!streetMode411;}
@@ -13132,6 +13195,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
            (!other||dist(q.p,other.p)>.05)){
           return {...q,p:q.p.slice(),freeH479:base,gradeFree483:false,autoTier491:true};
         }
+      }
+      if(!hit){
+        const q=parallelHeight506(cache,w,base),other=index===2?pen:activeDraft.p2;
+        if(q&&(!other||dist(q.p,other.p)>.05))return q;
       }
       return {...ground355(w,base),freeH479:base,gradeFree483:true};
     }
@@ -13386,6 +13453,13 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         anchor352(last.hits[last.index]);return;
       }
       cycle353=null;
+      if(heightSnap501()){
+        const cache={};
+        if(!deckHeight479(cache,world)){
+          const q=parallelHeight506(cache,world,0);
+          if(q){clearPicker252();anchor352(q);return;}
+        }
+      }
       const distance=q=>dist(project(q.p,q.h),finger)*z;
       const rank=(a,b)=>a.px-b.px||b.h-a.h||a.p[0]-b.p[0]||a.p[1]-b.p[1];
       const heads=[];
@@ -19184,7 +19258,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       let status=pen?heightPath333(pen.h,pen.h+dh):'Chạm điểm đầu';
       if(g?.edge354)status=fmt(pen.h)+' · '+g.feedback.text;else if(g?.feedback)status+=' · '+g.feedback.text;else if(preview?.error)status+=' · '+preview.error;
       if(connectMode247)status=manualMerge301?'Chạm tuyến nhập làn':connectA247?fmt(connectA247.h)+' · Chạm đường B':'Chạm đường A';
-      if(g?.autoTier491||activeDraft.p2?.autoTier491)status+=' · Tự khớp cao độ';
+      if(g?.autoTier491||activeDraft.p2?.autoTier491||g?.parallelTier506||pen?.parallelTier506||activeDraft.p2?.parallelTier506)status+=' · Tự khớp cao độ';
       if(steep&&!g?.edge354)status+=' · ⚠ Dốc';
       if(output.textContent!==status){output.textContent=status;output.title=status;}
       output.style.color=g?.feedback?.color||(preview?.error||steep?'#ffb879':'#8bffb0');
@@ -19213,7 +19287,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(a.drag?.dragDirty&&a.drag.pendingDragPt){const d=a.drag,w=d.pendingDragPt;d.dragDirty=false;d.pendingDragPt=null;dragPoint367(d,w);}
         if(syncPending348||sliderDirty311)serviceSlider311();
         const sources=new Map(state.lanes237.map((v,i)=>[v,i]));
-        const point=q=>q&&Object.fromEntries(['p','h','tangent','anchor','finger256','freeH479','gradeFree483','autoTier491','edge354','lift366','s','t','end','head276','step251','source251','pairTail404','sign','side','inside'].filter(k=>q[k]!==undefined).map(k=>[k,q[k]]));
+        const point=q=>q&&Object.fromEntries(['p','h','tangent','anchor','finger256','freeH479','gradeFree483','autoTier491','parallelTier506','edge354','lift366','s','t','end','head276','step251','source251','pairTail404','sign','side','inside'].filter(k=>q[k]!==undefined).map(k=>[k,q[k]]));
         const shape=a.shape&&!a.imported&&!a.shape.parallel356?{stroke:a.shape.stroke,rows:a.shape.rows?.map(q=>({p:q.p,h:q.h,tangent:q.tangent,t:q.t})),warn:a.shape.warn,feedback:{text:a.shape.feedback?.text||'',color:a.shape.feedback?.color||'#8bffb0'}}:null;
         const data={count:state.lanes237.length,pen:point(pen),p1:point(a.p1),p2:point(a.p2),shape,three:a.three,straight:a.straight,height:a.height,curveSide:a.curveSide,p0DirSign:a.p0DirSign,p2DirSign:a.p2DirSign,preferCircle358:a.preferCircle358,axisOverride358:a.axisOverride358,perfectArc358:a.perfectArc358,bo370:a.bo370,forceCircle370:a.forceCircle370,laneCount,pairMode370,streetMode411,streetPrevEdge411,streetClass418,pendingSlope,dir,ghostTurn,segmentLength309,roundSlider301,exactR355,arcFlip316,axisFlip316,edgeEnabled354,auto353,draft353,lastTurnDir305,connectMode247:connectMode247&&!manualMerge301,connectA247:point(connectA247),elevation:elevation349?.pen===pen?{h:elevation349.h,source:elevation349.source,manual483:elevation349.manual483}:null,grade:padGrade483?.pen===pen?{mode:padGrade483.mode,h:padGrade483.h,L:padGrade483.L}:null};
         sessionStorage.setItem(draftKey502(),JSON.stringify(data,(k,v)=>sources.has(v)?{__lane502:sources.get(v),key:laneKey250({...v,isTunnel:undefined})}:v));
@@ -44003,7 +44077,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M505 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M506 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
