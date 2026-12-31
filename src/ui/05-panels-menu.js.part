@@ -297,6 +297,94 @@
   let drawerOpen = false;
   let drawerViewCat = null; // null = category grid, string = building list for category
   let roadSubFolder = false;
+
+  // M524: drawer navigation and SVG thumbnails only. No road engine or save changes.
+  let roadMenu524='basic';
+  const roadGroups524=[
+    ['basic','Đường bộ','Local roads','road'],
+    ['advanced','Cao tốc & đường cong','Highways & curves','highway'],
+    ['bridge','Cầu & hầm','Bridges & tunnels','bridge'],
+    ['metro','Metro','Metro','metro_rail'],
+    ['decor','Trang trí','Street decor','decor']
+  ];
+  function roadGroup524(id,fixture){
+    if(fixture)return 'decor';
+    if(id==='metro_rail'||id==='metro_station')return 'metro';
+    if(id==='bridge')return 'bridge';
+    return 'basic';
+  }
+  function roadArt524(id){
+    const ground='<path d="M4 34 35 16 76 34 45 52Z" fill="#aab98e" stroke="#899a76" stroke-width=".7"/>';
+    const road=(w=10,fill='#777c78',mark='center')=>{
+      const p=(x,y)=>[x,y].join(' ');
+      const x=15,y=28,X=64,Y=49;
+      const edge=(d)=>'M'+p(x+d,y-d*.55)+'L'+p(X+d,Y-d*.55);
+      const poly=(d)=>'M'+p(x-d,y+d*.55)+'L'+p(x+d,y-d*.55)+'L'+p(X+d,Y-d*.55)+'L'+p(X-d,Y+d*.55)+'Z';
+      return '<path d="'+poly(w+2)+'" fill="#dfd4bc"/><path d="'+poly(w)+'" fill="'+fill+'" stroke="#686a64" stroke-width=".55"/>'+
+        (mark==='center'?'<path d="'+edge(0)+'" stroke="#f3d68b" stroke-width="1.1" stroke-dasharray="4 3"/><path d="'+edge(-w+1)+' '+edge(w-1)+'" stroke="#f3eee0" stroke-width=".65" fill="none"/>':
+        mark==='dual'?'<path d="'+edge(0)+'" stroke="#b7bd91" stroke-width="3.6"/><path d="'+edge(-w/2)+' '+edge(w/2)+'" stroke="#f4eddb" stroke-width=".8" stroke-dasharray="4 3"/><path d="'+edge(-w+1)+' '+edge(w-1)+'" stroke="#f4eddb" stroke-width=".65"/>':
+        mark==='joint'?'<path d="M29 35l12-7M46 42l12-7M58 47l12-7" stroke="#92938c" stroke-width=".8"/>':
+        mark==='dirt'?'<path d="'+edge(-2)+' '+edge(2)+'" stroke="#b09168" stroke-width=".7" opacity=".8"/>':'');
+    };
+    let art='';
+    switch(id){
+      case 'dirt_road':art=road(6,'#c7a77e','dirt');break;
+      case 'street_alley':art=road(4,'#858a85','none');break;
+      case 'alley':art=road(5,'#bdbbb0','joint');break;
+      case 'narrow_asphalt':art=road(6,'#777c78','center');break;
+      case 'road':art=road(9);break;
+      case 'grid':art=road(9)+'<path d="M6 39 34 23 73 40M20 46 48 30M34 51 62 35" fill="none" stroke="#e4e7d1" stroke-width=".7" opacity=".8"/>';break;
+      case 'curve':art='<path d="M12 34 29 24Q40 18 51 25L68 34 56 42 44 35Q39 32 34 35L24 41Z" fill="#e0d5bf" stroke="#8b8c7c" stroke-width=".6"/><path d="M15 34 30 26Q40 20 50 27L64 34 56 39 45 32Q39 29 33 33L24 38Z" fill="#797d78"/><path d="M20 35 32 29Q40 24 48 30L60 36" stroke="#f3d68b" stroke-width="1" stroke-dasharray="3 2" fill="none"/>';break;
+      case 'highway':art=road(13,'#707773','dual');break;
+      case 'bridge':art='<path d="M25 36v-16l6 3v16zM53 49V33l6 3v16z" fill="#aba597" stroke="#88847b" stroke-width=".7"/><path d="M8 22 21 14 72 36 59 44 59 47 8 25Z" fill="#b5afa1" stroke="#817e75" stroke-width=".7"/><path d="M8 22 21 14 72 36 59 44Z" fill="#777d78" stroke="#e5dece" stroke-width="1.4"/><path d="M14 18 65 40" stroke="#f0d68d" stroke-width="1.2" stroke-dasharray="4 3"/>';break;
+      case 'tunnel':art='<path d="M9 34 37 18 72 36 44 52Z" fill="#737b76"/><path d="M18 34V24Q20 13 29 11L53 24V40L44 46 44 30Q41 23 35 24L29 27V40Z" fill="#acb78f" stroke="#788b70" stroke-width=".8"/><path d="M18 34V24Q20 15 29 15L44 24V46L38 43V29Q29 18 24 27V38Z" fill="#c2b6a1" stroke="#8d8477" stroke-width=".8"/><path d="M24 38V27Q29 18 38 29V43Z" fill="#424843"/><path d="M42 39 64 46" stroke="#f0d58b" stroke-width="1" stroke-dasharray="4 3"/>';break;
+      case 'metro_rail':case 'metro_station':art='<path d="M25 38V22l5 2v17zM56 50V34l5 2v17z" fill="#aaa89a" stroke="#84877f" stroke-width=".6"/><path d="M9 19 20 12 71 34 60 41 60 44 9 22Z" fill="#bab8ab" stroke="#898c83" stroke-width=".7"/><path d="M13 18 64 40M18 15 69 37" stroke="#596467" stroke-width="1.8"/><path d="M22 19l-6 4m15 0-6 4m15 0-6 4m15 0-6 4m15 0-6 4" stroke="#898479" stroke-width="1"/>'+(id==='metro_station'?'<path d="M23 16 35 9 63 21 51 28 51 39 23 27Z" fill="#c2c7b9" stroke="#7d8985" stroke-width=".8"/><path d="M23 16 35 9 63 21 51 28Z" fill="#8aa5a5" stroke="#6a8585"/><path d="M28 21 47 29" stroke="#d9eee8" stroke-width="3"/><path d="M51 28 63 21V32L51 39Z" fill="#9caea6" stroke="#778b84" stroke-width=".6"/>':'');break;
+      case 'decor':art='<path d="M40 43V15q0-5 9-5" fill="none" stroke="#687975" stroke-width="2.5"/><path d="M47 10h10" stroke="#e7d79e" stroke-width="4" stroke-linecap="round"/><path d="M24 42V24" stroke="#8d7256" stroke-width="2.8"/><path d="M12 24q-2-8 7-10 2-9 11-5 10 1 10 10 7 8-2 13-13 5-25-2z" fill="#789568" stroke="#607e57" stroke-width=".7"/><path d="M16 21q3-8 12-7" stroke="#a8bd86" stroke-width="4" stroke-linecap="round" fill="none"/>';break;
+      default:return '';
+    }
+    return '<svg class="road-art524" viewBox="0 0 80 56" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">'+ground+art+'</svg>';
+  }
+  function roadMenuBar524(grid,enabled){
+    let bar=document.getElementById('road-groups524');
+    if(!bar){
+      bar=document.createElement('div');bar.id='road-groups524';
+      bar.setAttribute('role','group');grid.before(bar);
+      const css=document.createElement('style');css.id='road-menu-style524';
+      css.textContent='#build-drawer #road-groups524{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex-shrink:0;padding:4px 0 0;touch-action:pan-x}#build-drawer #road-groups524[hidden]{display:none!important}#build-drawer #road-groups524 .road-group524{flex:1 0 auto;display:flex;align-items:center;justify-content:center;gap:4px;padding:3px 6px;min-height:34px;border:1px solid #a79b87!important;border-radius:6px!important;background:#f2e9d9!important;color:#514638!important;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:none!important}#build-drawer #road-groups524 .road-group524.active{background:#dce7cf!important;border-color:#7d9672!important;color:#384b32!important}#build-drawer #road-groups524 svg{width:32px;height:24px;flex-shrink:0}#build-drawer .drawer-card .d-icon-pill:has(.road-art524){width:66px!important;height:47px!important;background:transparent!important;border:0!important;box-shadow:none!important}#build-drawer .drawer-card .d-icon-pill svg.road-art524{width:66px!important;height:47px!important}';
+      document.head.appendChild(css);
+    }
+    bar.hidden=!enabled;
+    if(!enabled)return;
+    bar.replaceChildren();
+    for(const [key,vi,en,icon] of roadGroups524){
+      const b=document.createElement('button');b.type='button';b.className='road-group524'+(roadMenu524===key?' active':'');
+      b.setAttribute('aria-pressed',String(roadMenu524===key));b.innerHTML=roadArt524(icon)+'<span>'+(state.lang==='vi'?vi:en)+'</span>';
+      b.onclick=()=>{ensureAudio();playSfx('click');roadMenu524=key;roadSubFolder=key==='decor';menuScrollLeft=0;renderDrawer();grid.scrollLeft=0;};
+      bar.appendChild(b);
+    }
+  }
+  function roadSpecialCards524(grid){
+    const vi=state.lang==='vi';
+    function card(id,label,detail,action){
+      const b=document.createElement('button');b.type='button';b.className='drawer-card';b.innerHTML='<span class="d-icon-pill">'+roadArt524(id)+'</span><span class="d-name">'+label+'</span><span class="d-cost">'+detail+'</span>';
+      b.onclick=action;grid.appendChild(b);
+    }
+    if(roadMenu524==='advanced'){
+      // Existing functions own tool selection and initialization.
+      curveDrawer215(grid);lanes237.drawer(grid);
+      const cards=Array.from(grid.children);
+      for(const [i,icon,name,detail] of [[0,'curve',vi?'Đường cong tự do':'Freeform road',vi?'Nối đường · chỉnh R':'Connect · radius'],[1,'highway',vi?'Đường cao tốc':'Highway',vi?'Chọn số làn':'Choose lanes'],[2,'grid',vi?'Đường 2 chiều (ô lưới)':'Two-way (grid)','$15']]){
+        const b=cards[i];if(!b)continue;
+        const pill=b.querySelector('.d-icon-pill');if(pill)pill.innerHTML=roadArt524(icon);
+        const label=b.querySelector('.d-name');if(label)label.textContent=name;
+        const cost=b.querySelector('.d-cost');if(cost)cost.textContent=detail;
+      }
+    }else if(roadMenu524==='bridge'){
+      card('bridge',vi?'Cầu vượt':'Elevated road',vi?'Chọn cao độ T1–T3':'Choose level T1–T3',()=>{setTool('lane237');closeDrawer();});
+      card('tunnel',vi?'Đường hầm':'Tunnel',vi?'Chọn cao độ T-1':'Choose level T-1',()=>{setTool('lane237');closeDrawer();});
+    }
+  }
+
   let schoolSubFolder = false;
   let hospitalSubFolder = false;
   let policeSubFolder = false;
@@ -474,6 +562,7 @@
   };
 
   function pastelItemSvg(id) {
+    const art524=roadArt524(id);if(art524)return art524;
     if(id==='street_alley')return '<svg viewBox="0 0 32 32" width="28" height="28" fill="none"><path d="M5 27L27 5" stroke="#D4CBBE" stroke-width="10"/><path d="M5 27L27 5" stroke="#858C95" stroke-width="6"/></svg>';
     if(id===diagType204)return '<svg viewBox="0 0 32 32" width="28" height="28" fill="none"><path d="M4 28L28 4" stroke="#D4CBBE" stroke-width="12"/><path d="M4 28L28 4" stroke="#858C95" stroke-width="8"/><path d="M4 28L28 4" stroke="#F6DF9F" stroke-width="1" stroke-dasharray="3 3"/></svg>';
     if(cache192.has(id))return '';
@@ -536,6 +625,7 @@
 
     catsRow.innerHTML = '';
     grid.innerHTML = '';
+    roadMenuBar524(grid,false);
     if (backBtn) backBtn.style.display = 'none';
 
     if (state.undergroundView) {
@@ -593,7 +683,7 @@
     const catObj = CATEGORIES.find(c => c.id === drawerViewCat) || CATEGORIES[0];
     if(drawerViewCat==='terrain201'){terrainMenu201(grid);return;}
     const stCat = CAT_PASTEL_STYLE[catObj.id] || CAT_PASTEL_STYLE.roads;
-    if(catObj.id==='roads'&&!roadSubFolder){curveDrawer215(grid);lanes237.drawer(grid);}
+    if(catObj.id==='roads'){roadSubFolder=roadMenu524==='decor';roadMenuBar524(grid,true);roadSpecialCards524(grid);}
     const isRoadDecor = isStreetFixture;
     const isSchoolItem = (id) => (id === 'kindergarten' || id === 'primary_school' || id === 'secondary_school' || id === 'school' || id === 'university');
     const isHospitalItem = (id) => (id === 'health_station' || id === 'health_center' || id === 'hospital' || id === 'specialty_hospital' || id === 'central_hospital');
@@ -607,7 +697,7 @@
     const PARK_SUB_IDS = ['forest', 'park', 'plaza', 'fountain_park', 'playground'];
     const isSportsItem = (id) => SPORTS_FOOTBALL_IDS.includes(id) || SPORTS_BADMINTON_IDS.includes(id) || SPORTS_PICKLEBALL_IDS.includes(id);
 
-    if ((catObj.id === 'roads' && roadSubFolder) || (catObj.id === 'util' && waterSubFolder) || (catObj.id === 'service' && (schoolSubFolder || hospitalSubFolder || policeSubFolder || fireSubFolder || wasteSubFolder)) || (catObj.id === 'places' && pack196) || (catObj.id === 'special' && (sportsSubFolder || parkSubFolder))) {
+    if ((catObj.id === 'util' && waterSubFolder) || (catObj.id === 'service' && (schoolSubFolder || hospitalSubFolder || policeSubFolder || fireSubFolder || wasteSubFolder)) || (catObj.id === 'places' && pack196) || (catObj.id === 'special' && (sportsSubFolder || parkSubFolder))) {
       const backCard = document.createElement('button');
       backCard.className = 'drawer-card road-decor-back';
       const backLabel = (catObj.id === 'special' && (sportsSubFolder === 'root' || parkSubFolder))
@@ -637,7 +727,7 @@
     }
 
     const itemsToShow = (catObj.id === 'roads')
-      ? (roadSubFolder ? catObj.items.filter(isRoadDecor) : catObj.items.filter(id => !isRoadDecor(id)))
+      ? catObj.items.filter(id => roadGroup524(id,isRoadDecor(id))===roadMenu524)
       : (catObj.id === 'service')
         ? (schoolSubFolder
             ? catObj.items.filter(isSchoolItem)
@@ -688,6 +778,7 @@
         card.querySelector('.d-icon-pill').appendChild(thumb);
         card.setAttribute('aria-label',def.name+(isLandmarkItem(id)?' · ':' · Cấp 3 · ')+_sz.w+'×'+_sz.h+' · $'+def.cost);
       }
+      if(catObj.id==='roads'&&id==='road')card.querySelector('.d-name').textContent=state.lang==='vi'?'Đường 2 chiều (tự do)':'Two-way (freeform)';
       const infoBtn = card.querySelector('.d-info-btn');
       if (infoBtn) {
         infoBtn.addEventListener('click', (e) => {
@@ -743,17 +834,6 @@
       grid.appendChild(card);
     });
 
-    if (catObj.id === 'roads' && !roadSubFolder) {
-      const folderCard = document.createElement('button');
-      folderCard.className = 'drawer-card road-decor-card';
-      folderCard.innerHTML = `<span class="d-icon-pill">${HAND_SVGS.road_decor_folder}</span><span class="d-name">${state.lang === 'vi' ? 'Trang trí đường' : 'Street Decor'}</span><span class="d-cost">${state.lang === 'vi' ? '11 món' : '11 items'}</span>`;
-      folderCard.addEventListener('click', () => {
-        ensureAudio(); playSfx('click');
-        roadSubFolder = true;
-        renderDrawer();
-      });
-      grid.appendChild(folderCard);
-    }
     if (catObj.id === 'service' && !schoolSubFolder && !hospitalSubFolder && !policeSubFolder && !fireSubFolder && !wasteSubFolder) {
       const wasteFolderCard = document.createElement('button');
       wasteFolderCard.className = 'drawer-card road-decor-card';
