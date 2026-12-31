@@ -335,6 +335,9 @@
       if(activeDraft.shape&&!activeDraft.imported){
         paintTap355(ctx,false);paintAim359(ctx,activeDraft.shape.end,activeDraft.shape.end.tangent,selectedAim349(),activeDraft.shape.stroke);paintMeasure481(ctx,activeDraft.shape,1/state.cam.zoom);paintPadHandles476(ctx,1/state.cam.zoom);return;
       }
+      if(activeDraft.pairError516&&activeDraft.p2){
+        paintInvalidDrag531(ctx,1/state.cam.zoom);paintPadHandles476(ctx,1/state.cam.zoom);return;
+      }
       if(connectMode247){
         if(connectPreview247?.path277){ctx.save();ctx.globalAlpha=.65;ctx.strokeStyle='#79e69b';ctx.lineWidth=1/state.cam.zoom;ctx.stroke(connectPreview247.path277);ctx.restore();}
         paintPadHandles476(ctx,1/state.cam.zoom);

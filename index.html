@@ -12567,7 +12567,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     function clearHandles355(){
       clearChoice367();closeLens367(activeDraft.drag);
       dropLayer355();
-      Object.assign(activeDraft,{bo370:false,forceCircle370:false,radiusMatch365:false,p1:null,p2:null,straight:false,shape:null,drag:null,move:null,imported:null,rayHitTarget:null,rayMemo357:null,curveSide:0,p0DirSign:1,p2DirSign:1,preferCircle358:false,axisOverride358:false,circularSubSpan:null,perfectArc358:null,refChain:null,pairError516:''});
+      Object.assign(activeDraft,{bo370:false,forceCircle370:false,radiusMatch365:false,p1:null,p2:null,straight:false,shape:null,drag:null,move:null,imported:null,rayHitTarget:null,rayMemo357:null,curveSide:0,p0DirSign:1,p2DirSign:1,preferCircle358:false,axisOverride358:false,circularSubSpan:null,perfectArc358:null,refChain:null,pairError516:'',dragPreview531:null});
     }
     function ground355(world,h){
       const x=world.x/ISO_HW,y=(world.y+ROAD_Z+h*rise)/ISO_HH;
@@ -12984,7 +12984,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     function buildTap355(retry=0){
       const a=activeDraft,b=a.p2;
       if(a.imported){draft353=false;lastTurnDir305=preTurnDir305=null;clearAim349();}
-      a.shape=a.imported=null;a.circularSubSpan=null;a.pairError516='';
+      a.shape=a.imported=null;a.circularSubSpan=null;a.pairError516='';a.dragPreview531=null;
       if(!pen||!b||dist(pen.p,b.p)<.05)return;
       if(pen.single517&&pairMode370){buildSingle517(a,b);return;}
       if(transitionNeeded516()){buildTransition516(a,b);return;}
@@ -13496,10 +13496,20 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       for(const b of hud.querySelectorAll('[data-mode355]'))b.setAttribute('aria-pressed',String((b.dataset.mode355==='tap')===three));
       sync();layout252();if(three)exposeP1358();
     }
+    // P21: the last good trace is visual only, not a committable road.
+    function paintInvalidDrag531(ctx,u){
+      const g=activeDraft.dragPreview531;
+      if(activeDraft.shape||!g?.rows?.length)return;
+      ctx.save();ctx.strokeStyle='#ffb879';ctx.globalAlpha=.7;
+      ctx.lineWidth=2*u;ctx.setLineDash([5*u,4*u]);ctx.beginPath();
+      g.rows.forEach((q,i)=>{const p=project(q.p,q.h);if(i)ctx.lineTo(...p);else ctx.moveTo(...p);});
+      ctx.stroke();ctx.restore();
+    }
     function paintTap355(ctx,handles){
       const a=activeDraft,u=1/state.cam.zoom,g=a.shape;
       ctx.save();
       if(handles&&a.three)paintLocalGrid360(ctx,a.p2||pen);
+      if(!g)paintInvalidDrag531(ctx,u);
       if(g){if(handles&&a.three&&!streetMode411)paintCircular358(ctx,u);paintArc310(ctx,g,u,true);if(!streetMode411||a.bo370)paintDiameter371(ctx,g.stroke,true);}
       if(edgeEnabled354&&g?.edge354){ctx.strokeStyle='#22d3ee';ctx.lineWidth=1.5*u;ctx.stroke(g.edge354.path);}
       if(handles){
@@ -13531,12 +13541,12 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     function padHandles476(){
       const a=activeDraft;
       if(!pen||manualMerge301)return [pen,null,null];
+      if(a.p2)return [pen,a.p1||{p:mix(pen.p,a.p2.p,.5),h:(pen.h+a.p2.h)/2},a.p2];
       const g=a.shape||cleanGhost348;
       if(g?.stroke){
         const m=sourcePoint247(g.stroke,.5);
-        return [pen,a.p1||m,a.p2||g.end];
+        return [pen,a.p1||m,g.end];
       }
-      if(a.p2)return [pen,a.p1||{p:mix(pen.p,a.p2.p,.5),h:(pen.h+a.p2.h)/2},a.p2];
       // M502: a snapped or committed P0 is also an editable anchor.
       const run=unit(aimDirection349().map(v=>v*axisFlip316)),bounds=getActiveBounds();
       const scale=dist(project(pen.p,pen.h),project(add(pen.p,run,1),pen.h))*state.cam.zoom;
@@ -13804,23 +13814,21 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
     function dragPoint367(d,w){
       const a=activeDraft;
+      // P21: capture visible handles once; the solver cannot reposition them.
+      if(d.index===0&&d.fixedStart531)return;
+      if(d.preset531!==undefined&&d.preset531!==laneChoice370())return;
       if(!a.three&&!a.p2){
+        const pts=d.seed531||padHandles476();
         if(cleanGhost348?.stroke){
           const g=cleanGhost348;importTap358(g);a.straight=!g.stroke.arc242;
-        }else{
-          const pts=padHandles476();
-          if(pts[1]&&pts[2]){
-            a.p1={p:pts[1].p.slice(),h:pts[1].h};
-            a.p2={p:pts[2].p.slice(),h:pts[2].h};
-            a.height=a.p2.h;a.straight=true;
-          }
+        }else a.straight=true;
+        if(pts[1]&&pts[2]){
+          a.p1={...pts[1],p:pts[1].p.slice()};
+          a.p2={...pts[2],p:pts[2].p.slice()};
+          a.height=a.p2.h;
         }
       }
-      // Never detach a connected paired highway when a touch lands on P0.
-      if(d.index===0&&d.fixedStart531)return;
-      // Preserve the original bend across RAF updates; avoid accumulated solver drift.
-      if(!d.bendBasis531&&pen&&a.p2&&a.p1)d.bendBasis531=[pen.p.slice(),a.p2.p.slice(),a.p1.p.slice()];
-      const [old0,old2,old1]=d.bendBasis531||[pen?.p,a.p2?.p,a.p1?.p];
+      if(a.shape&&!a.pairError516)d.good531=a.shape;
       a.refChain=null;a.radiusMatch365=false;a.perfectArc358=null;
       ruler365=lock365=null;
       d.released366=true;
@@ -13842,17 +13850,21 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       }else{
         a.p2=q;a.height=q.h;
       }
-      if(d.index!==1&&old0&&old2&&old1&&a.p2&&dist(pen.p,a.p2.p)>.05){
-        a.p1={...a.p1,p:mapBend358(old0,old2,pen.p,a.p2.p,old1)};
+      const control=a.p1?{...a.p1,p:a.p1.p.slice()}:null;
+      if(d.index!==1&&control&&a.p2&&dist(pen.p,a.p2.p)>.05){
+        const side=side358(pen.p,a.p2.p,control.p);
+        if(side){a.straight=false;a.curveSide=side;}
       }
       buildTap355();
+      if(control)a.p1=control;
       // A full divided draft cannot be presented as a successful single strip.
       if(pairMode370&&!edgeEnabled354&&!streetMode411&&!pen?.single517){
         if(a.shape&&!pairGhost370(a.shape)){
           a.shape=null;a.circularSubSpan=null;a.pairError516='Cua quá gắt hoặc không khớp đường đôi · chỉnh P1/P2';
         }else if(!a.shape&&!a.pairError516)a.pairError516='Chưa tạo được mặt cắt đường đôi · chỉnh P1/P2';
       }
-      if(d.index===1&&!(streetMode411&&a.three&&a.straight))a.p1=q;
+      if(a.shape){d.good531=a.shape;a.dragPreview531=null;}
+      else if(a.pairError516)a.dragPreview531=d.good531||null;
       if(a.three)tapUI355();
       else{
         draft353=true;ghostMemo305=arcMemo281=null;previewUntil305=Infinity;
@@ -13920,6 +13932,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         try{canvas.setPointerCapture(e.pointerId);}catch{}
         const d=a.drag={id:e.pointerId,index,x,y,cx:x,cy:y,origin:project(q.p,q.h),h:q.h,zoom:state.cam.zoom,heading:pen.tangent?.slice(),
           freeH479:q.freeH479??q.h,indirect:!hits.length,dragDirty:false,nearbySegCache:makeDragCache364(),
+          preset531:laneChoice370(),seed531:points.map(pt=>pt?{...pt,p:pt.p.slice()}:null),
+          good531:a.shape||a.dragPreview531||null,
           fixedStart531:index===0&&!!(pairMode370&&pen?.pairTail404),
           pairHold531:pairMode370&&!edgeEnabled354&&!streetMode411&&
             (index===0&&q.pairTail404||index===2&&q.pairEnd514)?q:null};
@@ -19954,6 +19968,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(activeDraft.shape&&!activeDraft.imported){
         paintTap355(ctx,false);paintAim359(ctx,activeDraft.shape.end,activeDraft.shape.end.tangent,selectedAim349(),activeDraft.shape.stroke);paintMeasure481(ctx,activeDraft.shape,1/state.cam.zoom);paintPadHandles476(ctx,1/state.cam.zoom);return;
       }
+      if(activeDraft.pairError516&&activeDraft.p2){
+        paintInvalidDrag531(ctx,1/state.cam.zoom);paintPadHandles476(ctx,1/state.cam.zoom);return;
+      }
       if(connectMode247){
         if(connectPreview247?.path277){ctx.save();ctx.globalAlpha=.65;ctx.strokeStyle='#79e69b';ctx.lineWidth=1/state.cam.zoom;ctx.stroke(connectPreview247.path277);ctx.restore();}
         paintPadHandles476(ctx,1/state.cam.zoom);
@@ -20716,7 +20733,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       }
       if(elevation349?.pen===oldPen)elevation349=samePoint(oldPen,pen)?{...elevation349,pen}:null;
       if(padGrade483?.pen===oldPen)padGrade483=samePoint(oldPen,pen)?{...padGrade483,pen}:null;
-      a.shape=a.imported=null;a.pairError516='';a.rayMemo357=null;a.rayHitTarget=null;
+      a.shape=a.imported=null;a.pairError516='';a.dragPreview531=null;a.rayMemo357=null;a.rayHitTarget=null;
       arcMemo281=ghostMemo305=feedbackMemo311=rejectedArc310=matchTrim314=pendingMergeTarget=null;
       cleanGhost348=null;ordinaryPreview278=null;preview=null;
       if(pen&&a.p2){
@@ -20791,7 +20808,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(g?.autoTier491||activeDraft.p2?.autoTier491||g?.parallelTier506||pen?.parallelTier506||activeDraft.p2?.parallelTier506)status+=' · Tự khớp cao độ';
       if(steep&&!g?.edge354)status+=' · ⚠ Dốc';
       if(output.textContent!==status){output.textContent=status;output.title=status;}
-      output.style.color=incompatiblePair512()?'#ffb879':g?.feedback?.color||(preview?.error||steep?'#ffb879':'#8bffb0');
+      output.style.color=activeDraft.pairError516||incompatiblePair512()?'#ffb879':g?.feedback?.color||(preview?.error||steep?'#ffb879':'#8bffb0');
       refreshTrim314(g);refreshStep250();
       const setText=(sel,value)=>{const x=hud.querySelector(sel);if(x.textContent!==value)x.textContent=value;};
       const r=hud.querySelector('[data-round301]'),l=hud.querySelector('[data-length309]');
@@ -46198,7 +46215,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M531-P20 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M531-P21 TEST · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});

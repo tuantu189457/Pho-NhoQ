@@ -170,23 +170,21 @@
     }
     function dragPoint367(d,w){
       const a=activeDraft;
+      // P21: capture visible handles once; the solver cannot reposition them.
+      if(d.index===0&&d.fixedStart531)return;
+      if(d.preset531!==undefined&&d.preset531!==laneChoice370())return;
       if(!a.three&&!a.p2){
+        const pts=d.seed531||padHandles476();
         if(cleanGhost348?.stroke){
           const g=cleanGhost348;importTap358(g);a.straight=!g.stroke.arc242;
-        }else{
-          const pts=padHandles476();
-          if(pts[1]&&pts[2]){
-            a.p1={p:pts[1].p.slice(),h:pts[1].h};
-            a.p2={p:pts[2].p.slice(),h:pts[2].h};
-            a.height=a.p2.h;a.straight=true;
-          }
+        }else a.straight=true;
+        if(pts[1]&&pts[2]){
+          a.p1={...pts[1],p:pts[1].p.slice()};
+          a.p2={...pts[2],p:pts[2].p.slice()};
+          a.height=a.p2.h;
         }
       }
-      // Never detach a connected paired highway when a touch lands on P0.
-      if(d.index===0&&d.fixedStart531)return;
-      // Preserve the original bend across RAF updates; avoid accumulated solver drift.
-      if(!d.bendBasis531&&pen&&a.p2&&a.p1)d.bendBasis531=[pen.p.slice(),a.p2.p.slice(),a.p1.p.slice()];
-      const [old0,old2,old1]=d.bendBasis531||[pen?.p,a.p2?.p,a.p1?.p];
+      if(a.shape&&!a.pairError516)d.good531=a.shape;
       a.refChain=null;a.radiusMatch365=false;a.perfectArc358=null;
       ruler365=lock365=null;
       d.released366=true;
@@ -208,17 +206,21 @@
       }else{
         a.p2=q;a.height=q.h;
       }
-      if(d.index!==1&&old0&&old2&&old1&&a.p2&&dist(pen.p,a.p2.p)>.05){
-        a.p1={...a.p1,p:mapBend358(old0,old2,pen.p,a.p2.p,old1)};
+      const control=a.p1?{...a.p1,p:a.p1.p.slice()}:null;
+      if(d.index!==1&&control&&a.p2&&dist(pen.p,a.p2.p)>.05){
+        const side=side358(pen.p,a.p2.p,control.p);
+        if(side){a.straight=false;a.curveSide=side;}
       }
       buildTap355();
+      if(control)a.p1=control;
       // A full divided draft cannot be presented as a successful single strip.
       if(pairMode370&&!edgeEnabled354&&!streetMode411&&!pen?.single517){
         if(a.shape&&!pairGhost370(a.shape)){
           a.shape=null;a.circularSubSpan=null;a.pairError516='Cua quá gắt hoặc không khớp đường đôi · chỉnh P1/P2';
         }else if(!a.shape&&!a.pairError516)a.pairError516='Chưa tạo được mặt cắt đường đôi · chỉnh P1/P2';
       }
-      if(d.index===1&&!(streetMode411&&a.three&&a.straight))a.p1=q;
+      if(a.shape){d.good531=a.shape;a.dragPreview531=null;}
+      else if(a.pairError516)a.dragPreview531=d.good531||null;
       if(a.three)tapUI355();
       else{
         draft353=true;ghostMemo305=arcMemo281=null;previewUntil305=Infinity;
@@ -286,6 +288,8 @@
         try{canvas.setPointerCapture(e.pointerId);}catch{}
         const d=a.drag={id:e.pointerId,index,x,y,cx:x,cy:y,origin:project(q.p,q.h),h:q.h,zoom:state.cam.zoom,heading:pen.tangent?.slice(),
           freeH479:q.freeH479??q.h,indirect:!hits.length,dragDirty:false,nearbySegCache:makeDragCache364(),
+          preset531:laneChoice370(),seed531:points.map(pt=>pt?{...pt,p:pt.p.slice()}:null),
+          good531:a.shape||a.dragPreview531||null,
           fixedStart531:index===0&&!!(pairMode370&&pen?.pairTail404),
           pairHold531:pairMode370&&!edgeEnabled354&&!streetMode411&&
             (index===0&&q.pairTail404||index===2&&q.pairEnd514)?q:null};

@@ -592,7 +592,7 @@
     function clearHandles355(){
       clearChoice367();closeLens367(activeDraft.drag);
       dropLayer355();
-      Object.assign(activeDraft,{bo370:false,forceCircle370:false,radiusMatch365:false,p1:null,p2:null,straight:false,shape:null,drag:null,move:null,imported:null,rayHitTarget:null,rayMemo357:null,curveSide:0,p0DirSign:1,p2DirSign:1,preferCircle358:false,axisOverride358:false,circularSubSpan:null,perfectArc358:null,refChain:null,pairError516:''});
+      Object.assign(activeDraft,{bo370:false,forceCircle370:false,radiusMatch365:false,p1:null,p2:null,straight:false,shape:null,drag:null,move:null,imported:null,rayHitTarget:null,rayMemo357:null,curveSide:0,p0DirSign:1,p2DirSign:1,preferCircle358:false,axisOverride358:false,circularSubSpan:null,perfectArc358:null,refChain:null,pairError516:'',dragPreview531:null});
     }
     function ground355(world,h){
       const x=world.x/ISO_HW,y=(world.y+ROAD_Z+h*rise)/ISO_HH;
@@ -1009,7 +1009,7 @@
     function buildTap355(retry=0){
       const a=activeDraft,b=a.p2;
       if(a.imported){draft353=false;lastTurnDir305=preTurnDir305=null;clearAim349();}
-      a.shape=a.imported=null;a.circularSubSpan=null;a.pairError516='';
+      a.shape=a.imported=null;a.circularSubSpan=null;a.pairError516='';a.dragPreview531=null;
       if(!pen||!b||dist(pen.p,b.p)<.05)return;
       if(pen.single517&&pairMode370){buildSingle517(a,b);return;}
       if(transitionNeeded516()){buildTransition516(a,b);return;}
@@ -1521,10 +1521,20 @@
       for(const b of hud.querySelectorAll('[data-mode355]'))b.setAttribute('aria-pressed',String((b.dataset.mode355==='tap')===three));
       sync();layout252();if(three)exposeP1358();
     }
+    // P21: the last good trace is visual only, not a committable road.
+    function paintInvalidDrag531(ctx,u){
+      const g=activeDraft.dragPreview531;
+      if(activeDraft.shape||!g?.rows?.length)return;
+      ctx.save();ctx.strokeStyle='#ffb879';ctx.globalAlpha=.7;
+      ctx.lineWidth=2*u;ctx.setLineDash([5*u,4*u]);ctx.beginPath();
+      g.rows.forEach((q,i)=>{const p=project(q.p,q.h);if(i)ctx.lineTo(...p);else ctx.moveTo(...p);});
+      ctx.stroke();ctx.restore();
+    }
     function paintTap355(ctx,handles){
       const a=activeDraft,u=1/state.cam.zoom,g=a.shape;
       ctx.save();
       if(handles&&a.three)paintLocalGrid360(ctx,a.p2||pen);
+      if(!g)paintInvalidDrag531(ctx,u);
       if(g){if(handles&&a.three&&!streetMode411)paintCircular358(ctx,u);paintArc310(ctx,g,u,true);if(!streetMode411||a.bo370)paintDiameter371(ctx,g.stroke,true);}
       if(edgeEnabled354&&g?.edge354){ctx.strokeStyle='#22d3ee';ctx.lineWidth=1.5*u;ctx.stroke(g.edge354.path);}
       if(handles){
@@ -1556,12 +1566,12 @@
     function padHandles476(){
       const a=activeDraft;
       if(!pen||manualMerge301)return [pen,null,null];
+      if(a.p2)return [pen,a.p1||{p:mix(pen.p,a.p2.p,.5),h:(pen.h+a.p2.h)/2},a.p2];
       const g=a.shape||cleanGhost348;
       if(g?.stroke){
         const m=sourcePoint247(g.stroke,.5);
-        return [pen,a.p1||m,a.p2||g.end];
+        return [pen,a.p1||m,g.end];
       }
-      if(a.p2)return [pen,a.p1||{p:mix(pen.p,a.p2.p,.5),h:(pen.h+a.p2.h)/2},a.p2];
       // M502: a snapped or committed P0 is also an editable anchor.
       const run=unit(aimDirection349().map(v=>v*axisFlip316)),bounds=getActiveBounds();
       const scale=dist(project(pen.p,pen.h),project(add(pen.p,run,1),pen.h))*state.cam.zoom;

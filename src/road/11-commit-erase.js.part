@@ -70,7 +70,7 @@
       }
       if(elevation349?.pen===oldPen)elevation349=samePoint(oldPen,pen)?{...elevation349,pen}:null;
       if(padGrade483?.pen===oldPen)padGrade483=samePoint(oldPen,pen)?{...padGrade483,pen}:null;
-      a.shape=a.imported=null;a.pairError516='';a.rayMemo357=null;a.rayHitTarget=null;
+      a.shape=a.imported=null;a.pairError516='';a.dragPreview531=null;a.rayMemo357=null;a.rayHitTarget=null;
       arcMemo281=ghostMemo305=feedbackMemo311=rejectedArc310=matchTrim314=pendingMergeTarget=null;
       cleanGhost348=null;ordinaryPreview278=null;preview=null;
       if(pen&&a.p2){
@@ -145,7 +145,7 @@
       if(g?.autoTier491||activeDraft.p2?.autoTier491||g?.parallelTier506||pen?.parallelTier506||activeDraft.p2?.parallelTier506)status+=' · Tự khớp cao độ';
       if(steep&&!g?.edge354)status+=' · ⚠ Dốc';
       if(output.textContent!==status){output.textContent=status;output.title=status;}
-      output.style.color=incompatiblePair512()?'#ffb879':g?.feedback?.color||(preview?.error||steep?'#ffb879':'#8bffb0');
+      output.style.color=activeDraft.pairError516||incompatiblePair512()?'#ffb879':g?.feedback?.color||(preview?.error||steep?'#ffb879':'#8bffb0');
       refreshTrim314(g);refreshStep250();
       const setText=(sel,value)=>{const x=hud.querySelector(sel);if(x.textContent!==value)x.textContent=value;};
       const r=hud.querySelector('[data-round301]'),l=hud.querySelector('[data-length309]');
