@@ -10568,9 +10568,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
     const fmt=formatTier;
     function heightPath333(h0,h1){
-      h0=quant248(h0);h1=quant248(h1);
       if(!Number.isFinite(h0)||!Number.isFinite(h1))return '—';
-      return Math.abs(h1-h0)<.005?fmt(h0):fmt(h0)+' → '+fmt(h1);
+      const exact=h=>Math.abs(h-quant248(h))<.0001?fmt(h):'T'+h.toFixed(2);
+      return Math.abs(h1-h0)<.005?exact(h0):exact(h0)+' → '+exact(h1);
     }
     const mergeText341=d=>'Khớp nhập làn · Δh '+delta355(d);
     const tierColors279=['#94A3B8','#22C55E','#FACC15','#F97316','#F43F72','#C026D3','#9333EA'];
@@ -13227,6 +13227,12 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(d.index===1)return ground355(w,d.h);
       const base=d.freeH479??d.h;
       if(d.index===0){const q=magnetStart508(w,base);if(q)return q;}
+      // M512: a free paired D-Pad handle must not inherit the deck it crosses.
+      // An explicit height command remains authoritative until the anchor changes.
+      if(pairMode370&&!activeDraft.three&&!edgeEnabled354&&d.index===2&&pendingSlope==='flat'&&pen){
+        const h=elevation349?.pen===pen?elevation349.h:pen.h;
+        return {...ground355(w,h),freeH479:h,gradeFree483:true};
+      }
       if(heightSnap501())return endpoint501(d.index,w,base,d);
       const hit=deckHeight479(d,w);
       const h=hit?hit.h:base;
@@ -15464,8 +15470,11 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       edit=selected=null;menu.hidden=true;clearPicker252();
       toast('Đã mở 2+2 → 4+4 → 2+2 · giữ cao độ');
     }
+    // M512: never mistake one carriageway of a different-width road for a full cross-section.
+    function incompatiblePair512(){return !!(pairMode370&&pen?.s&&pairEndCount509(pen)!==pairMode370);}
     function acceptPair370(s){
       if(!s||count(s)!==pairMode370)return;
+      if(incompatiblePair512())return toast('Khác số làn · dùng Mở 4+4 trên đoạn 2+2 hoặc chọn cùng số làn');
       const mate=pairMate370(s);if(!mate)return toast('R quá nhỏ cho đường đôi · Tăng R');
       if(pen?.pairTail404&&pen.tangent){
         if(dot(unit(sourcePoint247(s,0).tangent),unit(pen.tangent))<.99999999)return toast('Đầu nối đôi phải cùng hướng · chỉnh P1/P2');
@@ -18578,7 +18587,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const chip=hud.querySelector('[data-apply349]'),hit=selectedAim349();
       chip.hidden=!hit;
       if(!hit)return;
-      const text='Đặt = '+fmt(hit.h);
+      const text='Ngắm '+fmt(hit.h);
+      chip.title='Cao độ tuyến được tia ngắm phát hiện; chạm để áp dụng';
       if(chip.textContent!==text){
         chip.textContent=text;
         chip.style.color=chip.style.borderColor=getTierColor(hit.h);
@@ -19377,11 +19387,12 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const steep=!!pen&&(measured?grade246(measured)>GRADE_WARN246+1e-9:Math.abs(dh)*TIER_TO_TILE246/nominalLen>GRADE_WARN246+1e-9);
       let status=pen?heightPath333(pen.h,pen.h+dh):'Chạm điểm đầu';
       if(g?.edge354)status=fmt(pen.h)+' · '+g.feedback.text;else if(g?.feedback)status+=' · '+g.feedback.text;else if(preview?.error)status+=' · '+preview.error;
+      if(incompatiblePair512())status+=' · Khác số làn · cần chuyển tiếp';
       if(connectMode247)status=manualMerge301?'Chạm tuyến nhập làn':connectA247?fmt(connectA247.h)+' · Chạm đường B':'Chạm đường A';
       if(g?.autoTier491||activeDraft.p2?.autoTier491||g?.parallelTier506||pen?.parallelTier506||activeDraft.p2?.parallelTier506)status+=' · Tự khớp cao độ';
       if(steep&&!g?.edge354)status+=' · ⚠ Dốc';
       if(output.textContent!==status){output.textContent=status;output.title=status;}
-      output.style.color=g?.feedback?.color||(preview?.error||steep?'#ffb879':'#8bffb0');
+      output.style.color=incompatiblePair512()?'#ffb879':g?.feedback?.color||(preview?.error||steep?'#ffb879':'#8bffb0');
       refreshTrim314(g);refreshStep250();
       const setText=(sel,value)=>{const x=hud.querySelector(sel);if(x.textContent!==value)x.textContent=value;};
       const r=hud.querySelector('[data-round301]'),l=hud.querySelector('[data-length309]');
@@ -19639,7 +19650,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         // V483: first grade click follows the current span; further clicks adjust the grade anchor.
         const targetHeight483=stroke=>{
           const h=stroke.h1,L=spanLength246(stroke),sign=slope246(mode);
-          if(!sign){padGrade483=null;return h;}
+          if(!sign){padGrade483=null;return pairMode370&&!a.three&&pendingSlope==='flat'?stroke.h0:h;}
           const continuing=padGrade483?.pen===pen&&padGrade483.mode===mode;
           const nominal=padSlopeHeight483(stroke.h0,L,mode);
           const target=quant248(continuing?h+sign*.25:mode==='up'?Math.max(h+.25,nominal):Math.min(h-.25,nominal));
@@ -44304,7 +44315,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M511 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M512 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
