@@ -1647,7 +1647,9 @@
       g.beginPath();g.moveTo(c-10,c);g.lineTo(c+10,c);g.moveTo(c,c-10);g.lineTo(c,c+10);
       g.strokeStyle='#122233';g.lineWidth=2.5;g.stroke();g.strokeStyle='white';g.lineWidth=1;g.stroke();
       g.restore();g.beginPath();g.arc(c,c,c-1,0,Math.PI*2);g.strokeStyle='#89fff1';g.lineWidth=1.5;g.stroke();
-      const label=rayTier357(q.h)+' · '+(q.s||q.edge354?'Khớp':'Tự do');
+      const paired=!!(q.pairTail404&&q.mateHead514||q.pairEnd514?.other);
+      const label=rayTier357(q.h)+' · '+(paired?'Khóa đôi':q.single517||q.pairEnd514?.single517?'Khóa 1 nửa':
+        q.edge354?'Khớp mép':q.s?'Khớp cao độ':'Tự do');
       g.font='600 10px system-ui';g.textAlign='center';
       const tw=g.measureText(label).width+10;
       g.fillStyle='#102235dc';g.beginPath();g.roundRect(c-tw/2,113,tw,13,5);g.fill();

@@ -5,7 +5,7 @@
       if(syncPending348||sliderDirty311)serviceSlider311();
       const a=activeDraft,g=a.shape||cleanGhost348,old=g?.stroke,oldPen=pen;
       if(old?.arc242?.accel299)return toast('Đoạn nhập làn đang khóa mặt cắt · chọn đoạn mới');
-      if(pen&&g?.stroke&&!a.p2)importTap358(g);
+      if(pen&&g?.stroke&&!a.p2){importTap358(g);a.straight=!g.stroke.arc242;}
       const prevEnd=a.p2,old0=pen?.p?.slice(),old2=prevEnd?.p?.slice(),old1=a.p1?.p?.slice();
       const oldRepair=!!pen?.single517;
       const strip=q=>{
@@ -13,22 +13,36 @@
         const next={...q};delete next.single517;delete next.pairTail404;delete next.mateHead514;delete next.pairEnd514;
         return next;
       };
-      const atHead=q=>q?.s&&state.lanes237.includes(q.s)&&
-        Math.min(dist(q.p,q.s.from),dist(q.p,q.s.to))<.025;
+      // Deck picks can land inside an open end instead of its exact saved node.
+      // Reacquire only a real open head of the same source and tier.
+      const openHead=q=>{
+        if(!q?.s||!state.lanes237.includes(q.s))return null;
+        const f=project(q.p,q.h);
+        return heads276().filter(h=>h.s===q.s&&Math.abs(h.h-q.h)<.025&&
+          dist(h.p,q.p)<=.35&&dist(project(h.p,h.h),f)*state.cam.zoom<=28)
+          .sort((x,y)=>dist(x.p,q.p)-dist(y.p,q.p))[0]||null;
+      };
+      const atHead=q=>!!openHead(q);
       const samePoint=(q,b)=>!!q&&!!b&&dist(q.p,b.p)<1e-7&&Math.abs(q.h-b.h)<1e-7;
       selectLane370(choice);
       pen=strip(pen);a.p2=strip(a.p2);
       if(pairMode370&&!edgeEnabled354&&atHead(pen)){
-        const f=project(pen.p,pen.h),q=pairTail404(f,.15,pen.s);
-        if(q&&Math.abs(q.h-pen.h)<.001)pen={...pen,...q,p:q.p.slice(),tangent:unit(q.tangent),source251:laneKey250(q.s)};
+        const head=openHead(pen),f=project(head.p,head.h),q=pairTail404(f,2,pen.s);
+        if(q&&Math.abs(q.h-pen.h)<.025)pen={...pen,...q,p:q.p.slice(),tangent:unit(q.tangent),source251:laneKey250(q.s)};
         else if(oldRepair&&atHead(a.p2)){
           const solo=singleHead517(f,.15);
           if(solo?.s===pen.s&&Math.abs(solo.h-pen.h)<.001)pen={...pen,...solo,p:solo.p.slice(),source251:laneKey250(solo.s)};
         }
       }
       if(pairMode370&&!edgeEnabled354&&pen&&atHead(a.p2)){
-        const f=project(a.p2.p,a.p2.h),q=magnetEnd514({x:f[0],y:f[1]},a.p2.freeH479??a.p2.h);
-        if(q&&(q.s===a.p2.s||q.pairEnd514?.other===a.p2.s)&&Math.abs(q.h-a.p2.h)<.001)a.p2={...a.p2,...q,p:q.p.slice()};
+        const head=openHead(a.p2),f=project(head.p,head.h),base=a.p2.freeH479??a.p2.h;
+        const tail=!pen.single517&&pairTail404(f,2,a.p2.s,null,(t,m)=>
+          t.s!==pen.s&&m.s!==pen.s&&t.s!==pen.mateHead514?.s&&m.s!==pen.mateHead514?.s&&dist(m.p,pen.p)>.05);
+        const m=tail?.mateHead514;
+        const q=m?{...m,p:m.p.slice(),tangent:unit(m.tangent).map(v=>-v),
+          pairEnd514:{other:tail.s,p:tail.p.slice(),h:tail.h},freeH479:base,gradeFree483:false}:
+          pen.single517?magnetEnd514({x:f[0],y:f[1]},base):null;
+        if(q&&(q.s===a.p2.s||q.pairEnd514?.other===a.p2.s)&&Math.abs(q.h-a.p2.h)<.025)a.p2={...a.p2,...q,p:q.p.slice()};
       }
       if(edgeEnabled354){
         if(pen?.edge354)pen=edgePoint356(pen.edge354);
@@ -50,10 +64,14 @@
       arcMemo281=ghostMemo305=feedbackMemo311=rejectedArc310=matchTrim314=pendingMergeTarget=null;
       cleanGhost348=null;ordinaryPreview278=null;preview=null;
       if(pen&&a.p2){
+        const missingPair=pairMode370&&!edgeEnabled354&&
+          (atHead(pen)&&!pen.pairTail404&&pairEndCount509(pen)!==pairMode370||
+           atHead(a.p2)&&!a.p2.pairEnd514&&pairEndCount509(a.p2)!==pairMode370);
         const rebuild=!old||edgeEnabled354||pen.pairTail404||a.p2.pairEnd514||
           old.widen509||old.rawMerge344||old.edgeFrom283||old.edgeTo283||
           !samePoint(oldPen,pen)||!samePoint(prevEnd,a.p2);
-        if(rebuild)buildTap355();
+        if(missingPair)a.pairError516='Chưa khóa đủ hai nửa đường · kéo lại đầu nối';
+        else if(rebuild)buildTap355();
         else {
           const stroke={...old,laneCount,oneWay:true,roadClass:'highway'};
           if(stroke.arc242&&!validArc(stroke))a.pairError516='Bán kính quá nhỏ cho số làn đã chọn · tăng R';
