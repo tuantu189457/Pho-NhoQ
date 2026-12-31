@@ -381,7 +381,7 @@
 
     // --- RESIDENTIAL (Tiered) ---
     shack: { id: 'shack', name: 'Cottage', cost: 45, maint: 1, unlockPop: 0, power: -1, water: -1, popCap: 3, jobs: 0, income: 5, happy: 0, poll: 0, radius: 0, cat: 'res', desc: 'Tiny low-density starter cottage.' },
-    house: { id: 'house', name: 'Nhà ống', cost: 80, maint: 2, unlockPop: 0, power: -2, water: -2, popCap: 6, jobs: 0, income: 9, happy: 0, poll: 0, radius: 0, cat: 'res', desc: 'Cozy sketched home for 6 citizens.' },
+    house: { id: 'house', name: 'Nhà ống', cost: 80, maint: 2, unlockPop: 0, power: -2, water: -2, popCap: 6, jobs: 0, income: 9, happy: 0, poll: 0, radius: 0, cat: 'res', desc: 'Nhà ống phố Việt: mẫu cũ + 20 mẫu phố cũ, 1×1–2×2, có nhà chữ L. Xúc xắc đổi mẫu.' },
     tile_house: { id: 'tile_house', name: 'Nhà ngói', cost: 70, maint: 2, unlockPop: 0, power: -2, water: -2, popCap: 5, jobs: 0, income: 8, happy: 1, poll: 0, radius: 0, cat: 'res', desc: '15 mẫu nhà mái ngói 1–2 tầng, kích thước 1×1 hoặc 2×1; có cả cụm nhà lệch tầng. Bấm xúc xắc đổi mẫu.' },
     student_motel: { id: 'student_motel', name: 'Dãy phòng trọ sinh viên', cost: 100, maint: 2, unlockPop: 0, power: -2, water: -3, popCap: 12, jobs: 0, income: 14, happy: 0, poll: 0, radius: 0, cat: 'res', desc: 'Dãy phòng trọ 2×1 có hiên tôn, cửa kéo, dây phơi và chỗ để xe, chứa 12 cư dân.' },
     chung_cu: { id: 'chung_cu', name: 'Chung cư', cost: 350, maint: 8, unlockPop: 0, power: -6, water: -6, popCap: 46, jobs: 0, income: 52, happy: 1, poll: 0, radius: 0, cat: 'res', desc: 'Tòa chung cư hiện đại 7–8 tầng (2×2) có sảnh đón, ban công và sân thượng, chứa 46 cư dân.' },

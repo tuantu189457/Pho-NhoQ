@@ -1086,6 +1086,8 @@
     // 2.5D 3-sided isometric volume buildings by type
     if (t === 'shack') {
       drawResShack(ctx, cx, cy, seed, isNight, state.colorMode ? '#5A4A3F' : '#161614');
+    } else if (t === 'house' && tube526Model(cell.variant)) {
+      drawTube526(ctx,tx,ty,cell,cell.w&&cell.h?{w:cell.w,h:cell.h}:getBuildingFootprint(t,cell.variant,cell.rot||0),isNight);
     } else if (t === 'house') {
       // CẶP NHÀ ỐNG VIỆT NAM (giữ form 2 căn sát vách 1-5 tầng, nét vẽ tay ấm #5A4A3F, 14 màu tươi dịu & nóc đa dạng)
       const pen = state.colorMode ? '#5A4A3F' : '#161614';

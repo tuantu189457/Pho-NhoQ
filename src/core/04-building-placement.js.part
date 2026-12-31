@@ -1128,7 +1128,127 @@
         drawPottedPlant(ctx, pp[0] + sgn * 1.1, pp[1] + 0.3, seed + 30);
       }
   }
+  // M526: projected old Hanoi facades; no roof huts or vegetation.
+  function drawTube526(g,tx,ty,b,sz,night){
+    const m=tube526Model(b.variant);if(!m)return;
+    const [w,h,floors,roof,door,facade,balcony,palId,depth,notch]=m;
+    const pals=[['#dfbd70','#b49a63','#d7c9a7'],['#e4dcc6','#b3ab97','#c4bdac'],['#8cae98','#718d80','#a5b3a5'],['#d5ad88','#aa8d72','#c0af97'],['#dba08c','#b27e6c','#c8b4a0'],['#ddd0a4','#b7a77d','#c6bda6'],['#becdd0','#93a5a9','#b2bdbb'],['#e7e1d2','#b9b3a4','#c9c3b4'],['#d0bc8d','#a89871','#bdb39c'],['#9eb8ad','#7c968d','#aab6aa']];
+    const [front,side,top]=pals[palId],pen=state.colorMode?'#5a4a3f':'#393934';
+    const color=c=>state.colorMode?c:('#'+(parseInt(c.slice(1,3),16)*.299+parseInt(c.slice(3,5),16)*.587+parseInt(c.slice(5,7),16)*.114|0).toString(16).padStart(2,'0').repeat(3));
+    const seed=(b.seed>>>0)+b.variant*257,hash=k=>((Math.imul(seed+37+k*101,2654435761)>>>0)%997)/997;
+    const plan=buildingPlan(tx,ty,sz.w,sz.h,{angle:Number(b.pose?.angle)||0,dx:0,dy:0},normalizeRot(b.rot||0),'house');
+    const P=(u,v,z=0)=>{const p=gridToIso(...plan.point(u,v));return [p.x,p.y-z];};
+    const poly=(p,c,stroke=pen,lw=.72)=>{g.beginPath();p.forEach((a,i)=>i?g.lineTo(...a):g.moveTo(...a));g.closePath();g.fillStyle=color(c);g.fill();if(stroke){g.strokeStyle=color(stroke);g.lineWidth=lw;g.stroke();}};
+    const line=(p,c=pen,lw=.65)=>{g.beginPath();p.forEach((a,i)=>i?g.lineTo(...a):g.moveTo(...a));g.strokeStyle=color(c);g.lineWidth=lw;g.stroke();};
+    const rear=1-2*depth, width=notch?1:(.84+(b.variant%4)*.045),a=-width,bb=width,H=floors*10.6+2.6;
+    // A single L-shaped mass, not a second house on the roof.
+    const ring=notch===1?[[a,rear],[.03,rear],[.03,-.04],[bb,-.04],[bb,1],[a,1]]:
+      notch===2?[[a,-.04],[-.03,-.04],[-.03,rear],[bb,rear],[bb,1],[a,1]]:[[a,rear],[bb,rear],[bb,1],[a,1]];
+    const glass=night?(tyMode110?'#85252f':'#eacb86'):'#526960',trim='#d4cab0',dark='#706653';
+    g.save();g.lineJoin='round';g.lineCap='round';
+    let faces=ring.map((p,i)=>{const q=ring[(i+1)%ring.length],du=q[0]-p[0],dv=q[1]-p[1],len=Math.hypot(du,dv),nx=dv/len,ny=-du/len,mid=[(p[0]+q[0])/2,(p[1]+q[1])/2];return {p,q,nx,ny,mid,vis:P(mid[0]+nx*.05,mid[1]+ny*.05)[1]>P(...mid)[1]+.00001};}).filter(f=>f.vis).sort((a,b)=>P(...a.mid)[1]-P(...b.mid)[1]);
+    for(const f of faces){
+      const {p,q,nx,ny}=f,frontFace=ny>.9&&p[1]>.9;
+      // Orient local face left to right on screen, independently of compass rotation.
+      const swap=P(...p)[0]>P(...q)[0],l=swap?q:p,r=swap?p:q;
+      const F=(u,z,d=0)=>P(l[0]+(r[0]-l[0])*u+nx*d,l[1]+(r[1]-l[1])*u+ny*d,z);
+      const span=Math.hypot(P(...l)[0]-P(...r)[0],P(...l)[1]-P(...r)[1]);
+      const rect=(u0,u1,z0,z1,col,d=0,st=pen,lw=.65)=>poly([F(u0,z0,d),F(u1,z0,d),F(u1,z1,d),F(u0,z1,d)],col,st,lw);
+      rect(0,1,0,H,frontFace?front:side);
+      if(constructionStructureOnly)continue;
+      // A deep recess: reveal four jambs, then the glass/door behind the plaster.
+      function recess(x0,x1,z0,z1,kind,doorway=false){
+        const pad=Math.min(.065,(x1-x0)*.14),iz=doorway?z0:z0+.75,zt=z1-.85;
+        rect(x0,x1,z0,z1,dark);
+        poly([F(x0,z0),F(x0,z1),F(x0+pad,zt,-.045),F(x0+pad,iz,-.045)],'#9d9279');
+        poly([F(x0,z1),F(x1,z1),F(x1-pad,zt,-.045),F(x0+pad,zt,-.045)],'#665d4b');
+        poly([F(x1,z1),F(x1,z0),F(x1-pad,iz,-.045),F(x1-pad,zt,-.045)],'#b9ac90');
+        const u=x0+pad,v=x1-pad,mid=(u+v)/2;
+        const material=doorway?['#8c918a','#795c43','#68766e','#3e4940','#9b8566','#607a76','#777b70','#775b4a'][kind]:glass;
+        rect(u,v,iz,zt,material,-.045,pen,.5);
+        const L=(x,y,X,Y,c=pen,lw=.55)=>line([F(x,y,-.043),F(X,Y,-.043)],c,lw);
+        if(doorway&&kind===0){for(let k=iz+.7;k<zt;k+=.72)L(u,k,v,k,'#646d63');}
+        else if(doorway&&kind===2){for(let k=0;k<5;k++){let a=u+(v-u)*k/5,b=a+(v-u)/5;L(a,iz,b,(iz+zt)/2,'#c1c2b2');L(b,(iz+zt)/2,a,zt,'#c1c2b2');}}
+        else if(doorway&&kind===3){rect(u,mid,iz+.3,iz+2.3,'#9e805d',-.043);rect(mid+.02,v,iz,zt,'#51685a',-.043);}
+        else if(doorway&&(kind===1||kind===7)){L(mid,iz,mid,zt,'#4e4032',1);rect(u+.01,mid-.02,iz+1.2,zt-1,'#9b7f5d',-.043);rect(mid+.02,v-.01,iz+1.2,zt-1,'#9b7f5d',-.043);}
+        else if(doorway&&kind===4){for(let k=1;k<4;k++)L(u+(v-u)*k/4,iz,u+(v-u)*k/4,zt,'#c5b69a');}
+        else if(doorway&&kind===6){L(u,iz+2,v,iz+2,'#bcbca9');for(let k=1;k<6;k++)L(u+(v-u)*k/6,iz,u+(v-u)*k/6,zt,'#b9bdad');}
+        else if(!doorway&&kind===0){for(let k=1;k<5;k++)L(u+(v-u)*k/5,iz,u+(v-u)*k/5,zt,'#afba9e');}
+        else if(!doorway&&kind===4){L(mid,iz,mid,zt,trim);for(let k=iz+1;k<zt;k+=1.2)L(u,k,v,k,'#82937c');}
+        else {L(mid,iz,mid,zt,trim,.85);L(u,(iz+zt)/2,v,(iz+zt)/2,trim);if(kind===2||kind===5){L(u+(v-u)/4,iz,u+(v-u)/4,zt,'#b4bba7');L(v-(v-u)/4,iz,v-(v-u)/4,zt,'#b4bba7');}}
+        if(!doorway)poly([F(x0-.02,z0),F(x1+.02,z0),F(x1+.02,z0,.05),F(x0-.02,z0,.05)],trim);
+      }
+      function deck(x0,x1,z,kind){
+        const d=.13,t=z+2.9;
+        poly([F(x0,z),F(x1,z),F(x1,z,d),F(x0,z,d)],'#b8b09c');
+        poly([F(x0,z,d),F(x1,z,d),F(x1,z-.7,d),F(x0,z-.7,d)],'#948b77');
+        for(const x of [x0,x1])poly([F(x,z),F(x,z,d),F(x,z-.7,d),F(x,z-.7)],'#aaa18e');
+        if(kind===2){
+          rect(x0,x1,z,t,'#c4b9a0',d);
+          for(const x of [x0,x1])poly([F(x,z),F(x,z,d),F(x,t,d),F(x,t)],'#a69c85');
+          for(let j=1;j<7;j++){let x=x0+(x1-x0)*j/7;line([F(x,z+.4,d+.001),F(x,t-.4,d+.001)],'#8b816d',.9);}
+        }else{
+          const metal=kind===3?'#536e5d':'#5d6656',upper=kind===3?t+4:t;
+          for(const x of [x0,x1]){line([F(x,upper),F(x,upper,d),F(x,z,d)],metal,.85);line([F(x,z),F(x,z,d)],metal);}
+          line([F(x0,upper,d),F(x1,upper,d)],metal,1);line([F(x0,t,d),F(x1,t,d)],metal);
+          for(let j=0;j<=8;j++){const x=x0+(x1-x0)*j/8;line([F(x,z,d),F(x,upper,d)],metal,.65);}
+          for(const x of [x0,x1])line([F(x,z,d/2),F(x,upper,d/2)],metal,.6);
+          if(kind===3){poly([F(x0,upper),F(x1,upper),F(x1,upper,d),F(x0,upper,d)],'#84928a');line([F(x0,upper-2,d),F(x1,upper-2,d)],metal);}
+        }
+      }
+      if(frontFace){
+        const cols=span>46?2:1;
+        recess(.09,door===3?.72:.91,.15,8.3,door,true);
+        if(door===3){recess(.74,.91,.15,8.3,5,true);rect(.08,.92,8.7,10.1,'#a76e53');}
+        if(door!==1&&door!==7&&b.variant%4!==1){
+          const z=9.2,awning=door===3?'#b5765d':door%2?'#92988a':'#a4967a';
+          poly([F(.04,z+1),F(.96,z+1),F(.96,z-.65,.16),F(.04,z-.65,.16)],awning);
+          poly([F(.04,z-.65,.16),F(.96,z-.65,.16),F(.96,z-1.05,.16),F(.04,z-1.05,.16)],'#887e6d');
+          for(let j=1;j<8;j++){const x=.04+.92*j/8;line([F(x,z+1),F(x,z-.65,.16)],'#ddd0b5',door===3?1.2:.45);}
+        }
+        for(let fl=1;fl<floors;fl++){
+          const z=fl*10.6+1.3,k=(facade+fl+(fl%2===0?b.variant:0))%6;
+          line([F(.03,z-.9),F(.97,z-.9)],'#a69b80',.65);
+          const x0=cols===2?.07:.13,x1=cols===2?.46:.87;
+          recess(x0,x1,z+1,z+8,k);
+          if(cols===2)recess(.54,.93,z+1.35,z+7.7,(k+2)%6);
+          if(balcony&&((fl+b.variant)%3!==0||fl===1))deck(.06,.94,z,balcony===3&&fl!==1?1:balcony);
+          else if((fl+b.variant)%2===0){rect(.78,.96,z+.3,z+2.6,'#b9bdb0',.015);line([F(.82,z+1.45,.02),F(.92,z+1.45,.02)],'#80897e',.8);}
+        }
+      }else{
+        const count=Math.max(1,Math.min(3,Math.floor(span/14)));
+        for(let fl=1;fl<floors;fl++)for(let j=0;j<count;j++){
+          if(hash(23+fl*7+j)>.36){const x=(j+.5)/count,half=Math.min(.11,.26/count),z=fl*10.6+2;recess(x-half,x+half,z,z+4.6,(facade+j+fl)%6);}
+        }
+        if(span>15){line([F(.92,H-1,.007),F(.92,1,.007)],'#a49b86',.9);recess(.17,.35,.2,6.5,1,true);}
+      }
+      // Small seeded plaster repairs and rain streaks, not random per frame.
+      for(let k=0;k<5;k++){const x=.06+hash(k+45)*.88,z=H-1-hash(k+68)*(H-6),ww=.012+hash(k+88)*.018;
+        poly([F(x,z,.004),F(x+ww,z,.004),F(x+ww*.6,z-1.1-hash(k+90)*2,.004),F(x,z-.8,.004)],frontFace?'#b0a07d':'#9c947d',null);}
+    }
+    // Roof closes the actual building footprint. No fake tum or floating annex.
+    if(roof===0||notch){
+      poly(ring.map(([u,v])=>P(u,v,H)),top);
+      for(let i=0;i<ring.length;i++){
+        const p=ring[i],q=ring[(i+1)%ring.length];const nx=q[1]-p[1],ny=p[0]-q[0],mid=[(p[0]+q[0])/2,(p[1]+q[1])/2];
+        const vis=P(mid[0]+nx*.05,mid[1]+ny*.05)[1]>P(...mid)[1];
+        if(!vis)poly([P(...p,H),P(...q,H),P(...q,H+1.4),P(...p,H+1.4)],side);
+      }
+      for(let i=0;i<ring.length;i++){
+        const p=ring[i],q=ring[(i+1)%ring.length];const nx=q[1]-p[1],ny=p[0]-q[0],mid=[(p[0]+q[0])/2,(p[1]+q[1])/2];
+        if(P(mid[0]+nx*.05,mid[1]+ny*.05)[1]>P(...mid)[1])poly([P(...p,H),P(...q,H),P(...q,H+1.4),P(...p,H+1.4)],front);
+      }
+    }else{
+      const rise=roof===1?5.4:2.6,vm=(rear+1)/2,rc=roof===1?'#b57557':'#8c9c92',shade=roof===1?'#94624f':'#6e827a';
+      const A=P(a,rear,H),B=P(bb,rear,H),C=P(bb,1,H),D=P(a,1,H),E=P(a,vm,H+rise),F=P(bb,vm,H+rise);
+      const roofFaces=[{p:[A,B,F,E],c:shade},{p:[D,C,F,E],c:rc},{p:[A,D,E],c:side},{p:[B,C,F],c:side}];
+      roofFaces.sort((x,y)=>x.p.reduce((s,p)=>s+p[1],0)/x.p.length-y.p.reduce((s,p)=>s+p[1],0)/y.p.length);
+      for(const x of roofFaces){poly(x.p,x.c);if(x.p.length===4){for(let j=1;j<9;j++){const t=j/9,lerp=(a,b)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];line([lerp(x.p[0],x.p[1]),lerp(x.p[3],x.p[2])],roof===1?'#98634d':'#6b7e75',.5);}}}
+    }
+    g.restore();
+  }
   function facadeProfile(b){
+    if(b.type==='house'&&tube526Model(b.variant)){const floors=tube526Model(b.variant)[2];return {seed:0,tower:false,floors,height:floors*10.6+10};}
     const seed=((b.seed>>>0)%16+3*(b.variant||0))%16;
     if(b.type==='old_ktt')return {seed,tower:false,floors:3,height:46};
     if(b.type==='chung_cu'){const v=Number.isFinite(b.variant)?b.variant:(b.seed>>>0)%3;const floors=((v%3+3)%3===1)?6:5;return {seed,tower:false,floors,height:12.6+(floors-1)*9+8.2};}
@@ -1139,7 +1259,7 @@
     return {seed,tower,floors,height:12+floors*8};
   }
   function drawFreeBuilding(g,x,y,b,sz,night){
-    if(b.type==='house'){drawFreeTubePair(g,x,y,b,sz,night);return;}
+    if(b.type==='house'){if(tube526Model(b.variant))drawTube526(g,x,y,b,sz,night);else drawFreeTubePair(g,x,y,b,sz,night);return;}
     if(b.type==='chung_cu'){
       const total=normalizeRot(b.rot)*90+(Number(b.pose.angle)||0),quarter=Math.round(total/90),yaw=(total-quarter*90)*Math.PI/180;
       const mid=gridToIso(x+(sz.w-1)/2,y+(sz.h-1)/2);

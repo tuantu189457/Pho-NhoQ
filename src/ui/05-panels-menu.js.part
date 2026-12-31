@@ -123,7 +123,7 @@
       const _tDef = BUILDINGS[_tTool];
       const _tName = (state.lang === 'vi' && I18N.vi.bnames[_tTool]) || (_tDef && _tDef.name) || _tTool;
       const _tCost = (_tDef && _tDef.cost) ?? 0;
-      const _rs69=(utility69(_tTool)||_tTool==='park'||_tTool==='tile_house'||_tTool===NOIR_BANK144.id)?getBuildingFootprint(_tTool,state.pendingTile.previewState?.variant??0,state.pendingRot):null;
+      const _rs69=(utility69(_tTool)||_tTool==='house'||_tTool==='park'||_tTool==='tile_house'||_tTool===NOIR_BANK144.id)?getBuildingFootprint(_tTool,state.pendingTile.previewState?.variant??0,state.pendingRot):null;
       const _rLabel = state.lang === 'vi'
         ? `Xây ${_tName} (${_rs69?`${_rs69.w}×${_rs69.h} · `:''}$${_tCost}) [Góc ${state.pendingRot + 1}/4]`
         : `Build ${_tName} (${_rs69?`${_rs69.w}×${_rs69.h} · `:''}$${_tCost}) [Angle ${state.pendingRot + 1}/4]`;
@@ -767,7 +767,7 @@
       const lockHtml = unlocked ? '' : `<span class="d-lock-badge" aria-hidden="true">${HAND_SVGS.lock}</span>`;
       const infoHtml = (def.desc && unlocked) ? `<span class="d-info-btn" role="button" aria-label="Thông tin" title="${tip}">i</span>` : '';
       const _sz = getBuildingSize(id);
-      const _szTag = id==='park'?' · 2×1–3×2':id==='tile_house'?' · 1×1–2×1':utility69(id)?' · 2×2–3×3':(catObj.id==='places'||_sz.w > 1 || _sz.h > 1) ? ` · ${_sz.w}×${_sz.h}` : '';
+      const _szTag = id==='house'?' · 1×1–2×2':id==='park'?' · 2×1–3×2':id==='tile_house'?' · 1×1–2×1':utility69(id)?' · 2×2–3×3':(catObj.id==='places'||_sz.w > 1 || _sz.h > 1) ? ` · ${_sz.w}×${_sz.h}` : '';
       card.innerHTML = `${lockHtml}${infoHtml}<span class="d-icon-pill" style="--pill-bg:${extraCls ? '#DCE8D9' : stCat.pill}">${pastelItemSvg(id)}</span><span class="d-name">${id === 'shop_lv1' ? 'Nhóm nhà<br>cấp 1' : (id === 'shop_lv2' ? 'Nhóm công trình<br>cấp 2' : (def.card||bName(id)))}</span><span class="d-cost">${unlocked ? (id === 'shop_lv2' ? '$130–$520' : '$' + def.cost + _szTag) : def.unlockPop + ' ' + tr('pop')}</span>`;
       if(cache192.has(id)){
         const sp=ensureShopTheme420(id,0,false),thumb=document.createElement('canvas');
