@@ -16142,7 +16142,12 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           }
         }
         const runs=l.rails366[k];
-        const at=t=>t<=0?a:t>=1?b:{p:mix(a.p,b.p,t),dir:unit(mix(a.dir,b.dir,t)),h:a.h+(b.h-a.h)*t,d:a.d+(b.d-a.d)*t,lip366:mix(A,B,t)};
+        const at=t=>{
+          if(t<=0)return a;if(t>=1)return b;
+          const q={p:mix(a.p,b.p,t),dir:unit(mix(a.dir,b.dir,t)),h:a.h+(b.h-a.h)*t,d:a.d+(b.d-a.d)*t,lip366:mix(A,B,t)};
+          if(a.edgeFit500?.[k]!=null||b.edgeFit500?.[k]!=null)q.edgeFit500={[k]:(a.edgeFit500?.[k]||0)*(1-t)+(b.edgeFit500?.[k]||0)*t};
+          return q;
+        };
         let cursor=0;
         cuts.sort((x,y)=>x[0]-y[0]);cuts.push([1,1]);
         for(const [lo,hi] of cuts){
@@ -16669,7 +16674,12 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
             // A covered internal main shoulder becomes a dashed merge marking.
             let cursor=0;
             const merge=(lo,hi)=>{if(hi>lo+1e-8&&a.main365&&b.main365&&a.rampSide365?.has(k))dash(paths.merge,mix(x,y,lo),mix(x,y,hi),d+len*lo,len*(hi-lo),.17,.54);};
-            for(const [lo,hi] of cut500){merge(cursor,lo);line(paths.edge,mix(x,y,lo),mix(x,y,hi));cursor=hi;}
+            for(const [lo,hi] of cut500){
+              merge(cursor,lo);
+              const X=mix(x,y,lo),Y=mix(x,y,hi),U=strip(a,k*r),V=strip(b,k*r);
+              const p=paths.shoulder;p.moveTo(...X);p.lineTo(...mix(U,V,lo));p.lineTo(...mix(U,V,hi));p.lineTo(...Y);p.closePath();
+              line(paths.edge,X,Y);cursor=hi;
+            }
             merge(cursor,1);continue;
           }
           if(!street448&&open){
