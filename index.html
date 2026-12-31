@@ -11357,6 +11357,11 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(!pen||connectMode247||!g||!draft353&&!g.trim&&!g.crossing&&!g.edge354){setTool('select');return;}
       if(canAuto353(g)){executeTrim314(pendingMergeTarget);return;}
       if(g.feedback.obstacle348){toast(g.feedback.text);return;}
+      // M504: do not silently commit an unconnected underpass when the user intended a merge.
+      if(auto353&&g.autoTier491&&!g.crossing){
+        if(g.merge342?.plan){executeTrim314(g.merge342);return;}
+        if(g.feedback.kind==='mergeBlocked342'){toast(g.feedback.text);return;}
+      }
       // Keep the displayed cut end free. Only a merge may split the receiver.
       const before=state.lanes237;
       previewUntil305=0;lastTurnDir305=null;
@@ -14182,6 +14187,42 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       commit(plan.list,null,false,null,price);
       editor(edit);toast('Đã nhập làn '+fmt(s.h1));return true;
     }
+    // M504: explicit repair of an already-built curved mouth. Never raise a crossing,
+    // move XY anchors, or modify a receiver's elevation. Ambiguous stacked decks are rejected.
+    function repairSelectedHeight504(){
+      const s=edit?.s,list=state.lanes237;
+      if(!s?.arc242||!list.includes(s)||s.isOffsetCurve||s.arc242.accel299||s.rampConnector334||townStreet(s))return false;
+      if(network().lanes.some(l=>l.source===s&&l.mate))return false;
+      const z={...s,float355:true,exactHeight287:true},cuts=[];
+      for(const k of [0,1]){
+        const key=k?'edgeTo283':'edgeFrom283',hk=k?'h1':'h0',tip=sourcePoint247(s,k),edge=s[key],anchor=edge?.p||tip.p;
+        const near=list.filter(e=>e!==s&&!townStreet(e)&&!e.rampConnector334&&count(e)>=count(s));
+        // A valid existing connection (including a different member of the ramp chain) is locked.
+        if(list.some(e=>e!==s&&[0,1].some(t=>{const q=sourcePoint247(e,t);return Math.abs(q.h-tip.h)<.025&&dist(q.p,anchor)<.026;})))continue;
+        const candidates=[];
+        for(const e of near){
+          const q=closest247(e,anchor),gap=dist(q.p,anchor),align=dot(tip.tangent,q.tangent);
+          if(gap>.035||align<.82||(!lid340&&q.h<=ROOF340))continue;
+          if(Math.abs(q.h-tip.h)<.025)continue;
+          candidates.push({e,q,gap});
+        }
+        candidates.sort((a,b)=>a.gap-b.gap);
+        const c=candidates[0];if(!c||candidates.some(v=>Math.abs(v.q.h-c.q.h)>.025))continue;
+        z[hk]=c.q.h;
+        if(edge)z[key]={...edge,h:c.q.h,p:c.q.p};
+        else if(dist(tip.p,c.q.p)>1e-5){const inner=sourcePoint247(s,k?.92:.08);z[key]={p:c.q.p,h:c.q.h,side:Math.sign(dot(delta(c.q.p,inner.p),normal(c.q.tangent)))||1};}
+        cuts.push({p:c.q.p,h:c.q.h,exact287:true,receiver352:c.e});
+      }
+      if(!cuts.length)return false;
+      // Keep the old XY curve and re-evaluate its longitudinal profile from corrected endpoints.
+      const base=splitPoints247(list.filter(e=>e!==s),cuts),next=[...base,z];
+      const bad=invalid(z,base);if(bad){toast(bad);return true;}
+      const obstacle=roadObstacle348(z);if(obstacle){toast(obstacleText348(obstacle));return true;}
+      const built=build(next).lanes,branch=built.find(l=>l.source===z);
+      if(!branch||branch.error496||cuts.some(q=>![branch.a,branch.b].some(n=>[...n.ins,...n.outs].some(l=>l!==branch&&[l.s.h0,l.s.h1].some(h=>Math.abs(h-q.h)<.025))&&[lPoint504(n,branch.a===n?0:1)].some(p=>dist(p,q.p)<.05)))){toast('Chưa khớp được nút cao độ');return true;}
+      const p=edit.p;commit(next);clearPicker252();editor(closest247(z,p));toast('Đã khớp cao độ hai đầu · giữ nguyên cung');return true;
+      function lPoint504(n,k){const e=k?z.edgeTo283:z.edgeFrom283;return e?.p||(k?z.to:z.from);}
+    }
     function clickMerge288(panel){
       const detection=panel===hud?penMerge287():resolveMerge289();
       if(!detection)return false;
@@ -15238,7 +15279,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const start278=performance.now();try{
       dir=i;const s=draft();dir=null;
       const contact=s&&inspectTrim314(s);
-      if(s&&(contact.hit||(auto353||!freeDeparture376(s))&&reach354(s))){
+      // M504: immediate D-pad placement must use the same tip-height resolver as the preview.
+      const tier504=s&&autoReceiver491(s);
+      if(s&&(tier504||contact.hit||(auto353||!freeDeparture376(s))&&reach354(s))){
         draft353=true;
         lastTurnDir305=i;previewUntil305=Infinity;ghostMemo305=null;sync();
         return;
@@ -19461,7 +19504,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         mergeToast342('Đã lấy R = '+lastArcR.toFixed(2)+' ô');
       };
       menu.querySelector('[data-continue352]').onclick=continue352;
-      menu.querySelector('[data-selectedjoin348]').onclick=()=>{if(!clickMerge288(menu))toast('Chưa có tuyến đích trong 1.2 ô · Δh tối đa 0.50');};
+      menu.querySelector('[data-selectedjoin348]').onclick=()=>{if(!clickMerge288(menu)&&!repairSelectedHeight504())toast('Chưa có tuyến đích trong 1.2 ô · Δh tối đa 0.50');};
       menu.querySelector('[data-shape356]').onclick=beginShape356;
       menu.querySelector('[data-style356]').onclick=()=>{if(reshape356&&!reshape356.loop){reshape356.swipe=!reshape356.swipe;reshapeUI356();}};
       for(const b of menu.querySelectorAll('[data-radius365]')){
@@ -43902,7 +43945,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M503 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M504 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
