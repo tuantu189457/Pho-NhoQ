@@ -1,3 +1,16 @@
+  // M528: preserve existing road art; near views use a bounded high-resolution cache.
+  function roadYardSpec528(mapSize,hw,hh,zoom,pixelRatio,spriteScale,preset,level,left,top,right,bottom){
+    const pad=80,cap=preset==='ultra'?1536:preset==='low'?2048:3072;
+    const global={x:Math.floor(-mapSize*hw-pad),y:-pad,w:Math.ceil(mapSize*hw*2+pad*2),h:Math.ceil(mapSize*hh*2+pad*2),local:false};
+    global.scale=Math.min(spriteScale,cap/global.w,cap/global.h);
+    const target=Math.min(2.5,Math.ceil(zoom*pixelRatio*4)/4);
+    if(preset==='ultra'||preset==='low'||level>=2||zoom<.55||global.scale>=target*.85)return global;
+    const margin=96,x=Math.floor(left-margin),y=Math.floor(top-margin);
+    const w=Math.ceil(right+margin-x),h=Math.ceil(bottom+margin-y);
+    const scale=Math.min(target,cap/w,cap/h);
+    if(scale<=global.scale*1.15)return global;
+    return {x,y,w,h,scale,local:true};
+  }
   function render(animTime) {
     const ground56=mark56();
     updateLOD62();
@@ -555,8 +568,15 @@
     ctx.save();
     if (state.undergroundView) ctx.globalAlpha = 0.24;
     const _mvKey = (state.tool === 'move' && state.movingFrom) ? `${state.movingFrom.tx},${state.movingFrom.ty}` : '';
+    // Both day/night caches must cover the same region at the same resolution.
+    const yardSpec528=roadYardSpec528(MAP_SIZE,ISO_HW,ISO_HH,cam.zoom,dpr,SPRITE_SCALE,gfxPreset,effectiveLevel45(),_vLeft,_vTop,_vRight,_vBot);
+    const yardWindowChanged528=roadYardMeta.local528!==yardSpec528.local||
+      roadYardMeta.preset528!==gfxPreset||
+      (yardSpec528.local&&(_vLeft<roadYardMeta.ox||_vTop<roadYardMeta.oy||
+      _vRight>roadYardMeta.ox+roadYardMeta.w||_vBot>roadYardMeta.oy+roadYardMeta.h||
+      roadYardMeta.scale<yardSpec528.scale*.85));
     // The opposite lighting variant is valid only for an unchanged static map.
-    const structural461=roadYardDirty||!roadYardCanvas||roadYardCanvas.width<=0||
+    const structural461=roadYardDirty||!roadYardCanvas||roadYardCanvas.width<=0||yardWindowChanged528||
       roadYardMeta.colorMode!==!!state.colorMode||roadYardMeta.noir117!==!!tyMode110||
       roadYardMeta.movingKey!==_mvKey||roadYardMeta.curbHatchLOD!==curbHatchLOD()||
       roadYardMeta.hnLod430!==hnLod430();
@@ -582,15 +602,12 @@
     if(!_ryNeedsBuild&&roadYardCanvas)roadYardMeta.isNight=yardNight461;
     if (_ryNeedsBuild) {
       const bake56=mark56();try {
-        const _ryPad = 80;
-        const _ryOx = Math.floor(-MAP_SIZE * ISO_HW - _ryPad);
-        const _ryOy = Math.floor(-_ryPad);
-        const _ryWorldW = Math.ceil(MAP_SIZE * ISO_HW * 2 + _ryPad * 2);
-        const _ryWorldH = Math.ceil(MAP_SIZE * ISO_HH * 2 + _ryPad * 2);
+        const spec528=!structural461&&otherYard461?
+          {x:roadYardMeta.ox,y:roadYardMeta.oy,w:roadYardMeta.w,h:roadYardMeta.h,scale:roadYardMeta.scale,local:roadYardMeta.local528}:yardSpec528;
+        const _ryOx=spec528.x,_ryOy=spec528.y,_ryWorldW=spec528.w,_ryWorldH=spec528.h,_ryScale=spec528.scale;
         const _ryCap45=gfxPreset==='ultra'?1536:gfxPreset==='low'?2048:3072;
-        const _ryScale = Math.min(SPRITE_SCALE, _ryCap45 / _ryWorldW, _ryCap45 / _ryWorldH);
-        const _ryCW = Math.ceil(_ryWorldW * _ryScale);
-        const _ryCH = Math.ceil(_ryWorldH * _ryScale);
+        const _ryCW=Math.min(_ryCap45,Math.ceil(_ryWorldW*_ryScale));
+        const _ryCH=Math.min(_ryCap45,Math.ceil(_ryWorldH*_ryScale));
         if (_ryCW > 3072 || _ryCH > 3072) throw new Error('roadYardCanvas exceeds GPU cap');
         if (!roadYardCanvas) roadYardCanvas = document.createElement('canvas');
         if (roadYardCanvas.width !== _ryCW || roadYardCanvas.height !== _ryCH) {
@@ -610,6 +627,7 @@
         roadYardMeta.movingKey = _mvKey;
         roadYardMeta.curbHatchLOD = curbHatchLOD();roadYardMeta.hnLod430=hnLod430();
         roadYardMeta.rcArrows = ROAD_CONTROL.enableLaneArrows;
+        roadYardMeta.local528=spec528.local;roadYardMeta.preset528=gfxPreset;
         roadYardMeta.scale = _ryScale;
         roadYardMeta.ox = _ryOx;
         roadYardMeta.oy = _ryOy;
