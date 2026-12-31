@@ -23966,7 +23966,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     try{
       const tx=cityDb505.transaction('cities','readwrite'),store=tx.objectStore('cities'),r=store.get(SAVE_KEY);
       r.onsuccess=()=>{const old=r.result;if((old?.raw||null)!==cityDbRaw511&&old?.writer!==cityWriter511){blockCity511();tx.abort();return;}if(old?.raw&&old.raw!==raw){const previous=parseCity513(old.raw),next=parseCity513(raw);if(hasWorks513(previous)&&(!hasWorks513(next)||!old.writer))store.put(old,SAVE_KEY+'::lastBuilt');const prev=store.get(SAVE_KEY+'::backup');prev.onsuccess=()=>{if(prev.result?.raw&&prev.result.raw!==old.raw)store.put(prev.result,SAVE_KEY+'::backup2');store.put(old,SAVE_KEY+'::backup');};}store.put({raw,writer:cityWriter511},SAVE_KEY);};
-      tx.oncomplete=()=>{cityDbRaw511=raw;if(!localOK&&!cityBlocked505){try{if(localStorage.getItem(SAVE_KEY)!==cityLocal511){blockCity511();return;}if(cityLocal511===null||JSON.parse(cityLocal511)?.idb505){const marker=JSON.stringify({idb505:true,savedAt505:JSON.parse(raw).savedAt505});localStorage.setItem(SAVE_KEY,marker);cityLocal511=marker;}}catch(e){warnSave505('Đã lưu thành phố nhưng không cập nhật được danh sách map.');}}};
+      tx.oncomplete=()=>{cityDbRaw511=raw;try{if(!cityBlocked505)localStorage.setItem('ckeem_last_save_key',SAVE_KEY);}catch(_){}if(!localOK&&!cityBlocked505){try{if(localStorage.getItem(SAVE_KEY)!==cityLocal511){blockCity511();return;}if(cityLocal511===null||JSON.parse(cityLocal511)?.idb505){const marker=JSON.stringify({idb505:true,savedAt505:JSON.parse(raw).savedAt505});localStorage.setItem(SAVE_KEY,marker);cityLocal511=marker;}}catch(e){warnSave505('Đã lưu thành phố nhưng không cập nhật được danh sách map.');}}};
       tx.onabort=tx.onerror=()=>{if(!localOK)warnSave505('Không lưu được thành phố. Đừng đóng game!');};
     }catch(e){if(!localOK)warnSave505('Không lưu được thành phố. Đừng đóng game!');}
   }
@@ -23988,7 +23988,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const backupKeys=['::backup','::backup2','::lastBuilt','::resetBackup'];
     let backupFailed=false;
     if(cityDb505){const reads=await Promise.allSettled(backupKeys.map(s=>readCity505(SAVE_KEY+s)));reads.forEach((r,i)=>{if(r.status==='fulfilled')add('db'+i,'Bản dự phòng '+(i+1),r.value?.raw);else backupFailed=true;});}
-    try{for(const [i,k] of ['phoNho_v418_backup_'+SAVE_KEY,SAVE_KEY+'_before466',SAVE_KEY+'_before_v161',...['_test449','_test448','_test448river','_test447river','_test447','_test446zoom','_test446','_test445','_test444','_test443'].map(s=>SAVE_KEY+s)].entries())add('local'+i,'Bản lưu cũ '+(i+1),localStorage.getItem(k));}catch(e){localFailed=true;}
+    try{for(const [i,k] of ['phoNho_v418_backup_'+SAVE_KEY,SAVE_KEY+'_before466',SAVE_KEY+'_before_v161',SAVE_KEY+'_before513Recovery',...['_test449','_test448','_test448river','_test447river','_test447','_test446zoom','_test446','_test445','_test444','_test443'].map(s=>SAVE_KEY+s)].entries())add('local'+i,'Bản lưu cũ '+(i+1),localStorage.getItem(k));}catch(e){localFailed=true;}
     if(!checkCity511()){recoveryReason513='Map đã thay đổi trong tab khác.';return false;}
     candidates.sort((a,b)=>(Number(b.d.savedAt505)||0)-(Number(a.d.savedAt505)||0));
     cityStamp511=Math.max(0,...candidates.map(x=>Number(x.d.savedAt505)||0));
@@ -23997,7 +23997,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const primary=candidates.filter(x=>x.primary),top=primary[0];
     if(requested){
       const chosen=candidates.find(x=>x.id===requested);
-      if(chosen&&cityDb505&&!localFailed&&!backupFailed&&loadGame(chosen.raw)){const u=new URL(location.href);u.searchParams.delete('recover');history.replaceState(null,'',u.href);return true;}
+      if(chosen&&cityDb505&&!localFailed&&!backupFailed&&loadGame(chosen.raw)){try{if(local&&local!==chosen.raw)localStorage.setItem(SAVE_KEY+'_before513Recovery',local);}catch(_){}const u=new URL(location.href);u.searchParams.delete('recover');history.replaceState(null,'',u.href);return true;}
       cityBlocked505=true;recoveryReason513='Không mở được bản dự phòng đã chọn.';return false;
     }
     // Do not silently replace a built city with a newer empty save. Ask the player.
@@ -24006,6 +24006,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
     if(top&&cityDb505&&!localFailed&&!backupFailed&&loadGame(top.raw)){cityReset513=!!top.d.emptyConfirmed513;return true;}
     if(!top&&recovery513.length){cityBlocked505=true;recoveryReason513='Bản chính thiếu hoặc lỗi; tìm thấy bản dự phòng.';return false;}
+    let otherCity=false;try{const last=localStorage.getItem('ckeem_last_save_key');otherCity=!!last&&last!==SAVE_KEY;}catch(_){}
+    if(!top&&!local&&!db&&otherCity&&params.get('newCity')!=='1'){cityBlocked505=true;recoveryReason513='Link này không khớp với thành phố lưu gần nhất. Chọn đúng map trong danh sách.';return false;}
     if(top||local||db||!cityDb505||localFailed||backupFailed||params.get('resume')==='1'){
       cityBlocked505=true;recoveryReason513='Không thể tải an toàn thành phố đã lưu.';return false;
     }
