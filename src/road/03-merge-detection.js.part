@@ -939,6 +939,7 @@
       const roads=[];
       extend(roads,{lanes:built});
       const track=roads.find(x=>x.deck259===ramp);
+      if(goal.adaptive524&&(!track||!roads.some(x=>x.deck259&&x.deck259!==ramp&&x.links.some(y=>y.lane.deck259===ramp))))return null;
       if(!track?.links.some(x=>x.lane.deck259!==ramp&&x.lane.deck259)&&(!goal.cuts||ramp.b.outs.length))return null;
       if(goal.cuts?.some(q=>{
         const n=dist(q.p,candidate.from)<1e-5?ramp.a:ramp.b;

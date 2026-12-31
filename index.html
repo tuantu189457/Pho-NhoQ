@@ -9621,7 +9621,62 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(s.grade355)z.grade355=[1-s.grade355[1],1-s.grade355[0]];
         return {s:z,reversed:true};
       }
-      return {s,error:'Hai đầu chưa cùng hướng lưu thông · chọn đúng chiều đường chính'};
+      return {s,adaptive524:true};
+    }
+
+    // M524-fair2: only on commit; keep the selected deck directions and
+    // exact endpoint positions/elevations. Try both legal directed paths.
+    function adaptiveDual524(s,from,to){
+      const originalLength=spanLength246(s),half=width(s)/2,choices=[];
+      if(!dualCentered518(s)||!from?.tangent||!to?.tangent||originalLength<.1)return choices;
+      for(const reversed of [false,true]){
+        const start=reversed?to:from,end=reversed?from:to;
+        const A=reversed?s.to:s.from,B=reversed?s.from:s.to,v=delta(A,B);
+        const u=unit(start.tangent),w=unit(end.tangent);
+        if(norm(u)<.99||norm(w)<.99)continue;
+        const ref=t=>sourcePoint247(s,reversed?1-t:t).p;
+        const ea=reversed?s.edgeTo283:s.edgeFrom283,eb=reversed?s.edgeFrom283:s.edgeTo283;
+        const mid=delta(A,ref(.5)),origin=[0,0],chord=norm(v);
+        const scale=Math.max(chord,originalLength*.65);
+        for(const f of [.12,.20,.30,.42,.56])for(const g of [.12,.20,.30,.42,.56]){
+          const a=f*scale,b=g*scale,p1=add(origin,u,a),p4=add(v,w,-b);
+          const p2=add(origin,u,2*a),p3=add(v,w,-2*b);
+          const m=[0,1].map(i=>(v[i]+5*(p1[i]+p4[i])+10*(p2[i]+p3[i]))/32);
+          const adjust=delta(m,mid).map(x=>x*1.6);
+          for(const k of [1,.55,0]){
+            const cp=[origin,p1,add(p2,adjust,k),add(p3,adjust,k),p4,v];
+            const arc={axis:u,origin:A,lo:0,hi:1,turn:1,degrees:90,radius:1,loop278:cp,tap355:true};
+            if(s.arc242.grade297)arc.grade297=reversed?[1-s.arc242.grade297[1],1-s.arc242.grade297[0]]:s.arc242.grade297.slice();
+            else if(s.arc242.ease294)arc.grade297=[0,1];
+            const p=loopProfile278(arc);
+            if(!p.valid||p.minRadius<half+.10||p.length<Math.max(chord,originalLength*.65)-1e-7||p.length>originalLength*1.8)continue;
+            const z={...s,from:A,to:B,h0:reversed?s.h1:s.h0,h1:reversed?s.h0:s.h1,edgeFrom283:{...ea},edgeTo283:{...eb},arc242:arc};
+            if(reversed&&s.grade355)z.grade355=[1-s.grade355[1],1-s.grade355[0]];
+            if(grade246(z)>Math.max(GRADE_WARN246,grade246(s))+1e-6)continue;
+            if(dot(startDir244(z),u)<.9999||dot(endDir244(z),w)<.9999)continue;
+            const rows=Array.from({length:41},(_,i)=>sourcePoint247(z,i/40).p);
+            if(rows.some(q=>!isInBounds(...q.map(Math.round))))continue;
+            // Never send a refit across the opposite side of either receiver.
+            if(ea.side*dot(delta(A,rows[6]),normal(u))<-.025||eb.side*dot(delta(B,rows[34]),normal(w))<-.025)continue;
+            let crossed=false;
+            for(let i=0;i<39&&!crossed;i++)for(let j=i+2;j<40;j++){
+              const hit=intersection249(rows[i],rows[i+1],rows[j],rows[j+1]);
+              if(hit&&hit.t>=0&&hit.t<=1&&hit.k>=0&&hit.k<=1){crossed=true;break;}
+            }
+            if(crossed)continue;
+            const error=rows.reduce((sum,q,i)=>sum+dist(q,ref(i/40))**2,0)/rows.length;
+            const score=error+.12*Math.abs(p.length-originalLength)+.08/Math.max(.1,p.minRadius);
+            choices.push({s:z,reversed,score});
+          }
+        }
+      }
+      choices.sort((a,b)=>a.score-b.score);
+      // Bound expensive network trials while giving each direction a chance.
+      const picked=choices.slice(0,6);
+      for(const r of [false,true])if(!picked.some(c=>c.reversed===r)){
+        const c=choices.find(c=>c.reversed===r);if(c)picked.push(c);
+      }
+      return picked;
     }
     function edgeGeometry283(nodes){
       for(const n of nodes.values()){
@@ -11670,6 +11725,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const roads=[];
       extend(roads,{lanes:built});
       const track=roads.find(x=>x.deck259===ramp);
+      if(goal.adaptive524&&(!track||!roads.some(x=>x.deck259&&x.deck259!==ramp&&x.links.some(y=>y.lane.deck259===ramp))))return null;
       if(!track?.links.some(x=>x.lane.deck259!==ramp&&x.lane.deck259)&&(!goal.cuts||ramp.b.outs.length))return null;
       if(goal.cuts?.some(q=>{
         const n=dist(q.p,candidate.from)<1e-5?ramp.a:ramp.b;
@@ -13016,7 +13072,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       a.shape={stroke:s,rows,end:rows.at(-1),warn:(profile?profile.minRadius:dist(from,arc.center))<.85||grade246(s)>GRADE_WARN246,
         feedback:{text:'',color:'#8bffb0'}};
       if(fit?.error496){a.shape.warn=true;a.shape.feedback={text:fit.error496,color:'#ff8c75'};}
-      if(orientation518.error){a.shape.warn=true;a.shape.feedback={text:orientation518.error,color:'#ff8c75'};}
+      if(orientation518.adaptive524){a.shape.warn=true;a.shape.feedback={text:'Hai đầu khóa · tự nắn hướng khi đặt',color:'#ffe19c'};}
       else if(orientation518.reversed&&!fit?.error496)a.shape.feedback={text:'Hai đầu khóa · tự chọn chiều lưu thông',color:'#8bffb0'};
       if(solved515?.error){a.shape.warn=true;a.shape.feedback={text:solved515.error,color:'#ff8c75'};}
       else if(solved515?.profile){a.shape.feedback={text:'Tự nối cao độ · hai đầu khóa',color:'#8bffb0'};}
@@ -13307,7 +13363,6 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         return;
       }
       const orientation518=orientDual518(g.stroke,pen,a.p2);
-      if(orientation518.error)return toast(orientation518.error);
       const s=orientation518.s,points=[pen,a.p2].filter(q=>q.s);
       if(g.rows.some(q=>!isInBounds(...q.p.map(Math.round))))return toast('Ngoài bản đồ');
       if(g.parallel356){if(!edgeEnabled354||!g.refChain?.every(q=>state.lanes237.includes(q.s)))return toast('Đường đã thay đổi');const before=state.lanes237;accept(s,true);if(before!==state.lanes237)setTool('select');return;}
@@ -13318,12 +13373,25 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(!municipal418(s)&&state.lanes237.some(e=>dist(e.from,s.from)<.01&&dist(e.to,s.to)<.01&&Math.abs(e.h0-s.h0)<.03&&dist(sourcePoint247(e,.5).p,sourcePoint247(s,.5).p)<.01))return toast('Đoạn đường đã có');
       lastObstacle348=null;
       const cuts=points.map(q=>({p:q.p,h:q.h,exact287:true,receiver352:q.s}));
-      const target518=orientation518.reversed?pen:a.p2;
-      const plan=mergeParts344(state.lanes237,{end:target518,lane:{source:target518.s},cuts},{},[s]);
+      const try524=o=>{
+        const target=o.reversed?pen:a.p2;
+        return mergeParts344(state.lanes237,{end:target,lane:{source:target.s},cuts,adaptive524:!!o.adaptive524},{},[o.s]);
+      };
+      let chosen=orientation518,plan=orientation518.adaptive524?null:try524(orientation518);
+      // The original circle lock is explicit: never silently replace it.
+      if(!plan&&dualCentered518(g.stroke)&&!a.forceCircle370){
+        for(const o of adaptiveDual524(g.stroke,pen,a.p2)){
+          lastObstacle348=null;
+          const trial=try524({...o,adaptive524:true});
+          if(trial){chosen=o;plan=trial;break;}
+        }
+      }
+      if(!plan&&orientation518.adaptive524)return toast(a.forceCircle370?
+        'Cung tròn đang khóa · chọn Tự do để tự nắn hướng':'Không tìm được cung nối an toàn · thiếu không gian hoặc vướng đường');
       if(!plan)return toast(lastObstacle348?obstacleText348(lastObstacle348):'Kiểm tra lại điểm nối');
       plan.snap345=!points.length;
       if(a.forceCircle370){
-        const p=orientation518.reversed?a.p2:pen,q=orientation518.reversed?pen:a.p2;
+        const p=chosen.reversed?a.p2:pen,q=chosen.reversed?pen:a.p2;
         if(dist(plan.candidate.from,p.p)>1e-7||dist(plan.candidate.to,q.p)>1e-7||plan.candidate.h0!==p.h||plan.candidate.h1!==q.h)return toast('Hai đầu đã khóa · không thể nối');
       }
       applyPenMerge287(plan);

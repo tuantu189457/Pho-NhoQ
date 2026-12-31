@@ -1128,7 +1128,7 @@
       a.shape={stroke:s,rows,end:rows.at(-1),warn:(profile?profile.minRadius:dist(from,arc.center))<.85||grade246(s)>GRADE_WARN246,
         feedback:{text:'',color:'#8bffb0'}};
       if(fit?.error496){a.shape.warn=true;a.shape.feedback={text:fit.error496,color:'#ff8c75'};}
-      if(orientation518.error){a.shape.warn=true;a.shape.feedback={text:orientation518.error,color:'#ff8c75'};}
+      if(orientation518.adaptive524){a.shape.warn=true;a.shape.feedback={text:'Hai đầu khóa · tự nắn hướng khi đặt',color:'#ffe19c'};}
       else if(orientation518.reversed&&!fit?.error496)a.shape.feedback={text:'Hai đầu khóa · tự chọn chiều lưu thông',color:'#8bffb0'};
       if(solved515?.error){a.shape.warn=true;a.shape.feedback={text:solved515.error,color:'#ff8c75'};}
       else if(solved515?.profile){a.shape.feedback={text:'Tự nối cao độ · hai đầu khóa',color:'#8bffb0'};}
@@ -1419,7 +1419,6 @@
         return;
       }
       const orientation518=orientDual518(g.stroke,pen,a.p2);
-      if(orientation518.error)return toast(orientation518.error);
       const s=orientation518.s,points=[pen,a.p2].filter(q=>q.s);
       if(g.rows.some(q=>!isInBounds(...q.p.map(Math.round))))return toast('Ngoài bản đồ');
       if(g.parallel356){if(!edgeEnabled354||!g.refChain?.every(q=>state.lanes237.includes(q.s)))return toast('Đường đã thay đổi');const before=state.lanes237;accept(s,true);if(before!==state.lanes237)setTool('select');return;}
@@ -1430,12 +1429,25 @@
       if(!municipal418(s)&&state.lanes237.some(e=>dist(e.from,s.from)<.01&&dist(e.to,s.to)<.01&&Math.abs(e.h0-s.h0)<.03&&dist(sourcePoint247(e,.5).p,sourcePoint247(s,.5).p)<.01))return toast('Đoạn đường đã có');
       lastObstacle348=null;
       const cuts=points.map(q=>({p:q.p,h:q.h,exact287:true,receiver352:q.s}));
-      const target518=orientation518.reversed?pen:a.p2;
-      const plan=mergeParts344(state.lanes237,{end:target518,lane:{source:target518.s},cuts},{},[s]);
+      const try524=o=>{
+        const target=o.reversed?pen:a.p2;
+        return mergeParts344(state.lanes237,{end:target,lane:{source:target.s},cuts,adaptive524:!!o.adaptive524},{},[o.s]);
+      };
+      let chosen=orientation518,plan=orientation518.adaptive524?null:try524(orientation518);
+      // The original circle lock is explicit: never silently replace it.
+      if(!plan&&dualCentered518(g.stroke)&&!a.forceCircle370){
+        for(const o of adaptiveDual524(g.stroke,pen,a.p2)){
+          lastObstacle348=null;
+          const trial=try524({...o,adaptive524:true});
+          if(trial){chosen=o;plan=trial;break;}
+        }
+      }
+      if(!plan&&orientation518.adaptive524)return toast(a.forceCircle370?
+        'Cung tròn đang khóa · chọn Tự do để tự nắn hướng':'Không tìm được cung nối an toàn · thiếu không gian hoặc vướng đường');
       if(!plan)return toast(lastObstacle348?obstacleText348(lastObstacle348):'Kiểm tra lại điểm nối');
       plan.snap345=!points.length;
       if(a.forceCircle370){
-        const p=orientation518.reversed?a.p2:pen,q=orientation518.reversed?pen:a.p2;
+        const p=chosen.reversed?a.p2:pen,q=chosen.reversed?pen:a.p2;
         if(dist(plan.candidate.from,p.p)>1e-7||dist(plan.candidate.to,q.p)>1e-7||plan.candidate.h0!==p.h||plan.candidate.h1!==q.h)return toast('Hai đầu đã khóa · không thể nối');
       }
       applyPenMerge287(plan);
