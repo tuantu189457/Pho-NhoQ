@@ -126,11 +126,27 @@
       return {...b,p:b.p.slice(),tangent:unit(b.tangent).map(v=>-v),
         pairEnd514:{other:q.s,p:q.p.slice(),h:q.h},freeH479:base,gradeFree483:false};
     }
+    // P20: keep a captured cross-section stable through pointer jitter and release.
+    function pairHold531(d,w,base){
+      const q=d.pairHold531;
+      if(!q)return null;
+      const mate=d.index===0?q.mateHead514:q.pairEnd514?.other?{s:q.pairEnd514.other,p:q.pairEnd514.p,h:q.pairEnd514.h}:null;
+      if(!q.s||!state.lanes237.includes(q.s)||mate&&!state.lanes237.includes(mate.s)||
+        (!lid340&&q.h<=ROOF340)){d.pairHold531=null;return null;}
+      const a=project(q.p,q.h),b=mate?project(mate.p,mate.h):a,v=delta(a,b),f=[w.x,w.y];
+      const t=clamp247(dot(delta(a,f),v)/(dot(v,v)||1));
+      if(dist(add(a,v,t),f)*d.zoom>44){d.pairHold531=null;return null;}
+      return {...q,p:q.p.slice(),freeH479:base,gradeFree483:false};
+    }
     function softPen368(d,w){
       if(d.index===1)return ground355(w,d.h);
       const base=d.freeH479??d.h;
-      if(d.index===0){const q=magnetStart508(w,base);if(q)return q;}
-      if(d.index===2){const q=magnetEnd514(w,base);if(q)return q;}
+      if(pairMode370&&!edgeEnabled354&&!streetMode411){
+        const held=pairHold531(d,w,base);
+        if(held)return held;
+        const q=d.index===0?magnetStart508(w,base):magnetEnd514(w,base);
+        if(q){d.pairHold531=q;return {...q,p:q.p.slice()};}
+      }else d.pairHold531=null;
       // M512: a free paired D-Pad handle must not inherit the deck it crosses.
       // An explicit height command remains authoritative until the anchor changes.
       if(pairMode370&&!activeDraft.three&&!edgeEnabled354&&d.index===2&&pendingSlope==='flat'&&pen){
@@ -141,7 +157,8 @@
       const hit=deckHeight479(d,w);
       const h=hit?hit.h:base;
       const free={...ground355(w,h),freeH479:base,gradeFree483:!hit};
-      if(!d.final)return free;
+      // Paired handles must never downgrade to a generic single head on release.
+      if(!d.final||pairMode370&&!edgeEnabled354&&!streetMode411)return free;
       // Retain the old narrow, deliberate position snap on release only.
       // A deck-height hit itself does not create a merge or move the other end.
       d.released366=false;
@@ -166,8 +183,10 @@
         }
       }
       // Never detach a connected paired highway when a touch lands on P0.
-      if(d.index===0&&pairMode370&&pen?.pairTail404)return;
-      const old0=pen?.p,old2=a.p2?.p,old1=a.p1?.p;
+      if(d.index===0&&d.fixedStart531)return;
+      // Preserve the original bend across RAF updates; avoid accumulated solver drift.
+      if(!d.bendBasis531&&pen&&a.p2&&a.p1)d.bendBasis531=[pen.p.slice(),a.p2.p.slice(),a.p1.p.slice()];
+      const [old0,old2,old1]=d.bendBasis531||[pen?.p,a.p2?.p,a.p1?.p];
       a.refChain=null;a.radiusMatch365=false;a.perfectArc358=null;
       ruler365=lock365=null;
       d.released366=true;
@@ -193,6 +212,12 @@
         a.p1={...a.p1,p:mapBend358(old0,old2,pen.p,a.p2.p,old1)};
       }
       buildTap355();
+      // A full divided draft cannot be presented as a successful single strip.
+      if(pairMode370&&!edgeEnabled354&&!streetMode411&&!pen?.single517){
+        if(a.shape&&!pairGhost370(a.shape)){
+          a.shape=null;a.circularSubSpan=null;a.pairError516='Cua quá gắt hoặc không khớp đường đôi · chỉnh P1/P2';
+        }else if(!a.shape&&!a.pairError516)a.pairError516='Chưa tạo được mặt cắt đường đôi · chỉnh P1/P2';
+      }
       if(d.index===1&&!(streetMode411&&a.three&&a.straight))a.p1=q;
       if(a.three)tapUI355();
       else{
@@ -201,7 +226,9 @@
         if(d.final||!a.p2)sync();
         else if(pen&&a.p2){
           const out=hud.querySelector('output'),label=heightPath333(pen.h,a.p2.h);
-          if(out.textContent!==label)out.textContent=out.title=label;
+          const status=label+(a.pairError516?' · '+a.pairError516:'');
+          if(out.textContent!==status)out.textContent=out.title=status;
+          out.style.color=a.pairError516?'#ffb879':'#8bffb0';
         }
       }
     }
@@ -247,7 +274,9 @@
           const p=worldToScreen(...project(q.p,q.h)),gap=Math.hypot(p.x-x,p.y-y);
           if(gap<=28)hits.push({i,q,p,gap,rank:i===locked?0:Math.abs(q.h-(a.three?a.height:pen.h))<.01?1:2});
         });
-        hits.sort((u,v)=>u.rank-v.rank||u.gap-v.gap);
+        // Prioritize the closest visible handle; rank breaks near ties.
+        hits.sort((u,v)=>u.gap-v.gap||u.rank-v.rank);
+        if(hits.length>1){const near=hits.filter(q=>q.gap<=hits[0].gap+2);near.sort((u,v)=>u.rank-v.rank||u.gap-v.gap);const first=near[0];hits.splice(hits.indexOf(first),1);hits.unshift(first);}
         clearChoice367();
         if(!hits.length&&!points[locked])return;
         // A direct handle touch resumes editing; other taps still select the join target.
@@ -256,7 +285,10 @@
         const index=hits[0]?.i??locked,q=points[index];
         try{canvas.setPointerCapture(e.pointerId);}catch{}
         const d=a.drag={id:e.pointerId,index,x,y,cx:x,cy:y,origin:project(q.p,q.h),h:q.h,zoom:state.cam.zoom,heading:pen.tangent?.slice(),
-          freeH479:q.freeH479??q.h,indirect:!hits.length,dragDirty:false,nearbySegCache:makeDragCache364()};
+          freeH479:q.freeH479??q.h,indirect:!hits.length,dragDirty:false,nearbySegCache:makeDragCache364(),
+          fixedStart531:index===0&&!!(pairMode370&&pen?.pairTail404),
+          pairHold531:pairMode370&&!edgeEnabled354&&!streetMode411&&
+            (index===0&&q.pairTail404||index===2&&q.pairEnd514)?q:null};
         if(hits.some((u,j)=>hits.slice(j+1).some(v=>Math.hypot(u.p.x-v.p.x,u.p.y-v.p.y)<18))){
           d.choices=hits;choices367(hits,x,y);
         }
@@ -271,7 +303,8 @@
         if(!d.moved&&Math.hypot(dx,dy)<4){
           if(e.type==='pointerup'){
             stop();
-            if(!d.show367&&tapPair405(screenToWorld(d.cx,d.cy)))return;
+            // A direct handle touch is never a new road-anchor tap.
+            if(d.indirect&&!d.show367&&tapPair405(screenToWorld(d.cx,d.cy)))return;
             if(d.indirect&&!d.show367)tap(screenToWorld(d.cx,d.cy));
             else if(!d.choices)lock367={i:d.index,pen};
           }
