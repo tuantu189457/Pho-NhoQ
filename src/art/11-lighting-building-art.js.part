@@ -357,6 +357,64 @@
     jobs.sort((a,b)=>a.y-b.y);for(const j of jobs)j.f();ctx.restore();
   }
 
+  // M525: a rural lane is bare terrain, not an asphalt street with recolored sidewalks.
+  // Draw in tile/world space so tracks, bends and shared tile edges use the same projection.
+  // This is baked by the existing road-yard cache; no new simulation or save fields.
+  function drawDirtRoad525(ctx,tx,ty,m,night){
+    const dirs=[[0,-1,1],[1,0,2],[0,1,4],[-1,0,8]],arms=dirs.filter(d=>m&d[2]);
+    const origin=gridToIso(tx,ty),project=(x,y)=>[origin.x+(x-y)*ISO_HW,origin.y+(x+y)*ISO_HH];
+    const random=(n)=>{let h=Math.imul(tx+17,73856093)^Math.imul(ty+31,19349663)^Math.imul(n+1,83492791);h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967296;};
+    const color=(c)=>tyMode110?noirRoadColor117(c):!state.colorMode?'#d5d2c6':night?nightMaterial447(c):c;
+    const dirt=tyMode110?noirRoadFill116('dirt_road'):color(CONFIG.colors.roadDirt);
+    const track=color(themeTint420('detailInk',.22)),grass=color(themePaint420('grass','#9CB473')),grassDark=color(themePaint420('grassDark','#819953'));
+    const wet=color(themeTint420('detailInk',.29)),water=color(themeTint420('water',.43)),stone=color(themeTint420('detailInk',.30));
+    const paths=[],edge=d=>[d[0]*.5,d[1]*.5];
+    if(arms.length===2)paths.push({a:edge(arms[0]),b:edge(arms[1]),c:[0,0],start:0,end:1});
+    else if(arms.length===1){const d=arms[0];paths.push({a:edge(d),b:[-d[0]*.17,-d[1]*.17],c:[d[0]*.165,d[1]*.165],start:0,end:.94,cap:true});}
+    else if(!arms.length)paths.push({a:[-.23,0],b:[.23,0],c:[0,0],start:.08,end:.92,cap:true,both:true});
+    else for(const d of arms)paths.push({a:edge(d),b:[0,0],c:[d[0]*.25,d[1]*.25],start:0,end:.72});
+    function sample(p,t){
+      const a=p.a,b=p.b,c=p.c,u=1-t,dx=2*(u*(c[0]-a[0])+t*(b[0]-c[0])),dy=2*(u*(c[1]-a[1])+t*(b[1]-c[1])),l=Math.hypot(dx,dy)||1;
+      return {x:u*u*a[0]+2*u*t*c[0]+t*t*b[0],y:u*u*a[1]+2*u*t*c[1]+t*t*b[1],nx:-dy/l,ny:dx/l,dx:dx/l,dy:dy/l};
+    }
+    function point(q,w=0,along=0){return [q.x+q.nx*w+q.dx*along,q.y+q.ny*w+q.dy*along];}
+    function poly(points,fill){
+      if(points.length<3)return;
+      ctx.beginPath();for(let i=0;i<points.length;i++){const p=project(points[i][0],points[i][1]);if(i)ctx.lineTo(p[0],p[1]);else ctx.moveTo(p[0],p[1]);}
+      ctx.closePath();ctx.fillStyle=fill;ctx.fill();
+    }
+    function disc(q,along,wide,fill,phase=0){
+      const pts=[];for(let i=0;i<10;i++){const a=i*Math.PI/5,r=.88+.12*Math.cos(i*2.3+phase);pts.push(point(q,Math.sin(a)*wide*r,Math.cos(a)*along*r));}poly(pts,fill);
+    }
+    function band(p,offset,half,fill,start=0,end=1,rough=0,salt=0){
+      const left=[],right=[],n=Math.max(4,Math.ceil((end-start)*12));
+      for(let i=0;i<=n;i++){const t=start+(end-start)*i/n,q=sample(p,t),fade=Math.sin(Math.PI*t);const d=rough*fade;
+        left.push(point(q,offset+half+d*(random(salt+i*2)-.5)));
+        right.push(point(q,offset-half-d*(random(salt+i*2+1)-.5)));
+      }poly(left.concat(right.reverse()),fill);
+    }
+    ctx.save();
+    // Bare, irregular edges. Exactly equal widths at tile seams; no tile-wide underlay.
+    for(const p of paths){band(p,0,.166,dirt,0,1,.050,100);if(p.cap){disc(sample(p,1),.09,.166,dirt);if(p.both)disc(sample(p,0),.09,.166,dirt);}}
+    if(arms.length>=3)disc(sample(paths[0],1),.17,.17,dirt);
+    // Two compacted ruts, continuous across straight or rounded-corner tiles.
+    for(let i=0;i<paths.length;i++){
+      const p=paths[i],end=p.end;
+      for(const side of [-1,1])band(p,side*.079,.038,track,p.start,end,.015,220+i*80+(side+1)*20);
+      if(arms.length<3){
+        // Broken grassy crown, never a painted centerline. The ground palette is shared.
+        for(let j=0;j<3;j++){const a=.06+j*.29+random(400+j)*.09,b=Math.min(end-.035,a+.08+random(410+j)*.13);if(b>a&&random(420+j)>.16)band(p,0,.022+random(430+j)*.014,grass,a,b,.025,440+j*17);}
+        for(let j=0;j<5;j++){const t=.12+random(550+j)*.76,q=sample(p,t);if(t>end||random(560+j)<.29)continue;const w=(random(570+j)<.5?-1:1)*(.14+random(580+j)*.018);
+          const at=point(q,w),tip=point(q,w+.018*(w<0?-1:1),.023);poly([at,tip,point(q,w,.035)],grassDark);
+        }
+        // Sparse small stones and occasional shallow muddy water, fixed by world coordinates.
+        for(let j=0;j<4;j++){const t=.15+random(600+j)*.66;if(t>end-.03)continue;const q=sample(p,t),w=(random(610+j)-.5)*.25;const at=point(q,w);disc({...q,x:at[0],y:at[1]},.012+random(620+j)*.013,.009,stone,j);}
+        if(random(700)<.15&&end>.8){const q=sample(p,.31+random(701)*.35),at=point(q,(random(702)<.5?-1:1)*.083),z={...q,x:at[0],y:at[1]};disc(z,.087,.048,wet,2);disc(z,.064,.035,water,4);}
+      }
+    }
+    ctx.restore();
+  }
+
   function drawIsoTile(ctx, tx, ty, cell, animTime, isNight) {
     const iso = gridToIso(tx, ty);
     const cx = iso.x, cy = iso.y;
@@ -380,6 +438,7 @@
     if(t===NOIR_BANK144.id){const sz=cell.w&&cell.h?{w:cell.w,h:cell.h}:getBuildingFootprint(t,cell.variant,cell.rot);const sp=bankSprite145(cell,sz);ctx.drawImage(sp.canvas,cx-sp.ax,cy-sp.ay,sp.w,sp.h);return;}
     if(t===diagType204)return; // merged diagonal road pass
     if(t==='bridge'){return;} // V72: bridge deck rendered once in the static merged pass.
+    if(t==='dirt_road'){drawDirtRoad525(ctx,tx,ty,roadMask(tx,ty),isNight);return;}
     if (isRoadType(t)) {
       const m = roadMask(tx, ty);
       const rCol = tyMode110
