@@ -1324,7 +1324,7 @@
           Math.max(0,Math.min((back?1-at:at)*spanLength246(main)-.1,L*.26,1.6)):0;
         ends.push({back,tip:tip.p,anchor,h,guide,ideal,slide,severity});
       }
-      const expected=Math.max(ends.length,contacts?.filter(Boolean).length||0);
+      const expected=Math.max(dualCentered518(s)?2:0,ends.length,contacts?.filter(Boolean).length||0);
       if(!ends.length)return Object.assign([],{expected});
       const candidates=[],obstacles=list.filter(e=>{
         if(e===s)return false;

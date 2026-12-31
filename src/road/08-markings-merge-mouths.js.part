@@ -342,10 +342,13 @@
               };
               const outer=lip(a,A),end=lip(b,B);
               const marks=paths.nose521??=new Path2D();
-              line(marks,inner,next);line(marks,outer,end);
+              line(marks,inner,next);
+              // Once the gap is narrower than a stripe, keep a single line.
+              if(Math.max(dist(inner,outer),dist(next,end))>.46)line(marks,outer,end);
               const step=A.gore/10,lo=Math.min(A.d,B.d),hi=Math.max(A.d,B.d);
               for(let j=Math.max(1,Math.ceil(lo/step));j<=8&&j*step<hi;j++){
                 const t=(j*step-A.d)/(B.d-A.d),p=mix(inner,next,t),q=mix(outer,end,t);
+                if(dist(p,q)<.85)continue;
                 const deltaT=Math.sign(B.d-A.d)*Math.min(.34*dist(p,q)/Math.max(.001,dist(inner,next)),.36,
                   Math.abs((B.d>A.d?1:0)-t));
                 const tip=mix(mix(inner,next,t+deltaT),mix(outer,end,t+deltaT),.5);

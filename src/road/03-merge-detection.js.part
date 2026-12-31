@@ -26,6 +26,19 @@
       }
       return false;
     }
+    // Run the same edge and rail passes for validation and display, once per build.
+    function prepareDeck529(net){
+      if(net.ready529)return net;
+      ramps382(net.lanes);
+      taperShoulders498(net.lanes);
+      mouths292(net.lanes);
+      committedRelane312(net.lanes);
+      if(net.lanes.some(l=>l.s.rampConnector334||l.s.flare337||l.s.overlapMain334))markOverlap334(net.lanes);
+      net.junctionClusters364=junctionClusters364(net.lanes);
+      net.routes365=routes365(net);railCuts366(net);corners365(net.junctionClusters364);
+      net.ready529=true;
+      return net;
+    }
     function network(){
       if(cache?.list!==state.lanes237){
         cache=lastBuilt277?.list===state.lanes237?lastBuilt277:build(state.lanes237);
@@ -39,13 +52,7 @@
              close245(l.s.to,l.source.to)&&Math.abs(l.s.h1-l.source.h1)<1e-6)
             cache.free296.add(l.source);
         }
-        ramps382(cache.lanes);
-        taperShoulders498(cache.lanes);
-        mouths292(cache.lanes);
-        committedRelane312(cache.lanes);
-        if(cache.lanes.some(l=>l.s.rampConnector334||l.s.flare337||l.s.overlapMain334))markOverlap334(cache.lanes);
-        cache.junctionClusters364=junctionClusters364(cache.lanes);
-        cache.routes365=routes365(cache);railCuts366(cache);corners365(cache.junctionClusters364);
+        prepareDeck529(cache);
         cache.dividers276=dividers276(cache.lanes.filter(l=>!isBore340(l.s)));
         for(const l of cache.lanes){
           const box=l.bounds277={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
@@ -921,6 +928,30 @@
       for(const piece of pieces){const hit=roadObstacle348(piece);if(hit){lastObstacle348=hit;return null;}}
       for(const piece of pieces)piece.float355=true;
       const parts=splitPoints247(base,goal.cuts||[{p:end.p,h:end.h,exact287:true,receiver352:target.axis?target.target:null}]),list=[...parts,...pieces];
+      if(pieces.length===1&&dualCentered518(candidate)){
+        // Resolve both mouths on a private copy before checking directed links.
+        const contacts=contacts524([candidate,...parts],new Map());
+        const rows=solve523(candidate,roads523(carriageways(list)),list,contacts.get(candidate));
+        if(rows.length!==2)return null;
+        let arm,built;
+        for(const scale of [1,.72,.46]){
+          arm={...candidate,fair523:scale===1?rows:rows.map(v=>({...v,guide:{...v.guide,short523:scale}}))};
+          list[list.length-1]=arm;
+          built=prepareDeck529(build(list)).lanes;
+          if(!built.some(l=>l.source===arm&&l.error496)&&clearDeck529(built,arm,2))break;
+          arm=null;
+        }
+        if(!arm)return null;
+        const start=built.find(l=>l.source===arm&&l.shoulder521&&!l.shoulder521.back);
+        const ramp=built.find(l=>l.source===arm&&l.shoulder521?.back);
+        const roads=[];
+        extend(roads,{lanes:built});
+        const outgoing=roads.some(x=>x.deck259===ramp&&x.links.some(y=>y.lane.deck259&&y.lane.deck259.source!==arm));
+        const incoming=roads.some(x=>x.deck259&&x.deck259.source!==arm&&x.links.some(y=>y.lane.deck259===start));
+        if(!incoming||!outgoing)return null;
+        return {candidate:arm,list,parts,pieces:[arm],q:end,mouth:arm.to,target:lane.source,
+          preview:built.filter(l=>l.source===arm),ramp,built};
+      }
       const built=build(list).lanes,ramp=built.find(l=>l.source===candidate);
       if(!ramp)return null;
       if(dualCentered518(candidate)){

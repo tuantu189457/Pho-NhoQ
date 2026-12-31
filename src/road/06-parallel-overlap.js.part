@@ -732,6 +732,77 @@
       }
       return back?points.reverse():points;
     }
+    // Commit-time only. Compare the actual section strips, including the
+    // widening on each receiver. A shared edge has zero intersection area.
+    function clearDeck529(lanes,source,expected){
+      const arms=lanes.filter(l=>l.source===source&&l.shoulder521);
+      if(arms.length!==expected||new Set(arms.map(l=>l.shoulder521.back)).size!==expected)return false;
+      const affected=new Set(),memo529=new Map();
+      for(const arm of arms){
+        const {approachRows,leadReach,side,back}=arm.shoulder521;
+        if(leadReach<Math.max(.55,3*width(source))||!approachRows.length)return false;
+        const tip=arm.pts.at(back?-1:0),row=approachRows[0],main=row.main;
+        const joint=main.pts.at(row.from?0:-1);
+        if(Math.abs(joint.h-tip.h)>1e-5||dot(joint.dir,tip.dir)<.9999||
+           dist(section(main,joint,row.side*width(main.s)/2),section(arm,tip,side*width(source)/2))>1e-5)return false;
+        let last=width(source);
+        for(const {main,side,from} of approachRows){
+          if(main.conflict521)return false;
+          affected.add(main);
+          for(const q of from?main.pts:[...main.pts].reverse()){
+            const v=q.aux521?.[side];
+            if(!v||v.d>leadReach)continue;
+            const w=q.lead339[side];
+            if(!Number.isFinite(w)||w<0||w>last+1e-6)return false;
+            if(w>0&&obstacleAt348(add(q.p,normal(q.dir),side*(width(main.s)+w)/2),q.h,w/2,memo529))return false;
+            last=w;
+          }
+        }
+      }
+      const bins=new Map(),eps=1e-6;
+      function separated(a,b){
+        for(let i=0;i<4;i++){
+          const p=a[i],axis=normal(unit(delta(p,a[(i+1)%4])));
+          if(b.every(q=>dot(delta(p,q),axis)>=-eps))return true;
+        }
+        return false;
+      }
+      function inspect(l,insert){
+        const r=width(l.s)/2;
+        let prev;
+        for(const q of l.pts){
+          const edge=k=>q.outer366?.[k]||section(l,q,k*r);
+          const cur={a:edge(-1),b:edge(1),h:q.h,q};
+          const a=prev;prev=cur;
+          if(!a)continue;
+          const active=l.source===source||affected.has(l)&&(a.q.aux521||q.aux521);
+          if(!!active!==insert)continue;
+          const poly=[a.a,a.b,cur.b,cur.a],xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]);
+          const x=Math.min(...xs),y=Math.min(...ys),X=Math.max(...xs),Y=Math.max(...ys);
+          if(!Number.isFinite(x+y+X+Y))return false;
+          const low=Math.min(a.h,q.h),high=Math.max(a.h,q.h);
+          if(insert)for(let i=0;i<4;i++){
+            const v=poly[i],n=normal(delta(v,poly[(i+1)%4]));
+            if(dot(n,delta(v,poly[(i+2)%4]))>=0)return false;
+          }
+          for(let i=Math.floor(x);i<=X;i++)for(let j=Math.floor(y);j<=Y;j++){
+            const key=i+','+j,cell=bins.get(key);
+            if(cell)for(const o of cell){
+              if(o.X<=x+eps||X<=o.x+eps||o.Y<=y+eps||Y<=o.y+eps||
+                 low-o.high>=MIN_OVERPASS_CLEARANCE-eps||o.low-high>=MIN_OVERPASS_CLEARANCE-eps)continue;
+              if(!separated(o.poly,poly)&&!separated(poly,o.poly))return false;
+            }
+            if(insert){
+              if(!cell)bins.set(key,[]);
+              bins.get(key).push({x,y,X,Y,low,high,poly});
+            }
+          }
+        }
+        return true;
+      }
+      const local=l=>l.source===source||affected.has(l);
+      return lanes.every(l=>!local(l)||inspect(l,true))&&lanes.every(l=>l.source===source||inspect(l,false));
+    }
     function repairOverlap334(list,changed=null,scan){
       const roads=roads523(carriageways(list)),reasons=new Set(),handled=new Set();
       let out=list,count=0,total=0;
@@ -745,7 +816,7 @@
           continue;
         }
         handled.add(s);total+=plans.length;
-        if(plans.expected>plans.length){total+=plans.expected-plans.length;reasons.add('vướng vật cản hoặc thiếu bán kính');}
+        if(plans.expected>plans.length){total+=plans.expected-plans.length;reasons.add('vướng vật cản hoặc thiếu bán kính');continue;}
         const trial=rows=>{
           const next={...s,fair523:rows},candidate=out.map(e=>e===s?next:e);
           // Only sample the local approaches during retries. The committed
@@ -756,22 +827,13 @@
             const [x,y,X,Y]=ribbon338(e).box;
             return rows.some(({anchor:[a,b]})=>a>=x-radius&&a<=X+radius&&b>=y-radius&&b<=Y+radius);
           });
-          const preview=build(local,true),arms=preview.lanes.filter(l=>l.source===next&&l.shoulder521);
-          if(arms.length!==rows.length||arms.some(l=>l.shoulder521.leadReach<Math.max(.55,3*width(s)))||
-             preview.lanes.some(l=>l.conflict521&&arms.some(a=>a.shoulder521.approachRows.some(v=>v.main===l))))return false;
-          const memo=new Map();
-          for(const l of arms)for(const {main,side} of l.shoulder521.approachRows){
-            for(const q of main.pts){
-              const w=q.lead339?.[side];
-              if(w>0&&obstacleAt348(add(q.p,normal(q.dir),side*(width(main.s)+w)/2),q.h,w/2,memo))return false;
-            }
-          }
+          const preview=prepareDeck529(build(local));
+          if(!clearDeck529(preview.lanes,next,rows.length))return false;
           out=candidate;count+=rows.length;return true;
         };
         const fit=rows=>[1,.72,.46,.25].some(f=>trial(f===1?rows:rows.map(v=>({...v,guide:{...v.guide,short523:f}}))));
         if(!fit(plans)){
           reasons.add('thiếu lề liên tục hoặc trùng nhánh');
-          if(plans.length===2&&!plans[0].guide.tail523)for(const v of plans)if(fit([v]))break;
         }
       }
       // Parallel carriageways and incidental contacts at the same mouth
@@ -1215,16 +1277,35 @@
     }
     function manualOverlap334(){
       if(connectMode247){toast('Hãy hoàn tất Nối trước khi tách');return;}
-      const raw=detect338(state.lanes237);
-      const owned=new Set(state.lanes237.filter(s=>s.fair523));
+      // Re-open an incomplete saved pair for fitting without editing the save
+      // until its replacement passes both ends in the assembled network.
+      const retry=new Map(),live=network().lanes;
+      const input=state.lanes237.map(s=>{
+        if(!s.fair523||!dualCentered518(s)||clearDeck529(live,s,2))return s;
+        const copy={...s};delete copy.fair523;
+        retry.set(copy,s);
+        return copy;
+      });
+      const list=retry.size?input:state.lanes237;
+      const raw=detect338(list);
+      const owned=new Set(list.filter(s=>s.fair523));
       const scan={...raw,pairs:raw.pairs.filter(p=>!owned.has(p.s)&&!owned.has(p.m))};
 
-      if(!scan.contacts?.size&&!scan.pairs.length&&owned.size&&!state.lanes237.some(s=>s.rawMerge344&&!s.fair523)){
+      if(!retry.size&&!scan.contacts?.size&&!scan.pairs.length&&owned.size&&!state.lanes237.some(s=>s.rawMerge344&&!s.fair523)){
         toast('Đầu nối đã dùng làn phụ · Không thay đổi bản đồ');return;
       }
-      const fixed=repairOverlap334(state.lanes237,null,scan);
+      const fixed=repairOverlap334(list,null,scan);
+      if(retry.size)fixed.list=fixed.list.map(s=>retry.get(s)||s);
+      if(fixed.count){
+        const final=prepareDeck529(build(fixed.list));
+        for(const s of fixed.list)if(s.fair523&&!state.lanes237.includes(s)&&
+          !clearDeck529(final.lanes,s,dualCentered518(s)?2:s.fair523.length)){
+          toast('Mặt đường còn chồng hoặc thiếu lề · Không thay đổi bản đồ');return;
+        }
+      }
       if(!fixed.count){
-        if(!fixed.total&&owned.size)toast('Đầu nối đã vuốt · Không thay đổi bản đồ');
+        if(retry.size)toast('Chưa nắn được cả hai đầu · Không thay đổi bản đồ');
+        else if(!fixed.total&&owned.size)toast('Đầu nối đã vuốt · Không thay đổi bản đồ');
         else report337(fixed);
         return;
       }
