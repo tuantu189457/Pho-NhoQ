@@ -10184,7 +10184,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         return parts.map(({part,lo,hi})=>({...span,s:part,lo,hi,derived522:true}));
       });
     }
-    function build(list){
+    function build(list,preview523=false){
       const nodes=new Map(),occupied=new Set(),access=new Set();
       function at(p,h){
         const k=node(p,h);
@@ -10275,6 +10275,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       mergeGeometry(nodes);
       edgeGeometry283(nodes);
       if(lanes.some(l=>l.s.rampConnector334))smooth339(lanes);
+      if(preview523)return {lanes};
       fitEnds496(nodes);
       centeredMouths500(lanes);
       // Check actual rendered tangents (including recovered/merged spans).
@@ -15419,7 +15420,15 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(plans.expected>plans.length){total+=plans.expected-plans.length;reasons.add('vướng vật cản hoặc thiếu bán kính');}
         const trial=rows=>{
           const next={...s,fair523:rows},candidate=out.map(e=>e===s?next:e);
-          const preview=build(candidate),arms=preview.lanes.filter(l=>l.source===next&&l.shoulder521);
+          // Only sample the local approaches during retries. The committed
+          // list still goes through the full normal cached network build.
+          const radius=spanLength246(s)+16;
+          const local=candidate.filter(e=>{
+            if(e===next)return true;
+            const [x,y,X,Y]=ribbon338(e).box;
+            return rows.some(({anchor:[a,b]})=>a>=x-radius&&a<=X+radius&&b>=y-radius&&b<=Y+radius);
+          });
+          const preview=build(local,true),arms=preview.lanes.filter(l=>l.source===next&&l.shoulder521);
           if(arms.length!==rows.length||arms.some(l=>l.shoulder521.leadReach<Math.max(.55,3*width(s)))||
              preview.lanes.some(l=>l.conflict521&&arms.some(a=>a.shoulder521.approachRows.some(v=>v.main===l))))return false;
           const memo=new Map();
@@ -15694,7 +15703,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           // The preceding exit owns its own nose. End this taper before it.
           if(plan&&walked>0&&[...joint.ins,...joint.outs].some(e=>{
             const other=e.s.rampConnector334;
-            return other?.canonical520&&other.side===meta.side&&
+            return other?.canonical520&&(m.adaptive523||other.guide339?.adaptive523)&&other.side===meta.side&&
               (other.mouth?e.b:e.a)===joint;
           }))break;
           const main=[...joint.ins,...joint.outs].find(e=>{
@@ -15877,7 +15886,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     function manualOverlap334(){
       if(connectMode247){toast('Hãy hoàn tất Nối trước khi tách');return;}
       const raw=detect338(state.lanes237);
-      const owned=new Set(network().lanes.filter(l=>l.derived522&&l.smooth339&&l.source.fair523).map(l=>l.source));
+      const owned=new Set(state.lanes237.filter(s=>s.fair523));
       const scan={...raw,pairs:raw.pairs.filter(p=>!owned.has(p.s)&&!owned.has(p.m))};
 
       if(!scan.pairs.length&&owned.size&&!state.lanes237.some(s=>s.rawMerge344&&!s.fair523)){
