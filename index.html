@@ -24557,9 +24557,12 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     recovery513=candidates.filter(x=>hasWorks513(x.d)).slice(0,8);
     const params=new URLSearchParams(location.search),requested=params.get('recover');
     const primary=candidates.filter(x=>x.primary),top=primary[0];
+    // Explicit recovery on the existing city URL: use the newest usable built snapshot.
+    // Never cross SAVE_KEY/world identity or choose a blank snapshot in auto recovery.
     if(requested){
-      const chosen=candidates.find(x=>x.id===requested);
-      if(chosen&&cityDb505&&!localFailed&&!backupFailed&&loadGame(chosen.raw)){try{if(local&&local!==chosen.raw)localStorage.setItem(SAVE_KEY+'_before513Recovery',local);}catch(_){}const u=new URL(location.href);u.searchParams.delete('recover');history.replaceState(null,'',u.href);return true;}
+      const withRoads=x=>(Array.isArray(x.d.lanes237)&&x.d.lanes237.length>0)||(Array.isArray(x.d.curveRoads)&&x.d.curveRoads.length>0)||x.d.grid.some(row=>row.some(c=>c&&['road','avenue','one_way','roundabout','highway'].includes(c.type)));
+      const chosen=requested==='auto'?(recovery513.find(withRoads)||recovery513[0]):candidates.find(x=>x.id===requested);
+      if(chosen&&cityDb505&&!localFailed&&!backupFailed&&loadGame(chosen.raw)){if(requested==='auto'&&(!hasWorks513({grid:state.grid,lanes237:state.lanes237,curveRoads:state.curveRoads,metro187:state.metro187,streetFixtures:state.streetFixtures})||(withRoads(chosen)&&!withRoads({d:{grid:state.grid,lanes237:state.lanes237,curveRoads:state.curveRoads}})))){cityBlocked505=true;recoveryReason513='Bản khôi phục không giữ được công trình hoặc đường; đã khóa ghi đè.';return false;}cityReset513=false;try{if(local&&local!==chosen.raw&&!localStorage.getItem(SAVE_KEY+'_before513Recovery'))localStorage.setItem(SAVE_KEY+'_before513Recovery',local);}catch(_){}const u=new URL(location.href);u.searchParams.delete('recover');history.replaceState(null,'',u.href);return true;}
       cityBlocked505=true;recoveryReason513='Không mở được bản dự phòng đã chọn.';return false;
     }
     // Do not silently replace a built city with a newer empty save. Ask the player.
