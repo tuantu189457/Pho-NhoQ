@@ -9580,12 +9580,39 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
 
     // Outer-lane mouths retain a centerline topology node and a physical
     // lane-center endpoint. Open only the actual sides in the local taper.
+    // M518: a centered ramp with two real deck anchors uses the same mouth
+    // solver at either end, including older M516/M517 strokes.
+    function dualCentered518(s){
+      return !!(s.rawMerge344&&s.arc242&&!s.arc242.accel299&&!s.rampConnector334&&!s.taper293&&!s.isOffsetCurve&&
+        [s.edgeFrom283,s.edgeTo283].every(e=>Array.isArray(e?.p))&&
+        dist(s.edgeFrom283.p,s.from)<1e-5&&dist(s.edgeTo283.p,s.to)<1e-5&&
+        Math.abs(s.edgeFrom283.h-s.h0)<1e-6&&Math.abs(s.edgeTo283.h-s.h1)<1e-6);
+    }
+    // The two anchored one-way receivers determine the legal flow. Reversing
+    // only the new stroke preserves its exact XY locus and elevation profile.
+    function orientDual518(s,from,to){
+      if(!dualCentered518(s)||!from?.s||!to?.s||!from.tangent||!to.tangent)return {s};
+      const a=dot(unit(from.tangent),unit(startDir244(s))),b=dot(unit(to.tangent),unit(endDir244(s)));
+      if(a>.25&&b>.25)return {s};
+      if(a<-.25&&b<-.25){
+        const arc=s.arc242,rev=arc.axis?{...arc,lo:arc.hi,hi:arc.lo}:{...arc,turn:-arc.turn};
+        if(arc.grade297)rev.grade297=[1-arc.grade297[1],1-arc.grade297[0]];
+        if(arc.edgeLift354)rev.edgeLift354=-arc.edgeLift354;
+        delete rev.taperLength352;
+        const flip=e=>({...e}); // side is relative to the unchanged receiver's direction
+        const z={...s,from:s.to,to:s.from,h0:s.h1,h1:s.h0,arc242:rev,
+          edgeFrom283:flip(s.edgeTo283),edgeTo283:flip(s.edgeFrom283)};
+        if(s.grade355)z.grade355=[1-s.grade355[1],1-s.grade355[0]];
+        return {s:z,reversed:true};
+      }
+      return {s,error:'Hai đầu chưa cùng hướng lưu thông · chọn đúng chiều đường chính'};
+    }
     function edgeGeometry283(nodes){
       for(const n of nodes.values()){
         // Keep every new branch, including second and subsequent arms on
         // the same node. Its traffic already ends on the receiver station.
         for(const ramp of n.ins){
-          if(!ramp.s.arc242?.taperLength352||!ramp.s.edgeTo283)continue;
+          if(!ramp.s.arc242?.taperLength352||!ramp.s.edgeTo283||dualCentered518(ramp.s))continue;
           const {side,p}=ramp.s.edgeTo283;
           const axis=endDir244(ramp.s);
           let through,forward,inScore=-Infinity,outScore=-Infinity;
@@ -9604,7 +9631,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           n.loopJoin278??=joint;n.openSide=side;
           n.edgeJoin283??={ramp,reach:joint.reach,related:new Map([[ramp,0],[joint.through,0]])};
         }
-        const entry=n.ins.find(l=>l.s.edgeTo283&&l.b===n&&!l.s.arc242?.taperLength352);
+        const entry=n.ins.find(l=>l.s.edgeTo283&&l.b===n&&(!l.s.arc242?.taperLength352||dualCentered518(l.s)));
         const exit=n.outs.find(l=>l.s.edgeFrom283&&l.a===n);
         const ramp=entry||exit,incoming=!!entry;
         if(!ramp)continue;
@@ -9621,7 +9648,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         n.loopJoin278={ramp,through,side:j.side,incoming,reach};
         n.edgeJoin283={ramp,related,reach};
         const mouthWidth=Math.min(width(ramp.s),width(mainOut.s)/count(mainOut.s));
-        const blend=Math.min(ramp.length,Math.max(.6,reach*.65));
+        const blend=Math.min(ramp.length*(dualCentered518(ramp.s)?.24:1),Math.max(.6,reach*.65));
         for(const q of ramp.pts){
           if(ramp.s.arc242?.accel299){
             const a=ramp.s.arc242,m=a.accel299,d=(a.lo+(a.hi-a.lo)*q.d/ramp.length)*accelProfile299(a).length;
@@ -9632,7 +9659,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           const d=incoming?ramp.length-q.d:q.d;
           if(d>blend)continue;
           const t=d/blend,f=t*t*(3-2*t);
-          q.edgeTaper283=mouthWidth/width(ramp.s)+(1-mouthWidth/width(ramp.s))*f;
+          q.edgeTaper283=Math.min(q.edgeTaper283??1,mouthWidth/width(ramp.s)+(1-mouthWidth/width(ramp.s))*f);
         }
 
         // Follow short main-road spans back from the merge nose.
@@ -9864,11 +9891,27 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       for(const n of nodes.values()){
         if(!n.ins.length||!n.outs.length||n.ins.length+n.outs.length<3)continue;
         const arms=[...n.ins.map(l=>({l,q:l.pts.at(-1),end:true})),...n.outs.map(l=>({l,q:l.pts[0],end:false}))];
+        // Explicit dual anchors identify the receiver without favoring the
+        // last-clicked end or the widest incidental arm.
+        for(const arm of arms){
+          const {l,q,end}=arm;if(!dualCentered518(l.s)||l.mate)continue;
+          const e=end?l.s.edgeTo283:l.s.edgeFrom283;
+          const mainIn=arms.filter(v=>v.l!==l&&v.end&&dist(v.q.p,e.p)<1e-5&&Math.abs(v.q.h-e.h)<1e-5);
+          const mainOut=arms.filter(v=>v.l!==l&&!v.end&&dist(v.q.p,e.p)<1e-5&&Math.abs(v.q.h-e.h)<1e-5);
+          if(mainIn.length!==1||mainOut.length!==1)continue;
+          const a=mainIn[0],b=mainOut[0];
+          if([a,b].some(v=>townStreet(v.l.s)||isBore340(v.l.s)))continue;
+          const axis=unit((end?b:a).q.dir),cos=dot(axis,unit(q.dir));
+          if(cos<Math.cos(65*radians244)){l.error496=short496;continue;}
+          if(cos>=1-1e-10)continue;
+          if(!pending.has(l))pending.set(l,[]);
+          pending.get(l).push({end,axis,angle:Math.acos(cos)});
+        }
         const pair=classify365({arms},true);
         if(!pair||pair.some(a=>townStreet(a.l.s)||isBore340(a.l.s)))continue;
         for(const arm of arms){
           const {l,q,end}=arm,s=l.s;
-          if(pair.includes(arm)||l.merge||l.smooth339||l.edgeTravel283||s.arc242?.accel299||
+          if(dualCentered518(s)||pair.includes(arm)||l.merge||l.smooth339||l.edgeTravel283||s.arc242?.accel299||
              s.rampConnector334||s.isOffsetCurve||l.mate||isBore340(s)||townStreet(s))continue;
           const main=pair[end?1:0].q;
           if(dist(main.p,q.p)>1e-5||Math.abs(main.h-q.h)>1e-5)continue;
@@ -9878,7 +9921,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           pending.get(l).push({end,axis,angle:Math.acos(cos)});
         }
       }
-      for(const [l,ends] of pending)solve496(l,ends);
+      for(const [l,ends] of pending)if(!l.error496)solve496(l,ends);
     }
     function solve496(l,ends){
       const pts=l.pts,L=l.length,half=width(l.s)/2,curves=[];
@@ -9933,7 +9976,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const ends=[];
       for(const end of [false,true]){
         if(!(end?s.edgeTo283:s.edgeFrom283))continue;
-        const axis=unit((end?to:from).tangent),cos=dot(axis,unit(end?endDir244(s):startDir244(s)));
+        const tangent=(end?to:from).tangent;
+        if(!tangent)continue;
+        let axis=unit(tangent),cos=dot(axis,unit(end?endDir244(s):startDir244(s)));
+        if(dualCentered518(s)&&cos<0){axis=axis.map(x=>-x);cos=-cos;}
         if(cos>=1-1e-10||cos<Math.cos(65*radians244))continue;
         ends.push({end,axis,angle:Math.acos(cos)});
       }
@@ -11272,6 +11318,17 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const parts=splitPoints247(base,goal.cuts||[{p:end.p,h:end.h,exact287:true,receiver352:target.axis?target.target:null}]),list=[...parts,...pieces];
       const built=build(list).lanes,ramp=built.find(l=>l.source===candidate);
       if(!ramp)return null;
+      if(dualCentered518(candidate)){
+        // Reject a half-connected ramp rather than saving an apron or a
+        // disconnected mouth. Both anchors must have a real through deck.
+        const connected=(n,end)=>{
+          const e=end?candidate.edgeTo283:candidate.edgeFrom283;
+          return [n.ins,n.outs].every(group=>group.some(l=>l!==ramp&&
+            dist((l.b===n?l.pts.at(-1):l.pts[0]).p,e.p)<1e-5&&
+            Math.abs((l.b===n?l.pts.at(-1):l.pts[0]).h-e.h)<1e-5));
+        };
+        if(!connected(ramp.a,false)||!connected(ramp.b,true)){lastObstacle348={short496:true};return null;}
+      }
       if(built.some(l=>pieces.includes(l.source)&&l.error496)){lastObstacle348={short496:true};return null;}
       // Validate the actual directed vehicle links, not an optional paint marker.
       const roads=[];
@@ -12601,12 +12658,15 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(body(pen))s.edgeFrom283=edge(pen,sourcePoint247(s,.25).p);
         if(body(b)){
           s.edgeTo283=edge(b,sourcePoint247(s,.75).p);
-          arc.taperLength352=Math.min(3.2,spanLength246(s)*.6);
+          // Single-ended approaches retain the old outer-lane taper.
+          // A two-ended centered ramp must not get an asymmetric end apron.
+          if(!dualCentered518(s))arc.taperLength352=Math.min(3.2,spanLength246(s)*.6);
         }
       }
       // Avoid a full network validation on every pointer-move; solve on release.
       const solved515=pairEnd514&&!tapDragging364()?solvePairGrade515(s):null;
       if(solved515?.profile)s.arc242=solved515.stroke.arc242;
+      const orientation518=orientDual518(s,pen,b);
       const fit=previewEnds496(s,pen,b);
       const samples=tapDragging364()?16:48,rows=fit?.fit496?fit.pts:Array.from({length:samples+1},(_,i)=>sourcePoint247(s,i/samples));
       if((streetMode411||b.pairEnd514)&&a.straight){
@@ -12620,6 +12680,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       a.shape={stroke:s,rows,end:rows.at(-1),warn:(profile?profile.minRadius:dist(from,arc.center))<.85||grade246(s)>GRADE_WARN246,
         feedback:{text:'',color:'#8bffb0'}};
       if(fit?.error496){a.shape.warn=true;a.shape.feedback={text:fit.error496,color:'#ff8c75'};}
+      if(orientation518.error){a.shape.warn=true;a.shape.feedback={text:orientation518.error,color:'#ff8c75'};}
+      else if(orientation518.reversed&&!fit?.error496)a.shape.feedback={text:'Hai đầu khóa · tự chọn chiều lưu thông',color:'#8bffb0'};
       if(solved515?.error){a.shape.warn=true;a.shape.feedback={text:solved515.error,color:'#ff8c75'};}
       else if(solved515?.profile){a.shape.feedback={text:'Tự nối cao độ · hai đầu khóa',color:'#8bffb0'};}
       refreshCircular358();
@@ -12908,7 +12970,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(before!==state.lanes237)setTool('select');
         return;
       }
-      const s=g.stroke,points=[pen,a.p2].filter(q=>q.s);
+      const orientation518=orientDual518(g.stroke,pen,a.p2);
+      if(orientation518.error)return toast(orientation518.error);
+      const s=orientation518.s,points=[pen,a.p2].filter(q=>q.s);
       if(g.rows.some(q=>!isInBounds(...q.p.map(Math.round))))return toast('Ngoài bản đồ');
       if(g.parallel356){if(!edgeEnabled354||!g.refChain?.every(q=>state.lanes237.includes(q.s)))return toast('Đường đã thay đổi');const before=state.lanes237;accept(s,true);if(before!==state.lanes237)setTool('select');return;}
       if(edgeEnabled354&&overlap356(g))return toast('Hai mặt đường chồng nhau');
@@ -12918,10 +12982,14 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(!municipal418(s)&&state.lanes237.some(e=>dist(e.from,s.from)<.01&&dist(e.to,s.to)<.01&&Math.abs(e.h0-s.h0)<.03&&dist(sourcePoint247(e,.5).p,sourcePoint247(s,.5).p)<.01))return toast('Đoạn đường đã có');
       lastObstacle348=null;
       const cuts=points.map(q=>({p:q.p,h:q.h,exact287:true,receiver352:q.s}));
-      const plan=mergeParts344(state.lanes237,{end:a.p2,lane:{source:a.p2.s},cuts},{},[s]);
+      const target518=orientation518.reversed?pen:a.p2;
+      const plan=mergeParts344(state.lanes237,{end:target518,lane:{source:target518.s},cuts},{},[s]);
       if(!plan)return toast(lastObstacle348?obstacleText348(lastObstacle348):'Kiểm tra lại điểm nối');
       plan.snap345=!points.length;
-      if(a.forceCircle370&&(dist(plan.candidate.from,pen.p)>1e-7||dist(plan.candidate.to,a.p2.p)>1e-7||plan.candidate.h0!==pen.h||plan.candidate.h1!==a.p2.h))return toast('Hai đầu đã khóa · không thể nối');
+      if(a.forceCircle370){
+        const p=orientation518.reversed?a.p2:pen,q=orientation518.reversed?pen:a.p2;
+        if(dist(plan.candidate.from,p.p)>1e-7||dist(plan.candidate.to,q.p)>1e-7||plan.candidate.h0!==p.h||plan.candidate.h1!==q.h)return toast('Hai đầu đã khóa · không thể nối');
+      }
       applyPenMerge287(plan);
     }
     function tapAction355(action){
@@ -16166,7 +16234,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         const cap=q.offsetCap244??Infinity,offset=k+side*fit*f;
         return add(q.p,normal(unit(q.dir)),Math.max(-cap,Math.min(cap,offset)));
       }
-      if(l.smooth339||l.s.arc242?.taperLength352)return add(q.p,normal(unit(q.dir)),k);
+      if(l.smooth339||(l.s.arc242?.taperLength352&&!dualCentered518(l.s)))return add(q.p,normal(unit(q.dir)),k);
       const lead=q.lead339?.[Math.sign(k)];
       if(lead!=null){
         const p=roadSection406(l),side=Math.sign(k),edge=side<0?-p.lo:p.hi;
@@ -44660,7 +44728,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M517 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M518 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
