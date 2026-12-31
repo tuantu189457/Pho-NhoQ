@@ -23905,7 +23905,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   let cityLocal511=null,cityDbRaw511=null,cityStamp511=0,cityWriter511=Math.random().toString(36).slice(2)+Date.now();
   function blockCity511(){cityBlocked505=true;warnSave505('Map này đã được lưu từ tab khác. Đã khóa ghi đè; hãy tải lại để tiếp tục.');}
   function checkCity511(){try{if(localStorage.getItem(SAVE_KEY)!==cityLocal511){blockCity511();return false;}}catch(e){}return !cityBlocked505;}
-  window.addEventListener('storage',e=>{if(cityReady505&&(e.key===SAVE_KEY||e.key===null)&&e.newValue!==cityLocal511)blockCity511();});
+  window.addEventListener('storage',e=>{if(cityReady505&&(e.key===SAVE_KEY||e.key===null))checkCity511();});
   function warnSave505(msg){
     console.warn('[M505]',msg);
     if(cityWarn505)return;cityWarn505=true;
@@ -23962,7 +23962,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     const valid=candidates.filter(({d})=>Array.isArray(d?.grid)&&d.grid.length===MAP_SIZE&&d.grid.every(row=>Array.isArray(row)&&row.length===MAP_SIZE));
     valid.sort((a,b)=>(b.d.savedAt505||0)-(a.d.savedAt505||0));
     for(const {raw} of valid){if(loadGame(raw))return true;}
-    if(cityDb505){for(const suffix of ['::backup','::backup2']){try{const old=await readCity505(SAVE_KEY+suffix);const d=JSON.parse(old?.raw||'null');if(Array.isArray(d?.grid)&&d.grid.length===MAP_SIZE&&d.grid.every(row=>Array.isArray(row)&&row.length===MAP_SIZE)&&loadGame(old.raw)){warnSave505('Đã khôi phục thành phố từ bản dự phòng.');return true;}}catch(e){console.warn('[M511] backup',e);}}}
+    if(cityDb505&&candidates.length){for(const suffix of ['::backup','::backup2']){try{const old=await readCity505(SAVE_KEY+suffix);const d=JSON.parse(old?.raw||'null');if(Array.isArray(d?.grid)&&d.grid.length===MAP_SIZE&&d.grid.every(row=>Array.isArray(row)&&row.length===MAP_SIZE)&&loadGame(old.raw)){warnSave505('Đã khôi phục thành phố từ bản dự phòng.');return true;}}catch(e){console.warn('[M511] backup',e);}}}
     if(candidates.length||!cityDb505){cityBlocked505=true;warnSave505('Bản lưu hoặc bộ nhớ không truy cập được. Đã khóa ghi đè để giữ dữ liệu cũ.');}
     return false;
   }
