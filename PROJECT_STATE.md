@@ -42,7 +42,7 @@ Chỉ cần gửi: "Phố Nhỏ ROAD", "Phố Nhỏ ART", "Phố Nhỏ MAP", "Ph
 ## Bàn giao hiện tại
 | Nhóm | Mốc | Trạng thái / việc tiếp |
 | --- | --- | --- |
-| ROAD | M507 (c38facd5) | Xóa theo khoảng station, giữ hai phần còn lại; dải phân cách cặp dùng mép chung ổn định; khóa tiếp tuyến bo nắn và chặn cua quá gắt. Kiểm tra cú pháp 4 script và 6 ca logic xóa với stub đường thẳng; chưa test hình thực tế, Android, cầu/hầm hoặc lưu tải. |
+| ROAD | M510 (75b50380) | Bắt điểm giữ preset 1/2/2+2/4+4; đồng bộ laneCount và pairMode370, giữ Kéo tiếp kế thừa loại đường. 4 script qua kiểm tra cú pháp, 16 ca logic anchor với stub; chưa test hình thực tế/Android, chưa thêm taper tự động khác bề rộng. |
 | ART | V474 | Chi tiết mái/công viên đã commit; kiểm tra hình thực tế. |
 | MAP | V472 | Kiểm thử tất cả kích thước, rìa map, núi và save. |
 | PERF | Chưa có xác nhận mới | Đo zoom min-max, chuyển ngày/đêm trên 765G và 888. |
