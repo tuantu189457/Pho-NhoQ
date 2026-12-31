@@ -20638,6 +20638,12 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(pen?.edge354)pen=edgePoint356(pen.edge354);
         if(a.p2?.edge354)a.p2=edgePoint356(a.p2.edge354);
       }
+      // If the old single-lane draft was picked on the opposite half, translate its
+      // unlocked straight tip with the recovered outgoing head. Do not move a locked destination.
+      if(pairMode370&&a.straight&&pen?.pairTail404&&oldPen?.s&&pen.s!==oldPen.s&&
+         a.p2&&!a.p2.s&&!a.p2.edge354&&!old?.widen509?.transition516){
+        a.p2={...a.p2,p:add(a.p2.p,delta(oldPen.p,pen.p),1)};
+      }
       // Recenter only an unlocked taper end on the unchanged median when selecting another pair width.
       if(pairMode370&&old?.widen509?.transition516&&!old.widen509.transition516.single517&&
          pen?.mateHead514&&a.p2&&!a.p2.s&&!a.p2.edge354){
