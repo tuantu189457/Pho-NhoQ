@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Phố Nhỏ — Cozy Pastel City Builder</title>
+<title>đừng lỗi nữà 01 — Phố Nhỏ (bản thử)</title>
 <script>(function(){var p=new URLSearchParams(location.search);if(p.get('map')!=='skyline'&&!['legacy','32','48','60','64','120'].includes(p.get('world'))){window.__phoMenuRedirect378=true;document.documentElement.style.visibility='hidden';location.replace(new URL('menu.html',location.href).href);}})();</script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -5624,7 +5624,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
   // Independent showcase save: opening the skyline URL never reads/writes the ordinary city.
   const skylineShowcase175=new URLSearchParams(location.search).get('map')==='skyline';
   const hnTest430=new URLSearchParams(location.search).get('sidewalkTest')==='1';
-  const SAVE_KEY=CONFIG.saveKey+(hnTest430?'_sidewalk430':skylineShowcase175?'_skyline175':customWorld378?'_world378_'+worldSize378+'_'+worldTerrain378+mountainKey379:'');
+  const ORIGINAL_SAVE_KEY01=CONFIG.saveKey+(hnTest430?'_sidewalk430':skylineShowcase175?'_skyline175':customWorld378?'_world378_'+worldSize378+'_'+worldTerrain378+mountainKey379:'');
+  const SAVE_KEY=ORIGINAL_SAVE_KEY01+'_dung_loi_nua_01';
   // V450: preserve the production save; recover a test city only when no production city exists.
   // M513: legacy test saves are read-only recovery candidates, never silently copied into a production slot.
 
@@ -10040,39 +10041,89 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       }
       return roads;
     }
+    // Dung loi nua 01: discover the receiver before demanding a perfect node.
+    // A projected interior station is split only in a candidate transaction.
+    function pickReceiver01(s,roads,back){
+      const tip=sourcePoint247(s,+back),h=tip.h,r=width(s)/2,sign=back?-1:1;
+      const edge=(back?s.edgeTo283:s.edgeFrom283),hint=edge?.p||tip.p;
+      let best=null;
+      const samples=[.10,.22,.38,.5].map(t=>sourcePoint247(s,back?1-t:t).p);
+      function offer(prior,ahead,anchor,split){
+        if(prior.s===s||ahead.s===s||Math.abs(width(prior.s)-width(ahead.s))>.001)return;
+        const X=heading(prior.s),Y=normal(X),w=width(prior.s)/2;
+        // Only a continuous directed receiver qualifies. Do not weld arbitrary crossings.
+        if(dot(X,heading(ahead.s))<.99999)return;
+        const gap=dist(anchor,tip.p),hintGap=dist(anchor,hint);
+        if(gap>w+r+.18||hintGap>w+r+.18)return;
+        let side=0,reach=0;
+        for(const p of samples){
+          const v=delta(anchor,p),out=dot(v,Y);
+          if(Math.abs(out)>Math.abs(reach)){reach=out;side=Math.sign(out);}
+        }
+        if(!side||prior.inner===side||ahead.inner===side)return;
+        const align=dot(X,tip.tangent);
+        const along=Math.max(...samples.map(p=>sign*dot(delta(anchor,p),X)));
+        // Accept near-right-angle and imperfect approaches; reject reverse travel
+        // unless the actual interior of the branch points in the correct direction.
+        if(along<-.035||align<-.35)return;
+        const score=hintGap*2+gap*.7+(1-align)*.10+(split?.045:0);
+        if(!best||score<best.score)best={prior,ahead,anchor,split,X,Y,w,side,score};
+      }
+      for(const peers of roads.values()){
+        const incoming=peers.filter(e=>!e.start&&Math.abs(e.s.h1-h)<1e-6);
+        const outgoing=peers.filter(e=>e.start&&Math.abs(e.s.h0-h)<1e-6);
+        for(const a of incoming)for(const b of outgoing){
+          if(a.s===b.s||dist(a.s.to,b.s.from)>1e-5)continue;
+          offer(a,b,a.s.to,false);
+        }
+      }
+      const seen=new Set();
+      for(const peers of roads.values())for(const e of peers){
+        if(seen.has(e.s)||e.s===s)continue;seen.add(e.s);
+        // A projected point on a grade must still be at the existing mouth elevation.
+        let q=closest247(e.s,hint);
+        if(Math.abs(q.h-h)>1e-6&&Math.abs(e.s.h1-e.s.h0)>1e-6&&
+           h>=Math.min(e.s.h0,e.s.h1)&&h<=Math.max(e.s.h0,e.s.h1)){
+          let lo=0,hi=1;const rising=e.s.h1>e.s.h0;
+          for(let j=0;j<40;j++){const t=(lo+hi)/2;
+            if((sourcePoint247(e.s,t).h<h)===rising)lo=t;else hi=t;}
+          q=sourcePoint247(e.s,(lo+hi)/2);
+        }
+        if(Math.abs(q.h-h)>1e-6||dist(q.p,e.s.from)<.055||dist(q.p,e.s.to)<.055)continue;
+        offer(e,e,q.p,true);
+      }
+      return best;
+    }
     function solve523(s,roads,list){
       const L=spanLength246(s),r=width(s)/2,ends=[];
       for(const back of [false,true]){
         const tip=sourcePoint247(s,+back),h=tip.h;
-        const anchor=(back?s.edgeTo283:s.edgeFrom283)?.p||tip.p;
-        const peers=roads.get(node(anchor,h))||[];
-        const prior=peers.find(e=>!e.start&&dot(heading(e.s),tip.tangent)>.05);
-        if(!prior)continue;
-        const X=heading(prior.s),Y=normal(X),w=width(prior.s)/2;
-        const ahead=peers.find(e=>e.start&&width(e.s)===2*w&&dot(heading(e.s),X)>.99999);
-        if(!ahead||dist(anchor,tip.p)>w+r+.1)continue;
+        const found=pickReceiver01(s,roads,back);
+        if(!found)continue;
+        const {anchor,X,w,side,prior,ahead,split}=found;
         const angle=1-dot(X,tip.tangent),sample=sourcePoint247(s,back?.7:.3);
-        const side=Math.sign(dot(delta(anchor,sample.p),Y));
-        if(!side||prior.inner===side||ahead.inner===side)continue;
         const guide={from:add(anchor,X,-L),to:add(anchor,X,L),laneCount:count(prior.s),
-          h0:h,h1:h,side,adaptive523:true,anchor523:anchor};
+          h0:h,h1:h,side,adaptive523:true,anchor523:anchor,split01:split};
         const main=back?ahead.s:prior.s;
-        const near=sourcePoint247(main,back?.01:.99);
-        guide.grade523=(near.h-h)/Math.max(.00001,dist(near.p,anchor))*(back?-1:1);
+        const q=closest247(main,anchor),near=sourcePoint247(main,clamp247(q.t+(back?.01:-.01)));
+        guide.grade523=dist(near.p,anchor)>1e-8?(near.h-h)/dist(near.p,anchor)*(back?-1:1):0;
         const bend=norm(delta(tip.tangent,sample.tangent));
         const ideal=Math.max(5*r,Math.sqrt(L*(r+w))*(1.15+bend+angle));
         ends.push({back,tip:tip.p,anchor,h,guide,ideal});
       }
       if(!ends.length)return [];
-      const candidates=[],obstacles=list.filter(e=>e!==s&&!ends.some(v=>
-        [e.from,e.to].some(p=>dist(p,v.anchor)<1e-5)&&linear523(e)));
+      const candidates=[],obstacles=list.filter(e=>e!==s&&!ends.some(v=>{
+        if(!linear523(e)||dot(heading(e),heading(v.guide))<.99999)return false;
+        const q=closest247(e,v.anchor);
+        return dist(q.p,v.anchor)<.00002&&Math.abs(q.h-v.h)<.000002;
+      })).map(e=>({e,b:ribbon338(e)}));
       function safe(points){
         if(roadObstacle348(s,points))return false;
         for(let i=0;i<points.length;i++){
           const q=points[i];
           if(!isInBounds(...q.p.map(Math.round)))return false;
-          for(const e of obstacles){
-            const b=ribbon338(e),[x,y,X,Y]=b.box;
+          for(const {e,b} of obstacles){
+            const [x,y,X,Y]=b.box;
             if(q.p[0]<x-r||q.p[0]>X+r||q.p[1]<y-r||q.p[1]>Y+r)continue;
             const f=foot338(b,q);
             if(Math.abs(f.h-q.h)<.65&&dist(f.p,q.p)<r+width(e)/2-1e-4)return false;
@@ -10087,6 +10138,11 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         const guide={...e.guide,level523:level,tail523:tail};
         const points=mouth520(part,guide,e.back);
         if(points&&safe(points))return {...e,cut,guide};
+        // Relax the shape, not the collision checks. Each handle pair is deterministic.
+        for(const handles01 of [[.32,.32],[.48,.23],[.23,.48],[.18,.18],[.55,.12],[.12,.55]]){
+          const g={...guide,handles01},pts=mouth520(part,g,e.back);
+          if(pts&&safe(pts))return {...e,cut,guide:g};
+        }
       }
       for(const e of ends){
         const limit=ends.length===2?.487:.92;
@@ -15365,10 +15421,41 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       const taper=scale*Math.max(3.95,20*pitch);
       return {gore,parallel,taper,total:gore+parallel+taper};
     }
-    function mouth520(s,m,back){
+    function mouth01(s,m,back){
       const sign=back?-1:1,tip=sourcePoint247(s,+back),tail=m.tail523||sourcePoint247(s,+!back);
-      const foot=closest247(m,m.anchor523||tip.p),forward=dot(foot.tangent,tip.tangent)*sign;
-      if(Math.abs(forward)<(m.adaptive523?.05:.55)||Math.abs(foot.h-tip.h)>1e-5)return;
+      const foot=closest247(m,m.anchor523||tip.p),axis=foot.tangent,Y=normal(axis).map(x=>x*m.side);
+      if(Math.abs(foot.h-tip.h)>1e-5)return;
+      const r=width(s)/2,w=width(m)/2,L=spanLength246(s),p0=add(foot.p,Y,w+r);
+      const p3=tail.p,run=dist(p0,p3);
+      if(run<2*r+.025)return;
+      const [ha,hb]=m.handles01,a=run*ha,b=run*hb;
+      const p1=add(p0,axis,sign*a),p2=add(p3,tail.tangent,-sign*b);
+      const steps=Math.max(32,Math.ceil((run+a+b)/.025)),points=[];
+      const first=sourcePoint247(s,back?.999:.001),dh=(first.h-tip.h)*1000;
+      const end=sourcePoint247(s,+!back),before=sourcePoint247(s,back?.001:.999);
+      const slope=(end.h-before.h)/Math.max(1e-8,dist(before.p,end.p));
+      let prev;
+      for(let i=0;i<=steps;i++){
+        const u=i/steps,z=1-u,t=back?z:u;
+        const p=add(add(add(p0,delta(p0,p1),3*z*z*u),delta(p0,p2),3*z*u*u),delta(p0,p3),u*u*u);
+        const derivative=add(add(delta(p0,p1).map(v=>z*z*v),delta(p1,p2),2*z*u),delta(p2,p3),u*u);
+        if(norm(derivative)<1e-7)return;
+        const dir=unit(derivative).map(v=>v*sign);
+        const h=sourcePoint247(s,t).h+(3*a*(m.grade523||0)-dh)*u*z*z-(3*b-L)*slope*u*u*z;
+        if(![...p,...dir,h].every(Number.isFinite)||h<MIN_ELEVATION-1e-6||h>MAX_ELEVATION+1e-6)return;
+        // Stay outside the receiver's actual asphalt, including the inside of the turn.
+        const edge=add(p,normal(dir),-m.side*r);
+        if(dot(delta(foot.p,edge),Y)<w-.001)return;
+        if(prev&&(dist(prev.p,p)<1e-7||dist(prev.p,p)<(r+.045)*norm(delta(prev.dir,dir))))return;
+        points.push(prev={p,h,dir,t,station339:u*L});
+      }
+      return back?points.reverse():points;
+    }
+    function mouth520(s,m,back){
+      if(m.adaptive523&&m.handles01)return mouth01(s,m,back);
+      const sign=back?-1:1,tip=sourcePoint247(s,+back),tail=m.tail523||sourcePoint247(s,+!back);
+      const foot=closest247(m,m.anchor523||tip.p),forward=m.adaptive523?sign:dot(foot.tangent,tip.tangent)*sign;
+      if(Math.abs(forward)<.55||Math.abs(foot.h-tip.h)>1e-5)return;
       const X=foot.tangent.map(x=>x*Math.sign(forward)),Y=normal(foot.tangent).map(x=>x*m.side);
       const r=width(s)/2,w=width(m)/2,L=spanLength246(s);
       const origin=add(foot.p,Y,w+r),v=delta(origin,tail.p);
@@ -15405,21 +15492,29 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       return back?points.reverse():points;
     }
     function repairOverlap334(list,changed=null,scan){
-      const roads=roads523(carriageways(list)),reasons=new Set(),handled=new Set();
+      const reasons=new Set(),handled=new Set();
       let out=list,count=0,total=0;
       for(const s of list){
         if(!s.arc242||s.isOffsetCurve||s.arc242.accel299||s.rampConnector334||townStreet(s)||isBore340(s)||linear523(s))continue;
         if(s.fair523){handled.add(s);continue;}
         if(!s.rawMerge344&&!s.edgeFrom283&&!s.edgeTo283&&!scan.pairs.some(p=>p.s===s||p.m===s))continue;
-        const plans=solve523(s,roads,list);
+        if(!out.includes(s))continue;
+        const roads=roads523(carriageways(out)),plans=solve523(s,roads,out);
         if(!plans.length){
-          if(plans.expected){handled.add(s);total+=plans.expected;reasons.add('vướng vật cản hoặc thiếu bán kính');}
+          const related=scan.pairs.filter(p=>p.s===s||p.m===s).length;
+          if(plans.expected||related||s.rawMerge344||s.edgeFrom283||s.edgeTo283){
+            handled.add(s);total+=plans.expected||Math.max(1,related);
+            reasons.add(plans.expected?'không còn phương án nắn an toàn':'không tìm thấy tuyến nhận cùng cao độ');
+          }
           continue;
         }
         handled.add(s);total+=plans.length;
         if(plans.expected>plans.length){total+=plans.expected-plans.length;reasons.add('vướng vật cản hoặc thiếu bán kính');}
         const trial=rows=>{
-          const next={...s,fair523:rows},candidate=out.map(e=>e===s?next:e);
+          const next={...s,fair523:rows};
+          const hits=rows.filter(v=>v.guide.split01).map(v=>({p:v.anchor,h:v.h,exact287:true}));
+          // Split the receiver transactionally. Never split the branch or mutate the original list.
+          const candidate=out.flatMap(e=>e===s?[next]:hits.length&&linear523(e)?splitPoints247([e],hits):[e]);
           // Only sample the local approaches during retries. The committed
           // list still goes through the full normal cached network build.
           const radius=spanLength246(s)+16;
@@ -15685,9 +15780,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(meta.canonical520&&!canonical)continue;
         if(canonical)join.canonical520=true;
         const reach=canonical?len:Math.min(4.2,len),r=width(first.s)/2,w=width(m)/2;
-        const tip=back?first.pts.at(-1):first.pts[0],axis=closest247(m,tip.p).tangent,out=normal(axis);
-        const forward=dot(axis,tip.dir)<0?-1:1;
-        const anchor=closest247(m,tip.p).p,goal=add(anchor,out,m.side*(r+w));
+        const tip=back?first.pts.at(-1):first.pts[0],foot=closest247(m,m.anchor523||tip.p),axis=foot.tangent,out=normal(axis);
+        const forward=m.adaptive523?1:dot(axis,tip.dir)<0?-1:1;
+        const anchor=foot.p,goal=add(anchor,out,m.side*(r+w));
         const shift=delta(tip.p,goal),slope=delta(tip.dir,axis.map(v=>forward*v));
         // Walk only the continuous straight shoulder behind the mouth.
         // The parent center and opposite edge stay fixed. The auxiliary
@@ -24977,7 +25072,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     try{
       const tx=cityDb505.transaction('cities','readwrite'),store=tx.objectStore('cities'),r=store.get(SAVE_KEY);
       r.onsuccess=()=>{const old=r.result;if((old?.raw||null)!==cityDbRaw511&&old?.writer!==cityWriter511){blockCity511();tx.abort();return;}if(old?.raw&&old.raw!==raw){const previous=parseCity513(old.raw),next=parseCity513(raw);if(hasWorks513(previous)&&(!hasWorks513(next)||!old.writer))store.put(old,SAVE_KEY+'::lastBuilt');const prev=store.get(SAVE_KEY+'::backup');prev.onsuccess=()=>{if(prev.result?.raw&&prev.result.raw!==old.raw)store.put(prev.result,SAVE_KEY+'::backup2');store.put(old,SAVE_KEY+'::backup');};}store.put({raw,writer:cityWriter511},SAVE_KEY);};
-      tx.oncomplete=()=>{cityDbRaw511=raw;try{if(!cityBlocked505)localStorage.setItem('ckeem_last_save_key',SAVE_KEY);}catch(_){}if(!localOK&&!cityBlocked505){try{if(localStorage.getItem(SAVE_KEY)!==cityLocal511){blockCity511();return;}if(cityLocal511===null||JSON.parse(cityLocal511)?.idb505){const marker=JSON.stringify({idb505:true,savedAt505:JSON.parse(raw).savedAt505});localStorage.setItem(SAVE_KEY,marker);cityLocal511=marker;}}catch(e){warnSave505('Đã lưu thành phố nhưng không cập nhật được danh sách map.');}}};
+      tx.oncomplete=()=>{cityDbRaw511=raw;try{if(!cityBlocked505)localStorage.setItem('ckeem_last_save_key_dung_loi_nua_01',SAVE_KEY);}catch(_){}if(!localOK&&!cityBlocked505){try{if(localStorage.getItem(SAVE_KEY)!==cityLocal511){blockCity511();return;}if(cityLocal511===null||JSON.parse(cityLocal511)?.idb505){const marker=JSON.stringify({idb505:true,savedAt505:JSON.parse(raw).savedAt505});localStorage.setItem(SAVE_KEY,marker);cityLocal511=marker;}}catch(e){warnSave505('Đã lưu thành phố nhưng không cập nhật được danh sách map.');}}};
       tx.onabort=tx.onerror=()=>{if(!localOK)warnSave505('Không lưu được thành phố. Đừng đóng game!');};
     }catch(e){if(!localOK)warnSave505('Không lưu được thành phố. Đừng đóng game!');}
   }
@@ -24993,6 +25088,16 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     cityLocal511=local;cityDb505=await openCity505();
     try{db=await readCity505();}catch(e){cityBlocked505=true;recoveryReason513='Không đọc được kho lưu IndexedDB.';return false;}
     cityDbRaw511=db?.raw||null;
+    // First launch: read the matching production slot, never write to it.
+    if(!local&&!db&&cityDb505&&!localFailed){
+      try{
+        const originals=[localStorage.getItem(ORIGINAL_SAVE_KEY01),(await readCity505(ORIGINAL_SAVE_KEY01))?.raw]
+          .filter(raw=>raw&&parseCity513(raw)).map(raw=>({raw,d:parseCity513(raw)}))
+          .sort((a,b)=>(Number(b.d.savedAt505)||0)-(Number(a.d.savedAt505)||0));
+        const chosen=originals.find(v=>hasWorks513(v.d))||originals[0];
+        if(chosen&&loadGame(chosen.raw)){cityStamp511=Number(chosen.d.savedAt505)||0;return true;}
+      }catch(e){console.warn('Copy 01: source read failed',e);}
+    }
     const candidates=[],seen=new Set();
     const add=(id,label,raw,primary=false)=>{if(!raw||seen.has(raw))return;const d=parseCity513(raw);if(!d)return;seen.add(raw);candidates.push({id,label,raw,d,primary});};
     add('local','Bản lưu trình duyệt',local,true);add('db','Bản lưu IndexedDB',db?.raw,true);
@@ -25020,7 +25125,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
     if(top&&cityDb505&&!localFailed&&!backupFailed&&loadGame(top.raw)){cityReset513=!!top.d.emptyConfirmed513;return true;}
     if(!top&&recovery513.length){cityBlocked505=true;recoveryReason513='Bản chính thiếu hoặc lỗi; tìm thấy bản dự phòng.';return false;}
-    let otherCity=false;try{const last=localStorage.getItem('ckeem_last_save_key');otherCity=!!last&&last!==SAVE_KEY;}catch(_){}
+    let otherCity=false;try{const last=localStorage.getItem('ckeem_last_save_key_dung_loi_nua_01');otherCity=!!last&&last!==SAVE_KEY;}catch(_){}
     if(!top&&!local&&!db&&otherCity&&params.get('newCity')!=='1'){cityBlocked505=true;recoveryReason513='Link này không khớp với thành phố lưu gần nhất. Chọn đúng map trong danh sách.';return false;}
     if(top||local||db||!cityDb505||localFailed||backupFailed||params.get('resume')==='1'){
       cityBlocked505=true;recoveryReason513='Không thể tải an toàn thành phố đã lưu.';return false;
@@ -25062,7 +25167,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       };
       if(hasWorks513(payload)){cityReset513=false;payload.emptyConfirmed513=false;}const raw=JSON.stringify(payload);let localOK=false;
       try{localStorage.setItem(SAVE_KEY,raw);cityLocal511=raw;localOK=true;}catch(e){console.warn('[M505] local save',e);}
-      writeCity505(raw,localOK);if(localOK){try{localStorage.setItem('ckeem_last_save_key',SAVE_KEY);}catch(_){}}return localOK;
+      writeCity505(raw,localOK);if(localOK){try{localStorage.setItem('ckeem_last_save_key_dung_loi_nua_01',SAVE_KEY);}catch(_){}}return localOK;
     } catch (e) { warnSave505('Không thể tạo dữ liệu lưu thành phố.');console.error(e); }
     finally {pendingSave56=0;add56('save',p56);}
   }
@@ -45365,7 +45470,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M523 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='đừng lỗi nữà 01 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
@@ -52073,7 +52178,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
     const loaded = await restoreCity505();
     if(cityBlocked505){recoveryPanel513(recoveryReason513||'Không tải được thành phố.');return;}
     cityReady505=true;
-    if(loaded){try{localStorage.setItem('ckeem_last_save_key',SAVE_KEY);}catch(_){}}
+    if(loaded){try{localStorage.setItem('ckeem_last_save_key_dung_loi_nua_01',SAVE_KEY);}catch(_){}}
     if(worldParams378.has('recover')&&loaded)saveGame();
     state.colorMode=true;
     if(hnTest430&&!loaded){
