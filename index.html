@@ -13518,7 +13518,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       anchor352(hits[0]);
     }
     // The build tool owns the tap. Only place() or an explicit join writes roads.
-    function anchor352(hit){
+    function anchor352(hit,inheritWidth510=false){
       clearHandles355();draft353=false;clearAim349();arcFlip316=axisFlip316=1;
       preTurnDir305=lastTurnDir305=null;
       ghostMemo305=arcMemo281=feedbackMemo311=rejectedArc310=matchTrim314=pendingMergeTarget=null;
@@ -13531,10 +13531,13 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           const head=heads276().find(h=>h.s===s&&h.t===q.t);
           if(head)q=head;
         }
-        laneCount=streetMode411?2:count(s);
+        // M510: ordinary taps inherit geometry, never the selected lane preset.
+        if(inheritWidth510&&!streetMode411&&!pairMode370)laneCount=count(s);
       }
       if(q.head276&&!q.pairTail404)q=pairTail404(project(q.p,q.h),.1,q.s)||q;
-      if(q.pairTail404&&q.s?.widen509)laneCount=pairEndCount509(q);
+      // A paired draft always uses the selected number of lanes per carriageway.
+      if(streetMode411)laneCount=2;
+      else if(pairMode370)laneCount=pairMode370;
       if(q.s&&!q.edge354&&!q.pairTail404)q=guide365(null,q);
       pen={...q,h:q.h,p:q.p.slice(),tangent:q.tangent?.slice(),source251:q.s?laneKey250(q.s):undefined};
       pendingSlope='flat';dir=null;ghostTurn=0;stack=[];
@@ -13544,7 +13547,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(!edit||!live252(edit)||(!lid340&&edit.h<=ROOF340))return;
       const {s,p,h,end,curve,cell,tangent}=edit;
       if(isStreet411(s))streetOpen411(false,s.roadClass);else setTool('lane237');
-      anchor352({s,p,h,end,curve,cell,tangent});
+      anchor352({s,p,h,end,curve,cell,tangent},true);
     }
     function start(world,chosen=null){
       draft353=false;cleanGhost348=null;pendingMergeTarget=null;rejectedArc310=null;
@@ -44291,7 +44294,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M509 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M510 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
