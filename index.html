@@ -15498,7 +15498,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       toast('Đã mở 2+2 → 4+4 → 2+2 · giữ cao độ');
     }
     // M512: never mistake one carriageway of a different-width road for a full cross-section.
-    function incompatiblePair512(){return !!(pairMode370&&pen?.s&&pairEndCount509(pen)!==pairMode370&&!activeDraft.p2?.pairEnd514);}
+    function incompatiblePair512(){return !!(pairMode370&&pen?.s&&pairEndCount509(pen)!==pairMode370&&!transitionNeeded516());}
 
     // M516: width-independent paired locks; use the existing M509 variable-width
     // cross-section and sampled-road save representation. Only straight, aligned
@@ -15649,6 +15649,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
     function acceptPair370(s){
       if(s?.widen509?.transition516||transitionNeeded516())return acceptTransition516();
+      if(activeDraft.p2?.pairEnd514&&pairEndCount509(activeDraft.p2)!==pairMode370)return toast('Cần khóa đủ hai đầu đường đôi để chuyển số làn');
       if(!s||count(s)!==pairMode370)return;
       if(incompatiblePair512())return toast('Khác số làn · dùng Mở 4+4 trên đoạn 2+2 hoặc chọn cùng số làn');
       const solved515=solvePairGrade515(s);
@@ -19642,8 +19643,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(d.elevation)elevation349={...d.elevation,pen};
         if(d.grade)padGrade483={...d.grade,pen};
         previewUntil305=Infinity;connectMode247=d.connectMode247;connectA247=d.connectA247||null;
-        if(d.shape?.stroke&&d.shape.rows?.length>1){a.shape={...d.shape,end:d.shape.rows.at(-1)};refreshCircular358();}
-        else if(a.three&&a.p2||a.p2&&pen.edge354&&a.p2.edge354)buildTap355();
+        if(a.p2?.pairEnd514&&pairMode370)buildTap355();
+        else if(d.shape?.stroke&&d.shape.rows?.length>1){a.shape={...d.shape,end:d.shape.rows.at(-1)};refreshCircular358();}
+        else if(a.p2?.pairEnd514||a.three&&a.p2||a.p2&&pen.edge354&&a.p2.edge354)buildTap355();
         hud.classList.toggle('three355',a.three);for(const b of hud.querySelectorAll('[data-mode355]'))b.setAttribute('aria-pressed',String((b.dataset.mode355==='tap')===a.three));
         sync();layout252();queueSync348();
       }catch(e){console.warn('[M502] draft restore',e);}
