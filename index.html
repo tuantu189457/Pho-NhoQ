@@ -12640,16 +12640,19 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       if(pos){panelPos350[hud.id]=positionPanel350(hud,pos);savePanel350();}
     }
     // V357: one cached world-space ray for a touch draft, shared with D-Pad's source index.
+    // M501: draft labels must report the real station height, not a quarter-tier.
     function rayTier357(h){
-      const q=cleanNode355(h);
+      if(!Number.isFinite(h))return '—';
+      const q=Number(h.toFixed(2));
       return 'T'+q.toFixed(Number.isInteger(q*2)?1:2);
     }
     function rayDelta357(from,to){
-      const d=cleanNode355(to)-cleanNode355(from);
-      return Math.abs(d)<=.025?'±0.00':(d>0?'+':'')+d.toFixed(2);
+      const d=Number((to-from).toFixed(2));
+      return d===0?'±0.00':(d>0?'+':'')+d.toFixed(2);
     }
     function snapEnd357(world){
       const a=activeDraft;
+      if(heightSnap501())return endpoint501(2,world,a.p2?.freeH479??a.height,{});
       if(!edgeEnabled354){
         const finger=[world.x,world.y];
         const direct=pick(world,false,true,false,dragCache364()?.lanes||null,!!dragCache364()).filter(q=>q.s&&q.inside&&(lid340||q.h>ROOF340))
@@ -12718,7 +12721,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     }
     function updateTapRay357(){
       const a=activeDraft,b=a.p2;
-      if(!a.three||!pen||!b||dist(pen.p,b.p)<.05){
+      if(!a.three||!pen||!b||dist(pen.p,b.p)<.05||
+         (heightSnap501()&&(b.s||b.edge354))){
         a.rayHitTarget=a.rayMemo357=null;return;
       }
       const direction=tapDirection359();
@@ -12731,7 +12735,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     function applyTapHeight357(){
       const a=activeDraft,hit=a.rayHitTarget;
       if(!a.three||!a.p2||!hit||a.rayMemo357?.list!==state.lanes237)return;
-      a.height=hit.h;a.p2={p:a.p2.p,h:hit.h};
+      if(heightSnap501()&&(a.p2.s||a.p2.edge354))return;
+      a.height=hit.h;a.p2={p:a.p2.p,h:hit.h,freeH479:hit.h};
       buildTap355();tapUI355();
     }
     function plumbTap357(ctx,q,u){
@@ -12806,7 +12811,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(pairMode370&&pen?.pairTail404)return;
         clearAim349();stack=[];cycle353=null;
         const pair=pairMode370?pairTail404([world.x,world.y],28):null;
-        pen=pair?{...pair,p:pair.p.slice(),tangent:pair.tangent.slice()}:snapPoint355(world,pen?.h??a.height,pen?.edge354||a.p2?.edge354);
+        pen=pair?{...pair,p:pair.p.slice(),tangent:pair.tangent.slice()}:heightSnap501()?endpoint501(0,world,pen?.freeH479??pen?.h??a.height,{}):snapPoint355(world,pen?.h??a.height,pen?.edge354||a.p2?.edge354);
         if(!a.p2)a.height=pen.h;
       }else if(i===1){
         if(edgeEnabled354&&a.refChain&&a.shape?.parallel356){
@@ -12818,9 +12823,18 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       }else {a.p2=snapEnd357(world);if(a.p2.s||a.p2.edge354)a.height=a.p2.h;}
       a.radiusMatch365=false;
       if(i===1)ruler365=lock365=null;
-      else if(i===0)pen=guide365(world,pen);
+      else if(heightSnap501()){
+        const q=i===0?pen:a.p2;
+        if(q.autoTier491){
+          const guided=guide365(world,q);
+          if(guided?.s===q.s){
+            const next={...guided,freeH479:q.freeH479,gradeFree483:false,autoTier491:true};
+            if(i===0)pen=next;else a.p2=next;
+          }
+        }else ruler365=lock365=null;
+      }else if(i===0)pen=guide365(world,pen);
       else a.p2=guide365(world,a.p2);
-      if(i===0&&!a.p2)a.height=pen.h;else if(i===2&&a.p2.s)a.height=a.p2.h;
+      if(i===0&&!a.p2)a.height=pen.h;else if(i===2)a.height=a.p2.h;
       if(i!==1&&old0&&old2&&old1&&a.p2&&dist(pen.p,a.p2.p)>.05){
         a.p1={...a.p1,p:mapBend358(old0,old2,pen.p,a.p2.p,old1)};
       }
@@ -12895,7 +12909,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         const h=a.p2?.h??a.height;
         a.height=quant248(snapH(h)+(action==='up'?.5:-.5));
         if(a.p2?.edge354){a.p2.lift366=a.height-edgePoint356(a.p2.edge354).h;a.p2.h=a.height;}
-        else if(a.p2)a.p2={p:a.p2.p,h:a.height};
+        else if(a.p2)a.p2={p:a.p2.p,h:a.height,freeH479:a.height};
       }
       buildTap355();tapUI355();
     }
@@ -12961,8 +12975,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           if(!p)return;
           dot349(ctx,p,i===1?'#ffd36a':'#52ebd6',u,6,true);
           if(i===1)return;
-          const d=i?heightDelta307(pen.h,a.p2.h):null;
-          const text=fmt(i?a.p2.h:pen.h)+(d?.d?' · Δh '+d.text:'');
+          const d=i?rayDelta357(pen.h,a.p2.h):null;
+          const text=rayTier357(i?a.p2.h:pen.h)+(d&&d!=='±0.00'?' · Δh '+d:'');
           ctx.font='bold '+10*u+'px system-ui';ctx.textAlign='center';
           const w=ctx.measureText(text).width+8*u;
           ctx.fillStyle='#111827';ctx.beginPath();ctx.roundRect(p[0]-w/2,p[1]-25*u,w,15*u,6*u);ctx.fill();
@@ -13002,7 +13016,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         if(!q)return;
         const p=project(q.p,q.h);dot349(ctx,p,i===1?'#ffd36a':'#52ebd6',u,6,true);
         if(i!==1&&activeDraft.drag?.moved&&activeDraft.drag.index===i){
-          const label=fmt(q.h);ctx.font='bold '+10*u+'px system-ui';ctx.textAlign='center';
+          const label=rayTier357(q.h);ctx.font='bold '+10*u+'px system-ui';ctx.textAlign='center';
           const w=ctx.measureText(label).width+8*u;
           ctx.fillStyle='#111827';ctx.beginPath();ctx.roundRect(p[0]-w/2,p[1]-25*u,w,15*u,6*u);ctx.fill();
           ctx.fillStyle='#fff';ctx.fillText(label,p[0],p[1]-14*u);
@@ -13069,7 +13083,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       g.beginPath();g.moveTo(c-10,c);g.lineTo(c+10,c);g.moveTo(c,c-10);g.lineTo(c,c+10);
       g.strokeStyle='#122233';g.lineWidth=2.5;g.stroke();g.strokeStyle='white';g.lineWidth=1;g.stroke();
       g.restore();g.beginPath();g.arc(c,c,c-1,0,Math.PI*2);g.strokeStyle='#89fff1';g.lineWidth=1.5;g.stroke();
-      const label=fmt(q.h)+' · '+(q.s||q.edge354?'Khớp':'Tự do');
+      const label=rayTier357(q.h)+' · '+(q.s||q.edge354?'Khớp':'Tự do');
       g.font='600 10px system-ui';g.textAlign='center';
       const tw=g.measureText(label).width+10;
       g.fillStyle='#102235dc';g.beginPath();g.roundRect(c-tw/2,113,tw,13,5);g.fill();
@@ -13098,19 +13112,29 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         .filter(q=>q.s&&q.inside&&(lid340||q.h>ROOF340))
         .sort((a,b)=>b.h-a.h||a.d-b.d)[0]||null;
     }
-    // M491: a visible receiver supplies its exact station and elevation.
-    // Keep the unsnapped tier separately so moving away restores the manual grade.
-    function softPen368(d,w){
-      if(d.index===1)return ground355(w,d.h);
-      const base=d.freeH479??d.h,hit=deckHeight479(d,w);
-      const h=hit?hit.h:base;
-      const free={...ground355(w,h),freeH479:base,gradeFree483:!hit};
-      if(d.index===2&&hit&&!edgeEnabled354&&!pairMode370&&!streetMode411){
+    // M501: the same visible-deck resolver is used on both taps and drags.
+    // Only the chosen endpoint inherits the exact receiver station/height.
+    function heightSnap501(){return !edgeEnabled354&&!pairMode370&&!streetMode411;}
+    function endpoint501(index,w,base,cache){
+      const hit=deckHeight479(cache,w);
+      if(hit){
         const q=station355(hit,[w.x,w.y]);
-        if(q?.s&&state.lanes237.includes(q.s)&&dist(q.p,pen.p)>.05){
+        const other=index===2?pen:activeDraft.p2;
+        if(q?.s&&state.lanes237.includes(q.s)&&Number.isFinite(q.h)&&
+           (!other||dist(q.p,other.p)>.05)){
           return {...q,p:q.p.slice(),freeH479:base,gradeFree483:false,autoTier491:true};
         }
       }
+      return {...ground355(w,base),freeH479:base,gradeFree483:true};
+    }
+    // Keep the unsnapped tier separately so moving away restores the manual grade.
+    function softPen368(d,w){
+      if(d.index===1)return ground355(w,d.h);
+      const base=d.freeH479??d.h;
+      if(heightSnap501())return endpoint501(d.index,w,base,d);
+      const hit=deckHeight479(d,w);
+      const h=hit?hit.h:base;
+      const free={...ground355(w,h),freeH479:base,gradeFree483:!hit};
       if(!d.final)return free;
       // Retain the old narrow, deliberate position snap on release only.
       // A deck-height hit itself does not create a merge or move the other end.
@@ -43766,7 +43790,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M500 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M501 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
