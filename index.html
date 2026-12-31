@@ -12934,6 +12934,9 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
           // Keep the midpoint handle even on a straight imported draft.
           draft353=true;
           previewUntil305=Infinity;
+        }else if(!a.p2){
+          const [,mid,end]=padHandles476();
+          if(mid&&end){a.p1={p:mid.p.slice(),h:mid.h};a.p2={p:end.p.slice(),h:end.h};a.height=end.h;a.straight=true;buildTap355();}
         }
       }
       if(!three&&pen){
@@ -12991,14 +12994,14 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
     // A virtual straight seed is not a committed road or a second draft.
     function padHandles476(){
       const a=activeDraft;
-      if(!pen||connectMode247||manualMerge301)return [pen,null,null];
+      if(!pen||manualMerge301)return [pen,null,null];
       const g=a.shape||cleanGhost348;
       if(g?.stroke){
         const m=sourcePoint247(g.stroke,.5);
         return [pen,a.p1||m,a.p2||g.end];
       }
       if(a.p2)return [pen,a.p1||{p:mix(pen.p,a.p2.p,.5),h:(pen.h+a.p2.h)/2},a.p2];
-      if(!pen.anchor&&!pen.finger256)return [pen,null,null];
+      // M502: a snapped or committed P0 is also an editable anchor.
       const run=unit(aimDirection349().map(v=>v*axisFlip316)),bounds=getActiveBounds();
       const scale=dist(project(pen.p,pen.h),project(add(pen.p,run,1),pen.h))*state.cam.zoom;
       const desired=Math.max(3,Math.min(6,76/Math.max(scale,1)));
@@ -13226,14 +13229,14 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       };
       for(const event of ['pointerdown','input','click'])hud.addEventListener(event,release,true);
       const stop=()=>{const d=a.drag;if(!d)return;closeLens367(d);dropLayer355();a.move=a.drag=null;try{if(canvas.hasPointerCapture(d.id))canvas.releasePointerCapture(d.id);}catch{}queueSync348();};
-      window.addEventListener('blur',()=>{stop();clearChoice367();});
+      window.addEventListener('blur',()=>{const d=a.drag;if(d?.dragDirty&&d.pendingDragPt){const w=d.pendingDragPt;d.dragDirty=false;d.pendingDragPt=null;try{dragPoint367(d,w);}finally{stop();}}else stop();clearChoice367();queueSync348();});
       document.addEventListener('pointerdown',e=>{
         if(a.drag&&e.pointerId!==a.drag.id){e.preventDefault();e.stopImmediatePropagation();return;}
         if(e.target!==canvas&&!chips367?.contains(e.target))clearChoice367();
       },true);
       canvas.addEventListener('wheel',e=>{if(a.drag){e.preventDefault();e.stopImmediatePropagation();}else clearChoice367();},{capture:true,passive:false});
       canvas.addEventListener('pointerdown',e=>{
-        if(!pen||state.tool!=='lane237'||state.undergroundView||connectMode247||manualMerge301||activePointers.size||e.button!==0)return;
+        if(!pen||state.tool!=='lane237'||state.undergroundView||manualMerge301||activePointers.size||e.button!==0)return;
         const x=e.clientX,y=e.clientY,points=handles367(),locked=lock367?.pen===pen?lock367.i:-1;
         const hits=[];
         points.forEach((q,i)=>{
@@ -13244,6 +13247,8 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
         hits.sort((u,v)=>u.rank-v.rank||u.gap-v.gap);
         clearChoice367();
         if(!hits.length&&!points[locked])return;
+        // A direct handle touch resumes editing; other taps still select the join target.
+        if(connectMode247){if(!hits.length)return;connectMode247=false;connectA247=connectPreview247=null;clearPicker252();queueSync348();}
         e.preventDefault();e.stopImmediatePropagation();
         const index=hits[0]?.i??locked,q=points[index];
         try{canvas.setPointerCapture(e.pointerId);}catch{}
@@ -18373,6 +18378,7 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       }
       if(connectMode247){
         if(connectPreview247?.path277){ctx.save();ctx.globalAlpha=.65;ctx.strokeStyle='#79e69b';ctx.lineWidth=1/state.cam.zoom;ctx.stroke(connectPreview247.path277);ctx.restore();}
+        paintPadHandles476(ctx,1/state.cam.zoom);
         return;
       }
       const u=1/state.cam.zoom;
@@ -19094,7 +19100,50 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       for(const b of hud.querySelectorAll('[data-dir]')){b.disabled=!pen||connectMode247;b.setAttribute('aria-pressed',String(Number(b.dataset.dir)===dir));}
       dirty313=true;
     }
-    function init(){
+
+    // M502: keep the unfinished editor separate from the city's committed save.
+    // sessionStorage is per browser tab; never overwrite another tab's draft.
+    const draftKey502=()=>SAVE_KEY+'_roadDraft502';
+    function persistDraft502(){
+      try{
+        if(state.tool!=='lane237'||!pen){sessionStorage.removeItem(draftKey502());return;}
+        const a=activeDraft;
+        if(a.drag?.dragDirty&&a.drag.pendingDragPt){const d=a.drag,w=d.pendingDragPt;d.dragDirty=false;d.pendingDragPt=null;dragPoint367(d,w);}
+        if(syncPending348||sliderDirty311)serviceSlider311();
+        const sources=new Map(state.lanes237.map((v,i)=>[v,i]));
+        const point=q=>q&&Object.fromEntries(['p','h','tangent','anchor','finger256','freeH479','gradeFree483','autoTier491','edge354','lift366','s','t','end','head276','step251','source251','pairTail404','sign','side','inside'].filter(k=>q[k]!==undefined).map(k=>[k,q[k]]));
+        const shape=a.shape&&!a.imported&&!a.shape.parallel356?{stroke:a.shape.stroke,rows:a.shape.rows?.map(q=>({p:q.p,h:q.h,tangent:q.tangent,t:q.t})),warn:a.shape.warn,feedback:{text:a.shape.feedback?.text||'',color:a.shape.feedback?.color||'#8bffb0'}}:null;
+        const data={count:state.lanes237.length,pen:point(pen),p1:point(a.p1),p2:point(a.p2),shape,three:a.three,straight:a.straight,height:a.height,curveSide:a.curveSide,p0DirSign:a.p0DirSign,p2DirSign:a.p2DirSign,preferCircle358:a.preferCircle358,axisOverride358:a.axisOverride358,perfectArc358:a.perfectArc358,bo370:a.bo370,forceCircle370:a.forceCircle370,laneCount,pairMode370,streetMode411,streetPrevEdge411,streetClass418,pendingSlope,dir,ghostTurn,segmentLength309,roundSlider301,exactR355,arcFlip316,axisFlip316,edgeEnabled354,auto353,draft353,lastTurnDir305,connectMode247:connectMode247&&!manualMerge301,connectA247:point(connectA247),elevation:elevation349?.pen===pen?{h:elevation349.h,source:elevation349.source,manual483:elevation349.manual483}:null,grade:padGrade483?.pen===pen?{mode:padGrade483.mode,h:padGrade483.h,L:padGrade483.L}:null};
+        sessionStorage.setItem(draftKey502(),JSON.stringify(data,(k,v)=>sources.has(v)?{__lane502:sources.get(v),key:laneKey250({...v,isTunnel:undefined})}:v));
+      }catch(e){console.warn('[M502] draft snapshot',e);}
+    }
+    function restoreDraft502(){
+      try{
+        const raw=sessionStorage.getItem(draftKey502());sessionStorage.removeItem(draftKey502());
+        if(!raw)return;
+        const d=JSON.parse(raw,(k,v)=>{
+          if(v&&typeof v==='object'&&Number.isInteger(v.__lane502)){
+            const q=state.lanes237[v.__lane502];
+            if(!q||laneKey250({...q,isTunnel:undefined})!==v.key)throw Error('Draft source changed');
+            return q;
+          }return v;
+        });
+        const valid=q=>q&&Array.isArray(q.p)&&q.p.length===2&&q.p.every(Number.isFinite)&&Number.isFinite(q.h)&&q.h>=MIN_ELEVATION&&q.h<=MAX_ELEVATION;
+        if(d.count!==state.lanes237.length||!valid(d.pen)||d.p1&&!valid(d.p1)||d.p2&&!valid(d.p2))return;
+        setTool('lane237');const a=activeDraft;
+        pen=d.pen;laneCount=d.laneCount;pairMode370=d.pairMode370;streetMode411=d.streetMode411;streetPrevEdge411=d.streetPrevEdge411;streetClass418=d.streetClass418;
+        pendingSlope=d.pendingSlope;dir=d.dir;ghostTurn=d.ghostTurn;segmentLength309=d.segmentLength309;roundSlider301=d.roundSlider301;exactR355=d.exactR355;arcFlip316=d.arcFlip316;axisFlip316=d.axisFlip316;edgeEnabled354=d.edgeEnabled354;auto353=d.auto353;draft353=d.draft353;lastTurnDir305=d.lastTurnDir305;
+        for(const k of ['three','p1','p2','straight','height','curveSide','p0DirSign','p2DirSign','preferCircle358','axisOverride358','perfectArc358','bo370','forceCircle370'])a[k]=d[k];
+        if(d.elevation)elevation349={...d.elevation,pen};
+        if(d.grade)padGrade483={...d.grade,pen};
+        previewUntil305=Infinity;connectMode247=d.connectMode247;connectA247=d.connectA247||null;
+        if(d.shape?.stroke&&d.shape.rows?.length>1){a.shape={...d.shape,end:d.shape.rows.at(-1)};refreshCircular358();}
+        else if(a.three&&a.p2||a.p2&&pen.edge354&&a.p2.edge354)buildTap355();
+        hud.classList.toggle('three355',a.three);for(const b of hud.querySelectorAll('[data-mode355]'))b.setAttribute('aria-pressed',String((b.dataset.mode355==='tap')===a.three));
+        sync();layout252();queueSync348();
+      }catch(e){console.warn('[M502] draft restore',e);}
+    }
+    function init(restoreSaved502=false){
       initLid340();initBuildGrid360();hud=document.createElement('section');hud.id='lane237';hud.hidden=true;
       hud.innerHTML='<header class="dpadHeader315" style="display:flex;flex-wrap:nowrap"><button data-mode355="pad" aria-pressed="true">D-Pad</button><button data-mode355="tap" aria-pressed="false">3 chạm</button><button data-botoggle370 style="display:none">Bo cung</button><output style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></output><button type="button" hidden data-apply349 style="flex:none;font:700 10px system-ui;padding:2px 4px;border:1px solid;background:#0f172a;border-radius:5px;white-space:nowrap">Đặt</button><button type="button" data-dock282 style="flex:0 0 30px" aria-label="Thu gọn bảng xây đường" aria-expanded="true">▾</button></header>'+
         '<div class="tapRow355"><button data-tap="lanes">2 làn</button><button data-tap="down">T-</button><button data-tap="up">T+</button><button data-tap="flip" aria-label="Lật phía cong">↺</button><button data-tap="axis" aria-label="Đảo tiếp tuyến">⇄</button><button data-tap="straight">Thẳng</button><button data-tap="edge" aria-pressed="false">Mép</button><button data-tap="back">Lùi</button><button data-tap="done">Xong</button></div>'+
@@ -19378,6 +19427,10 @@ html body.ty-mode110.corrupted-mode #game-wrap#game-wrap #tt-tl-toprow .tt-ur-bt
       document.body.append(hud,menu);bindPanel350(hud);bindPanel350(menu);bindTap355();bindShape356();
       document.addEventListener('pointerdown',e=>{if(picker252&&e.target!==canvas&&!e.target.closest?.('[data-connect247]'))clearPicker252();},{capture:true,passive:true});
       window.addEventListener('resize',layout252);window.visualViewport?.addEventListener('resize',layout252);reset();
+      if(restoreSaved502)restoreDraft502();
+      document.addEventListener('visibilitychange',()=>{if(document.hidden)persistDraft502();else queueSync348();});
+      window.addEventListener('pagehide',persistDraft502);
+      window.addEventListener('pageshow',()=>queueSync348());
     }
     function drawer(grid){
       const b=document.createElement('button');b.className='drawer-card';
@@ -43790,7 +43843,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
   }
   function status444(now){
     const q=cache444;if(now-q.lastUI<500)return;q.lastUI=now;
-    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M501 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
+    const badge=document.getElementById('build-version307');if(badge){badge.textContent='v0.1 · M502 · '+(!q.enabled?'Gốc':q.failed?'Dự phòng':'Ảnh '+atlas459.hits+' · '+(gfxPreset==='auto'?'A'+perfLevel45:gfxPreset))+(state.showFps&&(gaps462.dawn||gaps462.dusk)?' · Sáng '+peak463('dawn')+' / Tối '+peak463('dusk')+' ms':'');badge.title='Zoom ngày/đêm · Ảnh giữ '+(q.bytes/1048576).toFixed(1)+' MiB · hụt '+q.misses+' · reset '+q.invalidations;}
     window.Pho444Status={enabled:q.enabled,failed:q.failed,hits:q.hits,bakes:q.bakes,misses:q.misses,invalidations:q.invalidations,cacheMiB:q.bytes/1048576,entries:q.entries.size,night:cozyLight(state.timeOfDay).night};
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear444()});
@@ -50529,7 +50582,7 @@ function trafficDrawNPC(ctx,item,ownedState=false){
       state.cam.zoom = 0.72;
     }
     buildToolbar();
-    curveInit215();lanes237.init();
+    curveInit215();lanes237.init(loaded);
     recalcCity();
     applyTranslations();
     // Keep the seed-specific windows of legacy towers and the existing LRU budget.
