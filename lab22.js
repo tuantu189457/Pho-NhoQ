@@ -165,6 +165,43 @@ function upgrade22(s,q){
   sub('const e=live231&&!had231?null:', 'const e=');
   wrap('resident','terrain');
  }
+ if(level>=3){
+  // Preserve first-hit order inside each 2D bucket.
+  sub('const a=Math.floor((sig.x-19)/32),b=Math.floor((sig.x+19)/32);',`
+   const a=Math.floor((sig.x-19)/32),b=Math.floor((sig.x+19)/32);
+   for(let row=Math.floor((sig.y-39)/32);row<=Math.floor((sig.y+1)/32);row++)`);
+  sub('let list=bins.get(k);if(!list){list=[];bins.set(k,list);}',`const id=k*65536+row;let list=bins.get(id);if(!list){list=[];bins.set(id,list);}`);
+  sub('bins232.get(Math.floor(ax/32))','bins232.get(Math.floor(ax/32)*65536+Math.floor(by/32))');
+  sub('let streetCount=citizens.filter(c=>c._street453).length;', 'let streetCount=0;for(const c of citizens)if(c._street453)streetCount++;');
+  sub('const _tIdx = [];','const _tIdx=sortPool.indices;_tIdx.length=0;');
+  sub('const _tiles = _tIdx.map(idx => drawList[idx]);','const _tiles=sortPool.items;_tiles.length=_n;for(let i=0;i<_n;i++)_tiles[i]=drawList[_tIdx[i]];');
+  sub('const perf232=', 'const sortPool={indices:[],items:[],near:[]};const perf232=');
+  sub('near449=[];', 'near449=sortPool.near;near449.length=0;');
+  sub('const ids=[];for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const a=q.buckets',`if(q.window&&q.window[0]===x0&&q.window[1]===x1&&q.window[2]===y0&&q.window[3]===y1){
+   lab193Stats.candidates+=q.output.length;lab193Stats.ms+=performance.now()-started;return q.output;
+  }
+  const ids=q.ids??=[];ids.length=0;for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const a=q.buckets`);
+  sub('result=ids.map(i=>plants[i]);','result=ids.map(i=>plants[i]);q.window=[x0,x1,y0,y1];q.output=result;');
+  sub('const data=new Float32Array(STRIDE*32768);','const data=new Float32Array(STRIDE*32768),dirtyBlocks=new Uint8Array(1024);');
+  sub('first=Math.min(i,first);last=n;', 'dirtyBlocks[Math.floor(i/384)]=1;first=Math.min(i,first);last=n;');
+  range('if(full){first=0;last=n;full=false}', 'g.drawArraysInstanced(g.TRIANGLE_STRIP,0,4,n/STRIDE)',`
+   if(full){first=0;last=n;full=false;dirtyBlocks.fill(1,0,Math.ceil(n/384))}
+   if(last>first){
+    meters.enter('bufferUpload');
+    for(let i=Math.floor(first/384);i*384<last;){
+     if(!dirtyBlocks[i]){i++;continue}
+     const lo=Math.max(first,i*384);
+     do{dirtyBlocks[i++]=0}while(dirtyBlocks[i]);
+     const size=Math.min(last,i*384)-lo;
+     g.bufferSubData(g.ARRAY_BUFFER,lo*4,data,lo,size);stats.bufferBytes+=size*4;
+    }
+    meters.leave();
+   }
+   `);
+  // Transparent vector strips can contain animated content even at constant camera.
+  // Avoid the extra scratch copy. Keep each strip in its original paint position.
+  range('const small=band(used,h);','stats.vectorUploads++;','upload(ink.canvas,0,0,N,used,h);');
+ }
  return s
 }
 function run22(){}
