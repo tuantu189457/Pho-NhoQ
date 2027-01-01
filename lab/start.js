@@ -1,0 +1,20 @@
+const original23=patchV2;
+const next52=document.body.dataset.lab==='52';
+patchV2=(s,p,q)=>[upgrade22,upgrade23,upgradeA2,patch33,patch36,patch37,patch38,patch39,patch42,patch43,patch44,patch46,patch47,patch48,patch49,patch51,...(next52?[patch52]:[])].reduce((s,f)=>f(s,q),original23(s,p,q));
+suite22=Function('return ('+(next52?suite52:suite51)(run22.toString())+')')();
+(async()=>{const status=document.getElementById('status');try{const q=new URL(location.href);if(q.searchParams.has('recover')||q.searchParams.get('newCity')==='1')throw Error('Không dùng chế độ khôi phục/tạo mới');if(q.searchParams.get('map')!=='skyline'&&!['legacy','32','48','60','64','120'].includes(q.searchParams.get('world')))q.searchParams.set('world','120');q.searchParams.delete('resume');q.searchParams.delete('perf');history.replaceState(null,'',q.href);
+if(!q.searchParams.has('arm'))return suite22(q.searchParams);
+const res206=await fetch('lab/pairs.json',{cache:'no-store'});
+if(!res206.ok)throw Error('pairs HTTP '+res206.status);
+const pairs=await res206.json();
+const res=await fetch('index.html',{cache:'no-store'});
+if(!res.ok)throw Error('HTTP '+res.status);
+let raw=patchV2(await res.text(),pairs,q);
+
+for(const name of ['setItem','removeItem','clear'])Object.defineProperty(Storage.prototype,name,{value:function(){},writable:true,configurable:true});
+if(window.IDBObjectStore)for(const name of ['put','add','delete','clear'])Object.defineProperty(IDBObjectStore.prototype,name,{value:function(){throw Error('Perf Lab: write blocked');},configurable:true,writable:true});
+document.open();window.labErrors=[];
+for(const name of ['error','unhandledrejection'])window.addEventListener(name,e=>{if(labErrors.length<30)labErrors.push(String(e.message||e.reason))});
+let seed=532;window.labSeed=n=>seed=n;Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+document.write(raw);document.close();
+}catch(e){status.textContent='Không mở Perf Lab: '+e.message+' · Game chính không bị sửa.';}})();
