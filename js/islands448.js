@@ -21,7 +21,7 @@ window.createIslands432 = function(C, iso, treeSprite, metrics) {
     o.Execute(out,d*S);
     return out;
   }
-  function detect(roads,size){
+  function detectRaw(roads,size){
     // Consecutive sampled quads share a complete cross section. Remove
     // these internal seams before union, retaining both sides of every bend.
     const input=[];
@@ -57,6 +57,122 @@ window.createIslands432 = function(C, iso, treeSprite, metrics) {
     }
     return out;
   }
+
+  // Production-only V5.1 grid-union fast path. Perf Lab keeps its frozen
+  // baseline detector; never change persisted island geometry or fill keys.
+  const useGridFast=/(?:\/index\.html|\/)$/.test(window.location?.pathname||'') &&
+    !/(?:^|[?&])islandFast=0(?:&|$)/.test(window.location?.search||'');
+  const detectMemo=new Map();
+  const detectPerf={hits:0,misses:0,gridFast:0,fallbacks:0,input:0,compact:0};
+  function rectBoundsGrid(r){
+    let l=Infinity,t=Infinity,b=-Infinity,d=-Infinity;
+    for(const p of r){if(!Number.isSafeInteger(p.X)||!Number.isSafeInteger(p.Y))return null;l=Math.min(l,p.X);t=Math.min(t,p.Y);b=Math.max(b,p.X);d=Math.max(d,p.Y)}
+    if(b<=l||d<=t)return null;
+    let perimeter=0,sum=0;
+    for(let i=0;i<r.length;i++){
+      const a=r[i],c=r[(i+1)%r.length];
+      if(!(a.X===c.X&&(a.X===l||a.X===b)||a.Y===c.Y&&(a.Y===t||a.Y===d)))return null;
+      perimeter+=Math.abs(a.X-c.X)+Math.abs(a.Y-c.Y);
+      sum+=(a.X-l)*(c.Y-t)-(c.X-l)*(a.Y-t);
+    }
+    if(perimeter!==2*(b-l+d-t)||Math.abs(sum)!==2*(b-l)*(d-t))return null;
+    return [l,t,b,d];
+  }
+  function convexGrid(r){
+    // Every edge supports the convex hull, so a star/self-crossing path
+    // cannot be discarded as an interior polygon.
+    if(r.length>64||r.length<3)return false;
+    let sign=0;
+    for(let i=0;i<r.length;i++){
+      const a=r[i],b=r[(i+1)%r.length],dx=b.X-a.X,dy=b.Y-a.Y;
+      if(!dx&&!dy)continue;
+      for(const p of r){
+        const k=dx*(p.Y-a.Y)-dy*(p.X-a.X);
+        if(k){const s=Math.sign(k);if(sign&&s!==sign)return false;sign=s}
+      }
+    }
+    return !!sign&&K.Area(r)!==0;
+  }
+  function compactGrid(roads,size){
+    if(roads.length<128||roads.length>30000||roads.some(r=>r.length===4))return null;
+    // Limit integer products to the exact range of JS numbers.
+    if(!Number.isFinite(size)||size>2048||size<=0)return null;
+    const rects=[],rest=[];
+    for(const raw of roads){
+      if(!Array.isArray(raw)||raw.length<3||raw.length>256||raw.some(p=>!Array.isArray(p)||!Number.isFinite(p[0])||!Number.isFinite(p[1])||Math.abs(p[0])>2048||Math.abs(p[1])>2048))return null;
+      const r=path(raw),box=rectBoundsGrid(r);
+      if(box)rects.push(box);
+      else{
+        if(!convexGrid(r))return null;
+        let l=Infinity,t=Infinity,b=-Infinity,d=-Infinity;
+        for(const p of r){l=Math.min(l,p.X);t=Math.min(t,p.Y);b=Math.max(b,p.X);d=Math.max(d,p.Y)}
+        rest.push([l,t,b,d]);
+      }
+    }
+    if(rects.length<32)return null;
+    function merge(a,vertical){
+      const runs=new Map(),out=[];
+      for(const [l,t,r,b] of a){
+        const [u,v,c,d]=vertical?[t,b,l,r]:[l,r,t,b],key=c+','+d;
+        let row=runs.get(key);if(!row)runs.set(key,row=[]);row.push([u,v,c,d]);
+      }
+      for(const row of runs.values()){
+        row.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+        let last=null;
+        const put=()=>{if(last){const [u,v,c,d]=last;out.push(vertical?[c,u,d,v]:[u,c,v,d])}};
+        for(const r of row){if(last&&r[0]<=last[1])last[1]=Math.max(last[1],r[1]);else{put();last=r}}
+        put();
+      }
+      return out;
+    }
+    const merged=merge(merge(rects,false),true);
+    if(merged.length>=roads.length*.75||merged.length>2048)return null;
+    // Only discard a convex polygon if its complete bounding box lies
+    // inside one merged rectangle. Otherwise preserve the original union.
+    for(const [l,t,r,b] of rest){
+      if(!merged.some(a=>a[0]<=l&&a[1]<=t&&a[2]>=r&&a[3]>=b))return null;
+    }
+    return merged.map(([l,t,r,b])=>[{X:l,Y:t},{X:r,Y:t},{X:r,Y:b},{X:l,Y:b}]);
+  }
+  function emptyGridFast(roads,size){
+    const input=compactGrid(roads,size);
+    if(!input)return false;
+    detectPerf.input+=roads.length;detectPerf.compact+=input.length;
+    const tree=clip(input,[],T.ctUnion,true);
+    // Only return an empty result when every hole is provably an ordinary
+    // axis-aligned rectangular block (or a tiny ignored rectangle). For
+    // any actual island use the original detector, retaining exact ring
+    // order, angle, seed, nested holes, and save identity.
+    for(let n=tree.GetFirst();n;n=n.GetNext()){
+      if(!n.IsHole())continue;
+      const b=rectBoundsGrid(n.Contour());
+      if(!b)return false;
+      const w=(b[2]-b[0])/S,h=(b[3]-b[1])/S;
+      if(!(w*h<.035||Math.min(w,h)>.8))return false;
+    }
+    detectPerf.gridFast++;return true;
+  }
+  function detect(roads,size){
+    if(!useGridFast)return detectRaw(roads,size);
+    // Exact input memo (ordered coordinates and map size), independent
+    // of camera and day/night. Deep-copy every hit; never share faces
+    // with mutable game state. Bound memory and avoid nonfinite aliases.
+    let key=null;
+    if(roads.length<=30000&&Number.isFinite(size)&&roads.every(r=>Array.isArray(r)&&r.every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])))){
+      const k=JSON.stringify([size,roads]);if(k.length<=1000000)key=k;
+    }
+    if(key!==null&&detectMemo.has(key)){
+      const value=detectMemo.get(key);detectMemo.delete(key);detectMemo.set(key,value);detectPerf.hits++;return JSON.parse(value);
+    }
+    detectPerf.misses++;
+    let out;
+    // Do not risk a crash or malformed geometry from a fast-path failure.
+    try{if(emptyGridFast(roads,size))out=[]}catch(_){}
+    if(out===undefined){detectPerf.fallbacks++;out=detectRaw(roads,size)}
+    if(key!==null){const v=JSON.stringify(out);if(v.length<=1000000){while(detectMemo.size>=2)detectMemo.delete(detectMemo.keys().next().value);detectMemo.set(key,v)}}
+    return out;
+  }
+
   function candidates(paths,box){
     const [l,t,r,b]=box,step=Math.max(.15,Math.sqrt((r-l)*(b-t)/2200)), pts=[];
     const edges=paths.flatMap(r=>world(r).map(([x,y],i,p)=>{
@@ -284,5 +400,5 @@ window.createIslands432 = function(C, iso, treeSprite, metrics) {
     if(night&&(type==='bench'||type==='flowers')){g.globalCompositeOperation='source-atop';g.fillStyle='rgba(41,43,69,.28)';g.fillRect(-X,-Y,X*2,Y+32);g.globalCompositeOperation='source-over';}
     return it.cached={night,image:canvas,x:center.x-X,y:center.y-Y,w:X*2,h:Y+32};
   }
-  return {detect,plan,ground,sprite};
+  return {detect,plan,ground,sprite,detectPerf};
 };
