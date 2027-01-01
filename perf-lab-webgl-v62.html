@@ -1,0 +1,442 @@
+<!doctype html><html lang="vi"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phố Nhỏ · WebGL V6.2</title>
+<style>body{background:#112328;color:#efffff;font:15px system-ui;margin:16px}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}footer{position:fixed;bottom:4px;left:4px;padding:8px;background:#112328ef;border-radius:8px}button{padding:6px;background:#9ce5ce;border:none;border-radius:4px}section{overflow:auto}</style>
+<body data-lab="62"><div id="status">Đang tải Perf Lab V6.2…</div>
+<script src="lab/lab22.js"></script>
+<script src="lab/core.js"></script>
+<script src="lab/renderer.js"></script>
+<script src="lab/v51.js"></script>
+<script src="lab/v52.js"></script>
+<script src="lab/v54.js"></script>
+<script src="lab/v55.js"></script>
+<script src="lab/v56.js"></script>
+<script src="lab/v57.js"></script>
+<script>
+function tileStore53(stats,limit=16*1048576){
+ const groups=new Map(),index=new Map();let id=0,bytes=0;
+ function remove(k){const g=groups.get(k);if(!g)return;groups.delete(k);for(const t of g.ids)if(index.get(t)===g)index.delete(t);bytes-=g.bytes;g.front.width=0;if(g.back!==g.front)g.back.width=0;stats.backEvictions++}
+ function clear(){for(const k of [...groups.keys()])remove(k);stats.backBytes=0;stats.backTiles=0}
+ function peek(key){return index.get(key)||null}
+ function get(key){const g=peek(key);if(g){groups.delete(g.id);groups.set(g.id,g)}return g}
+ function add(ids,front,back,split,a,b){
+  const cost=(front.width*front.height+(back===front?0:back.width*back.height))*4;if(!ids.length||!cost||cost>limit)return false;
+  while(groups.size&&bytes+cost>limit)remove(groups.keys().next().value);
+  const g={id:++id,ids:ids.slice(),front,back,split,a,b,bytes:cost};groups.set(g.id,g);for(const k of ids)index.set(k,g);bytes+=cost;
+  stats.backBytes=bytes;stats.backPeak=Math.max(stats.backPeak,bytes);stats.backTiles=index.size;stats.backStored+=ids.length;return true
+ }
+ return {peek,get,add,clear,get bytes(){return bytes},get tiles(){return index.size}}
+}
+function select53(base,candidates,bounds,cap,px,lookup,fresh,back){
+ let best=base,score=Infinity;
+ for(const d of [...new Set([base,...candidates.filter(x=>x>=base)])].sort((a,b)=>a-b)){
+  const side=(px-4)/d,l=Math.floor(bounds[0]/side),r=Math.floor(bounds[2]/side),t=Math.floor(bounds[1]/side),b=Math.floor(bounds[3]/side);
+  if((r-l+1)*(b-t+1)>cap)continue;
+  let cost=0;for(let y=t;y<=b;y++)for(let x=l;x<=r;x++)if(!fresh(lookup(d,x,y)))cost+=back(d,x,y)?1:4;
+  if(cost<score){best=d;score=cost}
+ }return best
+}
+function patch53(s,q){
+ if(q.searchParams.get('v53')!=='1'||q.searchParams.get('arm')!=='C')return s;
+ function sub(a,b){const i=s.indexOf(a);if(i<0||i!==s.lastIndexOf(a))throw Error('V5.3 hook '+a.slice(0,100));s=s.slice(0,i)+b+s.slice(i+a.length)}
+ sub("stage:'V5.2'","stage:'V5.3'");
+ sub('const graph48Enabled=true,tilePx48=256,tileInner48=tilePx48-4,tileCols48=2048/tilePx48,tileCap48=tileCols48*(3072/tilePx48),tileBytes48=tilePx48*tilePx48*4;',`const graph48Enabled=true,tilePx48=256,tileInner48=tilePx48-4,terrainW53=2048,terrainH53=3584,tileCols48=terrainW53/tilePx48,tileCap48=tileCols48*(terrainH53/tilePx48),tileBytes48=tilePx48*tilePx48*4;
+ ${tileStore53.toString()}
+ ${select53.toString()}
+ const stats53={backBytes:0,backPeak:0,backTiles:0,backStored:0,backEvictions:0,backHits:0,backMisses:0,rasterTiles:0,captures:0,copyMs:0,sourceGroups:0,clears:0,capacity:tileCap48,gpuBytes:terrainW53*terrainH53*8};
+ const back53=tileStore53(stats53);`);
+ sub('g.texStorage2D(g.TEXTURE_2D,1,g.RGBA8,2048,3072);texture(8,g.TEXTURE_2D);g.texStorage2D(g.TEXTURE_2D,1,g.RGBA8,2048,3072);','g.texStorage2D(g.TEXTURE_2D,1,g.RGBA8,terrainW53,terrainH53);texture(8,g.TEXTURE_2D);g.texStorage2D(g.TEXTURE_2D,1,g.RGBA8,terrainW53,terrainH53);');
+ sub('terrain:2048*3072*4*2,','terrain:terrainW53*terrainH53*8,');
+ sub('tileBudgetBytes:2048*3072*8','tileBudgetBytes:terrainW53*terrainH53*8');
+ sub('driverSyncMs:null,deep52:','driverSyncMs:null,deep53:{...stats53},deep52:');
+ const a=s.indexOf(' const raster52=[];'),b=s.indexOf(' function ground52(want,side)',a);if(a<0||b<0)throw Error('backing range');
+ s=s.slice(0,a)+` function clear52(){back53.clear();stats52.worldBytes=0;stats53.clears++}\n`+s.slice(b);
+ s=s.replaceAll('(e.v+2)/3072','(e.v+2)/terrainH53').replaceAll('tileInner48/3072','tileInner48/terrainH53');
+ sub("const density=same51?view51.density:selectDensity44(stableDensity,[...options],bounds,(d,x,y)=>tiles.get(d+'/'+tail+'/'+x+'/'+y),fresh);",`const static53=(d,y)=>!night&&!shore201.wet.size&&y*(tileInner48/d)>350&&state.weather==='sunny';
+ const density=same51?view51.density:select53(stableDensity,[...options],bounds,tileCap48,tilePx48,(d,x,y)=>tiles.get(d+'/'+tail+'/'+x+'/'+y),fresh,(d,x,y)=>static53(d,y)&&back53.peek(d+'/'+tail+'/'+x+'/'+y));`);
+ const i=s.indexOf('    if(missing.length){',s.indexOf('function inner22_resident(')),j=s.indexOf('    }else h.hits++;',i);
+ if(i<0||j<0)throw Error('resident range');
+ const old=s.slice(i,j),before=old.slice(old.indexOf('      if(h.cv.width!==w)'),old.indexOf('      const bytes52='));
+ const slot=old.slice(old.indexOf('       for(const e of missing){'),old.indexOf('        e.parts51=null;'));
+ if(!before.includes('roadSplit33.begin(h.g)')||!slot.includes('tile pin invariant'))throw Error('capture/slot body');
+ s=s.slice(0,i)+`    if(missing.length){
+      const sources=new Map(),need=[],bySource=new Map();
+      const attach=(e,src)=>{sources.set(e,src);let list=bySource.get(src);if(!list)bySource.set(src,list=[]);list.push(e)};
+      for(const e of missing){
+       const src=static53(density,e.y)&&!e.dirty?back53.get(e.id):null;
+       if(src){attach(e,src);stats53.backHits++;stats52.worldHits++;count47("backHit53");count47("worldHit52")}
+       else{need.push(e);stats53.backMisses++;count47("backMiss53")}
+      }
+      count47("uploadPixels48",missing.length*tilePx48*tilePx48);
+      let captured=null;
+      if(need.length){
+       const a=Math.min(...need.map(e=>e.x)),b=Math.min(...need.map(e=>e.y));
+       const w=(1+Math.max(...need.map(e=>e.x))-a)*tileInner48+4,height=(1+Math.max(...need.map(e=>e.y))-b)*tileInner48+4;
+       let split33=null;
+       stats53.captures++;stats53.rasterTiles+=need.length;count47("capturePixels48",w*height);count47("terrainCaptures48");count47("rasterTiles53",need.length);
+${before}
+       captured={a,b,front:split33?split33.prefix:h.cv,back:h.cv,split:split33,w,height};
+       for(const e of need)attach(e,captured)
+      }
+      const start=performance.now();g.activeTexture(g.TEXTURE7);
+      try{
+${slot}
+        const src=sources.get(e);e.parts51=null;e.mesh=src.split?.mesh||null;e.clip=src.split?.clip||null;e.dirty=false;e.t=t;
+       }
+       for(const [src,list] of bySource){
+        stats53.sourceGroups++;list.sort((x,y)=>x.index-y.index);
+        const srcX=e=>(e.x-src.a)*tileInner48,srcY=e=>(e.y-src.b)*tileInner48;
+        function send53(image,u,v,lo,hi){
+         const size=hi-lo,pack=size>=3;
+         if(pack){
+          if(!strip52){const c=document.createElement('canvas');c.width=2048;c.height=tilePx48;strip52=c.getContext('2d')}
+          strip52.clearRect(0,0,size*tilePx48,tilePx48);
+          for(let k=lo;k<hi;k++){const e=list[k];strip52.drawImage(image,srcX(e),srcY(e),tilePx48,tilePx48,(k-lo)*tilePx48,0,tilePx48,tilePx48)}
+          g.pixelStorei(g.UNPACK_SKIP_PIXELS,0);g.pixelStorei(g.UNPACK_SKIP_ROWS,0);
+          g.texSubImage2D(g.TEXTURE_2D,0,u,v,size*tilePx48,tilePx48,g.RGBA,g.UNSIGNED_BYTE,strip52.canvas);
+          stats52.uploadCallsSaved+=size-1
+         }else for(let k=lo;k<hi;k++){
+          const e=list[k];g.pixelStorei(g.UNPACK_SKIP_PIXELS,srcX(e));g.pixelStorei(g.UNPACK_SKIP_ROWS,srcY(e));
+          g.texSubImage2D(g.TEXTURE_2D,0,e.u,e.v,tilePx48,tilePx48,g.RGBA,g.UNSIGNED_BYTE,image)
+         }
+         stats.groundUploads+=pack?1:size;stats.uploads+=pack?1:size;
+         stats.groundBytes+=size*tileBytes48;stats.uploadBytes+=size*tileBytes48
+        }
+        for(let lo=0;lo<list.length;){
+         const e=list[lo];let hi=lo+1;
+         while(hi<list.length&&list[hi].v===e.v&&list[hi].index===e.index+hi-lo)hi++;
+         g.activeTexture(g.TEXTURE7);send53(src.front,e.u,e.v,lo,hi);
+         if(src.split){g.activeTexture(g.TEXTURE8);send53(src.back,e.u,e.v,lo,hi);
+          native33.stats.suffixUploads+=hi-lo>=3?1:hi-lo;native33.stats.suffixBytes+=(hi-lo)*tileBytes48}
+         lo=hi
+        }
+       }
+      }finally{g.pixelStorei(g.UNPACK_SKIP_PIXELS,0);g.pixelStorei(g.UNPACK_SKIP_ROWS,0)}
+      stats.groundUploadMs+=performance.now()-start;
+      if(captured){
+       const ids=need.filter(e=>static53(density,e.y)).map(e=>e.id),cost=captured.w*captured.height*(captured.split?8:4);
+       if(ids.length&&cost<=16*1048576){
+        const time=performance.now();
+        const copy=image=>{const cv=document.createElement('canvas');cv.width=captured.w;cv.height=captured.height;cv.getContext('2d').drawImage(image,0,0);return cv};
+        const front=copy(captured.front),back=captured.split?copy(captured.back):front;
+        const saved=captured.split?{...captured.split,prefix:front}:null;
+        if(!back53.add(ids,front,back,saved,captured.a,captured.b)){front.width=0;if(back!==front)back.width=0}
+        stats53.copyMs+=performance.now()-time;stats52.worldBytes=back53.bytes;count47("backStored53",ids.length)
+       }
+      }
+`+s.slice(j);
+ return s
+}
+function suite53(base){
+ let s=suite52(base);
+ function swap(a,b){if(!s.includes(a))throw Error('suite53 '+a);s=s.split(a).join(b)}
+ swap("['Canvas','V5.2','V5.1']:['Canvas','V5.1','V5.2']","['V5.3','V5.2']:['V5.2','V5.3']");
+ swap('pho-webgl-v52-three-v1-','pho-webgl-v53-two-p1-');
+ swap("v52:order[i]==='V5.2'?'1':'0'","v52:'1',v53:order[i]==='V5.3'?'1':'0'");
+ swap('v52:1,gpu:', 'v52:1,v53:1,gpu:');
+ swap("arm:i?'C':'A'","arm:'C'");swap("i?'1':'0'","'1'");
+ swap("version:'5.2',order","version:'5.3',order");swap('V5.2-deep-suite.json','V5.3-deep-suite.json');
+ swap("Canvas · V5.1 · V5.2","V5.2 · V5.3");swap("Preflight V5.2","Preflight V5.3");
+ swap("order[i]==='V5.2'","order[i]==='V5.3'");
+ swap("if(i&&(d.deep48?.tilePx!==256||d.deep48?.tileCapacity!==96))","if(d.deep48?.tilePx!==256||d.deep48?.tileCapacity!==(order[i]==='V5.3'?112:96))");
+ swap("if(i&&(!d.","if((!d.");
+ swap("if(i&&!d.vector36?.measuredRects)","if(!d.vector36?.measuredRects)");
+ swap("d.matchesCanvas=!i||match22(results[0],d);","d.matchesCanvas=!i||match22(results[0],d);d.referenceRenderer='V5.2/V5.3 paired';");
+ swap("d.summary.core=stats22",`if(!d.deep52?.terrainVboHits||!d.deep52.pathHits||!d.deep52.contact||d.runtimeErrors?.length)d.assessment={status:'invalid',reason:'Thiếu dữ liệu V5.2 hoặc lỗi'};
+ if(order[i]==='V5.3'&&(!d.deep53||d.deep53.capacity!==112||d.deep53.backPeak>16*1048576))d.assessment={status:'invalid',reason:'World tile cache budget'};
+ d.summary.core=stats22`);
+ swap("d.visual=[];","d.visual=[];d.visualReference=order[0];");
+ swap("document.querySelector('section b').textContent=",`for(const d of results)if(d.deep53){const p=document.createElement('p'),a=d.deep53;p.textContent='V5.3: '+a.backHits+' backing hits / '+a.backMisses+' raster misses · '+a.rasterTiles+' tile raster · '+(a.backPeak/1048576).toFixed(2)+' MiB backing · '+a.capacity+' GPU slots';document.body.append(p)}
+ document.querySelector('section b').textContent=`);
+ return s
+}
+function fixture53(s,q){
+ if(q.searchParams.get('arm')!=='C')return s;
+ function sub(a,b){let i=s.indexOf(a);if(i<0||i!==s.lastIndexOf(a))throw Error('fixture53 hook '+a.slice(0,70));s=s.slice(0,i)+b+s.slice(i+a.length)}
+ // Both arms are fixed-fixture only, never warm an empty city even if
+ // the user taps "measure current map" while the auto-start delay runs.
+ sub("function lab18Start(auto,mode){if(lab18.running||labFill18.active||settingsOpen60()||document.hidden)return;",`function lab18Start(auto,mode){if(lab18.running||labFill18.active||settingsOpen60()||document.hidden)return;
+ if(!cityReady505)return;
+ if(!labFill18.done){labFillStart18();return}
+ const actual53=labFillStats18();
+ if(actual53.buildingOrigins!==934||actual53.roadTiles!==860||labFill18.info?.reason!=='complete'){
+  window.nativePreflight34={status:'fail',reason:'Fixture chưa đủ 934 nhà / 860 ô đường',fixture:actual53,fill:labFill18.info||null,runtimeErrors:window.labErrors.slice()};return
+ }
+ auto=true;mode='A';`);
+ sub("const stress=new URLSearchParams(location.search).get('stress');if(stress==='1'||stress==='full')labFillStart18();else lab18Start(true,'A');","if(!labFill18.done)labFillStart18();else lab18Start(true,'A');");
+ sub("const starts=[button('ĐO MAP HIỆN TẠI',()=>lab18Start(true,'A')),button('Đo thủ công · 30s',()=>lab18Start(false,'B'))];","const starts=[];");
+ sub("const fill=button(lab202Stress()==='full'?'ĐO FULL MAP':'SPAM NHÀ + ĐƯỜNG 48×48',labFillStart18);","const fill=button('Tạo fixture chuẩn 934 nhà',()=>{if(cityReady505)labFillStart18()});");
+ // Include the fill record in failed and successful diagnostics.
+ sub("status:valid34?'pass':'fail',fixture:fixture34,scene:lab18.scene","status:valid34?'pass':'fail',fixture:fixture34,fill:labFill18.info||null,scene:lab18.scene");
+ return s
+}
+
+function suite58(s){
+ const swaps=[
+ ["const variants=['V5.3','Local','Zoom','FG','V5.7'];","const variants=['Local','Zoom','V5.8'];"],
+ ["variant57:\"V5.7\"","variant57:\"V5.8\""],
+ ["const baseline=results.find(r=>r.stage==='V5.3');","const baseline=results.find(r=>r.stage==='Local');"],
+ ["d.referenceRenderer='V5.3'","d.referenceRenderer='Local'"],
+ ["if(order[i]==='V5.3'&&(!d.deep53","if(!d.deep53"],
+ ["d.deep53.backPeak>16*1048576))","d.deep53.backPeak>16*1048576)"],
+ ["d.summary.core=stats22","if(order[i]==='V5.8'&&(!d.deep58||!d.deep58.bandFrames||d.deep58.undersampled))d.assessment={status:'invalid',reason:'V5.8 density gate'};\n d.summary.core=stats22"]
+ ];
+ for(const [a,b] of swaps){if(!s.includes(a))throw Error('suite58 hook '+a);s=s.replace(a,()=>b)}
+ return s.replaceAll('V5.7','V5.8').replaceAll('v57-r1','v58-r1').replace("version:'5.7'","version:'5.8'").replace("d.v53Comparison=","d.localComparison=");
+}
+
+function suite59(s){
+ function sub(a,b){if(!s.includes(a)||s.indexOf(a)!==s.lastIndexOf(a))throw Error('suite59 hook '+a);s=s.replace(a,()=>b)}
+ sub("const variants=['Local','Zoom','V5.8'];","const variants=['Local','NoBack','V5.9'];");
+ sub('variant57:"V5.8"','variant57:"V5.9"');
+ const start=s.indexOf("if(order[i]==='V5.8'&&(!d.deep58"),end=s.indexOf('d.summary.core=stats22',start);
+ if(start<0||end<start)throw Error('suite59 gate');
+ s=s.slice(0,start)+`if(!d.deep59||d.deep59.variant!==order[i]||d.deep59.rasterPeak>d.deep59.rasterLimit||d.deep59.rasterLimit+d.deep59.backLimit!==64*1048576||d.deep59.peakCombined>64*1048576||((order[i]!=='Local')&&(d.deep53.backPeak||d.deep53.backStored||d.deep53.backHits))||!d.deep59.rasterGets||!d.deep59.rasterPeak||d.deep59.rasterLimit!==(order[i]==='V5.9'?64:48)*1048576||d.deep59.backLimit!==(order[i]==='Local'?16:0)*1048576&&order[i]!=='NoBack')d.assessment={status:'invalid',reason:'V5.9 cache accounting'};\n `+s.slice(end);
+ // NoBack deliberately leaves the reclaimed 16 MiB unused, not allocated.
+ s=s.replace("d.deep59.rasterLimit+d.deep59.backLimit!==64*1048576","d.deep59.rasterLimit+d.deep59.backLimit>(64*1048576)");
+ s=s.replace("d.deep59.backLimit!==(order[i]==='Local'?16:0)*1048576&&order[i]!=='NoBack'","d.deep59.backLimit!==(order[i]==='Local'?16:0)*1048576");
+ // Baseline comparisons and screenshot checks still run on the original fixture.
+ return s.replaceAll('V5.8','V5.9').replaceAll('v58-r1','v59-r1').replace("version:'5.8'","version:'5.9'").replace("document.querySelector('section b').textContent=",`for(const d of results){if(!d.deep59)continue;const p=document.createElement('p'),a=d.deep59;p.textContent=d.stage+' · raster peak '+(a.rasterPeak/1048576).toFixed(2)+' / '+(a.rasterLimit/1048576)+' MiB · backing '+(d.deep53.backPeak/1048576).toFixed(2)+' MiB · zoom bedding misses '+d.deep56.islands.filter(x=>x.phase==='zoom').reduce((n,x)=>n+x.misses,0)+' · cache combined peak '+(a.peakCombined/1048576).toFixed(2)+' MiB';document.body.append(p)}\n document.querySelector('section b').textContent=`);
+}
+function patch59(s,q){
+ const p=q.searchParams;if(p.get('arm')!=='C')return s;
+ const variant=p.get('variant57')||'Local';
+ if(!['Local','NoBack','V5.9'].includes(variant))throw Error('variant59');
+ const noBack=variant!=='Local',limit=variant==='V5.9'?64:48;
+ // Use the original Local pipeline for every arm. Only cache budgets differ.
+ p.set('variant57','Local');try{s=patch57(s,q)}finally{p.set('variant57',variant)}
+ function sub(a,b){const i=s.indexOf(a);if(i<0||i!==s.lastIndexOf(a))throw Error('V5.9 hook '+a);s=s.slice(0,i)+b+s.slice(i+a.length)}
+ sub("stage:'Local'","stage:'"+variant+"'");
+ sub('WebGL V5.7 · Local · High','WebGL V5.9 · '+variant+' · High');
+ sub('deep57:{"variant":"Local","zoom":false,"fg":false},','deep57:'+JSON.stringify({variant,zoom:false,fg:false})+',deep59:{...stats59,rasterBytes:hwRaster.bytes},');
+ sub('const back53=tileStore53(stats53);','const back53=tileStore53(stats53);');
+ // stats53 is renderer-local: combined upper bound uses backing cap rather
+ // than accessing its lexical state from the scene raster cache.
+ sub('const hwRaster={entries:new Map(),bytes:0,limit:48*1048576,','const stats59={variant:'+JSON.stringify(variant)+',rasterLimit:'+limit+'*1048576,backLimit:'+(noBack?0:16)+'*1048576,rasterPeak:0,peakCombined:0,rasterGets:0};\n const hwRaster={entries:new Map(),bytes:0,limit:stats59.rasterLimit,');
+ sub('function hwRasterGet(key,v,x,y,w,h,paint){','function hwRasterGet(key,v,x,y,w,h,paint){stats59.rasterGets++;');
+ sub('q.bytes+=bytes;q.buildMs+=performance.now()-start;return e;','q.bytes+=bytes;stats59.rasterPeak=Math.max(stats59.rasterPeak,q.bytes);stats59.peakCombined=stats59.rasterPeak+stats59.backLimit;q.buildMs+=performance.now()-start;return e;');
+ if(noBack){
+  // Prevent both admissions and reads without altering captures, GL slots,
+  // tessellation, invalidation or original upload/measurement bookkeeping.
+  sub("const static53=(d,y)=>!night&&!shore201.wet.size&&y*(tileInner48/d)>350&&state.weather==='sunny';","const static53=()=>false;");
+ }
+ return s;
+}
+
+
+function suite60(s){
+ function sub(a,b){if(!s.includes(a)||s.indexOf(a)!==s.lastIndexOf(a))throw Error('suite60 hook '+a);s=s.replace(a,()=>b)}
+ sub("const variants=['Local','NoBack','V5.9'];","const variants=['NoBack','Direct','V6.0'];");
+ sub('variant57:"V5.9"','variant57:"V6.0"');
+ sub("d.referenceRenderer='Local'","d.referenceRenderer='NoBack'");
+ sub("const baseline=results.find(r=>r.stage==='Local');","const baseline=results.find(r=>r.stage==='NoBack');");
+ const start=s.indexOf('if(!d.deep59||d.deep59.variant'),end=s.indexOf('d.summary.core=stats22',start);
+ if(start<0||end<start)throw Error('suite60 gate');
+ s=s.slice(0,start)+`if(!d.deep60||d.deep60.variant!==order[i]||d.deep53.backPeak||d.deep53.backStored||d.deep59.rasterPeak>48*1048576||d.deep60.peak>16*1048576||d.deep60.errors||(order[i]!=='NoBack'&&!d.deep60.directTiles)||(order[i]==='V6.0'&&(!d.deep60.draws||!d.deep60.hits)))d.assessment={status:'invalid',reason:'V6.0 bedding audit'};\n `+s.slice(end);
+ return s.replaceAll('V5.9','V6.0').replaceAll('v59-r1','v60-r1').replace("version:'5.9'","version:'6.0'").replace("document.querySelector('section b').textContent=",`for(const d of results){const a=d.deep60;if(!a)continue;const p=document.createElement('p');p.textContent=d.stage+' · direct tiles '+a.directTiles+' · sprites '+a.draws+' · hits '+a.hits+' · builds '+a.builds+' · evictions '+a.evictions+' · peak '+(a.peak/1048576).toFixed(2)+' MiB';document.body.append(p)}\n document.querySelector('section b').textContent=`);
+}
+// The original art function draws one object in a transparent local canvas.
+// Keep the original seed, shadow, colors and nine flecks, in original order.
+// World-anchored tiles still own their clip; no change to road/lots ordering.
+// Cache at the SAME raster density and subpixel phase to avoid blurred art.
+function beddingSprite60(g,sub,v){
+ const q=stats60,cache=beddingCache60;
+ const density=v.s;
+ for(const list of [sub.plants,sub.litter])for(const p of list){
+  const size=p.s||.24;
+  const radius=Math.max((p.s?(p.species==='shrub'?21:29)*size:0),size*18+2);
+  const cx=p.x*density+v.px,cy=p.y*density+v.py;
+  const l=Math.floor(cx-radius*density)-3,t=Math.floor(cy-radius*density*.5)-3;
+  const w=Math.ceil(cx+radius*density)-l+3,h=Math.ceil(cy+radius*density*.5)-t+3;
+  // Exact fractional phase and full appearance identity, never approximate seed.
+  const key=JSON.stringify([p.seed,p.species||'',p.s||0,density,cx-l,cy-t,w,h]);
+  let e=cache.get(key);
+  if(e){q.hits++;cache.delete(key);cache.set(key,e)}
+  else{
+   const bytes=w*h*4;
+   if(w<=0||h<=0||bytes>q.limit){q.fallbacks++;natural433.bedding(g,{plants:p.s?[p]:[],litter:p.s?[]:[p]});continue}
+   try{
+    const cv=document.createElement('canvas');cv.width=w;cv.height=h;const ctx=cv.getContext('2d');if(!ctx)throw Error('bedding sprite context');
+    ctx.setTransform(density,0,0,density,cx-l,cy-t);
+    const local={...p,x:0,y:0};natural433.bedding(ctx,{plants:p.s?[local]:[],litter:p.s?[]:[local]});
+    while(cache.size&&q.bytes+bytes>q.limit){const k=cache.keys().next().value,old=cache.get(k);cache.delete(k);q.bytes-=old.bytes;old.cv.width=0;q.evictions++}
+    e={cv,bytes};cache.set(key,e);q.bytes+=bytes;q.peak=Math.max(q.peak,q.bytes);q.builds++;
+   }catch(err){q.errors++;natural433.bedding(g,{plants:p.s?[p]:[],litter:p.s?[]:[p]});continue}
+  }
+  // This painter is used on an exact-density cache-miss tile, so no scaling
+  // of the sprite pixels is necessary. Respect the existing tile clip.
+  const m=g.getTransform();
+  g.save();try{g.setTransform(1,0,0,1,0,0);g.imageSmoothingEnabled=false;g.drawImage(e.cv,l-v.px+m.e,t-v.py+m.f)}finally{g.restore()}
+  q.draws++;
+ }
+}
+function patch60(s,q){
+ const p=q.searchParams;if(p.get('arm')!=='C')return s;
+ const variant=p.get('variant57')||'NoBack';
+ if(!['NoBack','Direct','V6.0'].includes(variant))throw Error('variant60');
+ p.set('variant57','NoBack');try{s=patch59(s,q)}finally{p.set('variant57',variant)}
+ function sub(a,b){const i=s.indexOf(a);if(i<0||i!==s.lastIndexOf(a))throw Error('V6.0 hook '+a);s=s.slice(0,i)+b+s.slice(i+a.length)}
+ sub("stage:'NoBack'","stage:'"+variant+"'");
+ sub('WebGL V5.9 · NoBack · High','WebGL V6.0 · '+variant+' · High');
+ sub('deep57:{"variant":"NoBack","zoom":false,"fg":false},','deep57:'+JSON.stringify({variant,zoom:false,fg:false})+',deep60:{...stats60},');
+ sub('const stats59={variant:"NoBack",','const stats59={variant:'+JSON.stringify(variant)+',');
+ sub('const hwRaster={entries:new Map(),','const stats60={variant:'+JSON.stringify(variant)+',limit:16*1048576,bytes:0,peak:0,hits:0,builds:0,draws:0,evictions:0,directTiles:0,fallbacks:0,errors:0};\nconst beddingCache60=new Map();\n'+beddingSprite60.toString()+'\nconst hwRaster={entries:new Map(),');
+ if(variant==='NoBack')return s;
+ const old='const e=hwRasterGet(key,v,x,y,k,k,t=>natural433.bedding(t,sub));';
+ // NoBack remains the exact control. Direct bypasses tile admissions for
+ // measured zoom misses only; V6.0 draws exact-density cached small sprites
+ // into the original tile on misses, retaining existing clipping/ownership.
+ if(variant==='Direct'){
+  sub(old,"const direct60=lab18.row?.name==='zoom'&&!had231;if(direct60)stats60.directTiles++;const e=direct60?null:hwRasterGet(key,v,x,y,k,k,t=>natural433.bedding(t,sub));");
+ }else{
+  sub(old,"const sprite60=lab18.row?.name==='zoom'&&!had231&&v.projection&&v.px===0&&v.py===0;if(sprite60)stats60.directTiles++;const e=hwRasterGet(key,v,x,y,k,k,t=>sprite60?beddingSprite60(t,sub,v):natural433.bedding(t,sub));");
+ }
+ return s;
+}
+
+
+function suite61(s){
+ function sub(a,b){if(!s.includes(a)||s.indexOf(a)!==s.lastIndexOf(a))throw Error('suite61 hook '+a);s=s.replace(a,()=>b)}
+ sub("const variants=['NoBack','Direct','V6.0'];","const variants=['Direct','Reuse','V6.1'];");
+ sub('variant57:"V6.0"','variant57:"V6.1"');
+ sub("d.referenceRenderer='NoBack'","d.referenceRenderer='Direct'");
+ sub("const baseline=results.find(r=>r.stage==='NoBack');","const baseline=results.find(r=>r.stage==='Direct');");
+ const start=s.indexOf('if(!d.deep60||d.deep60.variant'),end=s.indexOf('d.summary.core=stats22',start);
+ if(start<0||end<start)throw Error('suite61 gate');
+ s=s.slice(0,start)+`if(!d.deep61||d.deep61.variant!==order[i]||!d.deep60?.directTiles||d.deep60.draws||d.deep53.backPeak||d.deep53.backStored||d.deep59.rasterPeak>48*1048576||d.deep61.undersampled||(order[i]!=='Direct'&&!d.deep61.decisions))d.assessment={status:'invalid',reason:'V6.1 density and Direct audit'};\n `+s.slice(end);
+ return s.replaceAll('V6.0','V6.1').replaceAll('v60-r1','v61-r1').replace("version:'6.0'","version:'6.1'").replace("document.querySelector('section b').textContent=",`for(const d of results){const a=d.deep61;if(!a)continue;const p=document.createElement('p');p.textContent=d.stage+' · density decisions '+a.decisions+' · resident higher-density reuse '+a.reused+' · avoided planned misses '+a.saved+' · max density ratio '+a.maxRatio.toFixed(3)+' · dry key reuse '+a.flatFrames;document.body.append(p)}\n document.querySelector('section b').textContent=`);
+}
+// Preserve the original minimum density and LOD thresholds. Never create
+// a higher-density raster tier speculatively. A resident higher tier must
+// have useful fresh coverage and strictly fewer misses than the base.
+function select61(base,options,bounds,cap,px,lookup,fresh,stats){
+ const cost=d=>{const r=tileRange48(bounds,d,px);if(r.count>cap)return null;let misses=0;for(let y=r.t;y<=r.b;y++)for(let x=r.l;x<=r.r;x++)if(!fresh(lookup(d,x,y)))misses++;return {d,count:r.count,misses}};
+ const orig=cost(base);if(!orig)return base;
+ let best=orig;
+ for(const d of options){
+  if(!Number.isFinite(d)||d<=base||d>base*1.20+1e-9)continue;
+  const a=cost(d);if(!a||a.misses===a.count)continue;
+  if(a.misses<best.misses&&(orig.misses-a.misses>=2||a.misses===0))best=a;
+ }
+ stats.decisions++;stats.saved+=orig.misses-best.misses;
+ if(best.d>base)stats.reused++;
+ if(best.d<base)stats.undersampled++;
+ stats.maxRatio=Math.max(stats.maxRatio,best.d/base);
+ return best.d;
+}
+function patch61(s,q){
+ const p=q.searchParams;if(p.get('arm')!=='C')return s;
+ const variant=p.get('variant57')||'Direct';
+ if(!['Direct','Reuse','V6.1'].includes(variant))throw Error('variant61');
+ p.set('variant57','Direct');try{s=patch60(s,q)}finally{p.set('variant57',variant)}
+ function sub(a,b){const i=s.indexOf(a);if(i<0||i!==s.lastIndexOf(a))throw Error('V6.1 hook '+a);s=s.slice(0,i)+b+s.slice(i+a.length)}
+ sub("stage:'Direct'","stage:'"+variant+"'");
+ sub('WebGL V6.0 · Direct · High','WebGL V6.1 · '+variant+' · High');
+ sub('deep57:{"variant":"Direct","zoom":false,"fg":false},','deep57:'+JSON.stringify({variant,zoom:false,fg:false})+',deep61:{...stats61},');
+ sub('const stats60={variant:"Direct",','const stats60={variant:'+JSON.stringify(variant)+',');
+ sub('const stats59={variant:"Direct",','const stats59={variant:'+JSON.stringify(variant)+',');
+ sub('const back53=tileStore53(stats53);','const back53=tileStore53(stats53);\n'+select61.toString()+'\nconst stats61={variant:'+JSON.stringify(variant)+',decisions:0,reused:0,saved:0,undersampled:0,maxRatio:1,flatFrames:0};');
+ if(variant==='Direct')return s;
+ if(variant==='V6.1'){
+  // Reuse the previously tested Astra V5.7 dry-map key rule. Do not
+  // collapse meadow, curb, mountain, wet terrain, or lighting thresholds.
+  sub('const tail=[night,z>.4,z>=.58,z>.70',`const flat61=!mountainMap379&&!shore201.banks.size&&!shore201.wet.size;
+    if(flat61)stats61.flatFrames++;
+    const tail=[night,z>.4,!flat61&&z>=.58,z>.70`);
+ }
+ sub("const density=same51?view51.density:select53(stableDensity,[...options],bounds,tileCap48,tilePx48,(d,x,y)=>tiles.get(d+'/'+tail+'/'+x+'/'+y),fresh,(d,x,y)=>static53(d,y)&&back53.peek(d+'/'+tail+'/'+x+'/'+y));",`const dry61=!night&&!mountainMap379&&!shore201.wet.size&&!shore201.banks.size&&state.weather==='sunny'&&bounds[1]>350;
+ const density=same51?view51.density:dry61?select61(baseDensity,options,bounds,tileCap48,tilePx48,(d,x,y)=>tiles.get(d+'/'+tail+'/'+x+'/'+y),fresh,stats61):select53(stableDensity,[...options],bounds,tileCap48,tilePx48,(d,x,y)=>tiles.get(d+'/'+tail+'/'+x+'/'+y),fresh,(d,x,y)=>static53(d,y)&&back53.peek(d+'/'+tail+'/'+x+'/'+y));`);
+ return s;
+}
+
+
+function suite62(s){
+ function sub(a,b){if(!s.includes(a)||s.indexOf(a)!==s.lastIndexOf(a))throw Error('suite62 hook '+a);s=s.replace(a,()=>b)}
+ sub("const variants=['Direct','Reuse','V6.1'];","const variants=['Direct','Atlas47','V6.2'];");
+ sub('variant57:"V6.1"','variant57:"V6.2"');
+ const start=s.indexOf('if(!d.deep61||d.deep61.variant'),end=s.indexOf('d.summary.core=stats22',start);
+ if(start<0||end<start)throw Error('suite62 gate');
+ s=s.slice(0,start)+`if(!d.deep62||d.deep62.variant!==order[i]||!d.deep60?.directTiles||d.deep60.draws||d.deep53.backPeak||d.deep59.rasterPeak>48*1048576||!d.deep62.allocations||d.deep62.unsafeReuse||(order[i]!=='Direct'&&!d.deep62.plans))d.assessment={status:'invalid',reason:'V6.2 atlas audit'};\n `+s.slice(end);
+ return s.replaceAll('V6.1','V6.2').replaceAll('v61-r1','v62-r1').replace("version:'6.1'","version:'6.2'").replace("document.querySelector('section b').textContent=",`for(const d of results){const a=d.deep62;if(!a)continue;const p=document.createElement('p');p.textContent=d.stage+' · allocations '+a.allocations+' · page resets '+a.resets+' · lost slots '+a.lost+' · visible lost '+a.pins+' · rectangle recycle '+a.rects;document.body.append(p)}\n document.querySelector('section b').textContent=`);
+}
+// Keep the original shelf layout, padding, revision checks and flush order.
+// Select free shelf space by wasted area before considering any eviction.
+// Do not move live entries or repack a page. Prefer cold compatible slots,
+// then the page with the lowest live replacement cost.
+function atlasPlan62(pages,w,h,K,frame,protectedEntry){
+ let best=null,score=Infinity;
+ for(const p of pages){
+  for(const row of p.rows){
+   if(row.x+w>K||row.h<h)continue;
+   const waste=(row.h-h)*w;
+   if(waste<score){score=waste;best={p,row}}
+  }
+  if(p.y+h<=K){
+   // A new shelf consumes vertical capacity; bias toward existing shelves
+   // except when the existing shelf would waste substantial area.
+   const waste=w*h*.20+Math.min(K-w,w)*h*.12;
+   if(waste<score){score=waste;best={p,newRow:true}}
+  }
+ }
+ if(best)return best;
+ let victim=null;score=Infinity;
+ for(const p of pages)for(const e of p.entries){
+  if(e.rev!==p.rev||e.age===frame||protectedEntry(e)||e.capW<w||e.capH<h)continue;
+  const area=e.capW*e.capH;
+  const cost=area-w*h+(e.age===frame-1?K*K:0)+area/(1+Math.max(0,frame-e.age));
+  if(cost<score){score=cost;victim=e}
+ }
+ if(victim)return {p:victim.p,reuse:victim};
+ let chosen=null;score=Infinity;
+ for(const p of pages){
+  let cost=0;
+  for(const e of p.entries)if(e.rev===p.rev){
+   const area=e.capW*e.capH;
+   cost+=area*(e.age===frame?64:protectedEntry(e)?32:e.age===frame-1?8:1)+256;
+  }
+  if(cost<score){score=cost;chosen=p}
+ }
+ return {p:chosen,reset:true};
+}
+function patch62(s,q){
+ const p=q.searchParams;if(p.get('arm')!=='C')return s;
+ const variant=p.get('variant57')||'Direct';
+ if(!['Direct','Atlas47','V6.2'].includes(variant))throw Error('variant62');
+ p.set('variant57','Direct');try{s=patch61(s,q)}finally{p.set('variant57',variant)}
+ function sub(a,b){const i=s.indexOf(a);if(i<0||i!==s.lastIndexOf(a))throw Error('V6.2 hook '+a);s=s.slice(0,i)+b+s.slice(i+a.length)}
+ sub("stage:'Direct'","stage:'"+variant+"'");
+ sub('WebGL V6.1 · Direct · High','WebGL V6.2 · '+variant+' · High');
+ sub('deep57:{"variant":"Direct","zoom":false,"fg":false},','deep57:'+JSON.stringify({variant,zoom:false,fg:false})+',deep62:{...stats62},');
+ sub('const atlas47Enabled=false,','const stats62={variant:'+JSON.stringify(variant)+',allocations:0,plans:0,resets:0,lost:0,pins:0,rects:0,unsafeReuse:0};\n'+atlasPlan62.toString()+'\nconst atlas47Enabled='+(variant!=='Direct')+',');
+ sub('function inner22_room(w,h){','function inner22_room(w,h){stats62.allocations++;');
+ sub('const a=atlasPlan47(pages,w,h,K,frame,visible47),p=a.p;', 'stats62.plans++;const a='+(variant==='V6.2'?'atlasPlan62':'atlasPlan47')+'(pages,w,h,K,frame,visible47),p=a.p;\n if(a.reuse&&(a.reuse.age===frame||a.reuse.rev!==p.rev||visible47(a.reuse))){stats62.unsafeReuse++;throw Error("atlas unsafe reuse")}');
+ sub('count47("pageReset");count47("lostSlots",slotsLost);count47("pinBreak",pins);','stats62.resets++;stats62.lost+=slotsLost;stats62.pins+=pins;count47("pageReset");count47("lostSlots",slotsLost);count47("pinBreak",pins);');
+ sub('function count47(k,n=1){','function count47(k,n=1){if(k==="rectEvict")stats62.rects+=n;');
+ return s;
+}
+
+const original23=patchV2;
+const next52=true;
+patchV2=(s,p,q)=>[upgrade22,upgrade23,upgradeA2,patch33,patch36,patch37,patch38,patch39,patch42,patch43,patch44,patch46,patch47,patch48,patch49,patch51,patch52,patch53,fixture53,patch54,patch55,patch56,patch62].reduce((s,f)=>f(s,q),original23(s,p,q));
+suite22=Function('return ('+suite62(suite61(suite60(suite59(suite58(suite57(suite56(suite55(suite54(suite53(run22.toString()))))))))))+')')();
+(async()=>{const status=document.getElementById('status');try{const q=new URL(location.href);if(q.searchParams.has('recover')||q.searchParams.get('newCity')==='1')throw Error('Không dùng chế độ khôi phục/tạo mới');if(q.searchParams.get('map')!=='skyline'&&!['legacy','32','48','60','64','120'].includes(q.searchParams.get('world')))q.searchParams.set('world','120');q.searchParams.delete('resume');q.searchParams.delete('perf');history.replaceState(null,'',q.href);
+if(!q.searchParams.has('arm'))return suite22(q.searchParams);
+for(const [k,v] of Object.entries({world:'120',auto:'1',stress:'1',houses:'934',quick:'1'}))q.searchParams.set(k,v);
+history.replaceState(null,'',q.href);
+const res206=await fetch('lab/pairs.json',{cache:'no-store'});
+if(!res206.ok)throw Error('pairs HTTP '+res206.status);
+const pairs=await res206.json();
+const res=await fetch('index.html',{cache:'no-store'});
+if(!res.ok)throw Error('HTTP '+res.status);
+let raw=patchV2(await res.text(),pairs,q);
+
+for(const name of ['setItem','removeItem','clear'])Object.defineProperty(Storage.prototype,name,{value:function(){},writable:true,configurable:true});
+if(window.IDBObjectStore)for(const name of ['put','add','delete','clear'])Object.defineProperty(IDBObjectStore.prototype,name,{value:function(){throw Error('Perf Lab: write blocked');},configurable:true,writable:true});
+document.open();window.labErrors=[];
+for(const name of ['error','unhandledrejection'])window.addEventListener(name,e=>{if(labErrors.length<30)labErrors.push(String(e.message||e.reason))});
+let seed=532;window.labSeed=n=>seed=n;Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+document.write(raw);document.close();
+}catch(e){status.textContent='Không mở Perf Lab: '+e.message+' · Game chính không bị sửa.';}})();
+
+</script>
+</body></html>
