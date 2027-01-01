@@ -511,7 +511,9 @@
     const _sTypeTag = (cell.type === 'water_tower') ? 'water_tower_v6' : (cell.type === 'chung_cu' ? 'chung_cu_v9' : cell.type);
     const _mergeMask = computeCampusMergeMask(tx, ty, sz, cell.type);
     const _mergeKey = _mergeMask ? _mergeMask.key : '0';
-    const _sKey = useNativeYaw ? ["free-original-v3",cell.type,sz.w,sz.h,cell.pose.angle,_rot,_ySeed,_var,_col,isNight,state.colorMode,scale138,tyMode110,cell.structureOnly?1:0].join("|") : `v${SPRITE_CACHE_VERSION}|${_sTypeTag}_${_var}_${_col}_${_rot}|wh${sz.w}x${sz.h}|s${_ySeed >>> 0}|c${state.colorMode ? 1 : 0}|n${isNight ? 1 : 0}|a${_hasAdjE | _hasAdjW}|nb${_resNbMask}|mg${_mergeKey}|struct${cell.structureOnly?1:0}|motion${motion70?1:0}${tyMode110?`|noir138:${scale138}`:(crimsonBuilding129(cell.type,_var)?'|crimson129:0':'')}`;
+    // Fixed TUBE20 V3 palette and details: share baked sprites across seeds, cells and colors.
+    const tubeV3Key = cell.type==="house"&&isTube20V3(_var)?["tube20-v3",_var,sz.w,sz.h,_rot,Number(cell.pose?.angle)||0,useNativeYaw,isNight,state.colorMode,scale138,tyMode110,cell.structureOnly?1:0,motion70?1:0].join("|"):null;
+    const _sKey = tubeV3Key || (useNativeYaw ? ["free-original-v3",cell.type,sz.w,sz.h,cell.pose.angle,_rot,_ySeed,_var,_col,isNight,state.colorMode,scale138,tyMode110,cell.structureOnly?1:0].join("|") : `v${SPRITE_CACHE_VERSION}|${_sTypeTag}_${_var}_${_col}_${_rot}|wh${sz.w}x${sz.h}|s${_ySeed >>> 0}|c${state.colorMode ? 1 : 0}|n${isNight ? 1 : 0}|a${_hasAdjE | _hasAdjW}|nb${_resNbMask}|mg${_mergeKey}|struct${cell.structureOnly?1:0}|motion${motion70?1:0}${tyMode110?`|noir138:${scale138}`:(crimsonBuilding129(cell.type,_var)?'|crimson129:0':'')}`);
     spriteKeys57.set(cell,{angle:cell.pose?.angle,rev:shadowCityRevision39,road:trafficRoadRevision38,x:tx,y:ty,w:sz.w,h:sz.h,type:cell.type,rot:cell.rot,seed:cell.seed,variant:cell.variant,color:cell.color,structure:cell.structureOnly,night:isNight,cm:state.colorMode,motion70,hqMode:tyMode110,key:_sKey});
     let _sp = cache138.get(_sKey);
     if (_sp) {
@@ -543,7 +545,8 @@
     const _priorStructure = constructionStructureOnly;
     constructionStructureOnly = !!cell.structureOnly;
     try {
-    if(useNativeYaw)drawFreeBuilding(_octx,tx,ty,_cellCopy,sz,isNight);
+    if(cell.type==='house'&&isTube20V3(_var))drawTube20V3(_octx,tx,ty,_cellCopy,sz,isNight);
+    else if(useNativeYaw)drawFreeBuilding(_octx,tx,ty,_cellCopy,sz,isNight);
     else if(cell.type==='tycoon_hq'){const mid=gridToIso(tx+(sz.w-1)/2,ty+(sz.h-1)/2);drawTycoonHQ118(_octx,mid.x,mid.y,sz.w,sz.h,_rot,isNight,tyMode110);}
     else if(cell.type==='park'){const mid=gridToIso(tx+(sz.w-1)/2,ty+(sz.h-1)/2);drawPark181(_octx,mid.x,mid.y,_var,_rot,sz.w,sz.h,isNight);}
     else if(cell.type==='tile_house'){const mid=gridToIso(tx+(sz.w-1)/2,ty+(sz.h-1)/2);drawResTileHouse(_octx,mid.x,mid.y,_ySeed,isNight,'#5A4A3F',_rot,_var,sz.w,sz.h);}

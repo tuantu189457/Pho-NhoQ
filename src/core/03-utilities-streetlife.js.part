@@ -56,7 +56,13 @@
     [2,2,2,0,3,2,2,1,.96,1], [2,2,3,0,5,4,3,4,.98,2],
     [2,2,4,0,1,1,1,8,.90,1], [2,2,3,0,7,0,2,9,.94,2]
   ];
-  function tube526Model(v){return Number.isInteger(v)&&v>=3&&v<23?tube526Models[v-3]:null;}
+  // Keep all existing IDs; approved TUBE20 V3 occupies variants 23–42.
+  const tube20V3Data=[
+['Biệt phố cửa vòm',49,78,4,'#e6d8b8','#687d69','pergola','arch','gate'],['Phố Pháp mái Mansard',53,77,4,'#dfc9ad','#73838b','mansard','arch','roller'],['Nhà cột đôi mái tôn',47,79,5,'#d2d9c5','#648879','metal','classic','gate'],['Nhà phố lan can đồng',59,70,3,'#e6bcb0','#ba795c','tile','arch','roller'],['Dinh phố ban công cong',48,78,4,'#ebd3a5','#50827b','metal','curve','gate'],['Lam gỗ giật cấp',47,78,4,'#e0d5bd','#557d68','pergola','slat','awning'],['Hộp đá và kính',61,72,4,'#c1c8bd','#738478','flat','glass','glass'],['Mặt tiền nan đứng',44,81,5,'#c6ddd0','#426f75','metal','vertical','gate'],['Phố trắng ban công lệch',48,78,3,'#f1e3c7','#51817b','metal','offset','awning'],['Nhà phố hai khối',57,76,4,'#d5c7bd','#af765b','tile','classic','glass'],['Gạch bông gió sân xanh',53,77,3,'#e4d4ae','#567b64','pergola','classic','gate'],['Nhà vườn đứng',46,76,4,'#e4e0c9','#67836c','flat','offset','roller'],['Gạch đỏ giếng trời',49,78,4,'#dfbba5','#a86950','tile','classic','awning'],['Sân thượng giàn hoa',57,70,2,'#d7e0ce','#4f7968','pergola','glass','gate'],['Nhà xanh lam bê tông',45,82,5,'#a9ced0','#537f7a','metal','vertical','awning'],['Hiệu vàng phố cũ',50,77,4,'#e4cda8','#ac7355','tile','arch','gold'],['Cà phê nhà phố',54,75,4,'#e0c5aa','#648474','pergola','classic','cafe'],['Studio kính và đá',46,78,4,'#c4cbc3','#4c7772','metal','glass','awning'],['Nhà thuốc phố mới',57,73,3,'#b9dcd7','#618c80','flat','glass','pharmacy'],['Boutique góc phố',53,72,4,'#e2b9b0','#5e837d','metal','arch','boutique']];
+  const HOUSE_VARIANT_COUNT=23+tube20V3Data.length;
+  const tube20V3Meta=tube20V3Data.map(m=>[1,1,m[3]]);
+  function isTube20V3(v){return Number.isInteger(v)&&v>=23&&v<HOUSE_VARIANT_COUNT;}
+  function tube526Model(v){return isTube20V3(v)?tube20V3Meta[v-23]:Number.isInteger(v)&&v>=3&&v<23?tube526Models[v-3]:null;}
   function getBuildingSize(type, variant = null) {
     if(type==='house'){const m=tube526Model(variant);if(m)return {w:m[0],h:m[1]};}
     if(type==='park'){if(variant==null||variant===-1)return {w:1,h:1};const m=parkModels181[parkId181(variant)];return {w:m[0],h:m[1]};}
