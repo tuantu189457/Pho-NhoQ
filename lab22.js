@@ -83,6 +83,88 @@ function upgrade22(s,q){
   for(let i=0;i<6;i++)sub('texture(tex'+i+',coord)','texture(tex'+i+',atUV)');
   range('pad.drawImage(img,0,0,W,1,x,0,W,2);','e.source=null;', '');
  }
+ if(level>=2){
+  sub("ground=texture(7,g.TEXTURE_2D);groundKey='';",`ground=texture(7,g.TEXTURE_2D);groundKey='';tiles.clear();
+    g.texStorage2D(g.TEXTURE_2D,1,g.RGBA8,3072,3072);`);
+  sub('terrain:4*w*b','terrain:3072*3072*4');
+  sub('144*1048576','184*1048576');
+  range('if(dirty||gw!==w||gh!==b||!groundKey)', 'world={a:z,d:z,e:dpr',`
+    const z=state.cam.zoom*dpr;
+    resident(h,dirty);
+    g.activeTexture(g.TEXTURE0);
+    `);
+  sub('function begin(h,dx,dy,ww,hh,dirty){',`
+   const tiles=new Map();
+   function resident(h,t){
+    const cam=state.cam,z=cam.zoom,zoom=z<=.4?.4:z<.58?.579999:z<=.70?.70:z<.78?.779999:Math.ceil(z*8)/8;
+    const density=Math.ceil(zoom*dpr*64)/64,side=508/density;
+    const left=Math.floor((cam.x-vw/(2*z))/side),right=Math.floor((cam.x+vw/(2*z))/side),
+          top=Math.floor((cam.y-vh/(2*z))/side),bottom=Math.floor((cam.y+vh/(2*z))/side);
+    const night=cozyLight(state.timeOfDay).night>.18;
+    const key=[density,night,z>.4,z>=.58,z>.70,z>=.78,themeId420,shore201.revision,state.weather].join('/');
+    const want=[],missing=[];
+    if((right-left+1)*(bottom-top+1)>36)throw Error('tile capacity');
+    for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++){
+      const id=key+'/'+x+'/'+y,px=x*side,py=y*side;
+      let e=tiles.get(id);
+      const animated=py<350||shore201.wet.size||night;
+      if(!e||e.dirty||(animated&&Math.abs(t-e.t)>=(z<=.60?.20:z<=.78?.125:.075))){
+        if(!e)e={id,x,y,px,py,side};
+        missing.push(e)
+      }else stats.tileHits=(stats.tileHits||0)+1;
+      e.age=frame;want.push(e);
+    }
+    if(missing.length){
+      const a=Math.min(...missing.map(e=>e.x)),b=Math.min(...missing.map(e=>e.y));
+      const w=(1+Math.max(...missing.map(e=>e.x))-a)*508+4,
+            height=(1+Math.max(...missing.map(e=>e.y))-b)*508+4;
+      if(h.cv.width!==w)h.cv.width=w;if(h.cv.height!==height)h.cv.height=height;
+      const before=[vw,vh,cam.x,cam.y,z,ctx,terrain53.detailZoom],mark=mark56();
+      try{
+       vw=w/dpr;vh=height/dpr;cam.x=a*side+(w/2-2)/density;cam.y=b*side+(height/2-2)/density;
+       cam.zoom=density/dpr;ctx=h.g;terrain53.use=false;terrain53.detailZoom=z;terrain53.capture=h.capturing=true;
+       render(t);h.draws++;if(roadYardFailed)throw Error('road raster');
+      }finally{
+       [vw,vh,cam.x,cam.y,cam.zoom,ctx,terrain53.detailZoom]=before;
+       terrain53.use=true;terrain53.capture=h.capturing=false;add56('layerBake149',mark);
+      }
+      const start=performance.now();g.activeTexture(g.TEXTURE7);
+      try{
+       for(const e of missing){
+        if(e.index===undefined){
+         if(tiles.size<36)e.index=tiles.size;
+         else{
+          let old;
+          for(const v of tiles.values())if(v.age!==frame&&(!old||v.age<old.age))old=v;
+          tiles.delete(old.id);e.index=old.index;stats.tileDrops=(stats.tileDrops||0)+1
+         }
+         e.u=(e.index%6)*512;e.v=Math.floor(e.index/6)*512;tiles.set(e.id,e)
+        }
+        g.pixelStorei(g.UNPACK_SKIP_PIXELS,(e.x-a)*508);g.pixelStorei(g.UNPACK_SKIP_ROWS,(e.y-b)*508);
+        g.texSubImage2D(g.TEXTURE_2D,0,e.u,e.v,512,512,g.RGBA,g.UNSIGNED_BYTE,h.cv);
+        e.dirty=false;e.t=t;stats.groundBytes+=1048576;stats.groundUploads++;stats.uploads++;stats.uploadBytes+=1048576;
+       }
+      }finally{g.pixelStorei(g.UNPACK_SKIP_PIXELS,0);g.pixelStorei(g.UNPACK_SKIP_ROWS,0)}
+      stats.groundUploadMs+=performance.now()-start;
+    }else h.hits++;
+    for(const e of want)put(e.px,e.py,side,side,(e.u+2)/3072,(e.v+2)/3072,508/3072,508/3072,-1,1,1);
+   }
+   function begin(h,dx,dy,ww,hh,dirty){`);
+  sub('return {stats,planter,prime',`return {stats,planter,damage(changes){
+    for(const e of tiles.values())for(const {x,y} of changes){
+     const p=gridToIso(x,y);
+     if(p.x>=e.px-256&&p.x<=e.px+e.side+256&&p.y>=e.py-256&&p.y<=e.py+e.side+256){e.dirty=true;break}
+    }
+  },prime`);
+  sub('const baseW=vw,baseH=vh,cam=state.cam,z=cam.zoom;',`if(auto22()){
+   terrain53.use=true;
+   try{v2.draw(h,0,0,vw,vh,t,t)}finally{terrain53.use=false}
+   return true;
+  }
+  const baseW=vw,baseH=vh,cam=state.cam,z=cam.zoom;`);
+  sub('const e=live231&&!had231?null:', 'const e=');
+  wrap('resident','terrain');
+ }
  return s
 }
 function run22(){}
