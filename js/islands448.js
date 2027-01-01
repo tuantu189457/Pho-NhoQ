@@ -402,3 +402,18 @@ window.createIslands432 = function(C, iso, treeSprite, metrics) {
   }
   return {detect,plan,ground,sprite,detectPerf};
 };
+
+// The badge reflects the optimized asset that actually executed. Keep lab
+// labels and the source-split engine untouched.
+(function showIslandPerfBuild(){
+  if(!/(?:\/index\.html|\/)$/.test(window.location?.pathname||''))return;
+  const disabled=/(?:^|[?&])islandFast=0(?:&|$)/.test(window.location?.search||'');
+  const show=()=>{
+    const badge=document.getElementById('build-version307');
+    if(!badge||badge.textContent.startsWith('LAB'))return;
+    const tag=disabled?'PERF1 OFF':'PERF1';
+    if(!badge.textContent.includes(' · PERF1'))badge.textContent+=' · '+tag;
+  };
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',show,{once:true});
+  else show();
+})();
