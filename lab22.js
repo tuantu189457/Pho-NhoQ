@@ -56,6 +56,33 @@ function upgrade22(s,q){
  sub('stats.uploads++;stats.uploadBytes+=4*w*h;\n  }','meters.counters.textureBytes=(meters.counters.textureBytes||0)+4*w*h;stats.uploads++;stats.uploadBytes+=4*w*h;\n  }');
  }
  // STAGES
+ if(level>=1){
+  // Always service one outstanding job. A stale EWMA must not block the queue.
+  range('if(!pool21.idle&&window.requestIdleCallback&&!pool21.scheduled)', 'while(q.prewarmIndex<q.prewarmQueue.length',`
+    const start=performance.now(),budget=measured?2:5,max=measured?5:12;let n=0;
+    if(buildingSpriteCache.bytes>lab203.limit*.96){perf21.deferrals++;return}
+    `);
+  range('if(performance.now()-start+estimate>budget)', 'const job=q.prewarmQueue',`
+   if(n&&performance.now()-start+Math.min(.5,estimate)>budget)break;
+   `);
+  sub('if(!measured){\n        const rev=shadowCityRevision39','if(false){\n        const rev=shadowCityRevision39');
+  sub('getOrCreateBuildingSprite(it.x,it.y,it.cell,it.sz,job.night,false,false);q.prewarmBakes++;','const warmed=getOrCreateBuildingSprite(it.x,it.y,it.cell,it.sz,job.night,false,false);if(warmed&&job.night)v2.prime(warmed.canvas);q.prewarmBakes++;');
+  sub('return {stats,planter,grade',`return {stats,planter,prime(img){
+   if(!ready||failed||slots.has(img)||!pages.some(p=>p.y+img.height+4<=K))return;
+   slot(img);stats.primed=(stats.primed||0)+1;
+  },grade`);
+  sub('if(!n)return;\n    uploadSprites();','if(!n)return;\n    uploadSprites();');
+  sub('if(!Number.isFinite(e.density)||!Number.isFinite(e.lastUsed)',"if(k.startsWith('lab205J|')||!Number.isFinite(e.density)||!Number.isFinite(e.lastUsed)");
+  // Clamp samples to the sprite edge in the shader. One copy per sprite instead of nine.
+  sub('out vec2 coord;\n    flat out vec2 layer;',`out vec2 coord;flat out vec4 limits;
+    flat out vec2 layer;`);
+  sub('coord=uv.xy+unit*uv.zw;layer=info.xy;',`coord=uv.xy+unit*uv.zw;layer=info.xy;
+    limits=vec4(uv.xy+vec2(.5/2048.),uv.xy+uv.zw-vec2(.5/2048.));`);
+  sub('in vec2 coord;\n    flat in vec2 layer;', 'in vec2 coord;flat in vec4 limits;\n    flat in vec2 layer;');
+  sub('vec4 c;\n      if(layer.x<0.)', 'vec4 c;vec2 atUV=clamp(coord,limits.xy,limits.zw);\n      if(layer.x<0.)');
+  for(let i=0;i<6;i++)sub('texture(tex'+i+',coord)','texture(tex'+i+',atUV)');
+  range('pad.drawImage(img,0,0,W,1,x,0,W,2);','e.source=null;', '');
+ }
  return s
 }
 function run22(){}
