@@ -1,0 +1,586 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Phố Nhỏ · Perf Lab V22</title><body style="background:#15232a;color:white;font:16px system-ui;padding:20px"><p id="status">Đang mở bản game chính ở chế độ không ghi save…</p><script>
+function stats22(d){
+  const times=d.rows.flatMap(r=>r.frameMs).sort((a,b)=>a-b);
+  const pct=p=>times[Math.ceil(p*times.length)-1];
+  const seconds=d.rows.reduce((n,r)=>n+r.seconds,0);
+  return {fps:times.length/seconds,p95:pct(.95),p99:pct(.99),frames:times.length,
+    road:d.rows.reduce((n,r)=>n+r.roadBakes,0),ground:d.rows.reduce((n,r)=>n+r.groundBakes,0)};
+}
+function match22(a,b){
+  const config=d=>JSON.stringify([d.mapSize,d.fixture,d.camera,d.renderDpr,d.spriteScale,d.lockedQuality,
+    d.device.viewport,d.stepsPerSecond,d.warmupMsPerRun,d.rows.map(r=>[r.name,r.planned])]);
+  return a?.arm==='A'&&b.arm==='B'&&config(a)===config(b);
+}
+function show22(results){
+  const panel=document.createElement('section');
+  panel.style.cssText='max-height:65vh;overflow:auto;padding:12px;font:14px/1.5 system-ui';
+  panel.innerHTML='<b>Phố Nhỏ · A = V21 · B = V22 · High</b><table style="border-spacing:10px 3px;text-align:right"><thead><tr><th>Nhà</th><th>Bản</th><th>FPS</th><th>P95 ms</th><th>P99 ms</th><th>Dựng đường</th><th>Dựng nền</th></tr></thead><tbody></tbody></table>';
+  for(const d of results){
+    const row=panel.querySelector('tbody').insertRow(),s=stats22(d);
+    if(d.arm==='B')row.style.color='#a2edcf';
+    for(const v of [d.fixture.buildingOrigins,d.arm,s.fps.toFixed(2),s.p95.toFixed(1),s.p99.toFixed(1),s.road,s.ground])row.insertCell().textContent=v;
+  }
+  document.body.append(panel);
+}
+function suite22(q){
+  const jobs=[],results=[];
+  for(const count of ['0','100','300','600','934','full']){
+    if(q.get('compare')!=='0')jobs.push([count,true]);
+    jobs.push([count,false]);
+  }
+  document.body.style.cssText='margin:0;background:#15232a;color:white;font:14px system-ui';
+  document.body.innerHTML='<iframe title="Phố Nhỏ" style="border:0;width:100%;height:100%;position:fixed;inset:0"></iframe><div style="position:fixed;left:6px;bottom:6px;padding:8px;background:#15232af5;border-radius:8px"><span></span> <button disabled>Xuất JSON</button> <button>Dừng</button></div>';
+  const frame=document.querySelector('iframe'),label=document.querySelector('span'),[save,stop]=document.querySelectorAll('button');
+  save.onclick=()=>{
+    const a=document.createElement('a');a.download='Pho-Nho-V22-suite.json';
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(results,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  };
+  let timer;
+  function finish(msg){clearInterval(timer);frame.remove();label.textContent=msg;stop.disabled=true;window.results22=results}
+  stop.onclick=()=>finish('Đã dừng · '+results.length+' lượt');
+  function run(){
+    if(!jobs.length){finish('Hoàn tất · '+results.length+' lượt');show22(results);return;}
+    const [count,base]=jobs.shift(),u=new URL('perf-lab-v22.html',location.href);
+    u.search=new URLSearchParams({world:120,auto:1,houses:count,stress:count==='0'?0:count==='full'?'full':1,sample:+(q.get("sample")==="1"),baseline:+base,quick:+(q.get('quick')==='1')});
+    label.textContent=(base?'V21':'V22')+' · '+(count==='full'?'Toàn bản đồ':count+' nhà')+' · Còn '+jobs.length;
+    frame.src=u;
+    timer=setInterval(()=>{
+      const win=frame.contentWindow;
+      if(win.location.href!==u.href)return;
+      if(win.document.getElementById('status')?.textContent.startsWith('Không mở Perf Lab'))return finish('Mã nguồn đã đổi, dừng đo');
+      if(!win.result)return;
+      const d=structuredClone(win.result);
+      clearInterval(timer);results.push(d);save.disabled=false;
+      if(d.reason!=='complete'||d.errors.length||d.rows.length!==5||d.rows.some(r=>r.frames!==r.planned||r.errors||Object.keys(r.quality).some(k=>k!=='0|high')))return finish('Lượt đo bị gián đoạn');
+      if(!base&&q.get('compare')!=='0'&&!match22(results.at(-2),d))return finish('Dừng vì cấu hình A/B khác nhau');
+      run();
+    },500);
+  }
+  run();
+}
+
+function runtime21(){
+  const samples21=new Map();function steps21(limit){if(samples21.has(limit))return samples21.get(limit);const a=[];for(let t=0;t<=limit+.001;t+=.02)a.push(t);if(samples21.size<48)samples21.set(limit,a);return a}
+  const contours21=new WeakMap(),roofs21=new WeakMap();
+  // Device-space convex hull of paths. Unknown primitives use worker scan.
+  function track21(g,cell,key){
+    if(!lab18.running||tyMode110||cell.pose||cell.structureOnly||!Object.hasOwn(lab203CullTop,cell.type))return;
+    const cv=g.canvas,k=key+'|'+cv.width+'x'+cv.height;
+    if(lab204.bounds.has(k))return;
+    let m=g.getTransform(),l=Infinity,t=Infinity,r=-Infinity,b=-Infinity,pad=2,unsafe=false;
+    const point=(x,y)=>{
+      const u=x*m.a+y*m.c+m.e,v=x*m.b+y*m.d+m.f;
+      l=Math.min(u,l);t=Math.min(t,v);r=Math.max(u,r);b=Math.max(v,b);
+    };
+    function rect(x,y,w,h){point(x,y);point(x+w,y+h);point(x+w,y);point(x,y+h)}
+    function hook(names,fn,after=false){
+      for(const n of names.split(' ')){
+        const f=g[n];if(!f)continue;
+        g[n]=function(...a){if(!after)fn(...a);const v=f.apply(g,a);if(after)fn();return v};
+      }
+    }
+    hook('translate scale rotate transform setTransform restore resetTransform',()=>m=g.getTransform(),true);
+    hook('moveTo lineTo',point);
+    hook('rect roundRect fillRect strokeRect',rect);
+    hook('quadraticCurveTo bezierCurveTo',(...a)=>{for(let i=0;i<a.length;i+=2)point(a[i],a[i+1])});
+    hook('arc',(x,y,s)=>rect(x-s,y-s,2*s,2*s));
+    hook('ellipse',(x,y,a,b)=>{const s=Math.max(a,b);rect(x-s,y-s,2*s,2*s)});
+    hook('drawImage',(img,...a)=>a.length===2?rect(...a,img.width,img.height):rect(...a.slice(-4)));
+    hook('fillText strokeText',(str,x,y,max)=>{
+      if(max!==undefined||g.shadowBlur||g.shadowOffsetX||g.shadowOffsetY||g.filter!=='none'){unsafe=true;return}
+      const a=g.measureText(str);
+      rect(x-a.actualBoundingBoxLeft-2,y-a.actualBoundingBoxAscent-2,a.actualBoundingBoxLeft+a.actualBoundingBoxRight+4,a.actualBoundingBoxAscent+a.actualBoundingBoxDescent+4);
+    });
+    hook('arcTo putImageData reset',()=>unsafe=true);
+    hook('fill stroke fillRect strokeRect drawImage',a=>{
+      if(a instanceof Path2D){const pts=roofs21.get(a);if(pts){for(const [x,y] of pts)point(x,y)}else unsafe=true}
+      if(g.filter!=='none'||g.shadowBlur||g.shadowOffsetX||g.shadowOffsetY)unsafe=true;
+      const scale=Math.max(Math.abs(m.a)+Math.abs(m.c),Math.abs(m.b)+Math.abs(m.d));
+      pad=Math.max(pad,2+scale*g.lineWidth*(g.lineJoin==='miter'?g.miterLimit/2:1));
+    });
+    contours21.set(cv,()=>{
+      if(unsafe||!Number.isFinite(l+t+r+b+pad)){const k='skip_'+cell.type;perf21[k]=(perf21[k]||0)+1;return}
+      if(lab204.bounds.size>=4096)lab204.bounds.delete(lab204.bounds.keys().next().value);
+      lab204.bounds.set(k,[Math.max(0,Math.floor(l-pad)),Math.max(0,Math.floor(t-pad)),Math.min(cv.width,Math.ceil(r+pad)),Math.min(cv.height,Math.ceil(b+pad))]);perf21.contours++;
+    });
+  }
+  const perf21={trimHits:0,paths:0,contours:0,workerMs:0,submitted:0,stale:0,failed:0,deferrals:0,geoHits:0,sortHits:0,groups:0,savedBlits:0,groupBytes:0,mixed:0,draws:0};
+  const pool21={jobs:new Map(),pending:new Map(),id:0,disabled:false,cost:new Map(),worker:null};
+  function scan21(){
+    const surface=new OffscreenCanvas(1,1),g=surface.getContext('2d',{willReadFrequently:true});
+    onmessage=({data:{id,img}})=>{
+      const t=performance.now(),w=img.width,h=img.height;
+      try{
+        surface.width=w;surface.height=h;g.drawImage(img,0,0);
+        const box=lab204AlphaBounds(g.getImageData(0,0,w,h).data,w,h);
+        postMessage({id,box,ms:performance.now()-t});
+      }catch{postMessage({id,error:true})}finally{img.close()}
+    };
+  }
+  function disable21(){
+    pool21.worker?.terminate();pool21.disabled=true;pool21.jobs.clear();pool21.pending.clear();perf21.failed++;
+  }
+  function trim21(key,sp,cell){
+    const p=pool21,cv=sp.canvas;
+    if(p.disabled||!lab18.running||lab18.mode!=='B'||tyMode110||cell.structureOnly||cell.pose||!Object.hasOwn(lab203CullTop,cell.type)||cv.width*cv.height>500000)return;
+    const k=key+'|'+cv.width+'x'+cv.height;
+    if(lab204.bounds.has(k))return;
+    if(!p.worker){
+      if(!window.Worker||!window.OffscreenCanvas||!window.createImageBitmap)return disable21();
+      try{
+        const url=URL.createObjectURL(new Blob([lab204AlphaBounds.toString(),'\n(',scan21.toString(),')()'],{type:'text/javascript'}));
+        p.worker=new Worker(url);URL.revokeObjectURL(url);
+        p.worker.onerror=disable21;
+        p.worker.onmessage=({data:d})=>{
+          const job=p.jobs.get(d.id);p.jobs.delete(d.id);
+          if(d.error){disable21();return}
+          perf21.workerMs+=d.ms;
+          if(!job||buildingSpriteCache.get(job.key)!==job.sp){perf21.stale++;pump21();return}
+          if(lab204.bounds.size>=4096)lab204.bounds.delete(lab204.bounds.keys().next().value);
+          lab204.bounds.set(job.k,d.box);
+          const s=job.sp,box=lab204Trim(s.canvas,s.w,s.h,s.ax,s.ay,job.key,job.cell);
+          if(box.cv!==s.canvas){
+            const next={...s,canvas:box.cv,w:box.w,h:box.h,ax:box.ax,ay:box.ay};
+            buildingSpriteCache.set(job.key,next);
+          }
+          pump21();
+        };
+      }catch{return disable21()}
+    }
+    // Pending keys do not pin evicted canvases. Only four snapshots in flight.
+    if(p.pending.size>=1024)p.pending.delete(p.pending.keys().next().value);
+    p.pending.set(key,{cell,k});pump21();
+  }
+  function pump21(){
+    const p=pool21;
+    for(let i=0;i<12&&!p.disabled&&p.jobs.size<4&&p.pending.size;i++){
+      const key=p.pending.keys().next().value,{cell,k}=p.pending.get(key);p.pending.delete(key);
+      const sp=buildingSpriteCache.get(key);if(!sp)continue;
+      const id=++p.id;p.jobs.set(id,{sp,key,k,cell});perf21.submitted++;
+      try{createImageBitmap(sp.canvas).then(img=>{
+        if(!p.jobs.has(id)){img.close();return}
+        p.worker.postMessage({id,img},[img]);
+      }).catch(disable21)}catch{disable21()}
+    }
+  }
+  const geo21=new WeakMap();
+  function nodes21(scope,build){
+    if(!scope||state.pendingTile||state.pendingRoads?.length||state.movingFrom||townPaths().length)return build();
+    const key=[trafficRoadRevision38,scope.rev,MAP_SIZE,ISO_HW,ISO_HH,scope.cells.size].join('|');
+    let e=geo21.get(scope);
+    if(!e||e.key!==key){e={key,nodes:build()};geo21.set(scope,e)}else perf21.geoHits++;
+    // Paint mutates curveJoin and blockCap on each node.
+    return e.nodes.map(n=>({...n}));
+  }
+  let order21=null;
+  function sort21(list){
+    const n=list.length;
+    if(n<64||n>20000)return list.sort((a,b)=>a.sy-b.sy);
+    const old=order21;
+    if(old&&old.depth.length===n&&list.every((it,i)=>it.sy===old.depth[i])){
+      for(let i=0;i<n;i++)old.temp[i]=list[old.idx[i]];
+      for(let i=0;i<n;i++){list[i]=old.temp[i];old.temp[i]=null}
+      perf21.sortHits++;return;
+    }
+    const depth=list.map(it=>it.sy),idx=Array.from({length:n},(_,i)=>i);
+    idx.sort((a,b)=>depth[a]-depth[b]);
+    order21={depth,idx,temp:new Array(n)};
+    const copy=list.slice();for(let i=0;i<n;i++)list[i]=copy[idx[i]];
+  }
+  const spans21=new Map(),seen21=new Set();
+  let baked21=0;
+  function span21(run){
+    if(run.length<2||cameraMoving48()||transition463())return false;
+    const m=ctx.getTransform();if(m.b||m.c||m.a<=0||m.d<=0)return false;
+    let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity,tree=false,house=false;
+    for(const u of run){
+      l=Math.min(l,u.x);t=Math.min(t,u.y);r=Math.max(r,u.x+u.w);b=Math.max(b,u.y+u.h);
+      if(u.item.kind==='tile')house=true;else tree=true;
+    }
+    const x=Math.floor(l*m.a+m.e)-1,y=Math.floor(t*m.d+m.f)-1,w=Math.ceil(r*m.a+m.e)-x+1,h=Math.ceil(b*m.d+m.f)-y+1;
+    if(w*h>130000||w>1200||h>1200)return false;
+    const key=[m.a,m.d,m.e-x,m.f-y,ctx.imageSmoothingEnabled,ctx.imageSmoothingQuality,...run.flatMap(u=>[spriteId57(u.image),u.x,u.y,u.w,u.h])].join('|');
+    let cv=spans21.get(key);
+    if(!cv){
+      if(baked21>=3)return false;
+      if(!seen21.has(key)){if(seen21.size>=2048)seen21.clear();seen21.add(key);return false}
+      cv=document.createElement('canvas');cv.width=w;cv.height=h;
+      const g=cv.getContext('2d');if(!g)return false;
+      g.setTransform(m.a,0,0,m.d,m.e-x,m.f-y);g.imageSmoothingEnabled=ctx.imageSmoothingEnabled;g.imageSmoothingQuality=ctx.imageSmoothingQuality;
+      for(const u of run)g.drawImage(u.image,u.x,u.y,u.w,u.h);
+      while(perf21.groupBytes+w*h*4>12*1048576||spans21.size>=512){
+        const k=spans21.keys().next().value,v=spans21.get(k);
+        perf21.groupBytes-=v.width*v.height*4;spans21.delete(k);v.width=0;
+      }
+      perf21.groupBytes+=w*h*4;spans21.set(key,cv);baked21++;
+    }
+    ctx.save();ctx.resetTransform();nativeImage52(cv,x,y);ctx.restore();
+    perf21.groups++;if(tree&&house)perf21.mixed++;perf21.savedBlits+=run.length-1;return true;
+  }
+}
+
+function patch22(source,pairs,q){
+  const quick=q.searchParams.get('quick')==='1',base=q.searchParams.get('baseline')==='1';
+  function swap(a,b){
+    const i=source.indexOf(a);
+    if(i<0||source.indexOf(a,i+a.length)>=0)throw Error('M532 đã thay đổi · '+a.slice(0,55));
+    source=source.slice(0,i)+b+source.slice(i+a.length);
+  }
+  for(const [a,b] of pairs)swap(a,b);
+  swap("lab18Order=['A','B','B','A']","lab18Order=['B']");
+  swap("lab18.mode=auto?'A':mode","lab18.mode=auto?'B':mode");
+  swap("lab18.report={version:'20.6'","window.result=lab18.report={version:'"+(base?'21':'22')+"',quick:"+quick+",camera:lab18.base?.cam");
+  swap('rafP95:lab18P(q.raf,.95)','rafP99:lab18P(q.raf,.99),drawP99:lab18P(q.draw,.99),cpuP99:lab18P(q.cpu,.99),rafP95:lab18P(q.raf,.95)');
+  swap("Cần đủ 4 lượt ABBA tự động.","Đã dừng hoặc hoàn thành một lượt. Xem JSON để so sánh.");
+  swap("+'/4 · '","+'/1 · '");
+  swap("AUTO A/B · KHÔNG XÂY","ĐO MAP HIỆN TẠI");
+  swap("SPAM FULL MAP + A/B","ĐO FULL MAP");
+  swap("A = gốc; B = cache nhà cắt viền + raster đường ô vuông + làm nóng sprite sáng/tối. Không lưu map.","Tự động đo 5 pha · Không ghi save.");
+  if(quick){
+    swap('ts-lab192FirstFrame<8500','ts-lab192FirstFrame<900');
+    source=source.replaceAll('labFill18.done?8000:4000','labFill18.done?3500:1500');
+    swap("[['idle',4000],['pan',12000],['zoom',6000],['day-night',4000],['recovery',5000]]","[['idle',1250],['pan',3000],['zoom',2000],['day-night',1250],['recovery',1250]]");
+    swap('Math.min(.999,u/12)','Math.min(.999,u/3)');swap("state.timeOfDay=u<2?12:22","state.timeOfDay=u<.6?12:22");
+  }
+  swap("let gfxPreset = 'auto';","let gfxPreset = 'high';");
+  swap("if (_savedGfx && GFX_PRESETS[_savedGfx]) gfxPreset = _savedGfx;","gfxPreset='high';renderScale64=1;fpsCap51=60;");
+  swap('lab18.running=false;lab18Restore();','lab18.running=false;const camera21=lab18.base?.cam;lab18Restore();');
+  swap('camera:lab18.base?.cam','camera:camera21,renderDpr:dpr,spriteScale:SPRITE_SCALE');
+  // Full stress uses a synthetic empty grid. Lab already checks every land cell and footprint.
+  if(q.searchParams.get('stress')==='full'&&q.searchParams.get('auto')==='1'&&q.searchParams.get('world')==='120'&&!q.searchParams.has('map')){
+    swap('const chk=canPlaceFootprint(x,y,sz.w,sz.h,id,null,rot);if(!chk.ok)continue;', 'const chk=q.before.occupiedLandTiles===0?{ok:true}:canPlaceFootprint(x,y,sz.w,sz.h,id,null,rot);if(!chk.ok)continue;');
+    swap('if(!labFillFree18(x,y)||lanes237.reserved(x,y)||diagReserve204(x,y)||curveReserve215(x,y)||!roadVacant218(x,y,\'road\'))continue;', 'if(!labFillFree18(x,y)||(q.before.occupiedLandTiles!==0&&(lanes237.reserved(x,y)||diagReserve204(x,y)||curveReserve215(x,y)||!roadVacant218(x,y,"road"))))continue;');
+  }
+  swap('rafP99:lab18P(q.raf,.99)',`frames:q.renders,frameP95:lab18P(q.intervals,.95),frameP99:lab18P(q.intervals,.99),framesOver50:q.intervals.filter(x=>x>50).length,rafP99:lab18P(q.raf,.99)`);
+  swap('start:t,raf:[],draw:[],cpu:[]','start:t,intervals:[],raf:[],draw:[],cpu:[]');
+  swap('const s=lab18Snapshot(),sec=', 'if(q.lastRender)q.intervals.push(t-q.lastRender);const s=lab18Snapshot(),sec=');
+  swap('if(rendered){r.renders++;if(lab18.lastDraw','if(rendered){const mark=lab18.frameStart;if(r.lastRender)r.intervals.push(mark-r.lastRender);r.lastRender=mark;r.renders++;if(lab18.lastDraw');
+  swap('let r=lab18.row,elapsed=t-lab18.started;', 'lab18.frameStart=t;let r=lab18.row,elapsed=t-lab18.started;');
+  swap("lab18.report?lab18.report.assessment.reason:",`lab18.report?(
+    (lab18.report.reason==='complete'&&!lab18.errors.length?'Đã đo xong':'Đo gián đoạn hoặc có lỗi')+
+    ' · '+lab18.report.fixture.buildingOrigins+' nhà · '+lab18.report.lockedQuality+'\\n'+
+    lab18.report.rows.map(r=>r.name+'  '+(r.frames/r.seconds).toFixed(2)+' FPS · P95 '+(r.frameP95??'—')+' ms').join('\\n')
+  ):`);
+  swap("button('Tay A · 30s',()=>lab18Start(false,'A')),button('Tay B · 30s',()=>lab18Start(false,'B'))","button('Đo thủ công · 30s',()=>lab18Start(false,'B'))");
+  swap("drawFps:+(q.renders/sec).toFixed(1)","drawFps:+(q.renders/sec).toFixed(3)");
+  
+  source=source.replaceAll('V20.6','V21').replaceAll('perf-lab-v20.6','perf-lab-v21');
+  swap('forestMixedDepthSupported:false','forestMixedDepthSupported:true');
+  swap('const lab203={hits:',runtime21.toString().split('{').slice(1).join('{').trim().slice(0,-1)+'\nconst lab203={hits:');
+  const start=source.indexOf('else{const t=performance.now(),g=cv.getContext(\'2d\');box=lab204AlphaBounds('),end=source.indexOf('if(!box){lab204.trimSkips',start);
+  if(start<0||end<0)throw Error('trim hook');
+  swap(source.slice(start,end),'else return fallback;\n');
+  swap('if(lab203Admit)cache138.set(_sKey, _sp);','if(lab203Admit){cache138.set(_sKey,_sp);if(trim204.cv===_oc)trim21(_sKey,_sp,cell)}');
+  swap('return {junctionHigherDensityReuse:', 'return {...perf21,workerQueue:pool21.pending.size+pool21.jobs.size,junctionHigherDensityReuse:');
+  swap('function loop(ts) {','function loop(ts) { pool21.frame=performance.now();pump21();');
+  swap('function lab201Warm(t){','function lab201Warm(t){pool21.pending.clear();spans21.clear();seen21.clear();perf21.groupBytes=0;');
+  swap('const nodes=[...byKey.values()].map(({x,y})=>{','const nodes=nodes21(live?scope:null,()=>[...byKey.values()].map(({x,y})=>{');
+  swap('return {x,y,arms};\n    });\n    const nodeMap','return {x,y,arms};\n    }));\n    const nodeMap');
+  swap('drawList.sort((a, b) => a.sy - b.sy);','sort21(drawList);');
+  swap('const nativeImage52=ctx.drawImage.bind(ctx);','const blit21=ctx.drawImage.bind(ctx);function nativeImage52(...args){perf21.draws++;blit21(...args)}');
+  swap('const run57=[];let group57=null;','baked21=0;const run57=[];let group57=null;');
+  swap('drawSpan57(run57,!cameraMoving48()', "if(group57!=='static21'||!span21(run57))drawSpan57(run57,group57!=='static21'&&!cameraMoving48()");
+  swap('const g=drawGroup57(item);if(group57', "const g=lab18.running&&lab18.mode==='B'&&!tyMode110&&(lab206Eligible(item)||item.kind==='curb_tree163'||item.kind==='sw_tree')?'static21':drawGroup57(item);if(group57");
+  swap('if(groupEligible59){group57=g;', "if(groupEligible59||g==='static21'){group57=g;");
+  swap('if(!tyMode110)lab203Bake(cell.type,lab203Cost);', 'if(!tyMode110){lab203Bake(cell.type,lab203Cost);pool21.cost.set(cell.type,Math.max(lab203Cost,.85*(pool21.cost.get(cell.type)||0)))}');
+  swap('const budget=measured?1.5:3,max=measured?2:8;let n=0;',`
+    const budget=Math.min(measured?1.5:5,(measured?16.67:33.33)-(start-pool21.frame)-2),max=measured?2:10;let n=0;
+    if(buildingSpriteCache.bytes>lab203.limit*.92||pool21.pending.size>64){perf21.deferrals++;return}
+  `);
+  swap('n<max&&(n===0||performance.now()-start<budget)){',`n<max){
+      const next=q.prewarmQueue[q.prewarmIndex],estimate=Math.max(.25,(pool21.cost.get(next.it.cell.type)??.8)*1.25);
+      if(performance.now()-start+estimate>budget){perf21.deferrals++;break}`);
+  swap('q.prewarmTarget=!isNight;q.prewarmQueue=all.flatMap(it=>[{it,night:q.prewarmTarget},{it,night:!q.prewarmTarget}]);',`q.prewarmTarget=!isNight;
+      const near=all.filter(it=>!lab203Outside(it,l,t,r,b)),far=all.filter(it=>lab203Outside(it,l,t,r,b));
+      q.prewarmQueue=[...near.map(it=>({it,night:!isNight})),...far.flatMap(it=>[{it,night:isNight},{it,night:!isNight}])];`);
+  swap("const _raw128 = _oc.getContext('2d');","const _raw128 = _oc.getContext('2d');track21(_raw128,cell,_sKey);");
+  swap("const trim204=lab204Trim","contours21.get(_oc)?.();contours21.delete(_oc);const trim204=lab204Trim");
+  swap("if(forestReady20)continue;\n        flush57();",`if(forestReady20)continue;
+        if(fast57&&!tyMode110&&lab18.running&&lab18.mode==='B'&&!state.pendingTile&&!state.pendingRoads?.length){
+          if(group57!==null&&group57!=='static21')flush57();
+          lab20DrawTree({drawImage(image,x,y,w,h){
+            if(x+w<=left57||x>=right57||y+h<=top57||y>=bottom57)return;
+            group57='static21';run57.push({item,image,x,y,w,h});if(run57.length>=6)flush57();
+          }},item,close433);continue;
+        }
+        flush57();`);
+  // Share the seven world-space paths and collision indices across raster tiers.
+  swap('const core=junctionIndex212(),surfaces={outer:junctionIndex212(),gutter:junctionIndex212(),asphalt:junctionIndex212()};',`
+    const memo21=live&&!curves.length&&!state.pendingTile&&!state.pendingRoads?.length&&!state.movingFrom&&nodes.length<=5500&&typeof Path2D==='function'?geo21.get(scope):null;
+    const shape21=JSON.stringify([W,legacy,ROAD_Z,SIDEWALK_ELEV]);
+    const cached21=memo21?.shape===shape21?memo21.layers:null;
+    const layers21=memo21?[]:null;
+    let pen21=ctx;
+    const core=cached21?.core||junctionIndex212(),surfaces=cached21?.surfaces||{outer:junctionIndex212(),gutter:junctionIndex212(),asphalt:junctionIndex212()};`);
+  swap('if(i)ctx.lineTo(v.x,v.y-z);else ctx.moveTo(v.x,v.y-z);}\n      ctx.closePath();','if(i)pen21.lineTo(v.x,v.y-z);else pen21.moveTo(v.x,v.y-z);}\n      pen21.closePath();');
+  swap('const roundOuter=kind===\'outer\'&&cornerCenters.length>0;',`
+      if(cached21){
+        holes=cached21.holes;
+        if(kind==='outer'&&record&&state.colorMode){const pat=hnPave430(ctx,night);if(pat)ctx.fillStyle=pat}
+        ctx.fill(cached21.paths[layers21.length]);layers21.push(null);perf21.paths++;return;
+      }
+      if(memo21){pen21=new Path2D();layers21.push(pen21)}
+      const roundOuter=kind==='outer'&&cornerCenters.length>0;`);
+  swap('ctx.fill();\n    };\n    const color=state.colorMode,sw=', 'if(memo21)ctx.fill(pen21);else ctx.fill();pen21=ctx;\n    };\n    const color=state.colorMode,sw=');
+  swap('scope.surface=surfaces;\n        scope.gridAsphalt221=oldAsphalt;',`if(memo21&&!cached21){memo21.shape=shape21;memo21.layers={core,surfaces,holes,paths:layers21}}
+        scope.surface=surfaces;
+        scope.gridAsphalt221=oldAsphalt;`);
+  swap('const k=Math.min(2.1,h*.075),p=new Path2D();','const k=Math.min(2.1,h*.075),p=new Path2D();roofs21.set(p,pts);');
+  swap('const tiers=[.25,.5,.75,1,1.5,2,2.5],prefix=', 'const tiers=[.25,.5,.75,.8,.875,1,1.5,2,2.5],prefix=');
+  swap('if(w+6>3072||h+6>3072||(w+6)*(h+6)*4>hwRaster.limit/2)', 'if(w+6>4096||h+6>4096||(w+6)*(h+6)*4>hwRaster.limit/2)');
+  swap('if(w<1||h<1||W>3072||H>3072||bytes>q.limit/2)', 'const edge21=key.startsWith("lab205J|")?4096:3072;if(w<1||h<1||W>edge21||H>edge21||bytes>q.limit/2)');
+  swap('const start=performance.now();if(measured&&start-q.prewarmLast<32)return;',`
+    if(!pool21.idle&&window.requestIdleCallback&&!pool21.scheduled){
+      pool21.scheduled=true;
+      requestIdleCallback(deadline=>{
+        pool21.scheduled=false;
+        if(!lab18.running||lab18.row||!q.prewarmQueue||deadline.timeRemaining()<1)return;
+        pool21.idle=deadline;
+        try{lab205Prewarm(null,isNight,l,t,r,b)}finally{pool21.idle=null}
+      });
+    }
+    const start=performance.now();if(measured&&start-q.prewarmLast<32)return;`);
+  swap('const budget=Math.min(measured?1.5:5,','const budget=pool21.idle?Math.min(6,pool21.idle.timeRemaining()-1):Math.min(measured?1.5:5,');
+  // Use spare event-loop slices only during the timed warm-up. Never extend it.
+  swap('q.prewarmTarget=!isNight;',`
+      if(!measured){
+        const rev=shadowCityRevision39,run=lab18.rows;
+        const prepare=()=>{
+          if(lab18.rows!==run||!lab18.running||lab18.row||!q.prewarmQueue||document.hidden||
+            performance.now()+8>=lab18.warmUntil||rev!==shadowCityRevision39||
+            q.prewarmIndex>=q.prewarmQueue.length||buildingSpriteCache.bytes>lab203.limit*.92)return;
+          const until=performance.now()+6;
+          pool21.idle={timeRemaining:()=>Math.max(0,until-performance.now())};
+          try{lab205Prewarm(null,isNight,l,t,r,b)}finally{pool21.idle=null}
+          setTimeout(prepare,4);
+        };
+        setTimeout(prepare,4);
+      }
+      q.prewarmTarget=!isNight;`);
+  swap('if(performance.now()-start+estimate>budget){perf21.deferrals++;break}',`
+      if(performance.now()-start+estimate>budget){
+        perf21.deferrals++;
+        if(!measured&&estimate>5&&pool21.idle){
+          pool21.cost.set(next.it.cell.type,estimate*.64);
+          q.prewarmIndex++;continue;
+        }
+        break;
+      }`);
+  // During fixture loading reserve a slice of the existing warm-up, never gameplay.
+  swap('lab18.warmUntil=t+', 'pool21.prepareUntil=t+(labFill18.done?'+(quick?1300:3200)+':0);lab18.warmUntil=t+');
+  swap('pool21.frame=performance.now();pump21();',`pool21.frame=performance.now();pump21();
+    if(lab18.running&&lab18.auto&&!lab18.row&&labFill18.done&&!document.hidden&&performance.now()<pool21.prepareUntil){
+      const c=state.cam,dx=vw/(2*c.zoom),dy=vh/(2*c.zoom);
+      lab205Prewarm(null,state.timeOfDay>=19||state.timeOfDay<6,c.x-dx,c.y-dy,c.x+dx,c.y+dy);
+      if(lab205.prewarmQueue&&lab205.prewarmIndex<lab205.prewarmQueue.length){
+        diag148.pending=Math.max(0,diag148.pending-1);lastTs=ts;queueLoop148();return;
+      }
+    }`);
+  swap('q.prewarmQueue=[...near.map(it=>({it,night:!isNight}))','q.prewarmQueue=[...near.flatMap(it=>[{it,night:isNight},{it,night:!isNight}])');
+  // Test exactly the same samples, last to first. Arm identities are scoped to geometry.
+  swap(`let last=-.035;
+        for(let t=0;t<=limit+.001;t+=.02)if(!clearBand(node,a,t,w))last=t;
+        return Math.max(0,last+.024);`,`
+        const cache=cached21||memo21?.layers;
+        const armCache=cache?(cache.trims??=new WeakMap()):null;
+        const id=w+'|'+limit;
+        let values=armCache?.get(a);
+        if(values?.has(id)){perf21.trimHits++;return values.get(id)}
+        if(armCache&&!values){values=new Map();armCache.set(a,values)}
+        const steps=steps21(limit);
+        let result=0;
+        for(let i=steps.length-1;i>=0;i--)if(!clearBand(node,a,steps[i],w)){result=steps[i]+.024;break}
+        values?.set(id,result);return result;`);
+  
+  // Both arms use the same camera samples. Advance only on rendered frames.
+  swap('if(elapsed>=duration)', 'if(r.renders>=Math.round(duration*.06))');
+  swap('cam=state.cam,u=elapsed/1000','cam=state.cam,u=r.renders/60');
+  swap('frames:q.renders','planned:lab18.auto?Math.round(lab18Phases[lab18.phase][1]*.06):null,frames:q.renders');
+  swap('seconds:+sec.toFixed(2)','seconds:+sec.toFixed(5)');
+  swap("quick:"+quick+",camera:camera21","arm:'"+(base?'A':'B')+"',stepsPerSecond:60,quick:"+quick+",camera:camera21");
+  const sample=q.searchParams.get('sample')==='1'&&quick;
+  if(sample){
+    swap('duration*.06','duration*.012');
+    swap('lab18Phases[lab18.phase][1]*.06','lab18Phases[lab18.phase][1]*.012');
+    swap('u=r.renders/60','u=r.renders/12');
+    swap('stepsPerSecond:60','stepsPerSecond:12');
+  }
+  swap('STABLE RASTER',base?'A · V21':'B · V22');
+  swap("q.mode+' · '+q.name", "(lab18.auto?q.renders+'/'+Math.round(lab18Phases[lab18.phase][1]*"+(sample?'.012':'.06')+"):'Tay')+' · '+q.name");
+  swap("assessment:lab18Assess(reason)", "assessment:lab18.auto?{status:reason==='complete'&&lab18.rows.length===5&&lab18.rows.every(r=>r.frames===r.planned&&!r.errors&&Object.keys(r.quality).every(k=>k==='0|high'))&&!lab18.errors.length?'valid':'incomplete',reason:'So sánh cặp A/B cùng cấu hình'}:lab18Assess(reason)");
+  swap('framesOver50:q.intervals', 'frameMs:q.intervals,framesOver50:q.intervals');
+  swap('if(q.lastRender)q.intervals.push(t-q.lastRender);','if(q.lastRender)q.intervals.push(t-q.lastRender);if(q.intervals.length)q.intervals[0]+=q.first22-q.start;');
+  swap('const mark=lab18.frameStart;if(r.lastRender)', 'const mark=lab18.frameStart;r.first22??=mark;if(r.lastRender)');
+  if(base)return source;
+  source=source.replaceAll('V21','V22').replaceAll('perf-lab-v21','perf-lab-v22');
+  swap('const samples21=',`
+  // Pages are aligned to 256 world units, with adjacent chunks painted together
+  // so junctions, markings and their gutters have no internal clipping seams.
+  const page22={roadBudgetMiB:72,hits:0,miss:0,peak:0,static:0,slices:0,sort:0};
+  function auto22(){return labFill18.done&&lab18.running&&lab18.auto&&state.tool==='select'&&MAP_SIZE===120&&!tyMode110&&!state.undergroundView}
+  function plan22(spec,l,t,r,b){
+    if(!auto22())return spec;
+    const s=Math.ceil(state.cam.zoom*dpr*4)/4;
+    if(s>1.5||s<.25)return spec;
+    const x=Math.round((l+r)/512)*256,y=Math.round((t+b)/512)*256;
+    let w=2*Math.ceil((r-l+384)/512)*256,h=2*Math.ceil((b-t+384)/512)*256;
+    const central=cozyLight(state.timeOfDay).night<=.18&&labFill18.region?.w!==120&&s<=1&&l>=-2560&&r<=2560&&t>=768&&b<=3328;
+    const p=central?{x:-2560,y:768,w:5120,h:2560,scale:1}:
+      {x:x-w/2,y:y-h/2,w,h,scale:s};
+    if(p.w*p.scale>5120||p.h*p.scale>4096||p.w*p.h*p.scale**2>13*1048576)return spec;
+    hwZoom.preview=false;
+    return {...p,local:true,page:true};
+  }
+  function still22(y,hh,z){
+    // No time-varying pixels here: clouds and birds north of y=340.
+    return auto22()&&!shore201.wet.size&&y-hh/(2*z)>350&&cozyLight(state.timeOfDay).night<=.18;
+  }
+  const samples21=`);
+  swap('const yardSpec528=hwRoadPick(', 'const original22=hwRoadPick(');
+  swap('const yardWindowChanged528=',`const yardSpec528=plan22(original22,_vLeft,_vTop,_vRight,_vBot);
+    const yardWindowChanged528=`);
+  swap('const _ryCap45=gfxPreset', 'const _ryCap45=spec528.page?5120:gfxPreset');
+  swap('if (_ryCW > 3072 || _ryCH > 3072)', 'if (_ryCW > _ryCap45 || _ryCH > _ryCap45)');
+  swap('let hwRoadTrace=null;',`if(auto22()){
+      if(_ryNeedsBuild)page22.miss++;else page22.hits++;
+    }
+    let hwRoadTrace=null;`);
+  swap('roadYardDirty = false;roadBake53++;',`roadYardDirty = false;roadBake53++;
+    page22.peak=Math.max(page22.peak,4*(_ryCW*_ryCH+(spare22?spare22.cv.width*spare22.cv.height:0)+(otherYard461?otherYard461.width*otherYard461.height:0)));`);
+  swap('return {...perf21,workerQueue:', 'return {page22:{...page22,groundBytes:(layer65.cv?.width||0)*(layer65.cv?.height||0)*4,contextLost:!!(ctx.isContextLost?.()||layer65.g?.isContextLost?.()||roadYardCtx?.isContextLost?.()),terrainBytes:cache444.bytes,rasterBytes:hwRaster.bytes,prewarmTiles:hwZoom.prewarmTiles,peakSliceMs:hwZoom.peakSliceMs},...perf21,workerQueue:');
+  swap('!tyMode110&&Math.abs(t-h.lastT)>=interval451','!tyMode110&&!still22(pan66.y,hh,z)&&Math.abs(t-h.lastT)>=interval451');
+  swap('if(dirty){const now444=',`if(!dirty)page22.static++;
+      if(dirty){const now444=`);
+  swap('if(ratio<.65||ratio>1.45)','if(ratio<.65||ratio>(auto22()?1.000001:1.45))');
+  swap('if(!moving)return false;\n    const key=syncRevision444();','if(!moving&&!still22(cam.y,hh,cam.zoom))return false;\n    const key=syncRevision444();');
+  swap('if(now-q.lastNative>500)return false;', 'if(now-q.lastNative>500&&!still22(cam.y,hh,cam.zoom))return false;');
+  // Skip span stringification and allocation for moving frames, preserve source order.
+  swap("if(group57!=='static21'||!span21(run57))drawSpan57",`if(group57==='static21'&&cameraMoving48()){
+      for(const r of run57){blit21(r.image,r.x,r.y,r.w,r.h);perf21.draws++;scene57.blits++}
+    }else if(group57!=='static21'||!span21(run57))drawSpan57`);
+  swap("const _topoKey49=_tiles.map(it=>`${it.x},${it.y},${it.sz?.w||1},${it.sz?.h||1}`).join(';');",`
+        const last22=topologyCache49?.key;
+        const same22=last22?.length===4*_n&&_tiles.every((v,i)=>last22[4*i]===v.x&&last22[4*i+1]===v.y&&last22[4*i+2]===(v.sz?.w||1)&&last22[4*i+3]===(v.sz?.h||1));
+        const _topoKey49=same22?last22:new Float64Array(_n*4);
+        if(same22)page22.sort++;
+        else for(let i=0;i<_n;i++){const v=_tiles[i];_topoKey49[i*4]=v.x;_topoKey49[i*4+1]=v.y;_topoKey49[i*4+2]=v.sz?.w||1;_topoKey49[i*4+3]=v.sz?.h||1}
+  `);
+  swap("xx+':'+yy;let arr=_bands49", "xx*65536+yy;let arr=_bands49");
+  swap("Math.floor(ex/4)+':'+Math.floor(ey/4)", "Math.floor(ex/4)*65536+Math.floor(ey/4)");
+  // Keep a second page across LOD / night changes. The immutable fixture is
+  // the only owner. Release immediately on a dirty world or when leaving auto.
+  swap('function auto22()',`
+  let spare22=null;
+  function drop22(){if(spare22)spare22.cv.width=0;spare22=null}
+  function take22(){
+    const a=spare22;
+    spare22=roadYardCanvas?{cv:roadYardCanvas,m:{...roadYardMeta}}:null;
+    roadYardCanvas=a?.cv||null;
+    roadYardCtx=roadYardCanvas?.getContext('2d')||null;
+    if(a)Object.assign(roadYardMeta,a.m);
+  }
+  function auto22()`);
+  swap('lab18.running=false;const camera21=', 'drop22();lab18.running=false;const camera21=');
+  swap('const yardWindowChanged528=',`
+    const alt22=spare22?.m;
+    if(roadYardDirty||!auto22())drop22();
+    else if(alt22&&alt22.isNight===yardNight461&&alt22.hnLod430===hnLod430()&&
+      alt22.scale>=yardSpec528.scale&&_vLeft>=alt22.ox&&_vRight<=alt22.ox+alt22.w&&
+      _vTop>=alt22.oy&&_vBot<=alt22.oy+alt22.h&&
+      (roadYardMeta.isNight!==yardNight461||roadYardMeta.hnLod430!==hnLod430()||
+       roadYardMeta.scale<yardSpec528.scale||_vLeft<roadYardMeta.ox||_vRight>roadYardMeta.ox+roadYardMeta.w||
+       _vTop<roadYardMeta.oy||_vBot>roadYardMeta.oy+roadYardMeta.h)){
+        take22();page22.restores=(page22.restores||0)+1;
+    }
+    const yardWindowChanged528=`);
+  swap('if(structural461&&hwChunkReuse',`if(auto22()&&yardSpec528.page&&roadYardCanvas&&!roadYardDirty){
+        const bytes=4*(roadYardCanvas.width*roadYardCanvas.height+Math.ceil(yardSpec528.w*yardSpec528.scale)*Math.ceil(yardSpec528.h*yardSpec528.scale));
+        if(bytes<=page22.roadBudgetMiB*1048576){drop22();take22()}
+        else drop22();
+      }
+      if(structural461&&hwChunkReuse`);
+  swap('const stable=!structural461&&state.colorMode','const stable=!auto22()&&!structural461&&state.colorMode');
+
+  // Fixed world anchors inside padded ground canvas. Preserve foreground camera
+  // and use CSS translation only for the surplus margin as in the game.
+  swap('try{vw=ww;vh=hh;dpr=groundDpr;ctx=h.g;',`
+    const ox22=cam.x,oy22=cam.y;
+    if(padded&&still22(cam.y,hh,z)&&z<=.9&&Math.abs(z-lab18.base.cam.zoom)>1e-6){
+      // Only the offscreen ground projection changes. Keep all source detail
+      // thresholds, render at or above the requested density, leave 3px bleed.
+      const edge=z<=.4?.4:z<.58?Math.max(z,.579999):z<=.70?.70:z<.78?Math.max(z,.779999):.9;
+      cam.zoom=Math.min(edge,z*ww/(baseW+6),z*hh/(baseH+6),z*1.095);
+    }else if(padded&&still22(cam.y-64,hh,z)&&z<=.9&&Math.abs(cam.zoom-lab18.base.cam.zoom)<1e-6){
+      cam.x=Math.round(cam.x/128)*128;cam.y=Math.round(cam.y/128)*128;
+    }
+    try{vw=ww;vh=hh;dpr=groundDpr;ctx=h.g;`);
+  swap('finally{vw=baseW;vh=baseH;dpr=oldDpr;ctx=main;', 'finally{cam.x=ox22;cam.y=oy22;cam.zoom=z;vw=baseW;vh=baseH;dpr=oldDpr;ctx=main;');
+  swap('terrain53.detailZoom=z;render(t);','terrain53.detailZoom=z;h.ax22=cam.x;h.ay22=cam.y;h.projection22=cam.zoom;render(t);');
+  swap('pan66.panDraws++;pan66.x=cam.x;pan66.y=cam.y;', 'pan66.panDraws++;pan66.x=h.ax22;pan66.y=h.ay22;');
+  swap('const key=syncRevision444(),cam=state.cam,bytes=', 'const key=syncRevision444(),cam={x:h.ax22,y:h.ay22,zoom:h.projection22},bytes=');
+  swap("const id=tier444(cam.zoom)+'|'+key.slice", "const id=[tier444(cam.zoom),cam.x,cam.y].join(',')+'|'+key.slice");
+  // Exact static pages may outlive a zoom gesture. Reject stale animated frames.
+  swap('if(s.key!==key||now-s.time>6000||Math.abs(t-s.anim)>6)continue;', 'if(s.key!==key||(auto22()?!still22(s.y,s.cv.height/s.dpr,s.z)&&(now-s.time>500||Math.abs(t-s.anim)>.2):now-s.time>6000||Math.abs(t-s.anim)>6))continue;');
+  swap("const depth=list.map(it=>it.sy),idx=Array.from({length:n},(_,i)=>i);", "if(auto22())return list.sort((a,b)=>a.sy-b.sy);const depth=list.map(it=>it.sy),idx=Array.from({length:n},(_,i)=>i);");
+  swap('const s=[.125,.25,.5,.75,1,1.5,2,2.5]', 'const s=[.125,.25,.5,.75,1,1.25,1.5,2,2.5]');
+  swap('const start=performance.now(),job=q.queue;', 'page22.slices++;const start=performance.now(),job=q.queue;');
+  swap('while(job.jobs.length&&performance.now()-start<3)', 'while(job.jobs.length&&performance.now()-start<1.25)');
+  swap('if(t<lab18.warmUntil){Object.assign',`if(t<lab18.warmUntil){
+    if(auto22()&&islandCache432?.vegetation&&dpr<=1.55&&performance.now()+5<lab18.warmUntil)
+      hwZoomPrewarm({x:-1024,y:1280,w:2048,h:1536,scale:1.25,local:true});
+    Object.assign`);
+  // Composite a sharper static backing store while its padded area still
+  // covers the entire screen. Do not stretch a lower-resolution page.
+  swap('const dirty=h.reused444||roadYardDirty||h.metro194',`
+    const ratio22=z/h.z22;
+    const cover22=padded&&h.shown&&!h.reused444&&!roadYardDirty&&h.key&&
+      ratio22<=1&&ratio22>.8&&h.stamp22===stamp444()&&
+      still22(pan66.y,hh,h.z22)&&h.ref===state.terrain&&h.grid===state.grid&&
+      h.metro194===state.metro187&&h.topo194===cache187&&
+      Math.abs(dx)+vw/2+2<ww*ratio22/2&&Math.abs(dy)+vh/2+2<hh*ratio22/2;
+    if(cover22&&ratio22!==1)page22.scaled=(page22.scaled||0)+1;
+    const dirty=!cover22&&(h.reused444||roadYardDirty||h.metro194`);
+  swap('>=interval451)||!Number.isFinite(h.lastT);','>=interval451)||!Number.isFinite(h.lastT));');
+  swap('h.key=layerKey65(padded);h.ref=', 'h.key=layerKey65(padded);h.stamp22=stamp444();h.z22=h.projection22;h.ref=');
+  swap("if(cv.style.transform!==tr)cv.style.transform=tr;", "const scale22=h.reused444?1:z/(h.z22||z);const tr22=scale22!==1?tr+' scale('+scale22+')':tr;if(cv.style.transform!==tr22)cv.style.transform=tr22;");
+
+  // Road atlas already includes the entire painter. Only the backing canvas
+  // plus a filtering gutter needs coverage, not the foreground culling margin.
+  const start22=source.indexOf('const yardSpec528=plan22('),end22=source.indexOf('const structural461=',start22);
+  if(start22<0||end22<start22)throw Error('road coverage hook');
+  const block22=source.slice(start22,end22);
+  swap(block22,`const pad22=auto22()?1:0,L22=_vLeft+112*pad22,R22=_vRight-112*pad22,T22=_vTop+192*pad22,B22=_vBot-92*pad22;
+  `+block22.replaceAll('_vLeft','L22').replaceAll('_vTop','T22').replaceAll('_vRight','R22').replaceAll('_vBot','B22'));
+  // Preserve the camera-independent paths, composite large junctions once
+  // into the same road page. Record these separately from raster hits.
+  swap('if(gate===\'normal\'&&lab205Junction(g,cells,get,night,scope,key))return;',`
+    if(gate==='normal'&&auto22()&&cells.length){
+      const d=g.getTransform().a;
+      const bounds=lab205JunctionBounds(cells,d,ISO_HW,ISO_HH,Math.max(Math.abs(ROAD_Z),Math.abs(SIDEWALK_ELEV)));
+      if((bounds.w+6)*(bounds.h+6)*4>hwRaster.limit/2||bounds.w+6>4096||bounds.h+6>4096){
+        page22.combined=(page22.combined||0)+1;
+        return diagPaint204(g,cells,get,night);
+      }
+    }
+    if(gate==='normal'&&lab205Junction(g,cells,get,night,scope,key))return;`);
+  swap('const tiers=[.25,.5,.75,.8,.875,1,1.5,2,2.5]', 'const tiers=[.25,.5,.75,.8,.875,1,1.25,1.5,2,2.5]');
+
+  return source;
+}
+
+(async()=>{const status=document.getElementById('status');try{const q=new URL(location.href);if(q.searchParams.has('recover')||q.searchParams.get('newCity')==='1')throw Error('Không dùng chế độ khôi phục/tạo mới');if(q.searchParams.get('map')!=='skyline'&&!['legacy','32','48','60','64','120'].includes(q.searchParams.get('world')))q.searchParams.set('world','120');q.searchParams.delete('resume');q.searchParams.delete('perf');history.replaceState(null,'',q.href);
+if(q.searchParams.get('suite')==='1')return suite22(q.searchParams);
+const res206=await fetch('perf-lab-v18.html',{cache:'no-store'});
+const legacy=await res206.text();
+const match=legacy.match(/const pairs=(.*);\r?\n/);
+if(!match||!legacy.includes('V20.6'))throw Error('Cần Perf Lab V20.6');
+const pairs=JSON.parse(match[1]);
+const res=await fetch('index.html',{cache:'no-store'});
+if(!res.ok)throw Error('HTTP '+res.status);
+let raw=patch22(await res.text(),pairs,q);
+
+for(const name of ['setItem','removeItem','clear'])Object.defineProperty(Storage.prototype,name,{value:function(){},writable:true,configurable:true});
+if(window.IDBObjectStore)for(const name of ['put','add','delete','clear'])Object.defineProperty(IDBObjectStore.prototype,name,{value:function(){throw Error('Perf Lab: write blocked');},configurable:true,writable:true});
+document.open();document.write(raw);document.close();
+}catch(e){status.textContent='Không mở Perf Lab: '+e.message+' · Game chính không bị sửa.';}})();
+</script></body></html>
