@@ -610,7 +610,7 @@ function islandWorker37(){
    return null
   }catch(err){fail(err);stats.syncFallbacks++;return hwMeasureCall('islands.detect',islands432.detect,islands432,[roads,size])}
  }
- return {stats,get,get pending(){return !!job},hold(){skipped=true;stats.heldFrames++;if(lab18.row)stats.measuredHeldFrames++},consume(cpu){const b=skipped;skipped=false;if(b){stats.heldCpuMs+=cpu;if(lab18.row)stats.measuredHeldCpuMs+=cpu}return b}}
+ return {stats,get,get pending(){return !!job},get held(){return skipped},hold(){skipped=true;stats.heldFrames++;if(lab18.row)stats.measuredHeldFrames++},consume(cpu){const b=skipped;skipped=false;if(b){stats.heldCpuMs+=cpu;if(lab18.row)stats.measuredHeldCpuMs+=cpu}return b}}
 }
 function patch37(s,q){
  if(q.searchParams.get('arm')!=='C'||q.searchParams.get('worker')!=='1')return s;
@@ -623,7 +623,9 @@ function patch37(s,q){
  sub('valid34=v2.stats.vector36.rects>0','valid34=island37.stats.verified&&island37.stats.applied>0&&!island37.stats.errors.length&&v2.stats.vector36.rects>0');
  sub('native:{...ns34},vector36:','native:{...ns34},islandWorker37:{...island37.stats},vector36:');
  sub('function lab201Warm(t){lab18.preFrames=0;','function lab201Warm(t){islandCache432.scope=null;lab18.preFrames=0;');
- sub("if(t<lab18.warmUntil||lab18.preFrames<2){","if(t<lab18.warmUntil||lab18.preFrames<2||island37.pending){");
+ sub("if(t<lab18.warmUntil||lab18.preFrames<2){","if(t<lab18.warmUntil||lab18.preFrames<2||island37.pending||(island37.stats.applied===0&&!island37.stats.errors.length&&t-lab18.warmStart<30000)){if(!island37.pending&&!island37.stats.applied&&!island37.stats.errors.length)islandCache432.scope=null;");
+ sub("if(auto22()&&islandCache432?.vegetation&&dpr<=1.55","if(island37.stats.applied&&auto22()&&islandCache432?.vegetation&&dpr<=1.55");
+ sub("if(lab18.running&&lab18.auto&&!lab18.row)lab18.preFrames++;","if(lab18.running&&lab18.auto&&!lab18.row&&!island37.held)lab18.preFrames++;");
  sub("if(!r.renders&&['demolish','build'].includes(r.name))edit22(r.name==='demolish');","if(!r.renders&&!r.edit37&&['demolish','build'].includes(r.name)){r.edit37=true;edit22(r.name==='demolish')}");
  sub('function lab18End(ts,rendered,cpu){if(!lab18.running||!lab18.row)return;const r=lab18.row;r.cpu.push(cpu);meters.end(r,cpu);',`function lab18End(ts,rendered,cpu){
     const held=island37.consume(cpu);
