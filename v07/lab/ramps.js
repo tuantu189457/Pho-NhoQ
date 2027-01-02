@@ -6,7 +6,7 @@ const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
 const move=(a,u,t)=>[a[0]+u[0]*t,a[1]+u[1]*t];
 const xy=n=>[n.x,n.y];
 const vertex=(id,[x,y])=>({id,x,y,z:0});
-const half=.16;
+const half=.26;
 
 // Carriageways run in opposite directions. Their outside is always -N.
 function receiver(graph,point,split){
@@ -65,8 +65,8 @@ export function rampPlan(graph,requestShape,serial,occupied){
   removed.push(edge);allowed.add(edge.id);
   for(const n of [r.a,r.b])if(!temp.getNode(n.id))temp.addNode(n);
   for(const j of [0,1]){
-   const flare={atStart:j===1,auxiliary:i===j};
-   const profile={...edge.profile,flare,joinMargin:edge.profile.joinMargin+.32};
+   const flare={atStart:j===1,auxiliary:i===j,extraWidth:2*half};
+   const profile={...edge.profile,flare,joinMargin:edge.profile.joinMargin+2*half};
    const geometry={...edge.geometry};
    if(edge.kind==='arc')geometry.sweep*=j?1-r.fraction:r.fraction;
    if(j)profile.station=(profile.station??0)+r.station;
@@ -75,7 +75,7 @@ export function rampPlan(graph,requestShape,serial,occupied){
  }
  const shape={kind:'cubic',from:a,to:b,geometry:{controls}};
  const branch={id:prefix,kind:'cubic',from:prefix+0,to:prefix+1,geometry:{controls,ports:[a,b]},
-  profile:{engineered:!!(start?.a.z||end?.a.z),bridge:!!(start?.a.z||end?.a.z),halfWidth:half,asphaltHalfWidth:.12,sidewalkWidth:.02,laneCount:1,direction:'oneway',roadClass:'ramp',mode}};
+  profile:{engineered:!!(start?.a.z||end?.a.z),bridge:!!(start?.a.z||end?.a.z),halfWidth:half,asphaltHalfWidth:.215,sidewalkWidth:.02,laneCount:1,direction:'oneway',roadClass:'ramp',mode}};
  check(length>=3*Math.abs(nodes[0].z-nodes[1].z),'Nhánh dốc quá ngắn');
  nodes.forEach(n=>temp.addNode(n));
  edges.push(branch);

@@ -53,9 +53,11 @@ export function sampleEdge(graph,edge,lod='fine'){
   const [vx,vy]=norm(tx,ty);const row={x,y,z:lerp(a.z,b.z,edge.profile.engineered?t*t*(3-2*t):t),tx:vx,ty:vy};
   if(flare){
    const s=crossSection(edge.profile),distance=(flare.atStart?t:1-t)*span;
-   const f=Math.max(0,1-distance/(flare.auxiliary?3:.85)),k=f*f*(3-2*f);
-   const width=s.width+(flare.auxiliary?.32:0)*k;
-   const asphalt=lerp(s.asphalt,s.width+(flare.auxiliary?.28:-.04),k);
+   const f=Math.max(0,1-distance/(flare.auxiliary?3:.85)),k=f*f*f*(10+f*(-15+6*f));
+   row.mouthDistance=distance;
+   const extra=flare.extraWidth??.32;
+    const width=s.width+(flare.auxiliary?extra:0)*k;
+   const asphalt=lerp(s.asphalt,s.width+(flare.auxiliary?extra-.04:-.04),k);
    const curb=width-lerp(s.width-s.curb,.02,k);
    row.section={...s,width,asphalt,curb,gutter:asphalt+(curb-asphalt)*.65,bands:[-width,-curb,-(asphalt+(curb-asphalt)*.65),-(asphalt+(curb-asphalt)*.25),-asphalt,...s.bands.slice(5)],inner:s}
   }
@@ -145,6 +147,12 @@ class Mesh{
    const station=Math.round(p[3]*8),lateral=Math.round(p[4]*96)+512;
    check(station>=0&&station<4096&&lateral>0&&lateral<1024,'Lane coordinate outside packet range');
    material=3+(station*1024+lateral)/4194304
+  }
+  // Auxiliary mouth coordinates, encoded after clipping. No extra draw or overlay.
+  if(material===5&&p.length===5){
+   const station=Math.round(p[3]*64),lateral=Math.round(p[4]*256)+512;
+   check(station>=0&&station<1024&&lateral>0&&lateral<1024,'Mouth coordinate outside packet range');
+   material=5+(station*1024+lateral)/1048576;
   }
   const x=Math.fround(p[0]),y=Math.fround(p[1]),z=Math.fround(p[2]),v=this.vertices;
   if((v.length/STRIDE+1)*2>this.slots.length)this.grow();
@@ -241,29 +249,40 @@ export function findSurfaceConflict(graph,draftGraph,edge,allowed){
 function ribbon(rows,profile,ghost=false){
  const s=crossSection(profile),width=s.width,first=rows[0],last=rows.at(-1);
  // A cardinal two-way street has a world-phase yellow centre mark.
- const divided=!ghost&&profile.roadClass==='divided';
+ const divided=!ghost&&profile.roadClass==='divided',ramp=!ghost&&profile.roadClass==='ramp';
  let station=profile.station??0;
 
  const centre=!ghost&&profile.direction!=='oneway'&&(!profile.laneCount||profile.laneCount===2)&&rows.length===2&&(Math.abs(first.x-last.x)<EPS||Math.abs(first.y-last.y)<EPS);
- const offsets=ghost?[-width,width]:centre?[...s.bands.slice(0,5),-.012,.012,...s.bands.slice(5)]:s.bands;
- const mats=ghost?[3]:centre?[0,1,2,4,3,5,3,4,2,1,0]:materials,polys=[];
+ const offsets=ghost?[-width,width]:ramp?[-width,-s.asphalt,-s.asphalt+.037,-s.asphalt+.051,-s.asphalt+.065,s.asphalt-.065,s.asphalt-.051,s.asphalt-.037,s.asphalt,width]:centre?[...s.bands.slice(0,5),-.012,.012,...s.bands.slice(5)]:s.bands;
+ const mats=ghost?[3]:ramp?[0,3,4,3,3,3,4,3,0]:centre?[0,1,2,4,3,5,3,4,2,1,0]:materials,polys=[];
  const section=r=>{
   const band=r.section??s;
   const cuts=r.section?(ghost?[band.bands[0],band.bands.at(-1)]:band.bands):offsets;
-  return cuts.map(w=>{const p=offset(r,w);if(!ghost)p[2]+=sectionHeight(w,w>0&&band.inner?band.inner:band);return p})
+  return cuts.map(w=>{const p=offset(r,w);if(!ghost)p[2]+=ramp?(Math.abs(w)>s.asphalt+EPS?SIDEWALK_RISE:0):sectionHeight(w,w>0&&band.inner?band.inner:band);return p})
  };
  let a=section(rows[0]);
  for(let i=1;i<rows.length;i++){
   const b=section(rows[i]);
   const nextStation=divided?station+Math.hypot(rows[i].x-rows[i-1].x,rows[i].y-rows[i-1].y):0;
   for(let j=0;j<mats.length;j++){
-   const p=[a[j],b[j],b[j+1],a[j+1]];
+   let p=[a[j],b[j],b[j+1],a[j+1]];
    check(cross(p[0],p[1],p[2])>EPS&&cross(p[0],p[2],p[3])>EPS,'Folded ribbon; curvature too tight');
    if(divided&&mats[j]===3){
+    // Separate the widened asphalt from the original running lanes. The two
+    // polygons share a boundary and replace the previous single asphalt quad.
+    if(profile.flare?.auxiliary){
+     const r0=rows[i-1],r1=rows[i],a0=r0.section.asphalt-s.asphalt,a1=r1.section.asphalt-s.asphalt;
+     if(Math.max(a0,a1)>EPS){
+      const q0=offset(r0,-s.asphalt),q1=offset(r1,-s.asphalt);
+      const uv=(v,r,l)=>[...v,Math.min(3,r.mouthDistance),s.width-l];
+      polys.push([[uv(a[j],r0,r0.section.asphalt),uv(b[j],r1,r1.section.asphalt),uv(q1,r1,s.asphalt),uv(q0,r0,s.asphalt)],5]);
+      p=[q0,q1,b[j+1],a[j+1]];
+     }
+    }
     for(const k of [0,1,2,3]){
      const end=k===1||k===2,r=rows[end?i:i-1],section=r.section??s;
      const pitch=profile.transition?lerp(.34,.585/2,(section.width-.65)/.35):2*s.asphalt/profile.laneCount;
-     p[k]=[...p[k],end?nextStation:station,section.bands[k<2?4:5]/pitch]
+     p[k]=[...p[k],end?nextStation:station,(k<2&&profile.flare?.auxiliary?-s.asphalt:section.bands[k<2?4:5])/pitch]
     }
    }
    polys.push([p,mats[j]]);

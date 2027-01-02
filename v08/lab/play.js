@@ -528,7 +528,7 @@ function tick(now=performance.now()){
 }
 async function audit(){
  document.querySelector('main').inert=true;
- const result={version:'v0.8C',errors:[],images:[],cases:[]};
+ const result={version:'v0.8D',errors:[],images:[],cases:[]};
  const capture=(name,x,y,scale)=>{
   gpu.draw({x,y,scale});check(!gl.getError(),'WebGL '+name);
   const image=canvas.toDataURL('image/jpeg',.74);
