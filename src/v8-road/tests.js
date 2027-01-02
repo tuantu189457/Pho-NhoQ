@@ -29,7 +29,7 @@ function runTests(){
  }
  const r=new RoadGraph();for(let x=0;x<=24;x++)r.addNode({id:`r${x}`,x,y:5});
  for(let x=0;x<24;x++)r.addEdge({id:`e${x}`,from:`r${x}`,to:`r${x+1}`,kind:"line",profile:{runId:"median",runKind:"medianRail"}});
- const run=removeRoadSelection(r,{edgeIds:["e2"]});assert(run.edgeIds.length===24,"full explicit run");assert(run.runIds[0]==="median","run id");
+ const run=removeRoadSelection(r,{edgeIds:["e2"]});assert(run.edgeIds.join(",")==="e1,e2,e3","median mesh seam ring only");assert(run.runIds[0]==="median"&&r.getRunEdges("median").length===23,"run identity and index retained");
  const house=collectDirty(g,{buildings:[{before:{footprint:[10,10,12,13],shadowBounds:[10,10,24,18]},after:{footprint:[11,10,13,13],shadowBounds:[4,2,13,13]}}]});assert(house.roadChunks.length===0,"house not road");assert(house.shadowChunks.includes("3:2")&&house.shadowChunks.includes("0:0"),"old and new shadow");assert(house.faceResolution==="unresolved","no invented faces");
  const before=g.getEdge("arc");assert(g.getEdgesInBounds(before.bounds).some(e=>e.id==="arc"),"arc index");let invalid=false;try{g.updateEdge("arc",{geometry:{center:[0,0],sweep:1}})}catch{invalid=true}assert(invalid&&g.getEdge("arc")===before,"invalid edit atomic");
  const old=collectDirty(g,{edgeIds:["cubic"]}),moved=g.updateEdge("cubic",{geometry:{controls:[[112,107],[114,109]]}});assert(moved.revision===1,"edge revision");assert(RoadGraph.fromSnapshot(g.snapshot()).getEdge("cubic").revision===1,"revision roundtrip");assert(mergeDirty(old,collectDirty(g,{edgeIds:["cubic"]})).edgeIds.includes("cubic"),"old/new coverage");

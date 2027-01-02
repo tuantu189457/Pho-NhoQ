@@ -8,10 +8,9 @@ function collectDirty(graph,{edgeIds=[],nodeIds=[],bounds=[],buildings=[],queryF
  for(const id of edgeIds)if(graph.getEdge(id))edges.add(id);
  for(const id of nodeIds)if(graph.getNode(id))nodes.add(id);
  for(const id of edges){const e=graph.getEdge(id);nodes.add(e.from);nodes.add(e.to)}
- // Exactly one incident seam ring, plus explicit dual/median runs.
+ // Exactly one incident seam ring. Run IDs describe membership, not mesh dependencies.
  for(const id of [...nodes])for(const e of graph.getNode(id).edgeIds)edges.add(e);
  const runIds=new Set();for(const id of edges){const e=graph.getEdge(id);if(e.profile.runId!=null)runIds.add(e.profile.runId)}
- for(const run of runIds)for(const e of graph.getRunEdges(run))edges.add(e.id);
  for(const id of edges){const e=graph.getEdge(id);nodes.add(e.from);nodes.add(e.to);roadBox(e.bounds)}
  for(const id of nodes){const n=graph.getNode(id);roadBox([n.x-.25,n.y-.25,n.x+.25,n.y+.25])}
  for(const building of buildings)for(const side of [building.before,building.after])if(side){
