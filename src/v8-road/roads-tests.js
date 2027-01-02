@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {RoadGraph} from './graph.js';
+import {Construction,line,solveThree,parallel,freeCurve} from './construction.js';
+const g=new RoadGraph(),c=new Construction(g);
+const build=(s,p='2',o)=>c.commit(c.draft(s,p,o));
+build(freeCurve([10,10],[13,12],[16,8],[19,10]));
+assert.equal(g.getEdge('build:0:0').kind,'cubic');c.undo();
+assert.throws(()=>freeCurve([10,10],[9,10],[12,10],[13,10]));
+build(solveThree([10,20],[15,15],[20,20]));
+for(const y of [14,16]){
+ const s=parallel(g,[15,y],'2');
+ assert.ok(Math.abs(s.to[0]-(y===14?21.06:18.94))<1e-6);
+ build(s);c.undo()
+}
+c.undo();build(line([20,20],[30,20]));
+build(parallel(g,[26,21],'2+2'),'2+2');c.undo();c.undo();
+assert.equal(g.edgeCount,0);

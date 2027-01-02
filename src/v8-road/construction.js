@@ -48,6 +48,7 @@ function chainShape(request,preset,old){
  return {kind:'arc',from,to:[center[0]+q[0]*co-q[1]*si,center[1]+q[0]*si+q[1]*co],geometry:{center,sweep}};
 }
 function offsetShape(s,d){
+ if(s.kind==='cubic'){check(!d,'Đường Bézier dùng mặt cắt đơn');return s}
  if(s.kind==='line'){
   const [x,y]=diff(s.to,s.from),l=Math.hypot(x,y),move=p=>[p[0]-y/l*d,p[1]+x/l*d];
   return {...s,from:move(s.from),to:move(s.to)}
@@ -88,7 +89,7 @@ export class Construction{
    }
    const profile={...w.profile};
    if(PRESETS[preset].dual){profile.runId=old?.runId||prefix+'pair';profile.runKind='dualRoad'}
-   const geometry=s.kind==='arc'?{center:s.geometry.center.slice(),sweep:s.geometry.sweep}:{};if(w.reverse&&s.kind==='arc')geometry.sweep*=-1;
+   const geometry=s.kind==='cubic'?s.geometry:s.kind==='arc'?{center:s.geometry.center.slice(),sweep:s.geometry.sweep}:{};if(w.reverse&&s.kind==='arc')geometry.sweep*=-1;
    const e={id,from:w.reverse?b:a,to:w.reverse?a:b,kind:s.kind,geometry,profile},record=temp.addEdge(e);
    check(record.bounds[0]>=0&&record.bounds[1]>=0&&record.bounds[2]<=120&&record.bounds[3]<=120,'Ngoài bản đồ');
    if(this.occupied){
@@ -124,4 +125,39 @@ export class Construction{
   });
   this.history.pop();this.tail=item.previousTail;this.serial++;return result;
  }
+}
+
+// Control handles are independent from the two end anchors.
+export function freeCurve(a,b,c,d){
+ check([a,b,c,d].every(valid)&&distance(a,d)>.1,'Cần bốn điểm');
+ const axis=unit(diff(d,a));
+ for(const v of [diff(b,a),diff(c,b),diff(d,c)])
+  check(v[0]*axis[0]+v[1]*axis[1]>.01,'Tay nắm đảo chiều');
+ return {kind:'cubic',from:a,to:d,geometry:{controls:[b,c]}}
+}
+export function parallel(graph,point,preset,gap=.06){
+ const [x,y]=point,p=PRESETS[preset];
+ check(p&&Number.isFinite(gap)&&gap>=0,'Khoảng cách mép');
+ let best=null;
+ for(const e of graph.getEdgesInBounds([x-3,y-3,x+3,y+3])){
+  if(e.kind==='cubic'||e.profile.bridge)continue;
+  const a=graph.getNode(e.from),b=graph.getNode(e.to);
+  if(a.z||b.z)continue;
+  const from=[a.x,a.y],to=[b.x,b.y],v=diff(point,from);
+  let signed;
+  if(e.kind==='line'){
+   const u=unit(diff(to,from)),along=u[0]*v[0]+u[1]*v[1];
+   if(along<0||along>distance(to,from))continue;
+   signed=det(u,v)
+  }else{
+   const {center,sweep}=e.geometry,r=diff(from,center),q=diff(point,center);
+   if(mod(Math.sign(sweep)*Math.atan2(det(r,q),r[0]*q[0]+r[1]*q[1]))>Math.abs(sweep)+epsilon)continue;
+   signed=Math.sign(sweep)*(Math.hypot(...r)-Math.hypot(...q))
+  }
+  const score=Math.abs(Math.abs(signed)-e.profile.halfWidth);
+  if(score<=3&&(!best||score<best.score))best={score,signed,e,from,to}
+ }
+ check(best,'Chạm sát mép đường thẳng hoặc cung');
+ const {e,from,to,signed}=best;
+ return offsetShape({kind:e.kind,geometry:e.geometry,from,to},(signed<0?-1:1)*(e.profile.halfWidth+gap+(p.dual?2*p.width+p.gap/2:p.width)))
 }

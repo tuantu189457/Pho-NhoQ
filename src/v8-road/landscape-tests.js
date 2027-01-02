@@ -4,7 +4,7 @@ import {cityLots} from './city.js';
 import {RoadLab} from './adapters.js';
 import {RoadGraph} from './graph.js';
 import {Construction,line,solveThree} from './construction.js';
-import {buildChunks,sampleEdge} from './meshBuilder.js';
+import {buildChunks,sampleEdge,crossSection,SIDEWALK_RISE} from './meshBuilder.js';
 import {lakes,lift,river,wet,dryBounds,peaks,ridge} from './geography.js';
 import {landMeshes,vegetation} from './landscapeMesh.js';
 import {sceneOrder,refreshPlants} from './landscape.js';
@@ -77,7 +77,7 @@ test('Chunk seam, bridge height retained on both LODs',()=>{
  assert.equal(sampleEdge(g,e).at(-1).z,.96);
  for(const pair of buildChunks(g,['0:1','1:1']).values())for(const lod of ['fine','coarse']){
   const v=pair[lod].packets.get('e:r').vertices;let seam=0;
-  for(let i=0;i<v.length;i+=4)if(v[i]===8){assert(Math.abs(v[i+2]-.48)<1e-5);seam++}
+  for(let i=0;i<v.length;i+=4)if(v[i]===8){const s=crossSection(e.profile),r=Math.abs(v[i+1]-9),rise=SIDEWALK_RISE*Math.min(1,Math.max(0,(r-s.gutter)/(s.curb-s.gutter)));assert(Math.abs(v[i+2]-.48-rise)<1e-5);seam++}
   assert(seam);
  }
 });
