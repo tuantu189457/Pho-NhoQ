@@ -29,6 +29,11 @@ void main(){level=aVertex.z;
   vStation=float(uv>>10)*.25;
   vPaint=vec3(float((uv&1023)-512)/96.,tint.r,tint.b);
   vCentre=2;
+ }else if(aVertex.w>5.&&aVertex.w<6.){
+  highp int uv=int((aVertex.w-5.)*1048576.);
+  vStation=float(uv>>10)/64.;
+  vPaint=vec3(float((uv&1023)-512)/256.,tint.r,tint.b);
+  vCentre=3;
  }
 }`;
 const FS=`#version 300 es
@@ -47,6 +52,16 @@ void main(){if(level<-.46&&!uCut)discard;
   float aa=clamp(fwidth(vPaint.x)*.5,.008,.45),fa=clamp(fwidth(vStation)*.5,.005,.24);
   float mark=(1.-smoothstep(.035-aa,.035+aa,across))*(1.-smoothstep(.27-fa,.27+fa,along));
   color.rgb=mix(vColor.rgb,vec3(.93,.91,.86)*vec3(vPaint.y,(vPaint.y+vPaint.z)*.5,vPaint.z),mark*min(1.,.055/aa));
+ }else if(vCentre==3){
+  // Narrow painted V at the mouth, shrinking into the auxiliary lane.
+  float x=abs(vPaint.x),w=.075*max(0.,1.-vStation/.95);
+  float aa=clamp(fwidth(vPaint.x)*.5,.002,.05);
+  float inside=1.-smoothstep(w-aa,w+aa,x);
+  float edge=1.-smoothstep(.008,.008+aa,abs(x-w));
+  float phase=abs(fract((vStation+x*.9)*7.)-.5);
+  float hatch=1.-smoothstep(.12,.12+clamp(fwidth(phase),.01,.24),phase);
+  float mark=max(edge,hatch)*inside*min(1.,w/.018)*step(vStation,.95);
+  color.rgb=mix(vColor.rgb,vec3(.93,.91,.86)*vec3(vPaint.y,(vPaint.y+vPaint.z)*.5,vPaint.z),mark);
  }
 }`;
 function shader(gl,type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);check(gl.getShaderParameter(s,gl.COMPILE_STATUS),gl.getShaderInfoLog(s));return s}
