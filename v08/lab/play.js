@@ -108,9 +108,11 @@ function lotChange(plan){
  const keys=town.change(plan,(lot,on)=>gpu.buildings.writeLot(lot,on));
  gpu.buildings.refresh(keys,graph);dirty=true
 }
+const retiredHouseTypes=new Set(['shack','bungalow']);
+const buildableModel=m=>!!m&&!retiredHouseTypes.has(m.type);
 function bindTown(){
  const names={house:'Nhà dân',tile_house:'Nhà mái ngói',old_ktt:'Tập thể',subway:'Ga metro',landmark_bitexco:'Bitexco',lm_sg_me_linh:'Tượng Cheems',townhouse:'Nhà phố',shop_lv1:'Cửa hàng',shop_lv2:'Cửa hàng lớn',chung_cu:'Chung cư',cafe:'Cà phê',park:'Công viên'};
- const options=atlas.catalog.map((m,i)=>new Option((names[m.type]??m.type.replaceAll('_',' '))+' · '+(m.variant+1)+' ('+m.w+'×'+m.h+')',i));
+ const options=atlas.catalog.flatMap((m,i)=>buildableModel(m)?[new Option((names[m.type]??m.type.replaceAll('_',' '))+' · '+(m.variant+1)+' ('+m.w+'×'+m.h+')',i)]:[]);
  options.sort((a,b)=>a.text.localeCompare(b.text,'vi'));$('model').replaceChildren(...options);
  $('model').value=atlas.catalog.findIndex(m=>m.type==='house'&&m.w*m.h===1);
  $('model').onchange=()=>{reset();updateModelControls()};
@@ -361,7 +363,7 @@ function renderDrawer(category){
  for(const b of $('categories').children){const on=b.dataset.category===category;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on))}
  const sub=$('subtools'),grid=$('drawer-grid');sub.replaceChildren();grid.replaceChildren();
  if(category==='road'){renderRoadMenu(sub,grid);return}
- const models=catalogUI.map((m,i)=>({m,i})).filter(({m})=>modelGroup(m)===category);
+ const models=catalogUI.map((m,i)=>({m,i})).filter(({m})=>buildableModel(m)&&modelGroup(m)===category);
  if(models.length){
   for(const [mode,label] of [['place','Xây đơn'],['area','Xây vùng'],['front','Dọc đường']]){
    const b=makeButton(label,()=>{lotMode=mode;renderDrawer(category)});b.classList.toggle('active',lotMode===mode);sub.append(b)
@@ -371,7 +373,7 @@ function renderDrawer(category){
  for(const t of commandGroups[category]??[]){
   const b=makeButton([...$('tool').options].find(o=>o.value===t).text,()=>{selectTool(t);drawerVisibility(false)},'drawer-card tool-card');grid.append(b)
  }
- // All original atlas entries are selectable; the drawer does not mutate their definitions.
+ // Retired houses stay in the atlas for stable save indices, but cannot be built from the drawer.
  for(const {m,i} of models){
   const option=modelLabels.get(i);
   const b=makeButton('',()=>{$('model').value=String(i);selectTool(lotMode);$('model').onchange();drawerVisibility(false)},'drawer-card');
@@ -453,8 +455,8 @@ function bindSettings(){
  });
 }
 function modelAlternatives(rotate){
- const m=atlas?.catalog[+$('model').value];if(!m||m.planted)return [];
- return atlas.catalog.map((q,i)=>({q,i})).filter(({q,i})=>i!==+$('model').value&&q.type===m.type&&(rotate?q.variant===m.variant&&q.rot!==m.rot&&q.w===m.h&&q.h===m.w:q.w===m.w&&q.h===m.h&&q.rot===m.rot)).map(({i})=>i)
+ const m=atlas?.catalog[+$('model').value];if(!buildableModel(m)||m.planted)return [];
+ return atlas.catalog.map((q,i)=>({q,i})).filter(({q,i})=>i!==+$('model').value&&buildableModel(q)&&q.type===m.type&&(rotate?q.variant===m.variant&&q.rot!==m.rot&&q.w===m.h&&q.h===m.w:q.w===m.w&&q.h===m.h&&q.rot===m.rot)).map(({i})=>i)
 }
 function updateModelControls(){
  const show=['place','area','front'].includes(tool())&&!!atlas;
