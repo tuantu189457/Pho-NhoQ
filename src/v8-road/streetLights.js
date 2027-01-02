@@ -39,7 +39,7 @@ function closest(rows,x,y){
   if(!best||d2<best.d2){const len=Math.sqrt(l);best={qx,qy,z:a.z+(b.z-a.z)*t,d2,tx:dx/len,ty:dy/len}}
  }return best;
 }
-function chooseFromInputs(inputs,cx,cy,rowsFor,occupied){
+export function chooseLamp(inputs,cx,cy,rowsFor,occupied){
  const x0=cx*4,y0=cy*4,px=x0+2,py=y0+2,candidates=[],{edges,junctions}=inputs;
  const samples=edges.map(e=>rowsFor(e));
  for(let i=0;i<edges.length;i++){
@@ -67,7 +67,6 @@ function chooseFromInputs(inputs,cx,cy,rowsFor,occupied){
  }
  return [0,0,0,0,0,0];
 }
-export function chooseLamp(inputs,cx,cy,rowsFor,occupied){return chooseFromInputs(inputs,cx,cy,rowsFor,occupied)}
 const GRID=30,STRIDE=6,SLOTS=GRID*GRID;
 const VS=`#version 300 es
 precision highp float;
