@@ -41,3 +41,24 @@ for(const first of ['2+2','4+4']){
  build(line([24,15],[28,15]),next,{chain:true});
  c.undo();c.undo();assert.deepEqual(g.snapshot(),before);c.undo()
 }
+for(const preset of ['2+2','4+4']){
+ const y=preset==='2+2'?29.2:28.85;
+ build(line([10,30],[26,30]),preset);
+ for(const [mode,a,b] of [['split',[16,y],[23,25]],['merge',[13,25],[20,y]],['split',[20,60-y],[14,35]]]){
+  const before=g.edgeCount;
+  const r=build({...line(a,b),mode});
+  assert.equal(g.edgeCount,before+2);assert.ok(r.chunks.size<10);
+  c.undo();assert.equal(g.edgeCount,before)
+ }
+ c.undo()
+}
+build(line([10,30],[20,30]),'2+2');
+build(line([24,20],[34,20]),'2+2');
+assert.throws(()=>build({...line([16,29],[28,19]),mode:'link'}),/cùng chiều/);
+c.undo();c.undo()
+build(line([10,30],[20,30]),'2+2');
+build(line([28,24],[28,14]),'2+2');
+build({...line([16,29.2],[27.2,20]),mode:'link'});
+assert.equal(g.edgeCount,7);
+assert.equal(g.getNodesInBounds([15,19,28,30]).filter(n=>n.edgeIds.length===3).length,2);
+c.undo();c.undo();c.undo();assert.equal(g.edgeCount,0);

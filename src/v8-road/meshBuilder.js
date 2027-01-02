@@ -23,9 +23,15 @@ const norm=(x,y)=>{const n=Math.hypot(x,y);check(n>EPS,'Degenerate tangent');ret
 const lerp=(a,b,t)=>a+(b-a)*t;
 export function sampleEdge(graph,edge,lod='fine'){
  check(LODS.includes(lod),'Unknown LOD');
- const a=graph.getNode(edge.from),b=graph.getNode(edge.to),g=edge.geometry||{},dx=b.x-a.x,dy=b.y-a.y;
+ let a=graph.getNode(edge.from),b=graph.getNode(edge.to);
+ const g=edge.geometry||{};
+ if(g.ports){
+  a={x:g.ports[0][0],y:g.ports[0][1],z:a.z};b={x:g.ports[1][0],y:g.ports[1][1],z:b.z}
+ }
+ const dx=b.x-a.x,dy=b.y-a.y;
  check((a.z===0&&b.z===0)||edge.profile.bridge&&edge.kind==='line','Unsupported elevation');
- let n=1;
+ const flare=edge.profile.flare;
+ let n=flare?Math.ceil(Math.hypot(dx,dy)/.2):1;
  if(edge.kind==='arc'){
   const r=Math.hypot(a.x-g.center[0],a.y-g.center[1]);
   n=Math.max(2,Math.ceil(Math.abs(g.sweep)/(lod==='fine'?.12:.35)),Math.ceil(r*Math.abs(g.sweep)/(lod==='fine'?.30:.90)));
@@ -42,6 +48,14 @@ export function sampleEdge(graph,edge,lod='fine'){
   else{const [c,d]=g.controls;x=u*u*u*a.x+3*u*u*t*c[0]+3*u*t*t*d[0]+t*t*t*b.x;y=u*u*u*a.y+3*u*u*t*c[1]+3*u*t*t*d[1]+t*t*t*b.y;tx=3*(u*u*(c[0]-a.x)+2*u*t*(d[0]-c[0])+t*t*(b.x-d[0]));ty=3*(u*u*(c[1]-a.y)+2*u*t*(d[1]-c[1])+t*t*(b.y-d[1]))}
   if(i===0){x=a.x;y=a.y}if(i===n){x=b.x;y=b.y}
   const [vx,vy]=norm(tx,ty);const row={x,y,z:lerp(a.z,b.z,t),tx:vx,ty:vy};
+  if(flare){
+   const s=crossSection(edge.profile),distance=(flare.atStart?1-t:t)*Math.hypot(dx,dy);
+   const f=Math.max(0,1-distance/(flare.auxiliary?3:.85)),k=f*f*(3-2*f);
+   const width=s.width+(flare.auxiliary?.32:0)*k;
+   const asphalt=lerp(s.asphalt,s.width+(flare.auxiliary?.28:-.04),k);
+   const curb=width-lerp(s.width-s.curb,.02,k);
+   row.section={...s,width,asphalt,curb,bands:[-width,-curb,-(asphalt+(curb-asphalt)*.65),-(asphalt+(curb-asphalt)*.25),-asphalt,...s.bands.slice(5)],inner:s}
+  }
   if(edge.profile.transition){
    const [p,q]=edge.profile.transition,f=t*t*(3-2*t);
    row.section=crossSection({halfWidth:lerp(p.halfWidth,q.halfWidth,f),asphaltHalfWidth:lerp(p.asphaltHalfWidth,q.asphaltHalfWidth,f),sidewalkWidth:lerp(p.sidewalkWidth,q.sidewalkWidth,f)})
@@ -60,6 +74,9 @@ function planNode(graph,id,plans){
  const arms=node.edgeIds.map(id=>{const e=graph.getEdge(id),rows=endpointTangents(graph,e),first=e.from===node.id,r=first?rows[0]:rows[1];return {edge:e,x:r.tx*(first?1:-1),y:r.ty*(first?1:-1),width:r.section?.width??e.profile.halfWidth}});
  let plan={node,arms,trim:0,patch:false};
  if(arms.length>1){
+  if(arms.length===3&&arms.filter(a=>a.edge.profile.flare).length===2&&arms.some(a=>a.edge.profile.roadClass==='ramp')){
+   plans.set(node.id,plan);return plan
+  }
   const w=arms[0].width;check(arms.every(a=>Math.abs(a.width-w)<EPS),'M1 unequal-width junction unsupported');
   const smooth=arms.length===2&&Math.abs(arms[0].x+arms[1].x)<EPS&&Math.abs(arms[0].y+arms[1].y)<EPS;
   if(!smooth){
@@ -156,7 +173,7 @@ function roadSurface(graph,edge,includeJunctions){
  const rows=sampleEdge(graph,edge,'fine'),w=edge.profile.halfWidth,quads=[];
  for(let i=0;i+1<rows.length;i++){
   const a=rows[i],b=rows[i+1],wa=a.section?.width??w,wb=b.section?.width??w;
-  const p=[offset(a,-wa),offset(b,-wb),offset(b,wb),offset(a,wa)];
+  const p=[offset(a,-wa),offset(b,-wb),offset(b,b.section?.inner?.width??wb),offset(a,a.section?.inner?.width??wa)];
   check(cross(p[0],p[1],p[2])>EPS&&cross(p[0],p[2],p[3])>EPS,'Folded ribbon; curvature too tight');
   quads.push(polygonRecord(p));
  }
@@ -207,8 +224,8 @@ function ribbon(rows,profile,ghost=false){
  const mats=ghost?[3]:centre?[0,1,2,4,3,5,3,4,2,1,0]:materials,polys=[];
  const section=r=>{
   const band=r.section??s;
-  const cuts=r.section?(ghost?[-band.width,band.width]:band.bands):offsets;
-  return cuts.map(w=>{const p=offset(r,w);if(!ghost)p[2]+=sectionHeight(w,band);return p})
+  const cuts=r.section?(ghost?[band.bands[0],band.bands.at(-1)]:band.bands):offsets;
+  return cuts.map(w=>{const p=offset(r,w);if(!ghost)p[2]+=sectionHeight(w,w>0&&band.inner?band.inner:band);return p})
  };
  let a=section(rows[0]);
  for(let i=1;i<rows.length;i++){

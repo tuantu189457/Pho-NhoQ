@@ -16,6 +16,7 @@ function point(p){return Array.isArray(p)&&p.length===2&&p.every(Number.isFinite
 
 function edgeBounds(e,a,b){
  const p=[a.x,a.y],q=[b.x,b.y],g=e.geometry||{},ps=[p,q];
+ if(g.ports){check(e.kind==="cubic"&&g.ports.length===2&&g.ports.every(point),"Invalid ramp ports");ps.push(...g.ports)}
  if(e.kind==="cubic"){check(g.controls?.length===2&&g.controls.every(point),"Invalid cubic");ps.push(...g.controls)}
  if(e.kind==="arc"){
   check(point(g.center)&&Number.isFinite(g.sweep)&&Math.abs(g.sweep)>1e-8&&Math.abs(g.sweep)<=2*Math.PI,"Invalid arc");

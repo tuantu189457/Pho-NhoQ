@@ -1,5 +1,6 @@
+import {rampPlan} from './ramps.js';
 import {RoadGraph,check} from './graph.js';
-import {collectDirty} from './dirty.js';
+import {collectDirty,mergeDirty} from './dirty.js';
 import {buildChunks,buildGhost,findSurfaceConflict} from './meshBuilder.js';
 
 export const PRESETS=Object.freeze({
@@ -88,6 +89,7 @@ export class Construction{
  constructor(graph,occupied=null){this.occupied=occupied;this.graph=graph;this.serial=0;this.history=[];this.tail=null}
  endChain(){this.tail=null}
  #prepare(requestShape,preset,chain,cross){
+  if(requestShape.mode)return {...rampPlan(this.graph,requestShape,this.serial,this.occupied),previousTail:this.tail};
   check(PRESETS[preset],'Preset không hợp lệ');
   const old=chain?this.tail:null,shape=chainShape(requestShape,preset,old),ways=carriageways(shape,preset);
   if(old&&old.preset!==preset)transition(ways,shape,old);
@@ -129,14 +131,16 @@ export class Construction{
  }
  draft(shape,preset,{chain=false,cross=false}={}){
   const {temp,preview,...d}=this.#prepare(shape,preset,chain,cross);
+  if(d.mesh)return d;
   return {...d,mesh:preview.length===1?buildGhost(temp,temp.getEdge(preview[0].id)):combine(preview.map(e=>buildGhost(temp,temp.getEdge(e.id))))}
  }
  commit(draft,{profile=null}={}){
   check(draft.serial===this.serial,'Draft hết hạn');
   const validationStart=performance.now(),d=this.#prepare(draft.requestShape,draft.preset,draft.chain,draft.cross),start=performance.now(),validationMs=start-validationStart,nodes=d.nodes.map(n=>n.id),edges=d.edges.map(e=>e.id);
   const tail=d.chain?{point:d.shape.to,direction:endDirection(d.shape),ends:d.ends,edges,preset:d.preset,runId:d.edges[0].profile.runId}:null;
+  const prior=d.removed.length?collectDirty(this.graph,{edgeIds:d.removed.map(e=>e.id)}):null;
   const result=this.graph.transact({nodes:d.nodes,edges:d.edges,removeEdges:d.removed.map(e=>e.id)},view=>{
-   const dirty=collectDirty(view,{edgeIds:edges}),dirtyMs=performance.now()-start,t=performance.now(),meshStats={},chunks=buildChunks(view,dirty.roadChunks,profile,meshStats,this.graph),meshMs=performance.now()-t;
+   const after=collectDirty(view,{edgeIds:edges}),dirty=prior?mergeDirty(prior,after):after,dirtyMs=performance.now()-start,t=performance.now(),meshStats={},chunks=buildChunks(view,dirty.roadChunks,profile,meshStats,this.graph),meshMs=performance.now()-t;
    return {dirty,chunks,dirtyMs,meshMs,meshStats,validationMs,addedEdges:edges.length};
   });
   this.history.push({nodes,edges,removed:d.removed,previousTail:d.previousTail});this.tail=tail;this.serial++;
@@ -145,6 +149,7 @@ export class Construction{
  undo(){
   const item=this.history.at(-1);check(item,'Chưa có đường để lùi');const start=performance.now(),dirty=collectDirty(this.graph,{edgeIds:item.edges}),dirtyMs=performance.now()-start;
   const result=this.graph.transact({removeEdges:item.edges,removeNodes:item.nodes,edges:item.removed},view=>{
+   if(item.removed.length)Object.assign(dirty,mergeDirty(dirty,collectDirty(view,{edgeIds:item.removed.map(e=>e.id)})));
    const t=performance.now(),meshStats={},chunks=buildChunks(view,dirty.roadChunks,null,meshStats,this.graph);
    return {dirty,chunks,dirtyMs,meshStats,meshMs:performance.now()-t,removedEdges:item.edges.length};
   });
