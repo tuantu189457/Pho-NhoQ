@@ -1,0 +1,72 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Phố Nhỏ V8 M1</title><style>
+*{box-sizing:border-box}body{margin:0;background:#16231f;color:#edf1e9;font:14px system-ui,sans-serif}header{padding:10px 12px}h1{font-size:19px;margin:0 0 4px}small{color:#becdc1}canvas{width:100%;height:auto;display:block;touch-action:none;background:#b2c7a6}#controls{display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px}button,select{border:1px solid #688277;border-radius:7px;background:#283c32;color:#fff;padding:9px;font:inherit}button:disabled{opacity:.5}#run{background:#477b58}#status,#log{padding:6px 12px;white-space:pre-wrap;overflow-wrap:anywhere}#log{font-size:12px;max-height:210px;overflow:auto}</style></head>
+<body><header><h1>Phố Nhỏ · V8 M1 Road Lab</h1><small>Road-only · 860 ô đường + arc/cubic + vòng bùng binh · không nhà / không save</small></header>
+<canvas id="world" width="1435" height="466"></canvas>
+<div id="controls"><select id="resolution"><option value="1435,466">765G · 1435×466</option><option value="1443,603">888 · 1443×603</option></select><button id="run">Auto test</button><button id="reset">Reset</button><button id="wide">Toàn map</button><button id="junction">Ngã tư</button><button id="round">Bùng binh</button><button id="curve">Cung cong</button><button id="ghost">Ghost: tắt</button><button id="plus">Zoom +</button><button id="minus">Zoom −</button><button data-edit="edge">Xóa cạnh</button><button data-edit="junction">Xóa nút</button><button data-edit="area">Xóa 10×10</button><button id="json">JSON</button></div><div id="status">Khởi động…</div><div id="log"></div>
+<script type="module">
+import {RoadLab} from './adapters.js';
+import {RoadGpuRenderer,worldAt} from './gpuRenderer.js';
+const $=id=>document.getElementById(id),canvas=$('world'),status=$('status'),log=$('log');
+let lab,renderer,camera={x:60,y:60,scale:4},ghostMode=false,pointer=null,preview=null,pending=null,suite=null,last=0,lastHUD=0,frameTimes=[],report,editPending=null;
+const say=s=>{log.textContent=s+'\n'+log.textContent},copy=o=>JSON.parse(JSON.stringify(o));
+function busy(on){for(const b of document.querySelectorAll('#controls button,#controls select'))if(b.id!=='json')b.disabled=on}
+function fail(e){say(String(e.stack||e));report?.errors.push(String(e));suite=null;editPending=null;busy(false)}
+function wide(){camera={x:60,y:60,scale:Math.min(canvas.width/180,canvas.height/120)*.90}}
+function focus(x,y,scale){camera={x,y,scale}}
+function init(){
+ if(renderer)renderer.dispose();lab=new RoadLab();renderer=new RoadGpuRenderer(canvas,lab.graph.chunkSize);
+ const [w,h]=$('resolution').value.split(',').map(Number);renderer.setResolution(w,h);wide();const t=performance.now(),meshes=lab.buildAll(),meshMs=performance.now()-t,u=performance.now();renderer.apply(meshes);
+ report={version:'V8-M1',fixture:{mapSize:120,roadTiles:lab.roadTiles,edges:lab.graph.edgeCount,nodes:lab.graph.nodeCount,curveEdges:6,roundabout:'closed ring; no approaches'},framebuffer:[w,h],userAgent:navigator.userAgent,devicePixelRatio,initial:{meshMs,uploadSubmitMs:performance.now()-u,resident:renderer.resident()},phases:[],edits:[],errors:[]};
+ frameTimes=[];last=0;lastHUD=0;ghostMode=false;pointer=null;preview=null;pending=null;editPending=null;$('ghost').textContent='Ghost: tắt';say('Fixture: '+lab.graph.edgeCount+' cạnh · '+renderer.chunks.size+' chunk');
+}
+function delta(a,b){return Object.fromEntries(Object.keys(b).map(k=>[k,b[k]-(a[k]||0)]))}
+function pct(a,p){return a.length?a.slice().sort((x,y)=>x-y)[Math.ceil(a.length*p)-1]:null}
+function doEdit(kind,edge=null){
+ const t=performance.now(),before=copy(renderer.stats),r=edge?lab.commitGhost(edge):lab.remove(kind),u=performance.now();renderer.apply(r.chunks);
+ const record={kind,dirtyMs:r.dirtyMs,meshMs:r.meshMs,uploadSubmitMs:performance.now()-u,totalCpuMs:performance.now()-t,affectedEdges:r.dirty.edgeIds.length,dirtyChunks:r.dirty.roadChunks,removedEdges:r.dirty.removedEdgeIds?.length||0,uploads:delta(before,renderer.stats),resident:renderer.resident()};
+ report.edits.push(record);editPending=record;say(kind+' · '+record.totalCpuMs.toFixed(2)+' ms · '+record.dirtyChunks.length+' chunk');
+}
+function point(e){const b=canvas.getBoundingClientRect();return {x:(e.clientX-b.left)*canvas.width/b.width,y:(e.clientY-b.top)*canvas.height/b.height}}
+canvas.addEventListener('pointerdown',e=>{if(suite||pointer)return;canvas.setPointerCapture(e.pointerId);pointer={id:e.pointerId,point:point(e),camera:{...camera},ghost:ghostMode};if(ghostMode)pending=point(e)});
+canvas.addEventListener('pointermove',e=>{if(pointer?.id!==e.pointerId||suite)return;const p=point(e);if(pointer.ghost)pending=p;else{const a=worldAt(pointer.camera,canvas.width,canvas.height,pointer.point.x,pointer.point.y),b=worldAt(pointer.camera,canvas.width,canvas.height,p.x,p.y);camera={...pointer.camera,x:pointer.camera.x+a.x-b.x,y:pointer.camera.y+a.y-b.y}}});
+function updateGhost(p){const w=worldAt(camera,canvas.width,canvas.height,p.x,p.y);preview=lab.preview(w.x,w.y);renderer.setGhost(preview.mesh)}
+canvas.addEventListener('pointerup',e=>{if(pointer?.id!==e.pointerId)return;try{if(pointer.ghost){updateGhost(point(e));if(preview)doEdit('curve-commit',preview.edge)}}catch(err){fail(err)}finally{pointer=null;pending=null;preview=null;renderer.setGhost(null)}});
+canvas.addEventListener('pointercancel',()=>{pointer=null;pending=null;preview=null;renderer.setGhost(null)});
+canvas.addEventListener('wheel',e=>{e.preventDefault();if(!suite)camera.scale=Math.max(2,Math.min(48,camera.scale*Math.exp(-e.deltaY*.0015)))},{passive:false});
+function begin(name){suite.phase=name;suite.n=0;suite.frames=[];suite.last=null;suite.before=copy(renderer.stats);suite.draws=[];suite.vertices=[];suite.submit=[]}
+function finish(){const a=suite.frames,b=delta(suite.before,renderer.stats),d=a.reduce((s,v)=>s+v,0);report.phases.push({name:suite.phase,intervals:a.length,fps:d?1000*a.length/d:null,p95Ms:pct(a,.95),maxMs:Math.max(0,...a),drawCallsMax:Math.max(0,...suite.draws),verticesMax:Math.max(0,...suite.vertices),submitP95Ms:pct(suite.submit,.95),delta:b,roadBuffersStable:b.staticUploadBytes===0&&b.framebufferResizes===0});say(suite.phase+' · '+(d?1000*a.length/d:0).toFixed(1)+' FPS · static upload '+b.staticUploadBytes+' B')}
+function prepare(){
+ if(!suite)return;const n=suite.n,t=n/89;
+ if(suite.phase==='pan')focus(60+Math.sin(t*Math.PI*2)*26,60+Math.cos(t*Math.PI*2)*18,12);
+ if(suite.phase==='zoom')focus(52,52,5+20*(.5-.5*Math.cos(t*Math.PI*2)));
+ if(suite.phase==='ghost'){focus(110,109,25);preview=lab.preview(113+1.5*Math.sin(t*Math.PI*2),109.25+Math.cos(t*Math.PI*2));renderer.setGhost(preview.mesh)}
+ if(suite.phase==='edits'&&n===0){const k=suite.kinds[suite.i],targets={edge:[20,12],junction:[32,48],area:[72,72],curve:[110,109]};focus(...targets[k],22);if(k==='curve')doEdit('curve-commit',lab.ghostEdge(114.5,110));else doEdit(k)}
+}
+function after(ts,draw){
+ if(!suite)return;
+ if(suite.phase==='edits'){if(++suite.n>=15){suite.i++;suite.n=0;if(suite.i===suite.kinds.length){suite=null;busy(false);report.completed=true;say('Hoàn tất. Bấm JSON.')}}return}
+ if(suite.last!==null)suite.frames.push(ts-suite.last);suite.last=ts;suite.draws.push(draw.draws);suite.vertices.push(draw.vertices);suite.submit.push(draw.cpuSubmitMs);
+ if(++suite.n>=90){finish();if(suite.phase==='pan')begin('zoom');else if(suite.phase==='zoom')begin('ghost');else{renderer.setGhost(null);preview=null;suite.phase='edits';suite.n=0;suite.i=0;suite.kinds=['edge','junction','area','curve']}}
+}
+function loop(ts){
+ try{
+  if(renderer.lost)throw Error('WebGL context lost — reload');
+  if(document.hidden&&suite){suite=null;report.interrupted='hidden';busy(false);renderer.setGhost(null)}
+  if(pending){updateGhost(pending);pending=null}
+  prepare();const draw=renderer.draw(camera);if(editPending){editPending.firstDraw=draw;editPending=null}
+  if(last){frameTimes.push(ts-last);if(frameTimes.length>90)frameTimes.shift()}last=ts;after(ts,draw);
+  if(ts-lastHUD>300){lastHUD=ts;const fps=frameTimes.length?1000*frameTimes.length/frameTimes.reduce((s,v)=>s+v,0):0;status.textContent=(suite?'AUTO '+suite.phase+' · ':'')+fps.toFixed(1)+' FPS | '+draw.lod+' | '+draw.vertices+' đỉnh | '+draw.draws+' draw | '+draw.cpuSubmitMs.toFixed(2)+' ms CPU submit\nStatic upload tổng '+(renderer.stats.staticUploadBytes/1048576).toFixed(2)+' MiB · Ghost '+renderer.stats.ghostUploadBytes+' B\nRoad texture 0 B · Road canvas resize 0 · Yard copy 0 (không có pipeline này)'}
+ }catch(e){fail(e);return}requestAnimationFrame(loop)
+}
+try{
+ const q=new URLSearchParams(location.search);if(q.get('screen')==='888')$('resolution').value='1443,603';init();
+ $('resolution').onchange=()=>{const [w,h]=$('resolution').value.split(',').map(Number);renderer.setResolution(w,h);wide();report.framebuffer=[w,h]};
+ $('wide').onclick=wide;$('junction').onclick=()=>focus(32,48,26);$('round').onclick=()=>focus(105,35,28);$('curve').onclick=()=>focus(110,109,25);
+ $('plus').onclick=()=>camera.scale=Math.min(48,camera.scale*1.25);$('minus').onclick=()=>camera.scale=Math.max(2,camera.scale/1.25);
+ $('ghost').onclick=()=>{ghostMode=!ghostMode;$('ghost').textContent='Ghost: '+(ghostMode?'bật':'tắt');if(ghostMode)focus(110,109,25);else renderer.setGhost(null)};
+ $('reset').onclick=()=>{try{init()}catch(e){fail(e)}};for(const b of document.querySelectorAll('[data-edit]'))b.onclick=()=>{try{const k=b.dataset.edit,targets={edge:[20,12],junction:[32,48],area:[72,72]};focus(...targets[k],22);doEdit(k)}catch(e){fail(e)}};
+ $('run').onclick=()=>{try{init();suite={};busy(true);begin('pan')}catch(e){fail(e)}};
+ $('json').onclick=()=>{const data={...report,renderer:copy(renderer.stats),resident:renderer.resident(),last:renderer.last};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Pho-Nho-V8-M1-'+canvas.width+'x'+canvas.height+'-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+ requestAnimationFrame(loop)
+}catch(e){fail(e)}
+</script></body></html>
