@@ -1,4 +1,5 @@
 import {check} from './graph.js';
+import {refreshPlants} from './landscape.js';
 import {cityLots} from './city.js';
 
 const STRIDE=16, budget=80*1024*1024;
@@ -77,6 +78,8 @@ out highp vec3 texel;
 const vec2 quad[4]=vec2[4](vec2(0,0),vec2(1,0),vec2(0,1),vec2(1,1));
 const vec2 hull[6]=vec2[6](vec2(0,0),vec2(0,0),vec2(1,0),vec2(1,1),vec2(1,1),vec2(0,1));
 void main(){
+ bool tree=style.x<0.;
+ float z=tree?style.z:0.;
  vec2 p=lot.xy-camera.xy;
  vec2 offset=vec2(0);
  texel=vec3(0);
@@ -84,26 +87,47 @@ void main(){
   vec2 q=quad[gl_VertexID];
   offset=rect.xy+q*rect.zw;
   texel=vec3(uv.xy+q*uv.zw,style.x);
+ }else if(tree){
+  vec2 q=hull[gl_VertexID]*2.-1.;
+  offset=style.x< -1.?style.y*vec2(q.x+4./19.,q.y*7./19.):q*style.y*vec2(1.,.46);
+  texel=vec3(q,style.x);
  }else{
   float pad=style.z;
   p+=vec2(pad-.5)+hull[gl_VertexID]*(lot.zw-2.*pad);
   if(pass==0 && gl_VertexID>0 && gl_VertexID<4)p+=vec2(1.,-.24)*style.y;
  }
- vec2 iso=vec2(p.x-p.y,(p.x+p.y)*.5)+offset;
- gl_Position=vec4(iso*camera.z*vec2(2./camera.w,-2./height),pass==0?-.5:0.,1.);
- if(style.w==0. || (pass!=2 && style.y<=0.))gl_Position=vec4(2.,2.,0.,1.);
+ vec2 iso=vec2(p.x-p.y,(p.x+p.y)*.5-z)+offset;
+ float depth=lot.x+lot.y+z+(tree?.2:lot.z+lot.w-1.);
+ if(pass!=2)depth=p.x+p.y+camera.x+camera.y+z+.015;
+ gl_Position=vec4(iso*camera.z*vec2(2./camera.w,-2./height),-depth/512.,1.);
+ if((tree && pass==1) || style.w==0. || (pass!=2 && style.y<=0.))gl_Position=vec4(2.,2.,0.,1.);
 }`;
 const FS=`#version 300 es
 precision highp float;
 uniform highp sampler2DArray atlas,lightMask;
+uniform sampler2D foliage;
 uniform highp int pass;
 uniform float night;
 in highp vec3 texel;
 out vec4 color;
 void main(){
- if(pass!=2){
+ if(pass!=2 && texel.z<0.){
+  // Original natural433.bedding gradient in screen space.
+  float r=min(1.,length(texel.xy));
+  vec4 c=r<.56?mix(vec4(51,63,30,.38),vec4(60,73,34,.20),r/.56)
+               :mix(vec4(60,73,34,.20),vec4(66,77,39,0.),(r-.56)/.44);
+  if(texel.z< -1.)c=vec4(65,80,40,.13*(1.-smoothstep(.92,1.,r)));
+  color=vec4(c.rgb*(c.a/255.),c.a);
+ }else if(pass!=2){
   float a=pass==0?.35*(1.-night):mix(.31,.19,night);
   color=vec4(vec3(.19,.22,.18)*a,a);
+ }else if(texel.z<0.){
+  vec4 c=texture(foliage,texel.xy,-.78);
+  vec3 blue=c.a*vec3(23,36,62)/255.;
+  // Backdrop is under nightGround454, interior trees above it.
+  if(texel.z< -1.)c.rgb=mix(c.rgb,blue,.4*night);
+  c.rgb=mix(c.rgb,blue,.13*night);
+  color=vec4(mix(c.rgb,c.a*vec3(255,232,180)/255.,.018*(1.-night)),c.a);
  }else{
   vec4 base=texture(atlas,texel,-.45);
   color=base;
@@ -121,7 +145,7 @@ void main(){
 }`;
 export class BuildingLab{
  constructor(gl,count,stats,atlas,lots=cityLots(atlas.catalog,count)){
-  this.gl=gl;this.stats=stats;this.atlas=atlas;this.count=count;this.full=count;
+  this.gl=gl;this.stats=stats;this.atlas=atlas;this.count=count;this.full=lots.order.length;this.index=lots.index;
   this.occupied=lots.occupied;
   const program=this.program=gl.createProgram();
   for(const [type,source] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){
@@ -131,12 +155,18 @@ export class BuildingLab{
   }
   gl.linkProgram(program);check(gl.getProgramParameter(program,gl.LINK_STATUS),gl.getProgramInfoLog(program));
   gl.useProgram(program);gl.uniform1i(gl.getUniformLocation(program,'lightMask'),1);
+  gl.uniform1i(gl.getUniformLocation(program,'foliage'),2);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,atlas.mask);gl.activeTexture(gl.TEXTURE0);
   this.u=Object.fromEntries(['camera','height','pass','night'].map(k=>[k,gl.getUniformLocation(program,k)]));
-  const data=new Float32Array(count*STRIDE),size=atlas.size;
+  const data=new Float32Array(this.full*STRIDE),size=atlas.size;
   let nearest=Infinity;
   const used=new Set();
-  lots.order.forEach(({x,y,m},i)=>{
+  lots.order.forEach(({x,y,m,tree},i)=>{
+   if(tree){
+    const s=tree.s/34,r=(tree.outer?19:tree.species==='shrub'?21:29)/34;
+    data.set([x,y,r*tree.s,r*tree.s,m.dx*s,m.dy*s,m.width*s/2,m.height*s/2,m.x/1024,m.y/1024,m.width/1024,m.height/1024,tree.outer?-2:-1,tree.s*r,tree.z||0,1],i*STRIDE);
+    return;
+   }
    const z=m.rise,reach=.88*(Math.min(64,z)+.78*Math.max(0,Math.min(220,z)-64))/34;
    const inset=m.type==='water_tower'?.29:m.type==='tile_house'?.13:m.type.startsWith('landmark_')?.15:.075;
    data.set([x,y,m.w,m.h,m.dx/34,m.dy/34,m.pw/34,m.ph/34,m.x/size,m.y/size,m.width/size,m.height/size,m.page,reach,inset,1],i*STRIDE);
@@ -144,33 +174,42 @@ export class BuildingLab{
    if(d<nearest){nearest=d;this.target={x,y,index:i}}
    used.add(m);
   });
-  this.memory={bufferBytes:data.byteLength,instanceBytes:STRIDE*4,modelsUsed:used.size,sharedReferences:count-used.size};
+  this.memory={bufferBytes:count*STRIDE*4,landscape:lots.landscape,instanceBytes:STRIDE*4,modelsUsed:used.size,sharedReferences:count-used.size};
   this.buffer=gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
-  stats.buildingUploadBytes+=data.byteLength;stats.buildingUploadCalls++;
+  stats.buildingUploadBytes+=count*STRIDE*4;stats.buildingUploadCalls++;
   // Depth-sorted runs share the same instance buffer. Bounds include roofs
   // and the furthest shadow endpoint; a moving camera only selects a span.
   this.runs=[];
-  for(let first=0;first<count;first+=96){
+  for(let first=0;first<this.full;first+=96){
    const vao=gl.createVertexArray();gl.bindVertexArray(vao);
    for(let i=0;i<4;i++){
     gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,STRIDE*4,first*STRIDE*4+i*16);gl.vertexAttribDivisor(i,1);
    }
    let lo=Infinity,hi=-Infinity;
-   const end=Math.min(count,first+96);
+   const end=Math.min(this.full,first+96);
    for(let j=first;j<end;j++){
-    const k=j*STRIDE,y=.5*(data[k]+data[k+1]);
+    const k=j*STRIDE,y=.5*(data[k]+data[k+1])-(data[k+12]<0?data[k+14]:0);
     lo=Math.min(lo,y+Math.min(-.5,data[k+5]));
     hi=Math.max(hi,y+Math.max(data[k+5]+data[k+7],.5*(data[k+2]+data[k+3])+.38*data[k+13]));
    }
    this.runs.push({vao,lo,hi,first,end});
   }
   gl.bindVertexArray(null);
-  this.flag=new Float32Array([1]);this.result={draws:3,instances:count,vertices:16*count};
+  this.treeFlag=new Float32Array(1);this.flag=new Float32Array([1]);this.result={draws:3,instances:count,vertices:16*count};
+ }
+ refresh(keys,graph){
+  if(!this.index)return;
+  const {gl,stats}=this;
+  gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
+  refreshPlants(this.index,keys,graph,(i,on)=>{
+   this.treeFlag[0]=Number(on);gl.bufferSubData(gl.ARRAY_BUFFER,4*(i*STRIDE+15),this.treeFlag);
+   stats.treeEditBytes+=4;stats.treeEdits++;
+  });
  }
  edit(remove){
   check(this.flag[0]===Number(remove),'Invalid building edit');
-  this.flag[0]=remove?0:1;this.count=this.full-Number(remove);
+  this.flag[0]=remove?0:1;this.count+=remove?-1:1;
   const gl=this.gl;gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
   gl.bufferSubData(gl.ARRAY_BUFFER,4*(this.target.index*STRIDE+15),this.flag);
   this.stats.buildingUploadCalls++;this.stats.buildingUploadBytes+=4;this.stats.buildingEdits++;
@@ -192,13 +231,19 @@ export class BuildingLab{
   gl.useProgram(this.program);gl.bindVertexArray(first.vao);gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.atlas.texture);
   gl.uniform4f(u.camera,camera.x,camera.y,camera.scale,w);gl.uniform1f(u.height,h);gl.uniform1f(u.night,night);
   if(shadows){
-   // Strict GREATER keeps each silhouette union at one opacity. Contact lies above cast.
-   gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.clearDepth(0);gl.clear(gl.DEPTH_BUFFER_BIT);gl.depthFunc(gl.GREATER);
-   for(let pass=0;pass<2;pass++){gl.uniform1i(u.pass,pass);gl.drawArraysInstanced(gl.TRIANGLE_FAN,0,6,full)}
-   gl.disable(gl.DEPTH_TEST);
+   // Keep real terrain/bridge depth. One stencil bit per union prevents
+   // repeated darkening without overwriting the underlying depth buffer.
+   gl.enable(gl.STENCIL_TEST);gl.stencilMask(3);gl.clearStencil(0);gl.clear(gl.STENCIL_BUFFER_BIT);
+   gl.depthMask(false);gl.stencilOp(gl.KEEP,gl.KEEP,gl.REPLACE);
+   for(let pass=0;pass<2;pass++){
+    const bit=1<<pass;
+    gl.stencilMask(bit);gl.stencilFunc(gl.NOTEQUAL,bit,bit);
+    gl.uniform1i(u.pass,pass);gl.drawArraysInstanced(gl.TRIANGLE_FAN,0,6,full);
+   }
+   gl.disable(gl.STENCIL_TEST);
   }
   gl.uniform1i(u.pass,2);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,full);
-  gl.bindVertexArray(null);gl.disable(gl.BLEND);return this.result;
+  gl.depthMask(true);gl.bindVertexArray(null);gl.disable(gl.BLEND);return this.result;
  }
  dispose(){const gl=this.gl;gl.deleteBuffer(this.buffer);for(const r of this.runs)gl.deleteVertexArray(r.vao);gl.deleteProgram(this.program)}
 }

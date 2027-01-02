@@ -7,7 +7,7 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 export function sampleEdge(graph,edge,lod='fine'){
  check(LODS.includes(lod),'Unknown LOD');
  const a=graph.getNode(edge.from),b=graph.getNode(edge.to),g=edge.geometry||{},dx=b.x-a.x,dy=b.y-a.y;
- check(a.z===0&&b.z===0,'M1 ground roads only');
+ check((a.z===0&&b.z===0)||edge.profile.bridge&&edge.kind==='line','Unsupported elevation');
  let n=1;
  if(edge.kind==='arc'){
   const r=Math.hypot(a.x-g.center[0],a.y-g.center[1]);
@@ -24,7 +24,7 @@ export function sampleEdge(graph,edge,lod='fine'){
   else if(edge.kind==='arc'){const ang=g.sweep*t,c=Math.cos(ang),s=Math.sin(ang),rx=a.x-g.center[0],ry=a.y-g.center[1];x=g.center[0]+rx*c-ry*s;y=g.center[1]+rx*s+ry*c;tx=-(y-g.center[1])*g.sweep;ty=(x-g.center[0])*g.sweep}
   else{const [c,d]=g.controls;x=u*u*u*a.x+3*u*u*t*c[0]+3*u*t*t*d[0]+t*t*t*b.x;y=u*u*u*a.y+3*u*u*t*c[1]+3*u*t*t*d[1]+t*t*t*b.y;tx=3*(u*u*(c[0]-a.x)+2*u*t*(d[0]-c[0])+t*t*(b.x-d[0]));ty=3*(u*u*(c[1]-a.y)+2*u*t*(d[1]-c[1])+t*t*(b.y-d[1]))}
   if(i===0){x=a.x;y=a.y}if(i===n){x=b.x;y=b.y}
-  const [vx,vy]=norm(tx,ty);out.push({x,y,z:0,tx:vx,ty:vy});
+  const [vx,vy]=norm(tx,ty);out.push({x,y,z:lerp(a.z,b.z,t),tx:vx,ty:vy});
  }
  return out;
 }
@@ -180,7 +180,8 @@ function ribbon(rows,width,ghost=false){
 function trimRows(rows,start,end){
  if(!start&&!end)return rows;check(rows.length===2,'M1 trim only straight edges');
  const [a,b]=rows;check(Math.hypot(b.x-a.x,b.y-a.y)>start+end+EPS,'Edge too short for junction mouth');
- return [{...a,x:a.x+a.tx*start,y:a.y+a.ty*start},{...b,x:b.x-b.tx*end,y:b.y-b.ty*end}];
+ const slope=(b.z-a.z)/Math.hypot(b.x-a.x,b.y-a.y);
+ return [{...a,x:a.x+a.tx*start,y:a.y+a.ty*start,z:a.z+slope*start},{...b,x:b.x-b.tx*end,y:b.y-b.ty*end,z:b.z-slope*end}];
 }
 // Classify the original 7x7 material cells, then cover with disjoint maximal
 // equal-material rectangles. Same surface coverage, no internal redundant triangles.

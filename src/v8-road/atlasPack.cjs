@@ -1,6 +1,6 @@
 // Offline only. Two replicated texels in an eight-texel guard on every side.
 const size=2048,pad=8,extrude=2;
-function packRects(images){
+function packRects(images,size=2048){
  const pages=[];
  for(const m of images.slice().sort((a,b)=>b.height-a.height||b.width-a.width)){
   const w=m.width+2*pad,h=m.height+2*pad;

@@ -8,7 +8,7 @@ uniform bool uGhost;
 uniform float uNight;
 out mediump vec4 vColor;
 const vec3 colors[4]=vec3[4](vec3(.76,.71,.62),vec3(.58,.55,.49),vec3(.42,.43,.42),vec3(.27,.30,.32));
-void main(){gl_Position=uMVP*vec4(aVertex.xyz,1.);vColor=uGhost?vec4(.15,.72,.91,.67):vec4(colors[int(aVertex.w)]*mix(vec3(1.),vec3(.46,.53,.68),uNight),1.);}`;
+void main(){gl_Position=uMVP*vec4(aVertex.xyz,1.);gl_Position.z=-(aVertex.x+aVertex.y+aVertex.z+.01)/512.;vColor=uGhost?vec4(.15,.72,.91,.67):vec4(colors[int(aVertex.w)]*mix(vec3(1.),vec3(.46,.53,.68),uNight),1.);}`;
 const FS=`#version 300 es
 precision mediump float;
 in mediump vec4 vColor;
@@ -54,12 +54,13 @@ export function samePackets(a,b){
  return true;
 }
 export class RoadGpuRenderer{
- constructor(canvas,chunkSize=8,buildingCount=0,atlas=null){
-  this.last={};this.matrix=new Float32Array(16);this.night=0;this.canvas=canvas;this.chunkSize=chunkSize;this.gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,preserveDrawingBuffer:false});check(this.gl,'WebGL2 unavailable');
+ constructor(canvas,chunkSize=8,buildingCount=0,atlas=null,lots=undefined){
+  this.last={};this.matrix=new Float32Array(16);this.night=0;this.canvas=canvas;this.chunkSize=chunkSize;this.gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,stencil:true,preserveDrawingBuffer:false});check(this.gl,'WebGL2 unavailable');
   const gl=this.gl;this.program=program(gl);this.sun=gl.getUniformLocation(this.program,'uNight');this.mvp=gl.getUniformLocation(this.program,'uMVP');this.ghostUniform=gl.getUniformLocation(this.program,'uGhost');
-  this.chunks=new Map();this.stats={staticUploadBytes:0,staticUploadCalls:0,staticPartialCalls:0,staticFullCalls:0,staticSkippedBuffers:0,arenaRepacks:0,arenaPacketsWritten:0,arenaPacketsRemoved:0,arenaAllocatedBytes:0,ghostUploadBytes:0,ghostUploadCalls:0,ghostReservedBytes:ghostVertexBytes+ghostIndexBytes,roadTextureUploadBytes:0,roadCanvasResizes:0,yardPrefixCopies:0,framebufferResizes:0,frames:0,buildingUploadBytes:0,buildingUploadCalls:0,buildingEdits:0};
+  this.chunks=new Map();this.stats={staticUploadBytes:0,staticUploadCalls:0,staticPartialCalls:0,staticFullCalls:0,staticSkippedBuffers:0,arenaRepacks:0,arenaPacketsWritten:0,arenaPacketsRemoved:0,arenaAllocatedBytes:0,ghostUploadBytes:0,ghostUploadCalls:0,ghostReservedBytes:ghostVertexBytes+ghostIndexBytes,roadTextureUploadBytes:0,roadCanvasResizes:0,yardPrefixCopies:0,framebufferResizes:0,frames:0,buildingUploadBytes:0,buildingUploadCalls:0,buildingEdits:0,treeEdits:0,treeEditBytes:0};
   this.ghost=this.allocate();gl.bindVertexArray(this.ghost.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.ghost.vbo);gl.bufferData(gl.ARRAY_BUFFER,ghostVertexBytes,gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,this.ghost.ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,ghostIndexBytes,gl.DYNAMIC_DRAW);gl.bindVertexArray(null);
-  if(buildingCount){check(gl.getContextAttributes()?.depth,'Depth buffer unavailable; reload to change building mode');this.buildings=new BuildingLab(gl,buildingCount,this.stats,atlas)}else this.buildings=null;
+  this.land=lots?atlas.land:null;
+  if(buildingCount){check(gl.getContextAttributes()?.stencil&&gl.getContextAttributes()?.depth,'Depth buffer unavailable; reload to change building mode');this.buildings=new BuildingLab(gl,buildingCount,this.stats,atlas,lots)}else this.buildings=null;
   this.lost=false;this.onLost=e=>{e.preventDefault();this.lost=true};canvas.addEventListener('webglcontextlost',this.onLost);
  }
  allocate(){const gl=this.gl,vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();check(vao&&vbo&&ibo,'Allocation failed');gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,STRIDE*4,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);return {vao,vbo,ibo,count:0,vertices:0,bytes:0}}
@@ -79,7 +80,8 @@ export class RoadGpuRenderer{
   }
   m.count=a.i.end;m.liveIndices=level.indexCount;m.vertices=level.vertexCount;m.bytes=level.bytes;m.reservedBytes=a.v.cap*STRIDE*4+a.i.cap*a.Type.BYTES_PER_ELEMENT;m.type=a.Type===Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT;gl.bindVertexArray(null);return m;
  }
- apply(chunks){
+ apply(chunks,graph=null){
+  if(graph)this.buildings?.refresh(chunks.keys(),graph);
   check(!this.lost,'Context lost');
   for(const [key,levels] of chunks){
    const old=this.chunks.get(key)||{},next={bounds:old.bounds||chunkBounds(key,this.chunkSize)},shared=old.coarse&&old.coarse===old.fine;
@@ -100,14 +102,19 @@ export class RoadGpuRenderer{
  resident(){const out={chunks:this.chunks.size,sharedChunks:0,uniqueReservedBytes:0,uniqueLiveBytes:0,coarse:{vertices:0,indices:0,bytes:0,reservedBytes:0,submittedIndices:0,draws:0},fine:{vertices:0,indices:0,bytes:0,reservedBytes:0,submittedIndices:0,draws:0}};for(const levels of this.chunks.values()){if(levels.coarse&&levels.coarse===levels.fine)out.sharedChunks++;for(const m of new Set([levels.coarse,levels.fine]))if(m){out.uniqueReservedBytes+=m.reservedBytes;out.uniqueLiveBytes+=m.bytes}}for(const levels of this.chunks.values())for(const lod of LODS){const m=levels[lod];if(m){const t=out[lod];t.vertices+=m.vertices;t.indices+=m.liveIndices;t.bytes+=m.bytes;t.reservedBytes+=m.reservedBytes;t.submittedIndices+=m.count;t.draws++}}return out}
  draw(camera){
   check(!this.lost,'Context lost');const gl=this.gl,w=this.canvas.width,h=this.canvas.height,t=performance.now();
-  gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);const n=this.night;gl.clearColor(.795-.59*n,.85-.606*n,.71-.392*n,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(this.program);gl.uniformMatrix4fv(this.mvp,false,cameraMVP(camera,w,h,this.matrix));gl.uniform1f(this.sun,n);gl.uniform1i(this.ghostUniform,0);
-  const u=camera.x-camera.y,v=camera.x+camera.y,halfW=w/(2*camera.scale)+this.chunkSize,halfH=h/camera.scale+this.chunkSize;
+  gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);const n=this.night;gl.clearColor(.795-.59*n,.85-.606*n,.71-.392*n,1);gl.clear(gl.COLOR_BUFFER_BIT);
+  cameraMVP(camera,w,h,this.matrix);
+  const terrain=this.land?.draw(camera,w,h,this.matrix,n);
+  gl.useProgram(this.program);gl.uniformMatrix4fv(this.mvp,false,this.matrix);gl.uniform1f(this.sun,n);gl.uniform1i(this.ghostUniform,0);
+  const u=camera.x-camera.y,v=camera.x+camera.y,halfW=w/(2*camera.scale)+this.chunkSize,halfH=h/camera.scale+this.chunkSize+2;
   const lod=camera.scale>=10?'fine':'coarse';let draws=0,vertices=0,indices=0;
   for(const levels of this.chunks.values()){const b=levels.bounds;if(Math.abs(b[0]-b[1]-u)>halfW||Math.abs(b[0]+b[3]-v)>halfH)continue;const m=levels[lod];if(!m)continue;gl.bindVertexArray(m.vao);gl.drawElements(gl.TRIANGLES,m.count,m.type,0);draws++;vertices+=m.vertices;indices+=m.count}
   const roadDraws=draws,building=this.buildings?this.buildings.draw(camera,w,h,n):{draws:0,instances:0,vertices:0};draws+=building.draws;vertices+=building.vertices;
+  gl.disable(gl.DEPTH_TEST);
+  if(terrain){draws+=terrain.draws;vertices+=terrain.vertices}
   if(this.ghost.count){gl.useProgram(this.program);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.uniform1i(this.ghostUniform,1);gl.bindVertexArray(this.ghost.vao);gl.drawElements(gl.TRIANGLES,this.ghost.count,this.ghost.type,0);gl.disable(gl.BLEND);draws++;vertices+=this.ghost.vertices;indices+=this.ghost.count}
   gl.bindVertexArray(null);this.stats.frames++;const result=this.last;
-  result.lod=lod;result.draws=draws;result.vertices=vertices;result.indices=indices;result.roadDraws=roadDraws;
+  result.terrainDraws=terrain?.draws||0;result.lod=lod;result.draws=draws;result.vertices=vertices;result.indices=indices;result.roadDraws=roadDraws;
   result.buildingDraws=building.draws;result.buildingInstances=building.instances;result.buildingVertices=building.vertices;
   result.cpuSubmitMs=performance.now()-t;return result;
  }
