@@ -1,9 +1,9 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Phố Nhỏ V8 M3.2g RC1</title><style>
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Phố Nhỏ V8 M3.2h RC1</title><style>
 *{box-sizing:border-box}body{margin:0;background:#192923;color:#e8f1e9;font:14px system-ui,sans-serif}header,section{padding:8px 12px}h1{font-size:18px;margin:0}small{color:#bacbbe}.stage{position:relative;overflow:hidden}canvas{width:100%;height:auto;display:block;touch-action:none}.marker{position:absolute;pointer-events:none;border-radius:50%;width:20px;height:20px;transform:translate(-50%,-50%);background:#f5da85;color:#192923;text-align:center;font-weight:bold;line-height:20px;box-shadow:0 0 0 2px #263a31}#markers{position:absolute;inset:0;pointer-events:none}.buttons{display:flex;gap:6px;flex-wrap:wrap;align-items:center}button,select{background:#31493d;color:#fff;border:1px solid #6c8477;border-radius:7px;padding:8px;font:inherit}button:disabled{opacity:.45}#commit,#auto{background:#467950}#status,#log{white-space:pre-wrap;overflow-wrap:anywhere}#log{max-height:200px;overflow:auto;font-size:12px}
-</style></head><body><header><h1>Phố Nhỏ · V8 M3.2g RC1</h1><small>3 điểm / D-Pad bo góc đường đôi · 2 làn, 2+2, 4+4 · địa hình và cây gốc · đèn GPU · vỉa hè gốc · bo góc · High · chưa nhập/tách làn</small></header>
+</style></head><body><header><h1>Phố Nhỏ · V8 M3.2h RC1</h1><small>3 điểm / D-Pad bo góc đường đôi · 2 làn, 2+2, 4+4 · địa hình và cây gốc · đèn GPU · vỉa hè gốc · bo góc · High · chưa nhập/tách làn</small></header>
 <div class="stage"><canvas id="world" width="1435" height="466"></canvas><div id="markers"></div></div>
-<section class="buttons"><select id="screen"><option value="1435,466">765G · 1435×466</option><option value="1443,603">888 · 1443×603</option></select><select id="load"><option value="872">872 cạnh</option><option value="2000">2.000 cạnh</option><option value="5000">5.000 cạnh</option><option value="10000" selected>10.000 cạnh</option></select><select id="layout"><option value="city" selected>Ô phố</option><option value="parallel">Đường song song</option><option value="grid">Lưới nút giao + vòng cong</option></select><select id="houses"><option value="0">0 nhà</option><option value="1000">1.000 nhà</option><option value="3000">3.000 nhà</option><option value="5000" selected>5.000 nhà</option></select><select id="mode"><option value="three">3 điểm</option><option value="pad">D-Pad</option><option value="pan" selected>Camera</option></select><select id="preset"><option>2</option><option>2+2</option><option>4+4</option></select><button id="plot">Khu thử</button><button id="wide">Toàn map</button><button id="district">Khu nhà</button><button id="river">Sông / cầu</button><button id="lake">Hồ</button><button id="peak">Núi</button><button id="forest">Rừng</button><button id="plus">Zoom +</button><button id="minus">Zoom −</button></section>
-<section class="buttons"><label>L <input id="length" type="range" min="1.5" max="6" step=".5" value="3"><output id="len">3</output></label><button data-step="-1,0">↖</button><button data-step="0,-1">↗</button><button data-step="0,1">↙</button><button data-step="1,0">↘</button><button id="commit">Xây</button><button id="cancel">Hủy / chuỗi mới</button><button id="undo">Lùi 1 đoạn</button><button id="night">Ngày / đêm</button><button id="lights" aria-pressed="true">Đèn: Bật</button><button id="auto">Auto test</button><button id="all">Đo 1k → 3k → 5k</button><button id="profile">Profile mesh</button><button id="reset">Reset</button><button id="json">JSON</button></section><section id="status"></section><section id="log"></section>
+<section class="buttons"><select id="screen"><option value="1435,466">Gốc · 1435×466</option><option value="1884,612">HD+ tương đương pixel · 1884×612</option><option value="2527,821">FHD tương đương pixel · 2527×821</option><option value="2825,917">FHD+ tương đương pixel · 2825×917</option><option value="3574,1161">Stress 4,15 triệu pixel · 3574×1161</option><option value="2400,1080">Full HD+ đúng tỷ lệ màn · 2400×1080</option><option value="1600,720">HD+ đúng tỷ lệ màn · 1600×720</option><option value="1920,1080">Full HD đúng tỷ lệ màn · 1920×1080</option><option value="2880,1440">Stress đúng tỷ lệ màn · 2880×1440</option><option value="1443,603">888 · 1443×603</option></select><select id="load"><option value="872">872 cạnh</option><option value="2000">2.000 cạnh</option><option value="5000">5.000 cạnh</option><option value="10000" selected>10.000 cạnh</option></select><select id="layout"><option value="city" selected>Ô phố</option><option value="parallel">Đường song song</option><option value="grid">Lưới nút giao + vòng cong</option></select><select id="houses"><option value="0">0 nhà</option><option value="1000">1.000 nhà</option><option value="3000">3.000 nhà</option><option value="5000" selected>5.000 nhà</option></select><select id="mode"><option value="three">3 điểm</option><option value="pad">D-Pad</option><option value="pan" selected>Camera</option></select><select id="preset"><option>2</option><option>2+2</option><option>4+4</option></select><button id="plot">Khu thử</button><button id="wide">Toàn map</button><button id="district">Khu nhà</button><button id="river">Sông / cầu</button><button id="lake">Hồ</button><button id="peak">Núi</button><button id="forest">Rừng</button><button id="plus">Zoom +</button><button id="minus">Zoom −</button></section>
+<section class="buttons"><label>L <input id="length" type="range" min="1.5" max="6" step=".5" value="3"><output id="len">3</output></label><button data-step="-1,0">↖</button><button data-step="0,-1">↗</button><button data-step="0,1">↙</button><button data-step="1,0">↘</button><button id="commit">Xây</button><button id="cancel">Hủy / chuỗi mới</button><button id="undo">Lùi 1 đoạn</button><button id="night">Ngày / đêm</button><button id="lights" aria-pressed="true">Đèn: Bật</button><button id="auto">Auto test</button><button id="all">Đo 1k → 3k → 5k</button><button id="pixels">Stress pixel 5k nhà</button><button id="profile">Profile mesh</button><button id="reset">Reset</button><button id="json">JSON</button></section><section id="status"></section><section id="log"></section>
 <script type="module">
 import {loadLandscape} from './landscape.js';
 import {loadAtlas} from './buildingLab.js';
@@ -18,9 +18,12 @@ if(typeof PerformanceObserver!=='undefined'&&PerformanceObserver.supportedEntryT
 const say=s=>log.textContent=s+'\n'+log.textContent;
 const copy=o=>JSON.parse(JSON.stringify(o)),delta=(a,b)=>Object.fromEntries(Object.keys(b).map(k=>[k,b[k]-(a[k]||0)]));
 const pct=(a,p)=>a.length?a.slice().sort((x,y)=>x-y)[Math.ceil(a.length*p)-1]:null;
-function focus(x,y,scale){camera??={};camera.x=x;camera.y=y;camera.scale=scale}
+const BASE_WIDTH=1435,BASE_HEIGHT=466;
+const screenPresets={"888":[1443,603],"base":[1435,466],"hd":[1884,612],"fhd":[2527,821],"fhdplus":[2825,917],"max":[3574,1161],"native":[2400,1080],"nativehd":[1600,720],"nativefhd":[1920,1080],"nativemax":[2880,1440]};
+const scaleFactor=()=>canvas.width/BASE_WIDTH;
+function focus(x,y,scale){camera??={};camera.x=x;camera.y=y;camera.scale=scale*scaleFactor()}
 function plot(){focus(109,73,16)}
-function wide(){focus(60,60,Math.min(canvas.width/240,canvas.height/120)*.96)}
+function wide(){focus(60,60,Math.min(canvas.width/240,canvas.height/120)*.96/scaleFactor())}
 function redrawDraft(){
  draft=null;gpu.setGhost(null);
  if(points.length===3){const t=performance.now();draft=core.draft(solveThree(...points),$('preset').value);gpu.setGhost(draft.mesh);report.previewMs.push(performance.now()-t)}
@@ -43,8 +46,10 @@ async function prepareCity(auto){
  gpu=new RoadGpuRenderer(canvas,lab.graph.chunkSize,count,atlas,lots);
  core=new Construction(lab.graph,gpu.buildings?.occupied);
 
- gpu.setResolution(...$('screen').value.split(',').map(Number));if(gpu.buildings)focus(43,56,29);else plot();clearDraft();pointer=null;pending=null;last=0;intervals=[];lastHUD=0;
- report={version:'V8-M3.2g RC1',quick,startedAt:resetStart,resetMs:performance.now()-resetStart,longTaskSupported:typeof PerformanceObserver!=='undefined'&&!!PerformanceObserver.supportedEntryTypes?.includes('longtask'),stress:[],dualTurns:[],framebuffer:[canvas.width,canvas.height],userAgent:navigator.userAgent,fixture:{roadTiles:lab.roadTiles,edges:target,layout:$('layout').value,buildings:+$('houses').value,buildingLayout:gpu.buildings?'120x120 / river corridor, pitch 6, 20 raised crossings, reserved east plot':null},buildingStress:[],operations:[],phases:[],previewMs:[],errors:[],initial:null};loading={keys:lab.steps?null:allRoadChunks(lab.graph),i:0,start:resetStart,auto: auto===true,slices:0,maxSliceMs:0};busy(true);say('Đang dựng map theo từng lát')
+ const requested=$('screen').value.split(',').map(Number);gpu.setResolution(...requested);
+ if(gpu.gl.drawingBufferWidth!==requested[0]||gpu.gl.drawingBufferHeight!==requested[1])throw Error('GPU không cấp đúng framebuffer '+requested.join('×'));
+ if(gpu.buildings)focus(43,56,29);else plot();clearDraft();pointer=null;pending=null;last=0;intervals=[];lastHUD=0;
+ report={version:'V8-M3.2h RC1',quick,startedAt:resetStart,resetMs:performance.now()-resetStart,longTaskSupported:typeof PerformanceObserver!=='undefined'&&!!PerformanceObserver.supportedEntryTypes?.includes('longtask'),stress:[],dualTurns:[],framebuffer:[gpu.gl.drawingBufferWidth,gpu.gl.drawingBufferHeight],pixelTest:{requested,actual:[gpu.gl.drawingBufferWidth,gpu.gl.drawingBufferHeight],pixels:canvas.width*canvas.height,pixelRatio:canvas.width*canvas.height/(BASE_WIDTH*BASE_HEIGHT),cameraScaleFactor:scaleFactor(),worldWidthRatio:1,worldHeightRatio:(canvas.height/BASE_HEIGHT)/scaleFactor(),deviceDPR:window.devicePixelRatio,screenCSS:[window.screen.width,window.screen.height],quality:"High",dynamicResolution:false},userAgent:navigator.userAgent,fixture:{roadTiles:lab.roadTiles,edges:target,layout:$('layout').value,buildings:+$('houses').value,buildingLayout:gpu.buildings?'120x120 / river corridor, pitch 6, 20 raised crossings, reserved east plot':null},buildingStress:[],operations:[],phases:[],previewMs:[],errors:[],initial:null};loading={keys:lab.steps?null:allRoadChunks(lab.graph),i:0,start:resetStart,auto: auto===true,slices:0,maxSliceMs:0};busy(true);say('Đang dựng map theo từng lát')
 }
 function commit(d=draft){
  if(!d)return say('Chưa có preview hợp lệ');const t=performance.now(),before=copy(gpu.stats),r=core.commit(d),u=performance.now();gpu.apply(r.chunks,lab.graph,r.dirty);
@@ -82,7 +87,7 @@ canvas.addEventListener('pointerup',e=>{
  pointer=null
 });
 canvas.addEventListener('pointercancel',()=>{pointer=null;pending=null});
-canvas.addEventListener('wheel',e=>{e.preventDefault();if(!suite)camera.scale=Math.max(2,Math.min(48,camera.scale*Math.exp(-e.deltaY*.0015)))},{passive:false});
+canvas.addEventListener('wheel',e=>{e.preventDefault();if(!suite)camera.scale=Math.max(2*scaleFactor(),Math.min(48*scaleFactor(),camera.scale*Math.exp(-e.deltaY*.0015)))},{passive:false});
 function busy(v){for(const b of document.querySelectorAll('button,select,input'))b.disabled=v}
 function begin(name){suite.phase=name;suite.startedAt=performance.now();suite.gaps=[];suite.n=0;suite.last=null;suite.dt=[];suite.submit=[];suite.preview=[];suite.buildingDraws=[];suite.roadDraws=[];suite.buildingInstances=[];suite.terrainMax=0;suite.lampDrawMax=0;suite.drawMax=0;suite.before=copy(gpu.stats);suite.uploadStart=atlas.stats.uploadBytes+atlas.land.stats.uploadBytes;suite.callStart=atlas.stats.uploadCalls+atlas.land.stats.uploadCalls}
 function finish(){
@@ -138,16 +143,25 @@ function complete(){
  setTimeout(()=>{
   runs.push(snapshot());
   const stats=report.phases.filter(p=>['pan','zoom','day-night'].includes(p.name));
-  say(report.fixture.buildings+' nhà · '+stats.map(p=>p.name+' '+p.fps.toFixed(1)+' FPS').join(' · '));
-  if(queue.length){$('houses').value=queue.shift();reset(true);return}
+  say(report.framebuffer.join('×')+' · '+report.fixture.buildings+' nhà · '+stats.map(p=>p.name+' '+p.fps.toFixed(1)+' FPS').join(' · '));
+  if(queue.length){startJob(queue.shift());return}
   sequence=false;busy(false);
   if(gpu.buildings)focus(43,56,29);
   say('Hoàn tất · '+runs.length+' lượt. Bấm JSON để lưu.');
  },120);
 }
+function startJob(job){
+ $('houses').value=String(job.houses);$('screen').value=job.screen;
+ $('layout').value='city';$('load').value='10000';reset(true);
+}
+function startSequence(jobs){
+ sequence=true;runs=[];queue=jobs.slice(1);startJob(jobs[0]);
+}
 function autoAll(){
- sequence=true;runs=[];queue=['3000','5000'];$('houses').value='1000';
- $('layout').value='city';$('load').value='10000';reset(true)
+ const screen=$('screen').value;startSequence([1000,3000,5000].map(houses=>({houses,screen})));
+}
+function autoPixels(){
+ startSequence(['base','hd','fhd','fhdplus','max','native'].map(id=>({houses:5000,screen:screenPresets[id].join(',')})));
 }
 function after(ts,draw){
  if(!suite)return;
@@ -177,17 +191,17 @@ function loop(ts){
   if(document.hidden&&suite){suite=null;sequence=false;queue=[];report.interrupted=true;busy(false);gpu.setGhost(null)}
   if(pending){points[pending.i]=pending.w;pending=null;safePreview()}
   if(loading){loadSlice();if(loading){status.textContent='Đang dựng · '+lab.graph.edgeCount+' cạnh · '+loading.i+' chunk';requestAnimationFrame(loop);return}}prepare();const draw=gpu.draw(camera);markers();if(last){intervals.push(ts-last);if(intervals.length>90)intervals.shift()}last=ts;after(ts,draw);
-  if(ts-lastHUD>350){lastHUD=ts;const fps=intervals.length?1000*intervals.length/intervals.reduce((s,v)=>s+v,0):0;status.textContent=(suite?suite.phase+' · ':'')+fps.toFixed(1)+' FPS | '+draw.draws+' draw | '+draw.vertices+' đỉnh | '+draw.cpuSubmitMs.toFixed(2)+' ms submit\n'+lab.graph.edgeCount+' cạnh · '+(gpu.buildings?.count||0)+' nhà · '+draw.lampInstances+' đèn · '+draw.buildingInstances+' instance submit · '+(gpu.stats.staticUploadBytes/1048576).toFixed(3)+' MiB static upload tích lũy · '+gpu.stats.ghostUploadBytes+' B ghost\n'+(draft?'Preview sẵn sàng. Bấm Xây.':$('mode').value==='three'?'Chạm 3 điểm, kéo các chấm để nắn.':$('mode').value==='pad'?'Chạm đầu đường, chọn mũi tên rồi Xây.':'Kéo để di chuyển camera.')}
+  if(ts-lastHUD>350){lastHUD=ts;const fps=intervals.length?1000*intervals.length/intervals.reduce((s,v)=>s+v,0):0;status.textContent=(suite?suite.phase+' · ':'')+fps.toFixed(1)+' FPS | '+canvas.width+'×'+canvas.height+' | '+draw.draws+' draw | '+draw.vertices+' đỉnh | '+draw.cpuSubmitMs.toFixed(2)+' ms submit\n'+lab.graph.edgeCount+' cạnh · '+(gpu.buildings?.count||0)+' nhà · '+draw.lampInstances+' đèn · '+draw.buildingInstances+' instance submit · '+(gpu.stats.staticUploadBytes/1048576).toFixed(3)+' MiB static upload tích lũy · '+gpu.stats.ghostUploadBytes+' B ghost\n'+(draft?'Preview sẵn sàng. Bấm Xây.':$('mode').value==='three'?'Chạm 3 điểm, kéo các chấm để nắn.':$('mode').value==='pad'?'Chạm đầu đường, chọn mũi tên rồi Xây.':'Kéo để di chuyển camera.')}
  }catch(e){report.errors.push(String(e));say(e.message);suite=null;sequence=false;queue=[];loading=null;busy(false);gpu.setGhost(null);if(gpu.lost)return}
  requestAnimationFrame(loop)
 }
 function action(fn){return()=>{try{fn()}catch(e){say(e.message)}}}
-const query=new URLSearchParams(location.search);if(query.get('screen')==='888')$('screen').value='1443,603';if(['872','2000','5000','10000'].includes(query.get('load')))$('load').value=query.get('load');if(['parallel','grid'].includes(query.get('layout')))$('layout').value=query.get('layout');if(['0','1000','3000','5000'].includes(query.get('houses')))$('houses').value=query.get('houses');
+const query=new URLSearchParams(location.search);if(Object.hasOwn(screenPresets,query.get('screen')))$('screen').value=screenPresets[query.get('screen')].join(',');if(['872','2000','5000','10000'].includes(query.get('load')))$('load').value=query.get('load');if(['parallel','grid'].includes(query.get('layout')))$('layout').value=query.get('layout');if(['0','1000','3000','5000'].includes(query.get('houses')))$('houses').value=query.get('houses');
 $('river').onclick=()=>focus(43,56,29);
 $('lake').onclick=()=>focus(52,58,41.65);
 $('peak').onclick=()=>focus(112,35,27);
 $('forest').onclick=()=>focus(-5,56,23);
-$('night').onclick=()=>gpu.night=1-gpu.night;$('lights').onclick=()=>{gpu.showStreetLights=!gpu.showStreetLights;$('lights').textContent='Đèn: '+(gpu.showStreetLights?'Bật':'Tắt');$('lights').setAttribute('aria-pressed',String(gpu.showStreetLights))};$('all').onclick=action(autoAll);$('screen').onchange=action(reset);$('load').onchange=action(reset);$('layout').onchange=action(()=>{if($('layout').value!=='city')$('houses').value='0';reset()});$('houses').onchange=action(reset);$('district').onclick=()=>focus(49,58,34);$('mode').onchange=action(()=>clearDraft());$('preset').onchange=action(()=>clearDraft());$('plot').onclick=plot;$('wide').onclick=wide;$('plus').onclick=()=>camera.scale=Math.min(48,camera.scale*1.25);$('minus').onclick=()=>camera.scale=Math.max(2,camera.scale/1.25);
+$('night').onclick=()=>gpu.night=1-gpu.night;$('lights').onclick=()=>{gpu.showStreetLights=!gpu.showStreetLights;$('lights').textContent='Đèn: '+(gpu.showStreetLights?'Bật':'Tắt');$('lights').setAttribute('aria-pressed',String(gpu.showStreetLights))};$('all').onclick=action(autoAll);$('pixels').onclick=action(autoPixels);$('screen').onchange=action(reset);$('load').onchange=action(reset);$('layout').onchange=action(()=>{if($('layout').value!=='city')$('houses').value='0';reset()});$('houses').onchange=action(reset);$('district').onclick=()=>focus(49,58,34);$('mode').onchange=action(()=>clearDraft());$('preset').onchange=action(()=>clearDraft());$('plot').onclick=plot;$('wide').onclick=wide;$('plus').onclick=()=>camera.scale=Math.min(48*scaleFactor(),camera.scale*1.25);$('minus').onclick=()=>camera.scale=Math.max(2*scaleFactor(),camera.scale/1.25);
 $('length').oninput=()=>$('len').value=$('length').value;for(const b of document.querySelectorAll('[data-step]'))b.onclick=action(()=>step(...b.dataset.step.split(',').map(Number)));
 $('commit').onclick=action(()=>commit());$('cancel').onclick=action(()=>clearDraft());$('undo').onclick=action(()=>{const t=performance.now(),r=core.undo();gpu.apply(r.chunks,lab.graph,r.dirty);clearDraft(false);anchor=core.tail?.point||null;report.operations.push({kind:'undo',chunks:r.dirty.roadChunks.length,totalCpuMs:performance.now()-t});say('Đã lùi 1 đoạn')});
 $('reset').onclick=action(reset);$('auto').onclick=action(()=>reset(true));
@@ -213,9 +227,9 @@ function snapshot(){
   longTasks:longTasks.filter(e=>e.start>=report.startedAt),renderer:copy(gpu.stats),resident:gpu.resident(),buildingResident:gpu.buildings?.resident()||null};
 }
 $('json').onclick=()=>{
- const data={version:'V8-M3.2g RC1',rendererName,atlas:atlas.stats,landscape:atlas.land.stats,bootTasks,runs:report.completed?runs:[...runs,snapshot()]};
+ const data={version:'V8-M3.2h RC1',pixelProtocol:'Fixed High; horizontal world span constant; matched aspect sweep plus separate native FHD+ run',rendererName,atlas:atlas.stats,landscape:atlas.land.stats,bootTasks,runs:report.completed?runs:[...runs,snapshot()]};
  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=document.createElement('a');
- a.href=url;a.download='Pho-Nho-V8-M3.2g-RC1-'+data.runs.length+'runs-'+Date.now()+'.json';
+ a.href=url;a.download='Pho-Nho-V8-M3.2h-RC1-'+data.runs.length+'runs-'+Date.now()+'.json';
  a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 try{
@@ -228,7 +242,7 @@ try{
  status.textContent='Đang tải địa hình High…';
  atlas.land=await loadLandscape(gl);
  bootTasks=longTasks;
- if(query.get('suite')==='1')autoAll();else reset(query.get('auto')==='1');
+ if(query.get('pixels')==='1')autoPixels();else if(query.get('suite')==='1')autoAll();else reset(query.get('auto')==='1');
  requestAnimationFrame(loop);
 }catch(e){status.textContent='Không khởi động được · '+e.message;console.error(e)}
 </script></body></html>
