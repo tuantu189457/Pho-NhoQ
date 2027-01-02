@@ -58,9 +58,21 @@ function planNode(graph,id,plans){
   const w=arms[0].width;check(arms.every(a=>Math.abs(a.width-w)<EPS),'M1 unequal-width junction unsupported');
   const smooth=arms.length===2&&Math.abs(arms[0].x+arms[1].x)<EPS&&Math.abs(arms[0].y+arms[1].y)<EPS;
   if(!smooth){
-   check(arms.length<=4&&arms.every(a=>a.edge.kind==='line'&&(Math.abs(a.x)<EPS||Math.abs(a.y)<EPS)),'M1 cardinal junctions or tangent joins only');
-   check(new Set(arms.map(a=>Math.round(a.x)+':'+Math.round(a.y))).size===arms.length,'Duplicate junction approach');
-   plan={node,arms,trim:w,patch:true};
+   check(arms.every(a=>a.edge.kind==='line'),'Cần đoạn thẳng ở miệng giao');
+   if(arms.every(a=>Math.abs(a.x)<EPS||Math.abs(a.y)<EPS)){
+    check(new Set(arms.map(a=>Math.round(a.x)+':'+Math.round(a.y))).size===arms.length,'Duplicate junction approach');
+    plan={node,arms,trim:w,patch:true};
+   }else{
+    for(const a of arms)a.angle=Math.atan2(a.y,a.x);
+    arms.sort((a,b)=>a.angle-b.angle);
+    let trim=w;
+    for(let i=0;i<arms.length;i++){
+     const delta=arms[(i+1)%arms.length].angle-arms[i].angle+(i===arms.length-1?2*Math.PI:0);
+     check(delta>.35,'Góc giao quá hẹp');
+     trim=Math.max(trim,w/Math.tan(delta/2)+.015)
+    }
+    plan={node,arms,trim,patch:true,radial:true};
+   }
   }
  }
  plans.set(node.id,plan);return plan;
@@ -146,7 +158,8 @@ function roadSurface(graph,edge,includeJunctions){
   const plans=new Map();
   for(const id of [edge.from,edge.to]){
    const plan=planNode(graph,id,plans),node=plan.node;
-   if(plan.patch){const {x,y}=node,r=plan.trim;quads.push(polygonRecord([[x-r,y-r],[x+r,y-r],[x+r,y+r],[x-r,y+r]]))}
+   if(plan.radial){for(const [poly] of junctionPolygons(plan))quads.push(polygonRecord(poly))}
+   else if(plan.patch){const {x,y}=node,r=plan.trim;quads.push(polygonRecord([[x-r,y-r],[x+r,y-r],[x+r,y+r],[x-r,y+r]]))}
   }
  }
  return quads.sort((a,b)=>a.x0-b.x0);
@@ -209,6 +222,7 @@ function trimRows(rows,start,end){
 // The boundaries on each approach match the same straight ribbon section.
 export function junctionPolygons(plan){
  if(!plan.patch)return [];
+ if(plan.radial)return radialJunction(plan);
  const {node,arms}=plan,s=crossSection(arms[0].edge.profile),w=s.width,bands=[0,s.asphalt,s.paint,s.gutter,s.curb],mats=[3,4,2,1];
  const polygons=[],steps=4,angles=Array.from({length:steps+1},(_,i)=>i*Math.PI/(2*steps));
  const side=(x,y)=>arms.some(a=>Math.abs(a.x-x)<EPS&&Math.abs(a.y-y)<EPS);
@@ -345,4 +359,33 @@ export function buildGhost(graph,edge){const mesh=new Mesh();for(const [poly,mat
 export function meshTotals(chunks){
  const total={chunks:chunks.size,coarse:{vertices:0,indices:0,bytes:0,draws:0},fine:{vertices:0,indices:0,bytes:0,draws:0}};
  for(const levels of chunks.values())for(const lod of LODS){const m=levels[lod],t=total[lod];t.vertices+=m.vertexCount;t.indices+=m.indexCount;t.bytes+=m.bytes;t.draws+=Number(m.indexCount>0)}return total;
+}
+
+// One disjoint angular sector per approach and one per intervening curb.
+function radialJunction({node,arms,trim}){
+ const out=[],origin=[node.x,node.y,node.z];
+ const mouth=(a,side)=>{
+  const s=crossSection(a.edge.profile);
+  return [s.asphalt,s.paint,s.gutter,s.curb,s.width].map(w=>[
+   node.x+trim*a.x-side*w*a.y,node.y+trim*a.y+side*w*a.x,node.z+sectionHeight(w,s)])
+ };
+ for(let i=0;i<arms.length;i++){
+  const a=arms[i],b=arms[(i+1)%arms.length],left=mouth(a,1),right=mouth(b,-1);
+  out.push([[origin,mouth(a,-1)[0],left[0]],3]);
+  const angle=b.angle-a.angle+(i===arms.length-1?Math.PI*2:0);
+  // Round the back of a bend with a fan. Every ring shares the same cuts.
+  const cuts=angle<=Math.PI?1:Math.ceil((angle-Math.PI/1.5)/.24);
+  let prev=left;
+  for(let j=1;j<=cuts;j++){
+   const t=j/cuts,theta=a.angle+Math.PI/3+t*(angle-2*Math.PI/3);
+   const next=j===cuts?right:left.map(([x,y,z],k)=>{
+    const radius=Math.hypot(x-node.x,y-node.y);
+    return [node.x+radius*Math.cos(theta),node.y+radius*Math.sin(theta),z]
+   });
+   out.push([[origin,prev[0],next[0]],3]);
+   for(let k=0;k<4;k++)out.push([[prev[k],prev[k+1],next[k+1],next[k]],[4,2,1,0][k]]);
+   prev=next;
+  }
+ }
+ return out
 }

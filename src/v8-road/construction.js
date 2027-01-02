@@ -75,12 +75,14 @@ function combine(meshes){
 export class Construction{
  constructor(graph,occupied=null){this.occupied=occupied;this.graph=graph;this.serial=0;this.history=[];this.tail=null}
  endChain(){this.tail=null}
- #prepare(requestShape,preset,chain){
+ #prepare(requestShape,preset,chain,cross){
   check(PRESETS[preset],'Preset không hợp lệ');
   const old=chain?this.tail:null,shape=chainShape(requestShape,preset,old),ways=carriageways(shape,preset);
   // Only the existing single-road cardinal junction needs overlap exemption.
   // Dual tangent joins share their mouth exactly and are tested against existing surfaces.
   const temp=new RoadGraph({chunkSize:this.graph.chunkSize}),nodes=[],edges=[],ends=[],allowed=new Set(PRESETS[preset].dual?[]:old?.edges||[]),prefix='build:'+this.serial+':';
+  if(cross)check(!chain&&preset==='2'&&shape.kind==='line','Chọn đường 2 làn thẳng');
+  const junction=cross?crossings(this.graph,shape,prefix,allowed):null;
   for(let i=0;i<ways.length;i++){
    const w=ways[i],s=w.shape,id=prefix+i,a=old?.ends[i]||id+':a',b=id+':b';
    if(old){const n=this.graph.getNode(a);check(n&&distance([n.x,n.y],s.from)<epsilon,'Đầu nối không khớp')}
@@ -100,26 +102,36 @@ export class Construction{
    check(conflict===null,'Mặt đường chồng lấn: '+conflict);
    edges.push(e);ends.push(b)
   }
-  return {temp,nodes,edges,ends,shape,requestShape,preset,chain,serial:this.serial,previousTail:this.tail}
+  const preview=edges.slice();
+  if(junction?.hits.length){
+   const {hits,parts}=junction,edge=edges.pop();
+   const ids=hits.map(h=>h.id);
+   if(hits[0].t>epsilon)ids.unshift(edge.from);else nodes.shift();
+   if(hits.at(-1).t<1-epsilon)ids.push(edge.to);else nodes.pop();
+   nodes.push(...junction.nodes);
+   for(let i=1;i<ids.length;i++)edges.push({...edge,id:prefix+'branch'+i,from:ids[i-1],to:ids[i]});
+   edges.push(...parts)
+  }
+  return {temp,preview,cross,removed:junction?.removed||[],nodes,edges,ends,shape,requestShape,preset,chain,serial:this.serial,previousTail:this.tail}
  }
- draft(shape,preset,{chain=false}={}){
-  const {temp,...d}=this.#prepare(shape,preset,chain);
-  return {...d,mesh:d.edges.length===1?buildGhost(temp,temp.getEdge(d.edges[0].id)):combine(d.edges.map(e=>buildGhost(temp,temp.getEdge(e.id))))}
+ draft(shape,preset,{chain=false,cross=false}={}){
+  const {temp,preview,...d}=this.#prepare(shape,preset,chain,cross);
+  return {...d,mesh:preview.length===1?buildGhost(temp,temp.getEdge(preview[0].id)):combine(preview.map(e=>buildGhost(temp,temp.getEdge(e.id))))}
  }
  commit(draft,{profile=null}={}){
   check(draft.serial===this.serial,'Draft hết hạn');
-  const validationStart=performance.now(),d=this.#prepare(draft.requestShape,draft.preset,draft.chain),start=performance.now(),validationMs=start-validationStart,nodes=d.nodes.map(n=>n.id),edges=d.edges.map(e=>e.id);
+  const validationStart=performance.now(),d=this.#prepare(draft.requestShape,draft.preset,draft.chain,draft.cross),start=performance.now(),validationMs=start-validationStart,nodes=d.nodes.map(n=>n.id),edges=d.edges.map(e=>e.id);
   const tail=d.chain?{point:d.shape.to,direction:endDirection(d.shape),ends:d.ends,edges,preset:d.preset,runId:d.edges[0].profile.runId}:null;
-  const result=this.graph.transact({nodes:d.nodes,edges:d.edges},view=>{
+  const result=this.graph.transact({nodes:d.nodes,edges:d.edges,removeEdges:d.removed.map(e=>e.id)},view=>{
    const dirty=collectDirty(view,{edgeIds:edges}),dirtyMs=performance.now()-start,t=performance.now(),meshStats={},chunks=buildChunks(view,dirty.roadChunks,profile,meshStats,this.graph),meshMs=performance.now()-t;
    return {dirty,chunks,dirtyMs,meshMs,meshStats,validationMs,addedEdges:edges.length};
   });
-  this.history.push({nodes,edges,previousTail:d.previousTail});this.tail=tail;this.serial++;
+  this.history.push({nodes,edges,removed:d.removed,previousTail:d.previousTail});this.tail=tail;this.serial++;
   return result;
  }
  undo(){
   const item=this.history.at(-1);check(item,'Chưa có đường để lùi');const start=performance.now(),dirty=collectDirty(this.graph,{edgeIds:item.edges}),dirtyMs=performance.now()-start;
-  const result=this.graph.transact({removeEdges:item.edges,removeNodes:item.nodes},view=>{
+  const result=this.graph.transact({removeEdges:item.edges,removeNodes:item.nodes,edges:item.removed},view=>{
    const t=performance.now(),meshStats={},chunks=buildChunks(view,dirty.roadChunks,null,meshStats,this.graph);
    return {dirty,chunks,dirtyMs,meshStats,meshMs:performance.now()-t,removedEdges:item.edges.length};
   });
@@ -160,4 +172,30 @@ export function parallel(graph,point,preset,gap=.06){
  check(best,'Chạm sát mép đường thẳng hoặc cung');
  const {e,from,to,signed}=best;
  return offsetShape({kind:e.kind,geometry:e.geometry,from,to},(signed<0?-1:1)*(e.profile.halfWidth+gap+(p.dual?2*p.width+p.gap/2:p.width)))
+}
+
+// Intersections are opt-in. Only true at-grade crossings enter the transaction.
+function crossings(graph,shape,prefix,allowed){
+ const {from:a,to:b}=shape,u=diff(b,a),hits=[],removed=[],parts=[],nodes=[];
+ const box=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])];
+ for(const e of graph.getEdgesInBounds(box)){
+  if(e.kind!=='line'||e.profile.bridge||e.profile.runId||e.profile.halfWidth!==.5)continue;
+  const p=graph.getNode(e.from),q=graph.getNode(e.to);
+  if(p.z||q.z)continue;
+  const v=[q.x-p.x,q.y-p.y],w=[p.x-a[0],p.y-a[1]],den=det(u,v);
+  if(Math.abs(den)<epsilon)continue;
+  const t=det(w,v)/den,h=det(w,u)/den;
+  if(t< -epsilon||t>1+epsilon||h< -epsilon||h>1+epsilon)continue;
+  allowed.add(e.id);
+  const prior=hits.find(r=>Math.abs(r.t-t)<epsilon);
+  if(prior)continue;
+  const id=h<epsilon?p.id:h>1-epsilon?q.id:prefix+'j'+hits.length;
+  hits.push({t,id});
+  if(id===p.id||id===q.id)continue;
+  nodes.push({id,x:a[0]+u[0]*t,y:a[1]+u[1]*t,z:0});
+  removed.push(e);
+  parts.push({...e,id:id+'L',to:id},{...e,id:id+'R',from:id})
+ }
+ hits.sort((a,b)=>a.t-b.t);
+ return {hits,removed,parts,nodes}
 }

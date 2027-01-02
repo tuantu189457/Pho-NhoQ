@@ -15,3 +15,14 @@ for(const y of [14,16]){
 c.undo();build(line([20,20],[30,20]));
 build(parallel(g,[26,21],'2+2'),'2+2');c.undo();c.undo();
 assert.equal(g.edgeCount,0);
+for(const dy of [4,7,10,-8]){
+ build(line([10,20],[30,20]));
+ const orig=g.snapshot();
+ build(line([15,20-dy],[25,20+dy]),'2',{cross:true});
+ assert.equal(g.edgeCount,4);
+ assert.equal(g.getNodesInBounds([19,19,21,21])[0].edgeIds.length,4);
+ c.undo();assert.deepEqual(g.snapshot(),orig);c.undo()
+}
+build(line([10,20],[30,20]));
+build(line([20,20],[25,25]),'2',{cross:true});assert.equal(g.edgeCount,3);
+c.undo();c.undo();

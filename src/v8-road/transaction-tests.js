@@ -7,8 +7,8 @@ export function runTransactionTests(){
  const fail=(fn,re)=>{let e;try{fn()}catch(x){e=x}assert(e&&re.test(e.message),'Expected rejection '+e)};
  c.commit(c.draft(line([20,20],[24,20]),'2',{chain:true}));
  const before=state(),existing=g.getEdge(c.tail.edges[0]),tip=c.tail.point;
- const bad=c.draft(line(tip,[28,23]),'2',{chain:true});
- fail(()=>c.commit(bad),/cardinal junctions/);
+ const bad=c.draft(line(tip,[21,20.1]),'2',{chain:true});
+ fail(()=>c.commit(bad),/Góc giao quá hẹp/);
  assert(state()===before&&g.getEdge(existing.id)===existing,'Rejected commit leaves graph/history/tail intact');
  const end=c.tail.ends[0];g.addNode({id:'foreign',x:24,y:24});g.addEdge({id:'foreignEdge',from:end,to:'foreign',kind:'line'});
  const foreignState=state();fail(()=>c.undo(),/unrelated edges/);assert(state()===foreignState,'Rejected undo preserves external edge and history');g.removeEdge('foreignEdge');g.removeNode('foreign');
