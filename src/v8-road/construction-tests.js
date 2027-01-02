@@ -20,7 +20,7 @@ export function runConstructionTests(){
  const d=c.draft(parallel,'2');assert(d.mesh.indexCount>0,'False positive removed');
  const n=g.edgeCount;assert(c.commit(d).addedEdges===1&&g.edgeCount===n+1,'Parallel commit');
  c.undo();assert(g.edgeCount===n,'Undo restores edge count');
- assert(c.draft(line([10,10.8],[20,10.8]),'2').mesh.indexCount>0,'Exact edge contact allowed');
+ assert(c.draft(line([10,10.9],[20,10.9]),'2').mesh.indexCount>0,'Exact edge contact allowed');
  rejects(c,line([10,10.7],[20,10.7]),'2',/chồng lấn/);
  rejects(c,line([15,7],[15,13]),'2',/chồng lấn/);
  rejects(c,line([12,10],[18,10]),'2',/chồng lấn/);

@@ -3,10 +3,22 @@ export const LODS=Object.freeze(['coarse','fine']);
 export const STRIDE=4; // x,y,z,material float32, 16 bytes
 const EPS=1e-8;
 // One continuous cross-section within the existing road footprint.
-const bands=[-1,-.85,-.78,-.70,-.65,.65,.70,.78,.85,1],materials=[0,1,2,4,3,4,2,1,0];
-const SIDEWALK_RISE=.035;
-function sectionHeight(r){r=Math.abs(r);return r>=.85-1e-9?SIDEWALK_RISE:r<=.78+1e-9?0:SIDEWALK_RISE*(r-.78)/.07}
-function sectionMaterial(r){r=Math.abs(r);return r<=.65?3:r<=.70?4:r<=.78?2:r<=.85?1:0}
+const materials=[0,1,2,4,3,4,2,1,0];
+export const SIDEWALK_RISE=.035;
+// Physical widths: preserve asphalt and its paint/gutter/bevel widths,
+// allocate additional footprint exclusively to the raised sidewalk.
+const sections=new WeakMap();
+export function crossSection(profile){
+ let section=sections.get(profile);if(section)return section;
+ const w=profile.halfWidth,a=profile.asphaltHalfWidth??.65*w,base=a/.65;
+ const paint=a+.05*base,gutter=a+.13*base,curb=a+.20*base;
+ check(a>0&&curb<w,'Invalid sidewalk cross-section');
+ const bands=[-w,-curb,-gutter,-paint,-a,a,paint,gutter,curb,w];
+ section={bands,curb,gutter,paint,asphalt:a,width:w};sections.set(profile,section);return section;
+}
+export function sidewalkOffset(profile){const s=crossSection(profile);return (s.curb+s.width)*.5}
+function sectionHeight(r,s){r=Math.abs(r);return r>=s.curb-1e-9?SIDEWALK_RISE:r<=s.gutter+1e-9?0:SIDEWALK_RISE*(r-s.gutter)/(s.curb-s.gutter)}
+function sectionMaterial(r,s){r=Math.abs(r);return r<=s.asphalt?3:r<=s.paint?4:r<=s.gutter?2:r<=s.curb?1:0}
 const norm=(x,y)=>{const n=Math.hypot(x,y);check(n>EPS,'Degenerate tangent');return [x/n,y/n]};
 const lerp=(a,b,t)=>a+(b-a)*t;
 export function sampleEdge(graph,edge,lod='fine'){
@@ -168,9 +180,9 @@ export function findSurfaceConflict(graph,draftGraph,edge,allowed){
  }
  return null;
 }
-function ribbon(rows,width,ghost=false){
- const offsets=ghost?[-width,width]:bands.map(v=>v*width),mats=ghost?[3]:materials,polys=[];
- const section=r=>offsets.map((w,k)=>{const p=offset(r,w);if(!ghost)p[2]+=sectionHeight(bands[k]);return p});
+function ribbon(rows,profile,ghost=false){
+ const s=crossSection(profile),width=s.width,offsets=ghost?[-width,width]:s.bands,mats=ghost?[3]:materials,polys=[];
+ const section=r=>offsets.map(w=>{const p=offset(r,w);if(!ghost)p[2]+=sectionHeight(w,s);return p});
  let a=section(rows[0]);
  for(let i=1;i<rows.length;i++){
   const b=section(rows[i]);
@@ -192,10 +204,11 @@ function trimRows(rows,start,end){
 // Junctions use the same continuous cross-section as trimmed approaches.
 function junction(plan){
  if(!plan.patch)return [];
- const {node,arms,trim:w}=plan,positions=bands.map(v=>v*w),polys=[],n=bands.length-1,cells=new Int8Array(n*n);
- const distance=(x,y)=>{let d=Infinity;for(const a of arms)d=Math.min(d,x*a.x+y*a.y>=0?Math.abs(x*a.y-y*a.x):Math.hypot(x,y));return d/w};
- const p=(ix,iy)=>[node.x+positions[ix],node.y+positions[iy],node.z+sectionHeight(distance(positions[ix],positions[iy]))];
- for(let y=0;y<n;y++)for(let x=0;x<n;x++)cells[y*n+x]=sectionMaterial(distance((positions[x]+positions[x+1])/2,(positions[y]+positions[y+1])/2));
+ const {node,arms}=plan,s=crossSection(arms[0].edge.profile),positions=s.bands,polys=[],n=positions.length-1,cells=new Int8Array(n*n);
+ const distance=(x,y)=>{let d=Infinity;for(const a of arms)d=Math.min(d,x*a.x+y*a.y>=0?Math.abs(x*a.y-y*a.x):Math.hypot(x,y));return d};
+ const points=positions.map(y=>positions.map(x=>[node.x+x,node.y+y,node.z+sectionHeight(distance(x,y),s)]));
+ const p=(ix,iy)=>points[iy][ix];
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++)cells[y*n+x]=sectionMaterial(distance((positions[x]+positions[x+1])/2,(positions[y]+positions[y+1])/2),s);
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
   const mat=cells[y*n+x];if(mat<0)continue;let right=x+1,bottom=y+1;
   // Merge flat rectangles only; retain intermediate vertices on bevel turns.
@@ -240,7 +253,7 @@ function edgePacket(graph,edge,pa,pb,lod,key,box,profile,stats,work,cache){
  }
  const level=edge.kind==='line'?'line':lod;let group=entry.levels.get(level);
  if(!group){group=new Map();entry.levels.set(level,group)}
- return getPacket(group,key,box,profile,stats,work,cache,()=>ribbon(trimRows(sampleEdge(graph,edge,lod),pa.trim,pb.trim),edge.profile.halfWidth));
+ return getPacket(group,key,box,profile,stats,work,cache,()=>ribbon(trimRows(sampleEdge(graph,edge,lod),pa.trim,pb.trim),edge.profile));
 }
 function junctionPacket(plan,key,box,profile,stats,work,cache){
  if(!plan.patch)return null;
@@ -273,7 +286,7 @@ export function buildChunks(graph,keys,profile=null,stats={}){
  }
  return out;
 }
-export function buildGhost(graph,edge){const mesh=new Mesh();for(const [poly,mat] of ribbon(sampleEdge(graph,edge,'fine'),edge.profile.halfWidth,true))mesh.polygon(poly,mat);return mesh.finish()}
+export function buildGhost(graph,edge){const mesh=new Mesh();for(const [poly,mat] of ribbon(sampleEdge(graph,edge,'fine'),edge.profile,true))mesh.polygon(poly,mat);return mesh.finish()}
 export function meshTotals(chunks){
  const total={chunks:chunks.size,coarse:{vertices:0,indices:0,bytes:0,draws:0},fine:{vertices:0,indices:0,bytes:0,draws:0}};
  for(const levels of chunks.values())for(const lod of LODS){const m=levels[lod],t=total[lod];t.vertices+=m.vertexCount;t.indices+=m.indexCount;t.bytes+=m.bytes;t.draws+=Number(m.indexCount>0)}return total;

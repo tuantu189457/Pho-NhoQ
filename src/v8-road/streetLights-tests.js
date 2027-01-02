@@ -9,7 +9,7 @@ graph.addEdge({id:'e',from:'a',to:'b',kind:'line',profile:{halfWidth:.4,joinMarg
 const index=new LampIndex();while(index.row<30)index.indexRow(graph);
 const solve=(i)=>chooseLamp(index.inputs(i),i%30,Math.floor(i/30),e=>sampleEdge(graph,e,'fine'),null);
 const original=solve(0);
-assert.equal(original[5],1);assert.ok(Math.abs(original[1]-1.52)<1e-7);
+assert.equal(original[5],1);assert.ok(Math.abs(original[1]-1.37)<1e-7);
 assert.deepEqual(cellCoverage([0,0,0,0],1.5),[0]);
 assert.deepEqual(index.refresh(graph,{edgeIds:['e'],nodeIds:['a','b']}),[]);
 const e=graph.getEdge('e');

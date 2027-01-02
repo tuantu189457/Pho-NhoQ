@@ -1,5 +1,5 @@
 import {check} from './graph.js';
-import {sampleEdge} from './meshBuilder.js';
+import {sampleEdge,sidewalkOffset,SIDEWALK_RISE} from './meshBuilder.js';
 export function cellCoverage(bounds,margin){
  const out=[],loX=Math.max(0,Math.ceil((bounds[0]-4-margin)/4-1e-9)),hiX=Math.min(29,Math.floor((bounds[2]+margin)/4+1e-9)),loY=Math.max(0,Math.ceil((bounds[1]-4-margin)/4-1e-9)),hiY=Math.min(29,Math.floor((bounds[3]+margin)/4+1e-9));
  for(let y=loY;y<=hiY;y++)for(let x=loX;x<=hiX;x++)if(bounds[0]<=x*4+4+margin&&bounds[2]>=x*4-margin&&bounds[1]<=y*4+4+margin&&bounds[3]>=y*4-margin)out.push(y*30+x);
@@ -45,7 +45,7 @@ export function chooseLamp(inputs,cx,cy,rowsFor,occupied){
  for(let i=0;i<edges.length;i++){
   const e=edges[i];if(e.profile.tunnel||e.profile.roadClass==='roundabout')continue;
   const q=closest(samples[i],px,py);if(!q||q.d2>6.25||q.z<-.01)continue;
-  const side=((px-q.qx)*(-q.ty)+(py-q.qy)*q.tx)>=0?1:-1,ox=-q.ty*side,oy=q.tx*side,off=e.profile.halfWidth+.12;
+  const side=((px-q.qx)*(-q.ty)+(py-q.qy)*q.tx)>=0?1:-1,ox=-q.ty*side,oy=q.tx*side,off=sidewalkOffset(e.profile);
   const x=q.qx+ox*off,y=q.qy+oy*off;
   if(x<x0||x>=x0+4||y<y0||y>=y0+4)continue;
   candidates.push({i,x,y,z:q.z,nx:-ox,ny:-oy,score:q.d2});
@@ -63,7 +63,7 @@ export function chooseLamp(inputs,cx,cy,rowsFor,occupied){
    if(b&&(x<b[0]- .055||y<b[1]-.055||x>b[2]+.055||y>b[3]+.055))continue;
    const other=closest(samples[i],x,y);if(other&&Math.abs(other.z-z)<.3&&other.d2<r*r){blocked=true;break}
   }
-  if(!blocked)return [x,y,z,q.nx,q.ny,1];
+  if(!blocked)return [x,y,z+SIDEWALK_RISE,q.nx,q.ny,1];
  }
  return [0,0,0,0,0,0];
 }
