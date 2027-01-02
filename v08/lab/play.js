@@ -602,7 +602,7 @@ function tick(now=performance.now()){
 }
 async function audit(){
  document.querySelector('main').inert=true;
- const result={version:'v0.8G',errors:[],images:[],cases:[]};
+ const result={version:'v0.8H',errors:[],images:[],cases:[]};
  const capture=(name,x,y,scale)=>{
   gpu.draw({x,y,scale});check(!gl.getError(),'WebGL '+name);
   const image=canvas.toDataURL('image/jpeg',.74);
@@ -636,19 +636,43 @@ async function audit(){
   result.errors.push(String(e));say(String(e));download('Pho-Nho-v0.8-error.json',JSON.stringify(result));console.error(e)
  }
 }
+// Real V8 loading milestones. No timer-based fake progress or legacy boot code.
+let bootProgress=0;
+function showBoot(value,message){
+ bootProgress=Math.max(bootProgress,Math.min(100,value));
+ const bar=$('pho-splash-bar');bar.style.width=bootProgress+'%';bar.setAttribute('aria-valuenow',String(Math.round(bootProgress)));
+ $('pho-splash-status').textContent=message+' · '+Math.round(bootProgress)+'%';
+}
+async function bootPaint(){await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))}
+function finishBoot(){
+ showBoot(100,'Đang gọi dân về phố…');
+ document.body.classList.remove('boot-loading');document.querySelector('main').inert=false;
+ const splash=$('pho-splash');
+ splash.classList.add('is-hiding');setTimeout(()=>{splash.hidden=true},620);
+}
+function failBoot(e){
+ $('pho-splash-status').textContent='Không tải được thành phố · '+(e?.message??String(e));
+ $('pho-splash-retry').hidden=false;document.querySelector('main').inert=true;
+ say(e?.message??String(e));console.error(e)
+}
 async function boot(){
- check(gl,'Cần WebGL2');atlas=await loadAtlas(gl,(i,n)=>say('Đang tải '+i+'/'+n));atlas.land=await loadLandscape(gl);
+ showBoot(3,'Đang tải mã game…');check(gl,'Cần WebGL2');await bootPaint();
+ atlas=await loadAtlas(gl,(i,n)=>showBoot(5+60*i/Math.max(1,n),'Đang dựng Bitexco… '+i+'/'+n));
+ showBoot(67,'Đang tải địa hình…');await bootPaint();atlas.land=await loadLandscape(gl);
+ showBoot(82,'Đang đọc thành phố…');await bootPaint();
  const original=atlas.catalog;
  atlas.catalog=[...original,...Object.values(atlas.land.trees).map(m=>({...m,w:1,h:1,planted:true,type:'Cây '+m.species}))];
  let raw;
  try{if(!testing)raw=await storeCity('auto')}catch(e){say(e.message)}
+ showBoot(88,raw?'Đang mở thành phố đã lưu…':'Đang trải nhựa đường…');await bootPaint();
  if(raw)await restore(raw);
  else{
   lots=await atlas.land.populate(original,1000);town=new Lots(atlas.catalog);town.seed(lots.order);
   const g=new RoadGraph();for(const step of streets(g,872,true)){}
   setup(g)
  }
- if(testing){await audit();return}
- bind();bindTown();bindSettings();measureStart=performance.now();tick()
+ showBoot(96,'Đang kéo dây điện…');await bootPaint();
+ if(testing){finishBoot();await audit();return}
+ bind();bindTown();bindSettings();draw();dirty=true;measureStart=performance.now();tick();finishBoot()
 }
-boot().catch(e=>{say(e.message);console.error(e)});
+boot().catch(failBoot);

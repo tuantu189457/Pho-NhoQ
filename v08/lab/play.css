@@ -16,3 +16,127 @@ body.noir{--paper:#29272a;--tray:#363338;--card:#403d40;--ink:#eee9e5;--border:#
 #grade-guide{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden}#dots i.end-handle,#dots i.mid-handle{width:15px;height:15px;border:2px solid #f9fff6;background:#53d8d5;box-shadow:0 0 0 1px #38565b}#dots i.mid-handle{background:#f4c95c}#mode-banner.road-edit{left:calc(var(--safe-l) + 48px);top:calc(var(--safe-t) + 48px);bottom:auto;transform:none;width:240px;max-width:calc(100% - 105px);max-height:calc(100% - 104px);overflow:auto;background:#20343c;color:#f4f4e8;border-color:#5c7478}#mode-banner.road-edit button,#mode-banner.road-edit select,#mode-banner.road-edit input{background:#344a53;border-color:#71878a;color:#f5f5e9;min-height:30px;padding:4px 7px}#mode-banner.road-edit #apply{background:#25705c}#mode-banner.road-edit #cancel{background:#8c5557}#mode-banner.road-edit #aim-toggle[aria-pressed=true]{background:#356f65}#grade-tools{display:grid;gap:4px}#grade-values,#curve-info{font-size:11px;font-weight:650}#mode-banner.road-edit #confirm-row{justify-content:stretch}#mode-banner.road-edit #apply{flex:1}#mode-banner.road-edit #confirm-row button{font-size:17px}@media(max-width:560px){#mode-banner.road-edit{left:8px;top:auto;bottom:55px;width:min(260px,calc(100% - 16px));max-width:calc(100% - 16px);max-height:46%}}
 
 #lot-outline{fill:#43c47c88;stroke:#216b48;stroke-width:1.5}#lot-blocked{fill:#d34f5488;stroke:#a43a42;stroke-width:1.5;stroke-linejoin:round}#lot-route{fill:none;stroke:#ffdc83;stroke-width:2;stroke-linecap:round;stroke-dasharray:5 3}#confirm-row #lot-mode,#confirm-row #lot-mix{font-size:12px;white-space:nowrap}
+
+/* Original splash artwork only; V8 owns the loading lifecycle. */
+  #pho-splash {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(22, 26, 30, 0.55);
+    overflow: hidden;
+    opacity: 1;
+    transition: opacity 0.6s ease;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #pho-splash.is-hiding {
+    opacity: 0;
+    pointer-events: none;
+  }
+  #pho-splash-bg {
+    position: absolute;
+    inset: -24px;
+    background:
+      linear-gradient(30deg, rgba(255,255,255,0.035) 12%, transparent 12.5%, transparent 87%, rgba(255,255,255,0.035) 87.5%, rgba(255,255,255,0.035)),
+      linear-gradient(150deg, rgba(255,255,255,0.035) 12%, transparent 12.5%, transparent 87%, rgba(255,255,255,0.035) 87.5%, rgba(255,255,255,0.035)),
+      linear-gradient(30deg, rgba(255,255,255,0.025) 12%, transparent 12.5%, transparent 87%, rgba(255,255,255,0.025) 87.5%, rgba(255,255,255,0.025)),
+      linear-gradient(150deg, rgba(255,255,255,0.025) 12%, transparent 12.5%, transparent 87%, rgba(255,255,255,0.025) 87.5%, rgba(255,255,255,0.025));
+    background-size: 80px 140px;
+    background-position: 0 0, 0 0, 40px 70px, 40px 70px;
+    transform: scale(1.05) translate3d(0, 0, 0);
+    animation: phoSplashDrift 14s linear infinite alternate;
+    pointer-events: none;
+  }
+  @keyframes phoSplashDrift {
+    from { transform: scale(1.05) translate3d(-12px, -4px, 0); }
+    to   { transform: scale(1.05) translate3d(12px, 4px, 0); }
+  }
+  .pho-splash-center {
+    position: relative;
+    z-index: 2;
+    text-align: center;
+    padding: 0 20px;
+    opacity: 0;
+    transform: scale(0.9);
+    animation: phoLogoIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.08s forwards;
+  }
+  @keyframes phoLogoIn {
+    to { opacity: 1; transform: scale(1); }
+  }
+  .pho-splash-logo {
+    margin: 0;
+    font-family: var(--font-ui, system-ui, sans-serif);
+    font-size: clamp(44px, 11vw, 76px);
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    line-height: 1.05;
+    color: #FBF8F1;
+    -webkit-text-stroke: 2.5px #1C1C1A;
+    paint-order: stroke fill;
+    text-shadow: 0 5px 0 #1C1C1A, 3px 5px 0 #1C1C1A, -2px 4px 0 #1C1C1A;
+  }
+  .pho-splash-credit {
+    margin-top: 8px;
+    font-family: var(--font-ui, system-ui, sans-serif);
+    font-size: clamp(13px, 2.8vw, 16px);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #E5E0D5;
+    text-shadow: 0 2px 0 #1C1C1A;
+  }
+  .pho-splash-footer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    padding: 0 18px calc(26px + env(safe-area-inset-bottom, 0px));
+    pointer-events: none;
+  }
+  .pho-splash-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    margin-bottom: 8px;
+    font-family: var(--font-ui, system-ui, sans-serif);
+    color: #F4F0E6;
+    text-shadow: 0 1px 0 #1C1C1A;
+  }
+  .pho-splash-ver {
+    font-size: 11px;
+    font-weight: 700;
+    opacity: 0.85;
+  }
+  .pho-splash-status {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: #FBF8F1;
+  }
+  .pho-splash-track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.22);
+  }
+  #pho-splash-bar {
+    height: 100%;
+    width: 0%;
+    background: #FBF8F1;
+    border-right: 2px solid #9ECAE1;
+    transition: width 0.1s linear;
+  }
+
+#pho-splash{background:#394246;cursor:default;touch-action:auto}
+body.boot-loading #game-wrap{visibility:hidden}
+#pho-splash-retry{position:absolute;z-index:3;bottom:calc(77px + env(safe-area-inset-bottom,0px));left:18px;background:#f5efe1;color:#24343a}
+#pho-splash-status{overflow-wrap:anywhere;max-width:95vw}
+@media(prefers-reduced-motion:reduce){#pho-splash-bg,.pho-splash-center{animation:none;opacity:1;transform:none}#pho-splash{transition:none}}
