@@ -1,0 +1,939 @@
+<!doctype html><html lang="vi"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phố Nhỏ · V7.6.2 Prefix Reuse</title>
+<style>body{background:#112328;color:#efffff;font:15px system-ui;margin:16px}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}footer{position:fixed;bottom:4px;left:4px;padding:8px;background:#112328ef;border-radius:8px}button{padding:6px;background:#9ce5ce;border:none;border-radius:4px}section{overflow:auto}</style>
+<body data-lab="751-debug"><div id="status">Đang tải V7.6.2 Prefix Reuse…</div>
+<script src="lab/lab22.js"></script>
+<script src="lab/core.js"></script>
+<script src="lab/renderer.js"></script>
+<script src="lab/v51.js"></script>
+<script src="lab/v52.js"></script>
+<script src="lab/v54.js"></script>
+<script src="lab/v55.js"></script>
+<script src="lab/v56.js"></script>
+<script src="lab/v57.js"></script>
+<script src="lab/v71.js"></script>
+<script src="lab/v72.js"></script>
+<script src="lab/v73.js"></script>
+<script>
+function tileStore53(stats,limit=16*1048576){
+ const groups=new Map(),index=new Map();let id=0,bytes=0;
+ function remove(k){const g=groups.get(k);if(!g)return;groups.delete(k);for(const t of g.ids)if(index.get(t)===g)index.delete(t);bytes-=g.bytes;g.front.width=0;if(g.back!==g.front)g.back.width=0;stats.backEvictions++}
+ function clear(){for(const k of [...groups.keys()])remove(k);stats.backBytes=0;stats.backTiles=0}
+ function peek(key){return index.get(key)||null}
+ function get(key){const g=peek(key);if(g){groups.delete(g.id);groups.set(g.id,g)}return g}
+ function add(ids,front,back,split,a,b){
+  const cost=(front.width*front.height+(back===front?0:back.width*back.height))*4;if(!ids.length||!cost||cost>limit)return false;
+  while(groups.size&&bytes+cost>limit)remove(groups.keys().next().value);
+  const g={id:++id,ids:ids.slice(),front,back,split,a,b,bytes:cost};groups.set(g.id,g);for(const k of ids)index.set(k,g);bytes+=cost;
+  stats.backBytes=bytes;stats.backPeak=Math.max(stats.backPeak,bytes);stats.backTiles=index.size;stats.backStored+=ids.length;return true
+ }
+ return {peek,get,add,clear,get bytes(){return bytes},get tiles(){return index.size}}
+}
+function select53(base,candidates,bounds,cap,px,lookup,fresh,back){
+ let best=base,score=Infinity;
+ for(const d of [...new Set([base,...candidates.filter(x=>x>=base)])].sort((a,b)=>a-b)){
+  const side=(px-4)/d,l=Math.floor(bounds[0]/side),r=Math.floor(bounds[2]/side),t=Math.floor(bounds[1]/side),b=Math.floor(bounds[3]/side);
+  if((r-l+1)*(b-t+1)>cap)continue;
+  let cost=0;for(let y=t;y<=b;y++)for(let x=l;x<=r;x++)if(!fresh(lookup(d,x,y)))cost+=back(d,x,y)?1:4;
+  if(cost<score){best=d;score=cost}
+ }return best
+}
+function patch53(s,q){
+ if(q.searchParams.get('v53')!=='1'||q.searchParams.get('arm')!=='C')return s;
+ function sub(a,b){const i=s.indexOf(a);if(i<0||i!==s.lastIndexOf(a))throw Error('V5.3 hook '+a.slice(0,100));s=s.slice(0,i)+b+s.slice(i+a.length)}
+ sub("stage:'V5.2'","stage:'V5.3'");
+ sub('const graph48Enabled=true,tilePx48=256,tileInner48=tilePx48-4,tileCols48=2048/tilePx48,tileCap48=tileCols48*(3072/tilePx48),tileBytes48=tilePx48*tilePx48*4;',`const graph48Enabled=true,tilePx48=256,tileInner48=tilePx48-4,terrainW53=2048,terrainH53=3584,tileCols48=terrainW53/tilePx48,tileCap48=tileCols48*(terrainH53/tilePx48),tileBytes48=tilePx48*tilePx48*4;
+ ${tileStore53.toString()}
+ ${select53.toString()}
+ const stats53={backBytes:0,backPeak:0,backTiles:0,backStored:0,backEvictions:0,backHits:0,backMisses:0,rasterTiles:0,captures:0,copyMs:0,sourceGroups:0,clears:0,capacity:tileCap48,gpuBytes:terrainW53*terrainH53*8};
+ const back53=tileStore53(stats53);`);
+ sub('g.texStorage2D(g.TEXTURE_2D,1,g.RGBA8,2048,3072);texture(8,g.TEXTURE_2D);g.texStorage2D(g.TEXTURE_2D,1,g.RGBA8,2048,3072);','g.texStorage2D(g.TEXTURE_2D,1,g.RGBA8,terrainW53,terrainH53);texture(8,g.TEXTURE_2D);g.texStorage2D(g.TEXTURE_2D,1,g.RGBA8,terrainW53,terrainH53);');
+ sub('terrain:2048*3072*4*2,','terrain:terrainW53*terrainH53*8,');
+ sub('tileBudgetBytes:2048*3072*8','tileBudgetBytes:terrainW53*terrainH53*8');
+ sub('driverSyncMs:null,deep52:','driverSyncMs:null,deep53:{...stats53},deep52:');
+ const a=s.indexOf(' const raster52=[];'),b=s.indexOf(' function ground52(want,side)',a);if(a<0||b<0)throw Error('backing range');
+ s=s.slice(0,a)+` function clear52(){back53.clear();stats52.worldBytes=0;stats53.clears++}\n`+s.slice(b);
+ s=s.replaceAll('(e.v+2)/3072','(e.v+2)/terrainH53').replaceAll('tileInner48/3072','tileInner48/terrainH53');
+ sub("const density=same51?view51.density:selectDensity44(stableDensity,[...options],bounds,(d,x,y)=>tiles.get(d+'/'+tail+'/'+x+'/'+y),fresh);",`const static53=(d,y)=>!night&&!shore201.wet.size&&y*(tileInner48/d)>350&&state.weather==='sunny';
+ const density=same51?view51.density:select53(stableDensity,[...options],bounds,tileCap48,tilePx48,(d,x,y)=>tiles.get(d+'/'+tail+'/'+x+'/'+y),fresh,(d,x,y)=>static53(d,y)&&back53.peek(d+'/'+tail+'/'+x+'/'+y));`);
+ const i=s.indexOf('    if(missing.length){',s.indexOf('function inner22_resident(')),j=s.indexOf('    }else h.hits++;',i);
+ if(i<0||j<0)throw Error('resident range');
+ const old=s.slice(i,j),before=old.slice(old.indexOf('      if(h.cv.width!==w)'),old.indexOf('      const bytes52='));
+ const slot=old.slice(old.indexOf('       for(const e of missing){'),old.indexOf('        e.parts51=null;'));
+ if(!before.includes('roadSplit33.begin(h.g)')||!slot.includes('tile pin invariant'))throw Error('capture/slot body');
+ s=s.slice(0,i)+`    if(missing.length){
+      const sources=new Map(),need=[],bySource=new Map();
+      const attach=(e,src)=>{sources.set(e,src);let list=bySource.get(src);if(!list)bySource.set(src,list=[]);list.push(e)};
+      for(const e of missing){
+       const src=static53(density,e.y)&&!e.dirty?back53.get(e.id):null;
+       if(src){attach(e,src);stats53.backHits++;stats52.worldHits++;count47("backHit53");count47("worldHit52")}
+       else{need.push(e);stats53.backMisses++;count47("backMiss53")}
+      }
+      count47("uploadPixels48",missing.length*tilePx48*tilePx48);
+      let captured=null;
+      if(need.length){
+       const a=Math.min(...need.map(e=>e.x)),b=Math.min(...need.map(e=>e.y));
+       const w=(1+Math.max(...need.map(e=>e.x))-a)*tileInner48+4,height=(1+Math.max(...need.map(e=>e.y))-b)*tileInner48+4;
+       let split33=null;
+       stats53.captures++;stats53.rasterTiles+=need.length;count47("capturePixels48",w*height);count47("terrainCaptures48");count47("rasterTiles53",need.length);
+${before}
+       captured={a,b,front:split33?split33.prefix:h.cv,back:h.cv,split:split33,w,height};
+       for(const e of need)attach(e,captured)
+      }
+      const start=performance.now();g.activeTexture(g.TEXTURE7);
+      try{
+${slot}
+        const src=sources.get(e);e.parts51=null;e.mesh=src.split?.mesh||null;e.clip=src.split?.clip||null;e.dirty=false;e.t=t;
+       }
+       for(const [src,list] of bySource){
+        stats53.sourceGroups++;list.sort((x,y)=>x.index-y.index);
+        const srcX=e=>(e.x-src.a)*tileInner48,srcY=e=>(e.y-src.b)*tileInner48;
+        function send53(image,u,v,lo,hi){
+         const size=hi-lo,pack=size>=3;
+         if(pack){
+          if(!strip52){const c=document.createElement('canvas');c.width=2048;c.height=tilePx48;strip52=c.getContext('2d')}
+          strip52.clearRect(0,0,size*tilePx48,tilePx48);
+          for(let k=lo;k<hi;k++){const e=list[k];strip52.drawImage(image,srcX(e),srcY(e),tilePx48,tilePx48,(k-lo)*tilePx48,0,tilePx48,tilePx48)}
+          g.pixelStorei(g.UNPACK_SKIP_PIXELS,0);g.pixelStorei(g.UNPACK_SKIP_ROWS,0);
+          g.texSubImage2D(g.TEXTURE_2D,0,u,v,size*tilePx48,tilePx48,g.RGBA,g.UNSIGNED_BYTE,strip52.canvas);
+          stats52.uploadCallsSaved+=size-1
+         }else for(let k=lo;k<hi;k++){
+          const e=list[k];g.pixelStorei(g.UNPACK_SKIP_PIXELS,srcX(e));g.pixelStorei(g.UNPACK_SKIP_ROWS,srcY(e));
+          g.texSubImage2D(g.TEXTURE_2D,0,e.u,e.v,tilePx48,tilePx48,g.RGBA,g.UNSIGNED_BYTE,image)
+         }
+         stats.groundUploads+=pack?1:size;stats.uploads+=pack?1:size;
+         stats.groundBytes+=size*tileBytes48;stats.uploadBytes+=size*tileBytes48
+        }
+        for(let lo=0;lo<list.length;){
+         const e=list[lo];let hi=lo+1;
+         while(hi<list.length&&list[hi].v===e.v&&list[hi].index===e.index+hi-lo)hi++;
+         g.activeTexture(g.TEXTURE7);send53(src.front,e.u,e.v,lo,hi);
+         if(src.split){g.activeTexture(g.TEXTURE8);send53(src.back,e.u,e.v,lo,hi);
+          native33.stats.suffixUploads+=hi-lo>=3?1:hi-lo;native33.stats.suffixBytes+=(hi-lo)*tileBytes48}
+         lo=hi
+        }
+       }
+      }finally{g.pixelStorei(g.UNPACK_SKIP_PIXELS,0);g.pixelStorei(g.UNPACK_SKIP_ROWS,0)}
+      stats.groundUploadMs+=performance.now()-start;
+      if(captured){
+       const ids=need.filter(e=>static53(density,e.y)).map(e=>e.id),cost=captured.w*captured.height*(captured.split?8:4);
+       if(ids.length&&cost<=16*1048576){
+        const time=performance.now();
+        const copy=image=>{const cv=document.createElement('canvas');cv.width=captured.w;cv.height=captured.height;cv.getContext('2d').drawImage(image,0,0);return cv};
+        const front=copy(captured.front),back=captured.split?copy(captured.back):front;
+        const saved=captured.split?{...captured.split,prefix:front}:null;
+        if(!back53.add(ids,front,back,saved,captured.a,captured.b)){front.width=0;if(back!==front)back.width=0}
+        stats53.copyMs+=performance.now()-time;stats52.worldBytes=back53.bytes;count47("backStored53",ids.length)
+       }
+      }
+`+s.slice(j);
+ return s
+}
+function suite53(base){
+ let s=suite52(base);
+ function swap(a,b){if(!s.includes(a))throw Error('suite53 '+a);s=s.split(a).join(b)}
+ swap("['Canvas','V5.2','V5.1']:['Canvas','V5.1','V5.2']","['V5.3','V5.2']:['V5.2','V5.3']");
+ swap('pho-webgl-v52-three-v1-','pho-webgl-v53-two-p1-');
+ swap("v52:order[i]==='V5.2'?'1':'0'","v52:'1',v53:order[i]==='V5.3'?'1':'0'");
+ swap('v52:1,gpu:', 'v52:1,v53:1,gpu:');
+ swap("arm:i?'C':'A'","arm:'C'");swap("i?'1':'0'","'1'");
+ swap("version:'5.2',order","version:'5.3',order");swap('V5.2-deep-suite.json','V5.3-deep-suite.json');
+ swap("Canvas · V5.1 · V5.2","V5.2 · V5.3");swap("Preflight V5.2","Preflight V5.3");
+ swap("order[i]==='V5.2'","order[i]==='V5.3'");
+ swap("if(i&&(d.deep48?.tilePx!==256||d.deep48?.tileCapacity!==96))","if(d.deep48?.tilePx!==256||d.deep48?.tileCapacity!==(order[i]==='V5.3'?112:96))");
+ swap("if(i&&(!d.","if((!d.");
+ swap("if(i&&!d.vector36?.measuredRects)","if(!d.vector36?.measuredRects)");
+ swap("d.matchesCanvas=!i||match22(results[0],d);","d.matchesCanvas=!i||match22(results[0],d);d.referenceRenderer='V5.2/V5.3 paired';");
+ swap("d.summary.core=stats22",`if(!d.deep52?.terrainVboHits||!d.deep52.pathHits||!d.deep52.contact||d.runtimeErrors?.length)d.assessment={status:'invalid',reason:'Thiếu dữ liệu V5.2 hoặc lỗi'};
+ if(order[i]==='V5.3'&&(!d.deep53||d.deep53.capacity!==112||d.deep53.backPeak>16*1048576))d.assessment={status:'invalid',reason:'World tile cache budget'};
+ d.summary.core=stats22`);
+ swap("d.visual=[];","d.visual=[];d.visualReference=order[0];");
+ swap("document.querySelector('section b').textContent=",`for(const d of results)if(d.deep53){const p=document.createElement('p'),a=d.deep53;p.textContent='V5.3: '+a.backHits+' backing hits / '+a.backMisses+' raster misses · '+a.rasterTiles+' tile raster · '+(a.backPeak/1048576).toFixed(2)+' MiB backing · '+a.capacity+' GPU slots';document.body.append(p)}
+ document.querySelector('section b').textContent=`);
+ return s
+}
+function fixture53(s,q){
+ if(q.searchParams.get('arm')!=='C')return s;
+ function sub(a,b){let i=s.indexOf(a);if(i<0||i!==s.lastIndexOf(a))throw Error('fixture53 hook '+a.slice(0,70));s=s.slice(0,i)+b+s.slice(i+a.length)}
+ // Both arms are fixed-fixture only, never warm an empty city even if
+ // the user taps "measure current map" while the auto-start delay runs.
+ sub("function lab18Start(auto,mode){if(lab18.running||labFill18.active||settingsOpen60()||document.hidden)return;",`function lab18Start(auto,mode){if(lab18.running||labFill18.active||settingsOpen60()||document.hidden)return;
+ if(!cityReady505)return;
+ if(!labFill18.done){labFillStart18();return}
+ const actual53=labFillStats18();
+ if(actual53.buildingOrigins!==934||actual53.roadTiles!==860||labFill18.info?.reason!=='complete'){
+  window.nativePreflight34={status:'fail',reason:'Fixture chưa đủ 934 nhà / 860 ô đường',fixture:actual53,fill:labFill18.info||null,runtimeErrors:window.labErrors.slice()};return
+ }
+ auto=true;mode='A';`);
+ sub("const stress=new URLSearchParams(location.search).get('stress');if(stress==='1'||stress==='full')labFillStart18();else lab18Start(true,'A');","if(!labFill18.done)labFillStart18();else lab18Start(true,'A');");
+ sub("const starts=[button('ĐO MAP HIỆN TẠI',()=>lab18Start(true,'A')),button('Đo thủ công · 30s',()=>lab18Start(false,'B'))];","const starts=[];");
+ sub("const fill=button(lab202Stress()==='full'?'ĐO FULL MAP':'SPAM NHÀ + ĐƯỜNG 48×48',labFillStart18);","const fill=button('Tạo fixture chuẩn 934 nhà',()=>{if(cityReady505)labFillStart18()});");
+ // Include the fill record in failed and successful diagnostics.
+ sub("status:valid34?'pass':'fail',fixture:fixture34,scene:lab18.scene","status:valid34?'pass':'fail',fixture:fixture34,fill:labFill18.info||null,scene:lab18.scene");
+ return s
+}
+
+function suite58(s){
+ const swaps=[
+ ["const variants=['V5.3','Local','Zoom','FG','V5.7'];","const variants=['Local','Zoom','V5.8'];"],
+ ["variant57:\"V5.7\"","variant57:\"V5.8\""],
+ ["const baseline=results.find(r=>r.stage==='V5.3');","const baseline=results.find(r=>r.stage==='Local');"],
+ ["d.referenceRenderer='V5.3'","d.referenceRenderer='Local'"],
+ ["if(order[i]==='V5.3'&&(!d.deep53","if(!d.deep53"],
+ ["d.deep53.backPeak>16*1048576))","d.deep53.backPeak>16*1048576)"],
+ ["d.summary.core=stats22","if(order[i]==='V5.8'&&(!d.deep58||!d.deep58.bandFrames||d.deep58.undersampled))d.assessment={status:'invalid',reason:'V5.8 density gate'};\n d.summary.core=stats22"]
+ ];
+ for(const [a,b] of swaps){if(!s.includes(a))throw Error('suite58 hook '+a);s=s.replace(a,()=>b)}
+ return s.replaceAll('V5.7','V5.8').replaceAll('v57-r1','v58-r1').replace("version:'5.7'","version:'5.8'").replace("d.v53Comparison=","d.localComparison=");
+}
+
+function suite59(s){
+ function sub(a,b){if(!s.includes(a)||s.indexOf(a)!==s.lastIndexOf(a))throw Error('suite59 hook '+a);s=s.replace(a,()=>b)}
+ sub("const variants=['Local','Zoom','V5.8'];","const variants=['Local','NoBack','V5.9'];");
+ sub('variant57:"V5.8"','variant57:"V5.9"');
+ const start=s.indexOf("if(order[i]==='V5.8'&&(!d.deep58"),end=s.indexOf('d.summary.core=stats22',start);
+ if(start<0||end<start)throw Error('suite59 gate');
+ s=s.slice(0,start)+`if(!d.deep59||d.deep59.variant!==order[i]||d.deep59.rasterPeak>d.deep59.rasterLimit||d.deep59.rasterLimit+d.deep59.backLimit!==64*1048576||d.deep59.peakCombined>64*1048576||((order[i]!=='Local')&&(d.deep53.backPeak||d.deep53.backStored||d.deep53.backHits))||!d.deep59.rasterGets||!d.deep59.rasterPeak||d.deep59.rasterLimit!==(order[i]==='V5.9'?64:48)*1048576||d.deep59.backLimit!==(order[i]==='Local'?16:0)*1048576&&order[i]!=='NoBack')d.assessment={status:'invalid',reason:'V5.9 cache accounting'};\n `+s.slice(end);
+ // NoBack deliberately leaves the reclaimed 16 MiB unused, not allocated.
+ s=s.replace("d.deep59.rasterLimit+d.deep59.backLimit!==64*1048576","d.deep59.rasterLimit+d.deep59.backLimit>(64*1048576)");
+ s=s.replace("d.deep59.backLimit!==(order[i]==='Local'?16:0)*1048576&&order[i]!=='NoBack'","d.deep59.backLimit!==(order[i]==='Local'?16:0)*1048576");
+ // Baseline comparisons and screenshot checks still run on the original fixture.
+ return s.replaceAll('V5.8','V5.9').replaceAll('v58-r1','v59-r1').replace("version:'5.8'","version:'5.9'").replace("document.querySelector('section b').textContent=",`for(const d of results){if(!d.deep59)continue;const p=document.createElement('p'),a=d.deep59;p.textContent=d.stage+' · raster peak '+(a.rasterPeak/1048576).toFixed(2)+' / '+(a.rasterLimit/1048576)+' MiB · backing '+(d.deep53.backPeak/1048576).toFixed(2)+' MiB · zoom bedding misses '+d.deep56.islands.filter(x=>x.phase==='zoom').reduce((n,x)=>n+x.misses,0)+' · cache combined peak '+(a.peakCombined/1048576).toFixed(2)+' MiB';document.body.append(p)}\n document.querySelector('section b').textContent=`);
+}
+function patch59(s,q){
+ const p=q.searchParams;if(p.get('arm')!=='C')return s;
+ const variant=p.get('variant57')||'Local';
+ if(!['Local','NoBack','V5.9'].includes(variant))throw Error('variant59');
+ const noBack=variant!=='Local',limit=variant==='V5.9'?64:48;
+ // Use the original Local pipeline for every arm. Only cache budgets differ.
+ p.set('variant57','Local');try{s=patch57(s,q)}finally{p.set('variant57',variant)}
+ function sub(a,b){const i=s.indexOf(a);if(i<0||i!==s.lastIndexOf(a))throw Error('V5.9 hook '+a);s=s.slice(0,i)+b+s.slice(i+a.length)}
+ sub("stage:'Local'","stage:'"+variant+"'");
+ sub('WebGL V5.7 · Local · High','WebGL V5.9 · '+variant+' · High');
+ sub('deep57:{"variant":"Local","zoom":false,"fg":false},','deep57:'+JSON.stringify({variant,zoom:false,fg:false})+',deep59:{...stats59,rasterBytes:hwRaster.bytes},');
+ sub('const back53=tileStore53(stats53);','const back53=tileStore53(stats53);');
+ // stats53 is renderer-local: combined upper bound uses backing cap rather
+ // than accessing its lexical state from the scene raster cache.
+ sub('const hwRaster={entries:new Map(),bytes:0,limit:48*1048576,','const stats59={variant:'+JSON.stringify(variant)+',rasterLimit:'+limit+'*1048576,backLimit:'+(noBack?0:16)+'*1048576,rasterPeak:0,peakCombined:0,rasterGets:0};\n const hwRaster={entries:new Map(),bytes:0,limit:stats59.rasterLimit,');
+ sub('function hwRasterGet(key,v,x,y,w,h,paint){','function hwRasterGet(key,v,x,y,w,h,paint){stats59.rasterGets++;');
+ sub('q.bytes+=bytes;q.buildMs+=performance.now()-start;return e;','q.bytes+=bytes;stats59.rasterPeak=Math.max(stats59.rasterPeak,q.bytes);stats59.peakCombined=stats59.rasterPeak+stats59.backLimit;q.buildMs+=performance.now()-start;return e;');
+ if(noBack){
+  // Prevent both admissions and reads without altering captures, GL slots,
+  // tessellation, invalidation or original upload/measurement bookkeeping.
+  sub("const static53=(d,y)=>!night&&!shore201.wet.size&&y*(tileInner48/d)>350&&state.weather==='sunny';","const static53=()=>false;");
+ }
+ return s;
+}
+
+
+function suite60(s){
+ function sub(a,b){if(!s.includes(a)||s.indexOf(a)!==s.lastIndexOf(a))throw Error('suite60 hook '+a);s=s.replace(a,()=>b)}
+ sub("const variants=['Local','NoBack','V5.9'];","const variants=['NoBack','Direct','V6.0'];");
+ sub('variant57:"V5.9"','variant57:"V6.0"');
+ sub("d.referenceRenderer='Local'","d.referenceRenderer='NoBack'");
+ sub("const baseline=results.find(r=>r.stage==='Local');","const baseline=results.find(r=>r.stage==='NoBack');");
+ const start=s.indexOf('if(!d.deep59||d.deep59.variant'),end=s.indexOf('d.summary.core=stats22',start);
+ if(start<0||end<start)throw Error('suite60 gate');
+ s=s.slice(0,start)+`if(!d.deep60||d.deep60.variant!==order[i]||d.deep53.backPeak||d.deep53.backStored||d.deep59.rasterPeak>48*1048576||d.deep60.peak>16*1048576||d.deep60.errors||(order[i]!=='NoBack'&&!d.deep60.directTiles)||(order[i]==='V6.0'&&(!d.deep60.draws||!d.deep60.hits)))d.assessment={status:'invalid',reason:'V6.0 bedding audit'};\n `+s.slice(end);
+ return s.replaceAll('V5.9','V6.0').replaceAll('v59-r1','v60-r1').replace("version:'5.9'","version:'6.0'").replace("document.querySelector('section b').textContent=",`for(const d of results){const a=d.deep60;if(!a)continue;const p=document.createElement('p');p.textContent=d.stage+' · direct tiles '+a.directTiles+' · sprites '+a.draws+' · hits '+a.hits+' · builds '+a.builds+' · evictions '+a.evictions+' · peak '+(a.peak/1048576).toFixed(2)+' MiB';document.body.append(p)}\n document.querySelector('section b').textContent=`);
+}
+// The original art function draws one object in a transparent local canvas.
+// Keep the original seed, shadow, colors and nine flecks, in original order.
+// World-anchored tiles still own their clip; no change to road/lots ordering.
+// Cache at the SAME raster density and subpixel phase to avoid blurred art.
+function beddingSprite60(g,sub,v){
+ const q=stats60,cache=beddingCache60;
+ const density=v.s;
+ for(const list of [sub.plants,sub.litter])for(const p of list){
+  const size=p.s||.24;
+  const radius=Math.max((p.s?(p.species==='shrub'?21:29)*size:0),size*18+2);
+  const cx=p.x*density+v.px,cy=p.y*density+v.py;
+  const l=Math.floor(cx-radius*density)-3,t=Math.floor(cy-radius*density*.5)-3;
+  const w=Math.ceil(cx+radius*density)-l+3,h=Math.ceil(cy+radius*density*.5)-t+3;
+  // Exact fractional phase and full appearance identity, never approximate seed.
+  const key=JSON.stringify([p.seed,p.species||'',p.s||0,density,cx-l,cy-t,w,h]);
+  let e=cache.get(key);
+  if(e){q.hits++;cache.delete(key);cache.set(key,e)}
+  else{
+   const bytes=w*h*4;
+   if(w<=0||h<=0||bytes>q.limit){q.fallbacks++;natural433.bedding(g,{plants:p.s?[p]:[],litter:p.s?[]:[p]});continue}
+   try{
+    const cv=document.createElement('canvas');cv.width=w;cv.height=h;const ctx=cv.getContext('2d');if(!ctx)throw Error('bedding sprite context');
+    ctx.setTransform(density,0,0,density,cx-l,cy-t);
+    const local={...p,x:0,y:0};natural433.bedding(ctx,{plants:p.s?[local]:[],litter:p.s?[]:[local]});
+    while(cache.size&&q.bytes+bytes>q.limit){const k=cache.keys().next().value,old=cache.get(k);cache.delete(k);q.bytes-=old.bytes;old.cv.width=0;q.evictions++}
+    e={cv,bytes};cache.set(key,e);q.bytes+=bytes;q.peak=Math.max(q.peak,q.bytes);q.builds++;
+   }catch(err){q.errors++;natural433.bedding(g,{plants:p.s?[p]:[],litter:p.s?[]:[p]});continue}
+  }
+  // This painter is used on an exact-density cache-miss tile, so no scaling
+  // of the sprite pixels is necessary. Respect the existing tile clip.
+  const m=g.getTransform();
+  g.save();try{g.setTransform(1,0,0,1,0,0);g.imageSmoothingEnabled=false;g.drawImage(e.cv,l-v.px+m.e,t-v.py+m.f)}finally{g.restore()}
+  q.draws++;
+ }
+}
+function patch60(s,q){
+ const p=q.searchParams;if(p.get('arm')!=='C')return s;
+ const variant=p.get('variant57')||'NoBack';
+ if(!['NoBack','Direct','V6.0'].includes(variant))throw Error('variant60');
+ p.set('variant57','NoBack');try{s=patch59(s,q)}finally{p.set('variant57',variant)}
+ function sub(a,b){const i=s.indexOf(a);if(i<0||i!==s.lastIndexOf(a))throw Error('V6.0 hook '+a);s=s.slice(0,i)+b+s.slice(i+a.length)}
+ sub("stage:'NoBack'","stage:'"+variant+"'");
+ sub('WebGL V5.9 · NoBack · High','WebGL V6.0 · '+variant+' · High');
+ sub('deep57:{"variant":"NoBack","zoom":false,"fg":false},','deep57:'+JSON.stringify({variant,zoom:false,fg:false})+',deep60:{...stats60},');
+ sub('const stats59={variant:"NoBack",','const stats59={variant:'+JSON.stringify(variant)+',');
+ sub('const hwRaster={entries:new Map(),','const stats60={variant:'+JSON.stringify(variant)+',limit:16*1048576,bytes:0,peak:0,hits:0,builds:0,draws:0,evictions:0,directTiles:0,fallbacks:0,errors:0};\nconst beddingCache60=new Map();\n'+beddingSprite60.toString()+'\nconst hwRaster={entries:new Map(),');
+ if(variant==='NoBack')return s;
+ const old='const e=hwRasterGet(key,v,x,y,k,k,t=>natural433.bedding(t,sub));';
+ // NoBack remains the exact control. Direct bypasses tile admissions for
+ // measured zoom misses only; V6.0 draws exact-density cached small sprites
+ // into the original tile on misses, retaining existing clipping/ownership.
+ if(variant==='Direct'){
+  sub(old,"const direct60=lab18.row?.name==='zoom'&&!had231;if(direct60)stats60.directTiles++;const e=direct60?null:hwRasterGet(key,v,x,y,k,k,t=>natural433.bedding(t,sub));");
+ }else{
+  sub(old,"const sprite60=lab18.row?.name==='zoom'&&!had231&&v.projection&&v.px===0&&v.py===0;if(sprite60)stats60.directTiles++;const e=hwRasterGet(key,v,x,y,k,k,t=>sprite60?beddingSprite60(t,sub,v):natural433.bedding(t,sub));");
+ }
+ return s;
+}
+
+
+function suite61(s){
+ function sub(a,b){if(!s.includes(a)||s.indexOf(a)!==s.lastIndexOf(a))throw Error('suite61 hook '+a);s=s.replace(a,()=>b)}
+ sub("const variants=['NoBack','Direct','V6.0'];","const variants=['Direct','Reuse','V6.1'];");
+ sub('variant57:"V6.0"','variant57:"V6.1"');
+ sub("d.referenceRenderer='NoBack'","d.referenceRenderer='Direct'");
+ sub("const baseline=results.find(r=>r.stage==='NoBack');","const baseline=results.find(r=>r.stage==='Direct');");
+ const start=s.indexOf('if(!d.deep60||d.deep60.variant'),end=s.indexOf('d.summary.core=stats22',start);
+ if(start<0||end<start)throw Error('suite61 gate');
+ s=s.slice(0,start)+`if(!d.deep61||d.deep61.variant!==order[i]||!d.deep60?.directTiles||d.deep60.draws||d.deep53.backPeak||d.deep53.backStored||d.deep59.rasterPeak>48*1048576||d.deep61.undersampled||(order[i]!=='Direct'&&!d.deep61.decisions))d.assessment={status:'invalid',reason:'V6.1 density and Direct audit'};\n `+s.slice(end);
+ return s.replaceAll('V6.0','V6.1').replaceAll('v60-r1','v61-r1').replace("version:'6.0'","version:'6.1'").replace("document.querySelector('section b').textContent=",`for(const d of results){const a=d.deep61;if(!a)continue;const p=document.createElement('p');p.textContent=d.stage+' · density decisions '+a.decisions+' · resident higher-density reuse '+a.reused+' · avoided planned misses '+a.saved+' · max density ratio '+a.maxRatio.toFixed(3)+' · dry key reuse '+a.flatFrames;document.body.append(p)}\n document.querySelector('section b').textContent=`);
+}
+// Preserve the original minimum density and LOD thresholds. Never create
+// a higher-density raster tier speculatively. A resident higher tier must
+// have useful fresh coverage and strictly fewer misses than the base.
+function select61(base,options,bounds,cap,px,lookup,fresh,stats){
+ const cost=d=>{const r=tileRange48(bounds,d,px);if(r.count>cap)return null;let misses=0;for(let y=r.t;y<=r.b;y++)for(let x=r.l;x<=r.r;x++)if(!fresh(lookup(d,x,y)))misses++;return {d,count:r.count,misses}};
+ const orig=cost(base);if(!orig)return base;
+ let best=orig;
+ for(const d of options){
+  if(!Number.isFinite(d)||d<=base||d>base*1.20+1e-9)continue;
+  const a=cost(d);if(!a||a.misses===a.count)continue;
+  if(a.misses<best.misses&&(orig.misses-a.misses>=2||a.misses===0))best=a;
+ }
+ stats.decisions++;stats.saved+=orig.misses-best.misses;
+ if(best.d>base)stats.reused++;
+ if(best.d<base)stats.undersampled++;
+ stats.maxRatio=Math.max(stats.maxRatio,best.d/base);
+ return best.d;
+}
+function patch61(s,q){
+ const p=q.searchParams;if(p.get('arm')!=='C')return s;
+ const variant=p.get('variant57')||'Direct';
+ if(!['Direct','Reuse','V6.1'].includes(variant))throw Error('variant61');
+ p.set('variant57','Direct');try{s=patch60(s,q)}finally{p.set('variant57',variant)}
+ function sub(a,b){const i=s.indexOf(a);if(i<0||i!==s.lastIndexOf(a))throw Error('V6.1 hook '+a);s=s.slice(0,i)+b+s.slice(i+a.length)}
+ sub("stage:'Direct'","stage:'"+variant+"'");
+ sub('WebGL V6.0 · Direct · High','WebGL V6.1 · '+variant+' · High');
+ sub('deep57:{"variant":"Direct","zoom":false,"fg":false},','deep57:'+JSON.stringify({variant,zoom:false,fg:false})+',deep61:{...stats61},');
+ sub('const stats60={variant:"Direct",','const stats60={variant:'+JSON.stringify(variant)+',');
+ sub('const stats59={variant:"Direct",','const stats59={variant:'+JSON.stringify(variant)+',');
+ sub('const back53=tileStore53(stats53);','const back53=tileStore53(stats53);\n'+select61.toString()+'\nconst stats61={variant:'+JSON.stringify(variant)+',decisions:0,reused:0,saved:0,undersampled:0,maxRatio:1,flatFrames:0};');
+ if(variant==='Direct')return s;
+ if(variant==='V6.1'){
+  // Reuse the previously tested Astra V5.7 dry-map key rule. Do not
+  // collapse meadow, curb, mountain, wet terrain, or lighting thresholds.
+  sub('const tail=[night,z>.4,z>=.58,z>.70',`const flat61=!mountainMap379&&!shore201.banks.size&&!shore201.wet.size;
+    if(flat61)stats61.flatFrames++;
+    const tail=[night,z>.4,!flat61&&z>=.58,z>.70`);
+ }
+ sub("const density=same51?view51.density:select53(stableDensity,[...options],bounds,tileCap48,tilePx48,(d,x,y)=>tiles.get(d+'/'+tail+'/'+x+'/'+y),fresh,(d,x,y)=>static53(d,y)&&back53.peek(d+'/'+tail+'/'+x+'/'+y));",`const dry61=!night&&!mountainMap379&&!shore201.wet.size&&!shore201.banks.size&&state.weather==='sunny'&&bounds[1]>350;
+ const density=same51?view51.density:dry61?select61(baseDensity,options,bounds,tileCap48,tilePx48,(d,x,y)=>tiles.get(d+'/'+tail+'/'+x+'/'+y),fresh,stats61):select53(stableDensity,[...options],bounds,tileCap48,tilePx48,(d,x,y)=>tiles.get(d+'/'+tail+'/'+x+'/'+y),fresh,(d,x,y)=>static53(d,y)&&back53.peek(d+'/'+tail+'/'+x+'/'+y));`);
+ return s;
+}
+
+
+function suite62(s){
+ function sub(a,b){if(!s.includes(a)||s.indexOf(a)!==s.lastIndexOf(a))throw Error('suite62 hook '+a);s=s.replace(a,()=>b)}
+ sub("const variants=['Direct','Reuse','V6.1'];","const variants=['Direct','Atlas47','V6.2'];");
+ sub('variant57:"V6.1"','variant57:"V6.2"');
+ const start=s.indexOf('if(!d.deep61||d.deep61.variant'),end=s.indexOf('d.summary.core=stats22',start);
+ if(start<0||end<start)throw Error('suite62 gate');
+ s=s.slice(0,start)+`if(!d.deep62||d.deep62.variant!==order[i]||!d.deep60?.directTiles||d.deep60.draws||d.deep53.backPeak||d.deep59.rasterPeak>48*1048576||!d.deep62.allocations||d.deep62.unsafeReuse||(order[i]!=='Direct'&&!d.deep62.plans))d.assessment={status:'invalid',reason:'V6.2 atlas audit'};\n `+s.slice(end);
+ return s.replaceAll('V6.1','V6.2').replaceAll('v61-r1','v62-r1').replace("version:'6.1'","version:'6.2'").replace("document.querySelector('section b').textContent=",`for(const d of results){const a=d.deep62;if(!a)continue;const p=document.createElement('p');p.textContent=d.stage+' · allocations '+a.allocations+' · page resets '+a.resets+' · lost slots '+a.lost+' · visible lost '+a.pins+' · rectangle recycle '+a.rects;document.body.append(p)}\n document.querySelector('section b').textContent=`);
+}
+// Keep the original shelf layout, padding, revision checks and flush order.
+// Select free shelf space by wasted area before considering any eviction.
+// Do not move live entries or repack a page. Prefer cold compatible slots,
+// then the page with the lowest live replacement cost.
+function atlasPlan62(pages,w,h,K,frame,protectedEntry){
+ let best=null,score=Infinity;
+ for(const p of pages){
+  for(const row of p.rows){
+   if(row.x+w>K||row.h<h)continue;
+   const waste=(row.h-h)*w;
+   if(waste<score){score=waste;best={p,row}}
+  }
+  if(p.y+h<=K){
+   // A new shelf consumes vertical capacity; bias toward existing shelves
+   // except when the existing shelf would waste substantial area.
+   const waste=w*h*.20+Math.min(K-w,w)*h*.12;
+   if(waste<score){score=waste;best={p,newRow:true}}
+  }
+ }
+ if(best)return best;
+ let victim=null;score=Infinity;
+ for(const p of pages)for(const e of p.entries){
+  if(e.rev!==p.rev||e.age===frame||protectedEntry(e)||e.capW<w||e.capH<h)continue;
+  const area=e.capW*e.capH;
+  const cost=area-w*h+(e.age===frame-1?K*K:0)+area/(1+Math.max(0,frame-e.age));
+  if(cost<score){score=cost;victim=e}
+ }
+ if(victim)return {p:victim.p,reuse:victim};
+ let chosen=null;score=Infinity;
+ for(const p of pages){
+  let cost=0;
+  for(const e of p.entries)if(e.rev===p.rev){
+   const area=e.capW*e.capH;
+   cost+=area*(e.age===frame?64:protectedEntry(e)?32:e.age===frame-1?8:1)+256;
+  }
+  if(cost<score){score=cost;chosen=p}
+ }
+ return {p:chosen,reset:true};
+}
+function patch62(s,q){
+ const p=q.searchParams;if(p.get('arm')!=='C')return s;
+ const variant=p.get('variant57')||'Direct';
+ if(!['Direct','Atlas47','V6.2'].includes(variant))throw Error('variant62');
+ p.set('variant57','Direct');try{s=patch61(s,q)}finally{p.set('variant57',variant)}
+ function sub(a,b){const i=s.indexOf(a);if(i<0||i!==s.lastIndexOf(a))throw Error('V6.2 hook '+a);s=s.slice(0,i)+b+s.slice(i+a.length)}
+ sub("stage:'Direct'","stage:'"+variant+"'");
+ sub('WebGL V6.1 · Direct · High','WebGL V6.2 · '+variant+' · High');
+ sub('deep57:{"variant":"Direct","zoom":false,"fg":false},','deep57:'+JSON.stringify({variant,zoom:false,fg:false})+',deep62:{...stats62},');
+ sub('const atlas47Enabled=false,','const stats62={variant:'+JSON.stringify(variant)+',allocations:0,plans:0,resets:0,lost:0,pins:0,rects:0,unsafeReuse:0};\n'+atlasPlan62.toString()+'\nconst atlas47Enabled='+(variant!=='Direct')+',');
+ sub('function inner22_room(w,h){','function inner22_room(w,h){stats62.allocations++;');
+ sub('const a=atlasPlan47(pages,w,h,K,frame,visible47),p=a.p;', 'stats62.plans++;const a='+(variant==='V6.2'?'atlasPlan62':'atlasPlan47')+'(pages,w,h,K,frame,visible47),p=a.p;\n if(a.reuse&&(a.reuse.age===frame||a.reuse.rev!==p.rev||visible47(a.reuse))){stats62.unsafeReuse++;throw Error("atlas unsafe reuse")}');
+ sub('count47("pageReset");count47("lostSlots",slotsLost);count47("pinBreak",pins);','stats62.resets++;stats62.lost+=slotsLost;stats62.pins+=pins;count47("pageReset");count47("lostSlots",slotsLost);count47("pinBreak",pins);');
+ sub('function count47(k,n=1){','function count47(k,n=1){if(k==="rectEvict")stats62.rects+=n;');
+ return s;
+}
+
+
+function suite70(s){
+ function sub(a,b){if(!s.includes(a)||s.indexOf(a)!==s.lastIndexOf(a))throw Error('suite70 hook '+a);s=s.replace(a,()=>b)}
+ sub("const variants=['Direct','Atlas47','V6.2'];","const variants=['Direct','V7.0'];");
+ sub('variant57:"V6.2"','variant57:"V7.0"');
+ const start=s.indexOf('if(!d.deep62||d.deep62.variant'),end=s.indexOf('d.summary.core=stats22',start);
+ if(start<0||end<start)throw Error('suite70 gate');
+ s=s.slice(0,start)+`if(!d.deep70||d.deep70.variant!==order[i]||!d.deep60?.directTiles||d.deep60.draws||d.deep53.backPeak||d.deep70.errors||(order[i]==='V7.0'&&(!d.deep70.nativeCaptures||!d.deep70.nativeDrawTiles||!d.deep70.materialUploads)))d.assessment={status:'invalid',reason:'V7.0 native meadow audit'};\n `+s.slice(end);
+ return s.replaceAll('V6.2','V7.0').replaceAll('v62-r1','v70-r1').replace("version:'6.2'","version:'7.0'").replace("document.querySelector('section b').textContent=",`for(const d of results){const a=d.deep70;if(!a)continue;const p=document.createElement('p');p.textContent=d.stage+' · native captures '+a.nativeCaptures+' · GPU meadow tile draws '+a.nativeDrawTiles+' · material uploads '+a.materialUploads+' · material MiB '+(a.materialBytes/1048576).toFixed(2)+' · guarded captures '+a.guarded;document.body.append(p)}\n document.querySelector('section b').textContent=`);
+}
+function inside70(l,t,r,b,min,max,hw,hh){
+ if(!(hw>0&&hh>0&&max>=min))return false;
+ const cy=(min+max)*hh,span=max-min+1;
+ // Entire captured rectangle including gutters must lie within the
+ // unlocked diamond. A two-world-unit guard avoids antialias edge changes.
+ return Math.max(Math.abs(l),Math.abs(r))/hw+Math.max(Math.abs(t-cy),Math.abs(b-cy))/hh < span-2/Math.min(hw,hh);
+}
+function patch70(s,q){
+ const p=q.searchParams;if(p.get('arm')!=='C')return s;
+ const variant=p.get('variant57')||'Direct';
+ if(!['Direct','V7.0'].includes(variant))throw Error('variant70');
+ p.set('variant57','Direct');try{s=patch62(s,q)}finally{p.set('variant57',variant)}
+ function sub(a,b){const i=s.indexOf(a);if(i<0||i!==s.lastIndexOf(a))throw Error('V7.0 hook '+a);s=s.slice(0,i)+b+s.slice(i+a.length)}
+ sub("stage:'Direct'","stage:'"+variant+"'");
+ sub('WebGL V6.2 · Direct · High','WebGL V7.0 · '+variant+' · High');
+ sub('deep57:{"variant":"Direct","zoom":false,"fg":false},','deep57:'+JSON.stringify({variant,zoom:false,fg:false})+',deep70:{...stats70},');
+ sub('const stats62={variant:"Direct",','const stats70={variant:'+JSON.stringify(variant)+',nativeCaptures:0,nativeDrawTiles:0,materialUploads:0,materialBytes:0,guarded:0,errors:0};\nconst stats62={variant:"Direct",');
+ if(variant==='Direct')return s;
+ sub('const stats70={variant:',inside70.toString()+'\nlet capture70=false;\nconst stats70={variant:');
+ // Original grass texture, not a procedural approximation. Only the
+ // far meadow is enabled in this pilot (1.5 MiB + original paper).
+ sub('out vec2 coord;flat out vec4 limits;', 'out vec2 coord;out vec2 world70;flat out vec4 limits;');
+ sub('vec2 pos=rect.xy+unit*rect.zw;', 'vec2 pos=rect.xy+unit*rect.zw;world70=pos;');
+ sub('uniform highp sampler2D terrain,terrainOver;', 'uniform highp sampler2D terrain,terrainOver,meadow70,paper70;\n uniform vec2 paperSize70;');
+ sub('in vec2 coord;flat in vec4 limits;', 'in vec2 coord;in vec2 world70;flat in vec4 limits;');
+ sub('if(layer.x< -1.5)c=texture(terrainOver,coord);else if(layer.x<0.)c=texture(terrain,coord);',`if(layer.x< -2.5){
+   vec4 base=texture(meadow70,world70/vec2(768.,512.));
+   vec4 paper=texture(paper70,world70/paperSize70);
+   base=paper+base*(1.-paper.a);
+   c=texture(terrain,coord);c+=base*(1.-c.a);
+ }else if(layer.x< -1.5)c=texture(terrainOver,coord);else if(layer.x<0.)c=texture(terrain,coord);`);
+ sub('last52=null;clear52();','last52=null;clear52();materialsReady70=false;');
+ sub('atlas=[];\n    for(let i=0;i<=N;i++){',`for(const [unit,name] of [[9,'meadow70'],[10,'paper70']]){
+  texture(unit,g.TEXTURE_2D);
+  g.uniform1i(g.getUniformLocation(p,name),unit);
+  for(const k of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,k,g.REPEAT);
+ }
+ g.uniform2f(g.getUniformLocation(p,'paperSize70'),paperCanvas.width,paperCanvas.height);
+ atlas=[];
+    for(let i=0;i<=N;i++){`);
+ sub('function ground52(want,side){',`let materialsReady70=false;
+ function material70(){
+  if(materialsReady70)return true;
+  const bytes=4*(768*512+paperCanvas.width*paperCanvas.height);
+  if(stats.estimatedBytes>192*1048576)return false;
+  const m=surface(768,512);m.fillStyle=natural433.grassFill(m,false);m.fillRect(0,0,768,512);
+  try{
+   for(const [unit,img] of [[9,m.canvas],[10,paperCanvas]]){
+    g.activeTexture(g.TEXTURE0+unit);
+    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,img);
+    const n=img.width*img.height*4;
+    stats70.materialUploads++;stats70.materialBytes+=n;stats.uploadBytes+=n;stats.uploads++;
+    bytes55('material70',img.width,img.height);
+   }
+   if(g.getError()!==g.NO_ERROR)throw Error('native meadow material');
+   materialsReady70=true;return true;
+  }catch(e){stats70.errors++;throw e}finally{m.canvas.width=0}
+ }
+ function ground52(want,side){stats70.nativeDrawTiles+=want.reduce((n,e)=>n+Number(!!e.native70),0);`);
+ // Account for material allocation in every frame and keep 192 MiB cap.
+ sub('terrain:terrainW53*terrainH53*8,meshVBOBudget:', 'terrain:terrainW53*terrainH53*8+4*(768*512+paperCanvas.width*paperCanvas.height),meshVBOBudget:');
+ sub('prefix52[j++]=-1;','prefix52[j++]=e.native70?-3:-1;');
+ sub('const before=[vw,vh,cam.x,cam.y,z,ctx,terrain53.detailZoom],mark=mark56();',`const before=[vw,vh,cam.x,cam.y,z,ctx,terrain53.detailZoom],mark=mark56();
+      const active70=getActiveBounds();
+      const native70=!night&&z<=.70&&state.colorMode&&!tyMode110&&!state.undergroundView&&!mountainMap379&&state.weather==='sunny'&&state.overlay==='none'&&state.tool==='select'&&!state.pendingTile&&!state.pendingRoads?.length&&!shore201.wet.size&&!shore201.banks.size&&inside70(a*side-2/density,b*side-2/density,a*side+(w-2)/density,b*side+(height-2)/density,active70.min,active70.max,ISO_HW,ISO_HH)&&material70();
+      if(native70)stats70.nativeCaptures++;else stats70.guarded++;
+      capture70=native70;`);
+ sub('[vw,vh,cam.x,cam.y,cam.zoom,ctx,terrain53.detailZoom]=before;', 'capture70=false;[vw,vh,cam.x,cam.y,cam.zoom,ctx,terrain53.detailZoom]=before;');
+ sub('captured={a,b,front:split33?split33.prefix:h.cv,back:h.cv,split:split33,w,height};','captured={a,b,front:split33?split33.prefix:h.cv,back:h.cv,split:split33,w,height,native70};');
+ sub('e.parts51=null;e.mesh=src.split?.mesh||null;','e.native70=!!src.native70;e.parts51=null;e.mesh=src.split?.mesh||null;');
+ // Invalidate the VBO whenever a tile changes its material ownership.
+ sub('const src=sources.get(e);e.native70=', 'last52=null;const src=sources.get(e);e.native70=');
+ sub('if(!split52)for(const e of want)put(e.px,e.py,side,side,(e.u+2)/2048,(e.v+2)/terrainH53,tileInner48/2048,tileInner48/terrainH53,-1,1,1);','if(!split52)for(const e of want){if(e.native70)stats70.nativeDrawTiles++;put(e.px,e.py,side,side,(e.u+2)/2048,(e.v+2)/terrainH53,tileInner48/2048,tileInner48/terrainH53,e.native70?-3:-1,1,1);}');
+ // Only skip the background and two opaque meadow fills, preserving
+ // declarations needed by clouds, map borders, grid, roads and gardens.
+ sub('if (valleyBgCache && valleyBgCache.canvas) {','if (!capture70 && valleyBgCache && valleyBgCache.canvas) {');
+ sub('ctx.fillStyle = meadow433 || (state.colorMode ? \'#788D61\' : \'#f7f7f2\');\n    ctx.fill();','ctx.fillStyle = meadow433 || (state.colorMode ? \'#788D61\' : \'#f7f7f2\');\n    if(!capture70)ctx.fill();');
+ sub('ctx.fillStyle = meadow433 || (state.colorMode ? \'#909F74\' : \'#fdfdf9\');\n    ctx.fill();\n    if (state.colorMode) {','ctx.fillStyle = meadow433 || (state.colorMode ? \'#909F74\' : \'#fdfdf9\');\n    if(!capture70)ctx.fill();\n    if (state.colorMode&&!capture70) {');
+ return s;
+}
+
+
+// V7.4: keep the V7.3 pipeline, cache keys, full-resolution rendering and
+// visible-tile pinning. Change only work amplification and sprite transfers.
+function partition74(tiles,px){
+ const area=xs=>{
+  let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;
+  for(const e of xs){l=Math.min(l,e.x);r=Math.max(r,e.x);t=Math.min(t,e.y);b=Math.max(b,e.y)}
+  return ((r-l+1)*(px-4)+4)*((b-t+1)*(px-4)+4)
+ };
+ const total=area(tiles);
+ if(tiles.length<2||total<8*px*px)return {groups:[tiles],total,actual:total};
+ let groups=[tiles],actual=total;
+ // Prefer an empty separating stripe, but never exceed two captures.
+ for(const axis of ['x','y']){
+  const keys=[...new Set(tiles.map(e=>e[axis]))].sort((a,b)=>a-b);
+  for(let i=1;i<keys.length;i++){
+   if(keys[i]-keys[i-1]<2)continue;
+   const cut=keys[i],a=tiles.filter(e=>e[axis]<cut),b=tiles.filter(e=>e[axis]>=cut);
+   const cost=area(a)+area(b);
+   if(cost<actual){actual=cost;groups=[a,b]}
+  }
+ }
+ if(actual>total*.65||total-actual<6*px*px)return {groups:[tiles],total,actual:total};
+ return {groups,total,actual};
+}
+// Minimize actual uploaded area (plus a conservative call penalty).
+// Do not reorder or move any sprite slot. Bound additional transfers.
+function pack74(entries,lo,hi){
+ const n=hi-lo,penalty=32768,dp=new Array(n+1).fill(Infinity),next=new Int32Array(n);
+ dp[n]=0;
+ for(let i=n-1;i>=0;i--){
+  let w=0,h=0;
+  for(let j=i;j<n;j++){
+   const e=entries[lo+j];w+=e.w+4;h=Math.max(h,e.h+4);
+   const cost=4*w*h+penalty+dp[j+1];
+   if(cost<dp[i]){dp[i]=cost;next[i]=j+1}
+  }
+ }
+ const runs=[];
+ for(let i=0;i<n;){const j=next[i];if(j<=i)throw Error('pack74 invariant');runs.push([lo+i,lo+j]);i=j}
+ return runs.length<=4?runs:[[lo,hi]];
+}
+function suite74(s){
+ function sub(a,b){const i=s.indexOf(a);if(i<0||i!==s.lastIndexOf(a))throw Error('suite74 '+a);s=s.slice(0,i)+b+s.slice(i+a.length)}
+ sub("const variants=['Direct','V7.3'];","const variants=['V7.3','V7.4'];");
+ sub("const flags=[","const flags=[...['sparse74','pack74','atlas74'].map(k=>[k,+(q.get(k)!=='0')]),");
+ sub("variant57:\"V7.3\"","variant57:\"V7.4\"");
+ s=s.replaceAll("'Direct'","'V7.3'").replaceAll('Direct / V7.3','V7.3 / V7.4')
+ .replace('Direct · V7.3','V7.3 · V7.4').replaceAll("d.stage==='V7.3'","(d.stage==='V7.3'||d.stage==='V7.4')")
+ .replace('v73-r1','v74-r1').replace("version:'7.3'","version:'7.4'")
+ .replace('Pho-Nho-WebGL-V7.3-deep-suite.json','Pho-Nho-WebGL-V7.4-deep-suite.json').replace('Preflight V7.3','Preflight V7.4');
+ sub('d.summary.core=stats22', "if(!d.deep74||d.deep74.variant!==order[i]||d.deep74.errors||(order[i]==='V7.4'&&!d.deep74.capturePlans))d.assessment={status:'invalid',reason:'V7.4 telemetry'};\n d.summary.core=stats22");
+ sub("document.querySelector('section b').textContent=", "for(const d of results){const a=d.deep74;if(!a)continue;const el=document.createElement('p');el.textContent=d.stage+' · sparse splits '+a.splitCaptures+' · raster pixels avoided '+a.avoidedPixels+' · sprite MiB avoided '+(a.spriteSavedBytes/1048576).toFixed(2)+' · atlas reset choices '+a.atlasChoices+' · extra sprite calls '+a.extraSpriteCalls;document.body.append(el)}\n document.querySelector('section b').textContent=");
+ return s
+}
+function patch74(s,q){
+ const p=q.searchParams;
+ if(p.get('arm')!=='C')return s;
+ const variant=p.get('variant57')||'V7.3',candidate=variant==='V7.4';
+ if(candidate)p.set('variant57','V7.3');
+ try{s=patch73(s,q)}finally{p.set('variant57',variant)}
+ function sub(a,b){const i=s.indexOf(a);if(i<0||i!==s.lastIndexOf(a))throw Error('V7.4 hook '+a.slice(0,100));s=s.slice(0,i)+b+s.slice(i+a.length)}
+ if(candidate)s=s.replaceAll('V7.3','V7.4');
+ sub('const stats73={','const stats74={variant:'+JSON.stringify(variant)+',capturePlans:0,splitCaptures:0,avoidedPixels:0,spriteSavedBytes:0,extraSpriteCalls:0,atlasChoices:0,errors:0};const stats73={');
+ sub('deep73:structuredClone(stats73),','deep74:{...stats74},deep73:structuredClone(stats73),');
+ if(!candidate)return s;
+ // All missing tiles still complete before ground drawing. No stale tiles,
+ // no resolution drop, no new GPU allocation, no asynchronous overwrite.
+ sub('    if(missing.length){\n      const sources=', '    if(missing.length){\n      stats74.capturePlans++;\n      const plan74='+ (p.get('sparse74')==='0'?'({groups:[missing],total:0,actual:0})':'('+partition74.toString()+')(missing,tilePx48)') +';\n      if(plan74.groups.length>1){stats74.splitCaptures++;stats74.avoidedPixels+=plan74.total-plan74.actual}\n      for(const group74 of plan74.groups){const missing=group74;\n      const sources=');
+ sub('    }else h.hits++;\n    const split52=', '      }\n    }else h.hits++;\n    const split52=');
+ if(p.get('pack74')!=='0'){
+  const a=s.indexOf('function inner22_uploadSprites(){'),b=s.indexOf('  function upload(',a);
+  if(a<0||b<a)throw Error('sprite range74');
+  const old=s.slice(a,b);
+  if(!old.includes('pad.drawImage(img,x,2)')||!old.includes('bytes55("sprites",w,h)'))throw Error('sprite body74');
+  const body='function inner22_uploadSprites(){\n'+
+  ' if(!queued.length)return;\n const start=performance.now();queued.sort((a,b)=>a.p.i-b.p.i||a.y-b.y||a.x-b.x);\n'+
+  ' for(let i=0;i<queued.length;){\n const first=queued[i],left=first.x-2;let w=first.w+4,h=first.h+4,j=i+1;\n'+
+  ' while(j<queued.length){const e=queued[j];if(e.p!==first.p||e.y!==first.y||e.x-2!==left+w)break;w+=e.w+4;h=Math.max(h,e.h+4);j++}\n'+
+  ' const baseBytes=4*w*h,runs=('+pack74.toString()+')(queued,i,j);let actual=0;\n'+
+  ' for(const [lo,hi] of runs){const a=queued[lo],x0=a.x-2,top=a.y-2;let W=0,H=0;\n'+
+  ' for(let k=lo;k<hi;k++){W+=queued[k].w+4;H=Math.max(H,queued[k].h+4)}\n'+
+  ' const pad=band(W,H);pad.imageSmoothingEnabled=false;pad.clearRect(0,0,W,H);\n'+
+  ' for(let k=lo;k<hi;k++){const e=queued[k];pad.drawImage(e.source,e.x-x0,2);e.source=null}\n'+
+  ' upload(pad.canvas,x0,top,a.p.i,W,H);bytes55("sprites",W,H);stats.staticUploads++;stats.staticBytes+=4*W*H;actual+=4*W*H;\n }\n'+
+  ' stats74.spriteSavedBytes+=baseBytes-actual;stats74.extraSpriteCalls+=runs.length-1;i=j;\n }\n queued.length=0;stats.atlasMs+=performance.now()-start;\n }\n';
+  s=s.slice(0,a)+body+s.slice(b)
+ }
+ if(p.get('atlas74')!=='0'){
+  // Preserve original shelf and rectangle placement. When unavoidable,
+  // recycle the page with the smallest recent/visible replacement cost.
+  sub('p=pages.reduce((a,b)=>a.age<b.age?a:b);','let best74=Infinity;\n      for(const page of pages){let cost=0;for(const e of page.entries){if(e.rev!==page.rev)continue;const area=e.capW*e.capH;cost+=area*(visible47(e)?32:e.age===frame-1?8:1)+128}\n       if(cost<best74){best74=cost;p=page}}\n      stats74.atlasChoices++;');
+ }
+ return s
+}
+
+
+function mobile75(mode,config){
+ const P=window.__PROF75={version:'7.6.2-debug',mode,config,frames:[],longTasks:[],errors:[],gl:null,capabilities:{},hudMs:0};
+ let frame=null,prev=null,lastHeap=null,hud=null,display=null,lastHUD=0,epoch=performance.now(),max={};
+ const cap=1800;let drawLayer='shared',logicalW=0,logicalH=0,outputW=0,outputH=0;
+ const layerNames=['ground','roads','terrain-top','houses','trees','traffic','decor','alerts','lighting','vectors','sprite-other','mixed','shared'];
+ function withLayer(name,fn){const old=drawLayer;drawLayer=name;try{return fn()}finally{drawLayer=old}}
+ function setViewport(w,h,ow,oh,dpr){logicalW=w;logicalH=h;outputW=ow;outputH=oh;P.viewport={logical:[w,h],framebuffer:[ow,oh],logicalDpr:dpr,framebufferDprX:dpr*ow/w,framebufferDprY:dpr*oh/h};if(frame){frame.framebuffer=[ow,oh];frame.logical=[w,h]}}
+ function layerStats(f,name){return f.layers[name]??={draws:0,vertices:0,submitted:0,submittedVertices:0,skipped:0,texBind:0,texSwitch:0,drawMs:0,items:0}}
+ function item(name){if(frame&&frame.phase)layerStats(frame,name).items++}
+ function summary(){const out={};for(const f of P.frames){if(!f.phase)continue;const a=out[f.phase]??={frames:0,gapMax:0,outsideMax:0,callbackMax:0,textureBytes:0,bufferBytes:0,textureCalls:0,bufferCalls:0,draws:0,vertices:0,texBind:0,texSwitch:0,mesh:0,chunk:0,resize:0,worldResize:0,layers:{},slowest:[]};a.frames++;a.gapMax=Math.max(a.gapMax,f.gap||0);a.outsideMax=Math.max(a.outsideMax,f.outside||0);a.callbackMax=Math.max(a.callbackMax,f.cb||0);for(const [k,v] of Object.entries({textureBytes:f.texBytes,bufferBytes:f.bufBytes,textureCalls:f.tex,bufferCalls:f.buf,draws:f.draw,vertices:f.vertices,texBind:f.texBind,texSwitch:f.texSwitch,mesh:f.mesh,chunk:f.chunk,resize:f.resize,worldResize:f.worldResize}))a[k]+=v||0;for(const [name,l] of Object.entries(f.layers||{})){const b=a.layers[name]??={};for(const [k,v] of Object.entries(l))b[k]=(b[k]||0)+v}a.slowest.push({start:f.start,previousPhase:f.previousPhase,gap:f.gap,outside:f.outside,previousCallback:f.previousCallback,cb:f.cb,textureBytes:f.texBytes,bufferBytes:f.bufBytes,draws:f.draw,resize:f.resize,mesh:f.mesh,chunk:f.chunk});a.slowest.sort((x,y)=>(y.gap||0)-(x.gap||0));if(a.slowest.length>5)a.slowest.pop()}return out}
+ const finite=n=>Number.isFinite(n)?n:null;
+ const heap=()=>{try{return finite(performance.memory?.usedJSHeapSize)}catch{return null}};
+ function reset(){P.frames.length=0;P.longTasks.length=0;prev=null;lastHeap=heap();epoch=performance.now();max={};P.hudMs=0;reset762();refresh(true)}
+ function peak(name,v){if(Number.isFinite(v))max[name]=Math.max(max[name]??0,v)}
+ function refresh(force=false){
+  const now=performance.now();if(!display||(!force&&now-lastHUD<250))return;
+  lastHUD=now;const f=P.frames.at(-1),m=performance.now(),num=x=>Number.isFinite(x)?x.toFixed(1):'N/A';
+  const mb=x=>Number.isFinite(x)?(x/1048576).toFixed(2):'N/A';
+  display.textContent='V7.5.1 · '+config.caseName+' '+(config.skip||'')+' · '+mode+' · '+(f?.phase||'warm / chờ đo')+
+   '\nframe '+P.frames.length+' | gap '+num(f?.gap)+' / '+num(max.gap)+' ms'+
+   '\ncallback '+num(f?.cb)+' / '+num(max.cb)+' ms'+
+   '\noutside '+num(f?.outside)+' / '+num(max.outside)+' ms'+
+   '\nlongtask '+P.longTasks.length+' | max '+num(max.long)+' ms'+
+   '\nheap '+mb(f?.heap)+' MB | drop '+mb(max.heapDrop)+' MB'+
+   '\ntexture '+(f?.tex??0)+' | '+mb(f?.texBytes)+' MiB'+
+   '\nbuffer '+(f?.buf??0)+' | draw '+(f?.draw??0)+' | skip '+(f?.skipped??0)+
+   '\nresize '+(f?.resize??0)+' | mesh '+(f?.mesh??0)+' | chunk '+(f?.chunk??0)+
+   '\nmax upload '+(max.uploads??0)+' | max draw '+(max.draw??0)+
+   '\nvertices '+(f?.vertices??0)+' | bind '+(f?.texBind??0)+' | unit '+(f?.texSwitch??0)+
+   '\nFB '+(P.viewport?.framebuffer?.join('×')||'?')+' / '+(P.viewport?.logical?.join('×')||'?')+
+   '\nGPU timer: '+(P.capabilities.timer?'supported':'N/A')+' | GL '+(P.gl?'ready':'chờ');
+  P.hudMs+=performance.now()-m;
+ }
+ function mount(){
+  if(hud||!document.body)return;
+  hud=document.createElement('aside');hud.style.cssText='position:fixed;top:4px;left:4px;z-index:2147483647;background:#111e;color:#baffbd;font:10px/1.25 monospace;padding:5px;border-radius:5px;max-width:90vw;touch-action:manipulation;pointer-events:auto';
+  display=document.createElement('pre');display.style.cssText='margin:0;white-space:pre;cursor:pointer';display.onclick=reset;hud.append(display);
+  const row=document.createElement('div');row.style.cssText='display:flex;gap:3px;flex-wrap:wrap;margin-top:4px';
+  const btn=(name,fn)=>{const b=document.createElement('button');b.textContent=name;b.style.cssText='font:11px system-ui;padding:4px;color:#111;background:#c6e8d4;border:0;border-radius:3px';b.onclick=fn;row.append(b)};
+  btn('Reset',reset);btn('JSON',()=>{const a=document.createElement('a');const report={...P,max,epoch,phaseSummary:summary(),exported:new Date().toISOString(),benchmark:window.result||null,notes:['Diagnostic only, not production FPS or visual parity.','A/B/C keep logical canvas, terrain and sprites fixed; only GL default framebuffer dimensions and scissor change.','F baseline and F skip use identical range splitting; compare within F, not A.','Layer labels cover native passes and tagged batched items; fallback sprites and vectors are shared.','Heap drops, Long Tasks and fence signals are hints, not proof of GC or GPU time.','Freeze upload suppresses draws; canvas resize is counted, not blocked.']};const u=URL.createObjectURL(new Blob([JSON.stringify(report)],{type:'application/json'}));a.href=u;a.download='Pho-Nho-V7.6.2-'+config.caseName+'-'+(config.skip||'all')+'-'+mode+'-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)});
+  for(const [label,m] of [['Normal','normal'],['Skip draw','skipdraw'],['Freeze upload','freeze']])btn(label,()=>{const u=new URL(location.href);u.searchParams.set('mode75',m);location.href=u.href});
+  for(const [label,k] of [['A 1.5','A'],['B 1.25','B'],['C 1.0','C'],['D opaque','D'],['F layers','F']])btn(label,()=>{const u=new URL(location.href);u.searchParams.set('case75',k);u.searchParams.delete('skip75');u.searchParams.set('mode75','normal');location.href=u.href});
+  if(config.caseName==='F'){const select=document.createElement('select');select.style.cssText='font:11px system-ui;color:#111;background:#d8eedb;max-width:130px';for(const k of ['all',...layerNames.slice(0,11)]){const o=document.createElement('option');o.value=k;o.textContent=k==='all'?'F control':'Skip '+k;select.append(o)}select.value=config.skip||'all';select.onchange=()=>{const u=new URL(location.href);if(select.value==='all')u.searchParams.delete('skip75');else u.searchParams.set('skip75',select.value);location.href=u.href};row.append(select)}
+  hud.append(row);document.body.append(hud);refresh(true)
+ }
+ document.addEventListener('DOMContentLoaded',mount,{once:true});
+ if(document.readyState!=='loading')mount();
+ if(typeof PerformanceObserver==='function')try{
+  const ob=new PerformanceObserver(list=>{for(const e of list.getEntries()){if(e.startTime<epoch)continue;if(P.longTasks.length<800)P.longTasks.push({start:e.startTime,duration:e.duration,name:e.name});peak('long',e.duration)}});
+  ob.observe({type:'longtask',buffered:false});P.capabilities.longtask=true;
+ }catch{P.capabilities.longtask=false}
+ P.capabilities.heap=heap()!==null;
+ document.addEventListener('visibilitychange',()=>{prev=null;if(P.frames.length<cap)P.frames.push({event:'visibility',hidden:document.hidden,at:performance.now()})});
+ function begin(phase,mesh,chunk){
+  const now=performance.now();
+  frame={start:now,phase:phase||null,meshStart:mesh||0,chunkStart:chunk||0,tex:0,buf:0,texBytes:0,bufBytes:0,draw:0,skipped:0,skipTex:0,skipBuf:0,resize:0,worldResize:0,resizePixels:0,texMs:0,bufMs:0,drawMs:0,vertices:0,texBind:0,texSwitch:0,layers:{}};
+  if(prev&&prev.phase){frame.gap=now-prev.start;frame.outside=Math.max(0,now-prev.end);frame.previousPhase=prev.phase;frame.previousCallback=prev.cb}
+ }
+ function setPhase(phase){if(frame&&phase)frame.phase=phase}
+ function end(mesh,chunk){
+  if(!frame)return;const f=frame;frame=null;f.end=performance.now();f.cb=f.end-f.start;f.mesh=Math.max(0,(mesh||0)-f.meshStart);f.chunk=Math.max(0,(chunk||0)-f.chunkStart);
+  delete f.meshStart;delete f.chunkStart;
+  if(f.phase&&!document.hidden){f.heap=heap();if(f.heap!==null&&lastHeap!==null)f.heapDrop=Math.max(0,lastHeap-f.heap);lastHeap=f.heap;
+   for(const k of ['gap','outside','cb','heapDrop','draw','resize','texMs','bufMs','drawMs','texBytes'])peak(k,f[k]);peak('uploads',f.tex+f.buf);
+   if(P.frames.length<cap)P.frames.push(f);else P.dropped=(P.dropped||0)+1
+  }else lastHeap=heap();
+  prev=f;refresh()
+ }
+ const canvasTags76=new WeakMap();
+
+const imageIds762=new WeakMap(),contentKeys762=new WeakMap();let nextImage762=0;
+const identity762=img=>{let id=imageIds762.get(img);if(!id){id=++nextImage762;imageIds762.set(img,id)}return id};
+function content762(img,key){contentKeys762.set(img,key+'|'+img.width+'x'+img.height)}
+function key762(img){return contentKeys762.get(img)||null}
+let routes762=new Map(),phaseFrames762=new Map();P.atlas762={};
+function route762(){
+ if(!frame?.phase)return null;
+ if(frame.route762)return routes762.get(frame.route762);
+ const phase=frame.phase,n=(phaseFrames762.get(phase)||0)+1;phaseFrames762.set(phase,n);
+ const name=phase==='pan'?(n<=36?'pan-cold':'pan-warm'):phase;
+ frame.route762=name;frame.phaseFrame762=n;
+ let r=routes762.get(name);
+ if(!r){const v=P.atlas762[name]={frames:0,workingSetBytes:0,workingSetPaddedBytes:0,objectWorkingSetBytes:0,uniqueContent:0,uniqueObjects:0,evictedBytes:0,pageResetBytes:0,evictedRects:0,pageResets:0,requests:0,peakFrameBytes:0,snapshot:null};r={v,keys:new Set(),objects:new Set(),lastFrame:null,seen:new Set()};routes762.set(name,r)}
+ r.v.frames++;return r;
+}
+function request762(e){
+ const r=route762();if(!r||!e.identity762)return;
+ const v=r.v,id=e.identity762,k=e.content762?'building:'+e.content762:'object:'+id,w=e.w,h=e.h,bytes=w*h*4,padded=(w+4)*(h+4)*4;
+ v.requests++;
+ if(!r.keys.has(k)){r.keys.add(k);v.workingSetBytes+=bytes;v.workingSetPaddedBytes+=padded;v.uniqueContent++}
+ if(!r.objects.has(id)){r.objects.add(id);v.objectWorkingSetBytes+=bytes;v.uniqueObjects++}
+ if(r.lastFrame!==frame){r.lastFrame=frame;r.seen.clear();frame.atlasVisibleDemand762=0}
+ if(!r.seen.has(id)){r.seen.add(id);frame.atlasVisibleDemand762+=padded;v.peakFrameBytes=Math.max(v.peakFrameBytes,frame.atlasVisibleDemand762)}
+}
+function evict762(bytes,reset){const r=route762();if(!r)return;if(reset){r.v.pageResetBytes+=bytes;r.v.pageResets++}else{r.v.evictedBytes+=bytes;r.v.evictedRects++}}
+function snapshot762(pages,K,glFrame){
+ const r=route762();if(!r)return;
+ if(r.v.frames!==1&&r.v.frames%12!==0)return;
+ const t=performance.now();let occupiedBytes=0,shelfWasteBytes=0,visibleBytes=0,shelfFreeBytes=0,unallocatedBytes=0;
+ for(const p of pages){
+  unallocatedBytes+=(K-p.y)*K*4;
+  for(const row of p.rows)shelfFreeBytes+=(K-row.x)*row.h*4;
+  for(const e of p.entries)if(e.rev===p.rev){const cap=e.capW*e.capH*4,used=(e.w+4)*(e.h+4)*4;occupiedBytes+=cap;shelfWasteBytes+=Math.max(0,cap-used);if(e.drawFrame47===glFrame)visibleBytes+=cap}
+ }
+ r.v.snapshot={atPhaseFrame:frame.phaseFrame762,capacityBytes:pages.length*K*K*4,occupiedBytes,shelfWasteBytes,visibleBytes,shelfFreeBytes,unallocatedBytes};frame.atlasSnapshotMs762=performance.now()-t;
+}
+function copy762(name,bytes,ms,created){if(!frame)return;const v=(frame.copy762??={})[name]??={calls:0,bytes:0,ms:0,created:0};v.calls++;v.bytes+=bytes;v.ms+=ms;v.created+=+created}
+const oldCreate762=Document.prototype.createElement;
+Document.prototype.createElement=function(name,...args){const c=oldCreate762.call(this,name,...args);if(frame&&typeof name==='string'&&name.toLowerCase()==='canvas')frame.canvasCreated762=(frame.canvasCreated762||0)+1;return c};
+function reset762(){routes762.clear();phaseFrames762.clear();P.atlas762={}}
+function tagCanvas76(c,name){if(c)canvasTags76.set(c,name);return c}
+ function observeCanvas(C){
+  if(!C)return;
+  for(const k of ['width','height']){const d=Object.getOwnPropertyDescriptor(C.prototype,k);if(!d?.set||!d.configurable)continue;
+   Object.defineProperty(C.prototype,k,{...d,set(v){if(frame){frame.resize++;if(this.id==='world-v2')frame.worldResize++;const other=k==='width'?this.height:this.width,pixels=Math.max(0,Number(v)*other)||0;frame.resizePixels+=pixels;const key=canvasTags76.get(this)||(this.id==='world-v2'?'framebuffer':'other');const b=(frame.resizeBy76??={})[key]??=((frame.resizeBy76[key])={calls:0,same:0,pixels:0});b.calls++;if(this[k]===Number(v))b.same++;b.pixels+=pixels}return d.set.call(this,v)}})
+  }
+ }
+ try{observeCanvas(window.HTMLCanvasElement);observeCanvas(window.OffscreenCanvas);P.capabilities.resize=true}catch(e){P.errors.push('resize observer: '+e.message)}
+ function wrapGL(g){
+  if(!g)return;
+  P.gl={attributes:g.getContextAttributes(),version:g.getParameter(g.VERSION),renderer:g.getParameter(g.RENDERER),maxTexture:g.getParameter(g.MAX_TEXTURE_SIZE)};
+  // Query extension support without enabling a second competing GPU timer.
+  P.capabilities.timer=!!g.getSupportedExtensions()?.includes('EXT_disjoint_timer_query_webgl2');
+  if(g.canvas?.addEventListener)g.canvas.addEventListener('webglcontextlost',()=>P.errors.push('webglcontextlost'));
+  const rawScissor=g.scissor;if(typeof rawScissor==='function')g.scissor=function(x,y,w,h){if(!logicalW||!logicalH||outputW===logicalW&&outputH===logicalH)return rawScissor.call(this,x,y,w,h);const sx=outputW/logicalW,sy=outputH/logicalH,l=Math.round(x*sx),b=Math.round(y*sy),r=Math.round((x+w)*sx),t=Math.round((y+h)*sy);return rawScissor.call(this,l,b,Math.max(0,r-l),Math.max(0,t-b))};
+  let unit=g.TEXTURE0;const binds=new Map();
+  for(const name of ['activeTexture','bindTexture']){const fn=g[name];g[name]=function(...a){const f=frame;if(name==='activeTexture'){if(f?.phase&&unit!==a[0]){f.texSwitch++;layerStats(f,drawLayer).texSwitch++}unit=a[0]}else{const key=unit+':'+a[0];if(f?.phase&&binds.get(key)!==a[1]){f.texBind++;layerStats(f,drawLayer).texBind++}binds.set(key,a[1])}return fn.apply(this,a)}}
+  for(const name of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced','drawRangeElements','texImage2D','texSubImage2D','texImage3D','texSubImage3D','bufferData','bufferSubData']){
+   const native=g[name];if(typeof native!=='function')continue;
+   const draw=name.startsWith('draw'),buf=name.startsWith('buffer');
+   try{g[name]=function(...a){
+    const f=frame;if(!f||!f.phase)return native.apply(this,a);
+    const start=performance.now();let args=a;
+    if(draw){const count=name==='drawArraysInstanced'?a[2]*a[3]:name==='drawElementsInstanced'?a[1]*a[4]:name==='drawArrays'?a[2]:name==='drawRangeElements'?a[3]:a[1];const v=Number.isFinite(count)?count:0,l=layerStats(f,drawLayer);f.draw++;f.vertices+=v;l.draws++;l.vertices+=v;if(mode!=='normal'||config.skip===drawLayer){f.skipped++;l.skipped++;return}l.submitted++;l.submittedVertices+=v}
+    else if(buf){f.buf++;const v=name==='bufferData'?a[1]:a[2];let bytes=typeof v==='number'?v:v?.byteLength||0;
+     if(ArrayBuffer.isView(v)){const bpe=v.BYTES_PER_ELEMENT||1,off=name==='bufferData'?a[3]:a[3],len=a[4];if(Number.isFinite(off))bytes=Math.max(0,bytes-off*bpe);if(len>0)bytes=Math.min(bytes,len*bpe)}
+     f.bufBytes+=bytes;
+     if(mode==='freeze'){f.skipBuf++;if(name==='bufferSubData')return;if(typeof v!=='number'){args=[a[0],bytes,a[2]]}}
+    }else{
+     f.tex++;let w,h;
+     if(name==='texSubImage2D'&&a.length>=9){w=a[4];h=a[5]}else if(name==='texImage2D'&&a.length>=9){w=a[3];h=a[4]}else{const src=a.at(-1);w=src?.width;h=src?.height}
+     if(Number.isFinite(w)&&Number.isFinite(h))f.texBytes+=w*h*4*(name.endsWith('3D')?(a[7]||1):1);
+     if(mode==='freeze'){f.skipTex++;return}
+    }
+    try{return native.apply(this,args)}finally{const ms=performance.now()-start;f[draw?'drawMs':buf?'bufMs':'texMs']+=ms;if(draw)layerStats(f,drawLayer).drawMs+=ms}
+   };if(g[name]===native)throw Error('not writable')}catch(e){P.errors.push(name+': '+e.message)}
+  }
+ }
+ window.mobile75={begin,end,setPhase,wrapGL,reset,withLayer,setViewport,item,layerNames,tagCanvas76,identity762,content762,key762,request762,evict762,snapshot762,copy762};
+}
+
+function patch751(raw,config){
+ const start=raw.indexOf('function directV2(){'),end=raw.indexOf('const v2=directV2();',start);
+ if(start<0||end<0)throw Error('751 direct range');
+ let s=raw.slice(start,end);
+ function sub(a,b){const i=s.indexOf(a);if(i<0||i!==s.lastIndexOf(a))throw Error('751 hook '+a.slice(0,120));s=s.slice(0,i)+b+s.slice(i+a.length)}
+ if(config.caseName==='D')sub("getContext('webgl2',{alpha:true,antialias:false,depth:false,stencil:false,premultipliedAlpha:true})","getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,premultipliedAlpha:true})");
+ // The main Canvas2D stays at original DPR; GL coordinates stay in that
+ // logical pixel system. Only default framebuffer + viewport/scissor shrink.
+ const resize='if(cv.width!==canvas.width||cv.height!==canvas.height){cv.width=canvas.width;cv.height=canvas.height}';
+ const protectedLines=s.split('\n').map(line=>{
+  if(line.includes(resize)||line.includes('g.viewport(0,0,cv.width,cv.height)')||line.includes('swapEstimate:8*cv.width*cv.height')||line.includes('const copy=image=>'))return line;
+  return line.replace(/(?<![\w.])cv\.width\b/g,'canvas.width').replace(/(?<![\w.])cv\.height\b/g,'canvas.height')
+ });
+ s=protectedLines.join('\n');
+ sub(resize,'const scale751='+JSON.stringify(config.targetDpr)+'===null?1:Math.min(1,'+JSON.stringify(config.targetDpr)+'/dpr);\n    const outW751=Math.max(1,Math.round(canvas.width*scale751)),outH751=Math.max(1,Math.round(canvas.height*scale751));\n    if(cv.width!==outW751||cv.height!==outH751){cv.width=outW751;cv.height=outH751}\n    window.mobile75.setViewport(canvas.width,canvas.height,cv.width,cv.height,dpr);');
+ // Fence probes are bounded, polled only on subsequent renderer callbacks.
+ sub('const reply=g.clientWaitSync(sync,0,0);\n     record.polls++;\n     if(reply===g.TIMEOUT_EXPIRED)continue;\n     record.status=reply===g.WAIT_FAILED?\'failed\':\'signaled\';','const reply=g.getSyncParameter(sync,g.SYNC_STATUS);\n     record.polls++;\n     if(reply===g.UNSIGNALED)continue;\n     record.status=reply===g.SIGNALED?\'signaled\':\'failed\';record.observedMs=performance.now()-record.issuedAt;');
+ sub("polls:0,status:'pending'","polls:0,status:'pending',issuedAt:performance.now()");
+ sub('const pending73=[];','const pending73=[];\n  window.addEventListener("pagehide",()=>{for(const q of pending73){q.record.status="pagehide";try{g.deleteSync(q.sync)}catch{}}pending73.length=0},{once:true});');
+ sub('g.drawArraysInstanced(g.TRIANGLE_STRIP,0,4,want.length);','window.mobile75.withLayer("ground",()=>g.drawArraysInstanced(g.TRIANGLE_STRIP,0,4,want.length));');
+ sub('native33.draw(want,world,canvas.width,canvas.height,frame,!!lab18.row,()=>{g.useProgram(spriteP33);g.bindVertexArray(spriteVAO33);g.bindBuffer(g.ARRAY_BUFFER,spriteBuffer33)});','window.mobile75.withLayer("roads",()=>native33.draw(want,world,canvas.width,canvas.height,frame,!!lab18.row,()=>{g.useProgram(spriteP33);g.bindVertexArray(spriteVAO33);g.bindBuffer(g.ARRAY_BUFFER,spriteBuffer33)}));');
+ sub('function put(x,y,w,h,u,v,du,dv,page,a,local){','const layerIds751=new Uint8Array(data.length/STRIDE),layerNames751=window.mobile75.layerNames;\n  function put(x,y,w,h,u,v,du,dv,page,a,local,tag751){\n    const name751=tag751||(page< -1.5?"terrain-top":page<0?"ground":page===N?"vectors":"sprite-other");\n    layerIds751[n/STRIDE]=layerNames751.indexOf(name751);window.mobile75.item(name751);');
+ sub('put(x,y,w,h,e.x/K,e.y/K,img.width/K,img.height/K,e.p.i,1,1);stats51.instances++','put(x,y,w,h,e.x/K,e.y/K,img.width/K,img.height/K,e.p.i,1,1,((it)=>it?.kind==="natural433"||it?.kind==="curb_tree163"||it?.kind==="sw_tree"||it?.cell?.type==="forest"?"trees":it?.kind==="tile"?"houses":it?.kind==="veh"||it?.kind==="npc"?"traffic":"decor")(r.item));stats51.instances++');
+ sub('put(x,y,w,h,e.x/K,e.y/K,img.width/K,img.height/K,e.p.i,a,1);stats52.contact++','put(x,y,w,h,e.x/K,e.y/K,img.width/K,img.height/K,e.p.i,a,1,"lighting");stats52.contact++');
+ sub('e.p.i,a,+local);','e.p.i,a,+local,"alerts");');
+ sub('put(0,0,canvas.width,canvas.height,(ix+3)/K,(iy+3)/K,0,0,N,g.globalAlpha,0);','put(0,0,canvas.width,canvas.height,(ix+3)/K,(iy+3)/K,0,0,N,g.globalAlpha,0,"lighting");');
+ // F uses identical contiguous ranges in F-control and every F-skip.
+ // Preserve original ordering and allocations; change only draw calls.
+ const draw='g.drawArraysInstanced(g.TRIANGLE_STRIP,0,4,n/STRIDE);';
+ const fdraw=String(config.caseName==='F');
+ sub(draw,'if('+fdraw+'){\n    const count751=n/STRIDE;\n    g.bindVertexArray(spriteVAO33);g.bindBuffer(g.ARRAY_BUFFER,spriteBuffer33);\n    try{for(let lo=0;lo<count751;){let hi=lo+1;while(hi<count751&&layerIds751[hi]===layerIds751[lo])hi++;\n      for(let a=0;a<3;a++)g.vertexAttribPointer(a,4,g.FLOAT,false,STRIDE*4,lo*STRIDE*4+a*16);\n      window.mobile75.withLayer(layerNames751[layerIds751[lo]]||"shared",()=>g.drawArraysInstanced(g.TRIANGLE_STRIP,0,4,hi-lo));lo=hi\n    }}finally{for(let a=0;a<3;a++)g.vertexAttribPointer(a,4,g.FLOAT,false,STRIDE*4,a*16)}\n   }else window.mobile75.withLayer("mixed",()=>g.drawArraysInstanced(g.TRIANGLE_STRIP,0,4,n/STRIDE));');
+ raw=raw.slice(0,start)+s+raw.slice(end);
+ const report='window.result=lab18.report;';const at=raw.indexOf(report);if(at<0||at!==raw.lastIndexOf(report))throw Error('751 report');
+ raw=raw.slice(0,at)+'lab18.report.assessment={status:"diagnostic",reason:"V7.5.1 instrumentation; not production FPS or parity"};'+raw.slice(at);
+ return raw
+}
+
+function patch75(raw,mode,config){
+ function sub(a,b){const i=raw.indexOf(a);if(i<0||i!==raw.lastIndexOf(a))throw Error('V7.5 hook '+a.slice(0,100));raw=raw.slice(0,i)+b+raw.slice(i+a.length)}
+ sub("const g=cv.getContext('webgl2',{alpha:true,antialias:false,depth:false,stencil:false,premultipliedAlpha:true});","const g=cv.getContext('webgl2',{alpha:true,antialias:false,depth:false,stencil:false,premultipliedAlpha:true});window.mobile75.wrapGL(g);");
+ sub('function loop(ts){prof42.begin();try{return loopBody42(ts)}finally{prof42.end()}}','function loop(ts){const m75=()=>roadSplit33.stats.geometryBuilds,c75=()=>v2.stats.native33?.chunk42?.builds||0;window.mobile75.begin(lab18.row?.name,m75(),c75());prof42.begin();try{return loopBody42(ts)}finally{prof42.end();window.mobile75.end(m75(),c75())}}');
+ sub('prof42.attach(lab18.running?lab18.row:null);','prof42.attach(lab18.running?lab18.row:null);window.mobile75.setPhase(lab18.row?.name);');
+ // Run the observer before game initialization, with no external libraries.
+ raw=patch751(raw,config);
+ const tag='<script>('+mobile75.toString()+')('+JSON.stringify(mode)+','+JSON.stringify(config)+');<\/script>';
+ const i=raw.indexOf('</head>');if(i<0)throw Error('V7.5 head');
+ return raw.slice(0,i)+tag+raw.slice(i)
+}
+
+function bucket76(v,K){if(v<=32)return 32;if(v<=128)return (v+15)&~15;if(v<=132)return 132;if(v<=256)return (v+31)&~31;if(v<=512)return (v+63)&~63;return Math.min(K,(v+127)&~127)}
+function plan76(pages,w,h,K,frame,visible){
+ const rowH=bucket76(h,K),small=w<=132&&h<=132,prefer=p=>Number((p.i===0)!==small);
+ let best=null,score=Infinity,exact=null,exactCost=Infinity;
+ for(const p of pages)for(const row of p.rows)if(row.x+w<=K&&row.h>=h){const cost=row.h-h+prefer(p)*32;if(cost<score){best={p,row};score=cost}if(row.h===rowH&&cost<exactCost){exact={p,row};exactCost=cost}}
+ if(exact&&exactCost<=rowH-h+32)return exact;
+ if(best&&score<=24)return best;
+ let p=null,rank=Infinity;
+ for(const a of pages)if(a.y+rowH<=K){const cost=prefer(a)*K*2+a.y;if(cost<rank){p=a;rank=cost}}
+ if(p)return {p,rowH};
+ if(best)return best;
+ // Use the last short strip before discarding any resident rectangle.
+ for(const a of pages)if(a.y+h<=K){const cost=prefer(a)*K*2+a.y;if(cost<rank){p=a;rank=cost}}
+ if(p)return {p,rowH:h};
+ let victim=null,coldCost=Infinity,visibleVictim=null,visibleCost=Infinity;
+ for(const page of pages)for(const e of page.entries){
+  if(e.rev!==page.rev||e.age===frame||e.capW<w||e.capH<h)continue;
+  const cost=e.capW*e.capH-w*h+prefer(page)*K*K*.25+(e.age===frame-1?K*K:0)-Math.min(60,Math.max(0,frame-e.age))*1024;
+  if(visible(e)){if(cost<visibleCost){visibleCost=cost;visibleVictim=e}}
+  else if(cost<coldCost){coldCost=cost;victim=e}
+ }
+ if(victim)return {p:victim.p,reuse:victim};
+ // A last-frame visible rectangle may be recycled only as a last resort,
+ // before invalidating an entire page; never recycle a current-frame entry.
+ if(visibleVictim)return {p:visibleVictim.p,reuse:visibleVictim,visibleBreak:true};
+ let chosen=null;score=Infinity;
+ for(const page of pages){
+  let cost=prefer(page)*K*K*.04;
+  for(const e of page.entries)if(e.rev===page.rev)cost+=e.capW*e.capH*(visible(e)?32:e.age===frame?32:e.age===frame-1?8:1)+128;
+  if(cost<score){score=cost;chosen=page}
+ }
+ return {p:chosen,reset:true,rowH};
+}
+function packBound76(entries,runs){
+ function bytes(a,b){let w=0,h=0;for(let k=a;k<b;k++){w+=entries[k].w+4;h=Math.max(h,entries[k].h+4)}return 4*w*h}
+ while(runs.length>4){
+  let best=0,cost=Infinity;
+  for(let i=0;i<runs.length-1;i++){const a=runs[i],b=runs[i+1],c=bytes(a[0],b[1])-bytes(a[0],a[1])-bytes(b[0],b[1]);if(c<cost){cost=c;best=i}}
+  runs[best]=[runs[best][0],runs[best+1][1]];runs.splice(best+1,1)
+ }
+ return runs
+}
+function patch76(raw,enabled){
+ function sub(a,b){const i=raw.indexOf(a);if(i<0||i!==raw.lastIndexOf(a))throw Error('761 hook '+a.slice(0,100));raw=raw.slice(0,i)+b+raw.slice(i+a.length)}
+ // Labels are set before assigning dimensions; no expensive per-resize stack trace.
+ sub("const _oc = document.createElement('canvas');\n    _oc.width = _w * scale138;","const _oc = document.createElement('canvas');window.mobile75.tagCanvas76(_oc,'building-source');\n    _oc.width = _w * scale138;");
+ sub("const tm=performance.now(),out=document.createElement('canvas');out.width=ww;","const tm=performance.now(),out=document.createElement('canvas');window.mobile75.tagCanvas76(out,'building-trim');out.width=ww;");
+ sub("cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');if(!g)throw Error('island raster context');","cv=document.createElement('canvas');window.mobile75.tagCanvas76(cv,'raster-cache');cv.width=W;cv.height=H;const g=cv.getContext('2d');if(!g)throw Error('island raster context');");
+ sub("if(h.cv.width!==w)h.cv.width=w;if(h.cv.height!==height)h.cv.height=height;","window.mobile75.tagCanvas76(h.cv,'terrain-capture');if(h.cv.width!==w)h.cv.width=w;if(h.cv.height!==height)h.cv.height=height;");
+ sub("const t=performance.now();dst??=document.createElement('canvas');","const t=performance.now();dst??=document.createElement('canvas');window.mobile75.tagCanvas76(dst,'road-split-copy');");
+ sub("const bands=[surface(512,256),surface(K,256),surface(K,512)],large=surface(1,1),ink=surface(K,K);","const bands=[surface(512,256),surface(K,256),surface(K,512)],large=surface(1,1),ink=surface(K,K);window.mobile75.tagCanvas76(large.canvas,'atlas-scratch-large');");
+ sub("lab18.report.assessment={status:\"diagnostic\",reason:\"V7.5.1 instrumentation; not production FPS or parity\"};","lab18.report.opt76="+JSON.stringify(enabled?'atlas':'baseline')+";lab18.report.assessment={status:\"diagnostic\",reason:\"V7.6.1 isolated atlas candidate; not production FPS or parity\"};");
+ if(!enabled)return raw;
+ const a=raw.indexOf("function inner22_room(w,h){"),b=raw.indexOf("  function slot(",a);if(a<0||b<a||!raw.slice(a,b).includes("stats74.atlasChoices++"))throw Error("761 allocator range");
+ raw=raw.slice(0,a)+bucket76.toString()+"\n"+plan76.toString()+`\nfunction inner22_room(w,h){
+ stats62.allocations++;stats62.plans++;
+ meters.enter("eviction");try{
+  const a=plan76(pages,w,h,K,frame,visible47),p=a.p;
+  if(a.row)return {p,row:a.row};
+  if(a.reuse){
+   if(a.reuse.rev!==p.rev||a.reuse.age===frame)throw Error("761 unsafe reuse");
+   if(a.visibleBreak)count47("visibleBreak76");
+   a.reuse.rev=-1;stats.evictions++;count47("rectEvict");return {p,reuse:a.reuse};
+  }
+  if(a.reset){
+   if(n)submit();else uploadSprites();
+   resetPage47(p);p.entries.length=0;p.rows.length=0;p.y=0;p.rev++;stats.evictions++;stats74.atlasChoices++;
+  }
+  if(p.y+a.rowH>K)throw Error("761 shelf overflow");
+  const row={x:0,y:p.y,h:a.rowH};p.rows.push(row);p.y+=a.rowH;return {p,row};
+ }finally{meters.leave()}
+}
+`+raw.slice(b);
+ sub("capW:W,capH:H,index:p.entries.length,age:frame","capW:W,capH:row.h,index:p.entries.length,age:frame");
+ sub("return runs.length<=4?runs:[[lo,hi]];","return ("+packBound76.toString()+")(entries,runs);");
+ // Actual upload remains synchronous. No eviction-based key aliases or stale textures.
+ return raw;
+}
+function patch762(raw,enabled){
+ function sub(a,b){const i=raw.indexOf(a);if(i<0||i!==raw.lastIndexOf(a))throw Error("762 hook "+a.slice(0,100));raw=raw.slice(0,i)+b+raw.slice(i+a.length)}
+ sub("if (!roadYardCanvas) roadYardCanvas = document.createElement('canvas');","if (!roadYardCanvas) roadYardCanvas = document.createElement('canvas');window.mobile75.tagCanvas76(roadYardCanvas,'road-yard');");
+ sub("function copy(src,dst){","function copy(src,dst,label762){");
+ sub("const t=performance.now();dst??=document.createElement('canvas');window.mobile75.tagCanvas76(dst,'road-split-copy');","const t=performance.now(),created762=!dst;dst??=document.createElement('canvas');window.mobile75.tagCanvas76(dst,label762||'road-split-copy');");
+ sub("stats.cpuCopyBytes+=src.width*src.height*4;stats.copyMs+=performance.now()-t;return dst","const elapsed762=performance.now()-t;stats.cpuCopyBytes+=src.width*src.height*4;stats.copyMs+=elapsed762;window.mobile75.copy762(label762,src.width*src.height*4,elapsed762,created762);return dst");
+ sub("groundPrefix=copy(g.canvas,groundPrefix);","groundPrefix=copy(g.canvas,groundPrefix,'ground-prefix');");
+ sub("noirSourceKeys116.set(_sp.canvas,_sKey+'|'+_sp.canvas.width+'x'+_sp.canvas.height);","noirSourceKeys116.set(_sp.canvas,_sKey+'|'+_sp.canvas.width+'x'+_sp.canvas.height);window.mobile75.content762(_sp.canvas,_sKey);");
+ sub("e.key=key;\n    e.source=img;queued.push(e);stats.spriteMisses++;","e.key=key;e.identity762=window.mobile75.identity762(img);e.content762=window.mobile75.key762(img);\n    e.source=img;queued.push(e);stats.spriteMisses++;");
+ sub("function seen47(e,x,y,w,h,local){","function seen47(e,x,y,w,h,local){\n  window.mobile75.request762(e);");
+ sub("if(a.visibleBreak)count47(\"visibleBreak76\");","if(a.visibleBreak)count47(\"visibleBreak76\");window.mobile75.evict762(a.reuse.capW*a.reuse.capH*4,false);");
+ sub("function resetPage47(p){\n  let pins=0,slotsLost=0;","function resetPage47(p){\n  let pins=0,slotsLost=0,bytes762=0;");
+ sub("if(e.rev===p.rev){slotsLost++;if(visible47(e))pins++}","if(e.rev===p.rev){slotsLost++;bytes762+=e.capW*e.capH*4;if(visible47(e))pins++}window.mobile75.evict762(bytes762,true);");
+ sub("try{flush();submit()}finally{timer.end()}","try{flush();submit()}finally{timer.end()}\n    window.mobile75.snapshot762(pages,K,frame);");
+ sub("lab18.report.opt76=\"atlas\";","lab18.report.opt76=\"atlas\";lab18.report.opt762="+JSON.stringify(enabled?'prefix-reuse':'baseline')+";");
+ if(enabled){
+  sub("let capture=null,job=null,groundPrefix=null,output=null;","let capture=null,job=null,groundPrefix=null,output=null,sparePrefix762=null;");
+  sub("function resetYard(cv){const prev=yards.get(cv);if(prev)prev.prefix.width=0;yards.delete(cv);if(capture)attempted.add(cv);else attempted.delete(cv)}","function resetYard(cv){const prev=yards.get(cv);if(prev){if(sparePrefix762&&sparePrefix762!==prev.prefix)sparePrefix762.width=0;sparePrefix762=prev.prefix;}yards.delete(cv);if(capture)attempted.add(cv);else{attempted.delete(cv);if(sparePrefix762){sparePrefix762.width=0;sparePrefix762=null}}}");
+  sub("let prefix;\n  try{prefix=copy(g.canvas,null)}catch(e){if(stats.errors.length<8)stats.errors.push(String(e));return false}","let prefix;const reuse762=sparePrefix762;sparePrefix762=null;\n  try{prefix=copy(g.canvas,reuse762,'yard-prefix')}catch(e){if(reuse762)reuse762.width=0;if(stats.errors.length<8)stats.errors.push(String(e));return false}");
+  sub("end(){if(output&&capture)suffixPreview(capture.canvas);capture=null;job=null;return output}","end(){try{if(output&&capture)suffixPreview(capture.canvas);return output}finally{if(sparePrefix762){sparePrefix762.width=0;sparePrefix762=null}capture=null;job=null}}");
+ }else sub("prefix=copy(g.canvas,null)","prefix=copy(g.canvas,null,'yard-prefix')");
+ return raw
+}
+const original23=patchV2;
+const next52=true;
+patchV2=(s,p,q)=>[upgrade22,upgrade23,upgradeA2,patch33,patch36,patch37,patch38,patch39,patch42,patch43,patch44,patch46,patch47,patch48,patch49,patch51,patch52,patch53,fixture53,patch54,patch55,patch56,patch74].reduce((s,f)=>f(s,q),original23(s,p,q));
+suite22=Function('return ('+suite74(suite73(suite72(suite71(suite70(suite62(suite61(suite60(suite59(suite58(suite57(suite56(suite55(suite54(suite53(run22.toString())))))))))))))))+')')();
+(async()=>{const status=document.getElementById('status');try{const q=new URL(location.href);if(q.searchParams.has('recover')||q.searchParams.get('newCity')==='1')throw Error('Không dùng chế độ khôi phục/tạo mới');if(q.searchParams.get('map')!=='skyline'&&!['legacy','32','48','60','64','120'].includes(q.searchParams.get('world')))q.searchParams.set('world','120');q.searchParams.delete('resume');q.searchParams.delete('perf');history.replaceState(null,'',q.href);
+const mode75=q.searchParams.get('mode75')||'normal';if(!['normal','skipdraw','freeze'].includes(mode75))throw Error('mode75');
+const case75=q.searchParams.get('case75')||'A',skip75=q.searchParams.get('skip75');if(!['A','B','C','D','F'].includes(case75)||skip75&&(case75!=='F'||!['ground','roads','terrain-top','houses','trees','traffic','decor','alerts','lighting','vectors','sprite-other'].includes(skip75)))throw Error('case75/skip75');
+const config75={caseName:case75,targetDpr:case75==='B'?1.25:case75==='C'?1:null,skip:skip75||null};
+for(const [k,v] of Object.entries({arm:'C',stage:4,candidate:1,native:1,vector:1,worker:0,meshworker:0,world42:1,local43:1,fg44:1,terrain46:1,diag47:1,atlas47:0,graph48:1,tile48:1,road49:1,island49:1,v51:'both',v52:1,v53:1,v54:0,v55:0,v56:1,variant57:'V7.4',local56:1,worker56:0,backless56:0,sample:1,gpu:1}))q.searchParams.set(k,v);
+q.searchParams.delete('probe');
+for(const [k,v] of Object.entries({world:'120',auto:'1',stress:'1',houses:'934',quick:'1'}))q.searchParams.set(k,v);
+history.replaceState(null,'',q.href);
+const res206=await fetch('lab/pairs.json',{cache:'no-store'});
+if(!res206.ok)throw Error('pairs HTTP '+res206.status);
+const pairs=await res206.json();
+const res=await fetch('index.html',{cache:'no-store'});
+if(!res.ok)throw Error('HTTP '+res.status);
+const opt76=q.searchParams.get('opt76')!=='0';config75.opt76=opt76?'atlas':'baseline';if(!opt76)throw Error('V7.6.2 requires V7.6.1 atlas; use opt762=0 for control');const opt762=q.searchParams.get('opt762')!=='0';config75.opt762=opt762?'prefix-reuse':'baseline';let raw=patch762(patch76(patch75(patchV2(await res.text(),pairs,q),mode75,config75),opt76),opt762);
+if(["V7.3","V7.4"].includes(q.searchParams.get("variant57"))&&q.searchParams.get("plants73")!=="0")raw=await landscape73(raw);
+
+for(const name of ['setItem','removeItem','clear'])Object.defineProperty(Storage.prototype,name,{value:function(){},writable:true,configurable:true});
+if(window.IDBObjectStore)for(const name of ['put','add','delete','clear'])Object.defineProperty(IDBObjectStore.prototype,name,{value:function(){throw Error('Perf Lab: write blocked');},configurable:true,writable:true});
+document.open();window.labErrors=[];
+for(const name of ['error','unhandledrejection'])window.addEventListener(name,e=>{if(labErrors.length<30)labErrors.push(String(e.message||e.reason))});
+let seed=532;window.labSeed=n=>seed=n;Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+document.write(raw);document.close();
+}catch(e){status.textContent='Không mở Perf Lab: '+e.message+' · Game chính không bị sửa.';}})();
+
+</script>
+</body></html>
