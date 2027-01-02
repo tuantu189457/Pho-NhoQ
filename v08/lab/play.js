@@ -167,7 +167,7 @@ function controls(){
  $('apply').hidden=t==='pan';$('cancel').hidden=t==='pan';
  $('tool').title=$('tool').selectedOptions[0]?.text??'';
  $('preset').hidden=!road||['link','split','merge','ring','erase','reshape'].includes(t);
- $('grades').hidden=!road;$('stack').hidden=!road&&t!=='pan';
+ $('grades').hidden=!road;
  $('apply').setAttribute('aria-label',['erase','removeWork','bulldoze'].includes(t)?'Xác nhận xóa':'Xác nhận xây');
  $('road-controls').hidden=!road;
  $('mode-name').textContent=$('tool').selectedOptions[0]?.text??'';
@@ -209,8 +209,9 @@ function selectTool(t){$('tool').value=t;$('tool').onchange()}
 function drawerVisibility(open){
  $('build-drawer').hidden=!open;$('strip-build').setAttribute('aria-expanded',String(open));$('strip-build').classList.toggle('active',open);
  $('mode-banner').hidden=open||tool()==='pan';
+ $('strip-erase').classList.toggle('active',open&&activeCategory==='erase');
 }
-let activeCategory='road',lotMode='place',catalogUI=[];
+let activeCategory='road',lotMode='place',catalogUI=[],modelLabels=new Map();
 function makeButton(label,fn,cls=''){
  const b=document.createElement('button');b.type='button';b.textContent=label;b.className=cls;b.onclick=()=>attempt(fn);return b
 }
@@ -232,6 +233,7 @@ function modelThumb(m){
 }
 function renderDrawer(category){
  activeCategory=category;
+ $('strip-erase').classList.toggle('active',category==='erase');
  for(const b of $('categories').children){const on=b.dataset.category===category;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on))}
  const sub=$('subtools'),grid=$('drawer-grid');sub.replaceChildren();grid.replaceChildren();
  const models=catalogUI.map((m,i)=>({m,i})).filter(({m})=>modelGroup(m)===category);
@@ -246,16 +248,16 @@ function renderDrawer(category){
  }
  // All original atlas entries are selectable; the drawer does not mutate their definitions.
  for(const {m,i} of models){
-  const option=[...$('model').options].find(o=>Number(o.value)===i);
+  const option=modelLabels.get(i);
   const b=makeButton('',()=>{$('model').value=String(i);selectTool(lotMode);$('model').onchange();drawerVisibility(false)},'drawer-card');
   const label=document.createElement('span');label.textContent=option?.text??m.type;
   b.append(modelThumb(m),label);grid.append(b)
  }
 }
 function bindDrawer(catalog){
- catalogUI=catalog;
+ catalogUI=catalog;modelLabels=new Map([...$('model').options].map(o=>[Number(o.value),o]));
  for(const [id,label] of groups){const b=makeButton(label,()=>renderDrawer(id));b.dataset.category=id;$('categories').append(b)}
- action('strip-build',()=>{const open=$('build-drawer').hidden;if(open){renderDrawer(activeCategory);$('settings').hidden=true;$('overlay-menu').hidden=true}drawerVisibility(open)});
+ action('strip-build',()=>{const open=$('build-drawer').hidden;if(open){renderDrawer(activeCategory);$('settings').hidden=true;$('menu').setAttribute('aria-expanded','false');$('overlay-menu').hidden=true;$('strip-overlay').setAttribute('aria-expanded','false')}drawerVisibility(open)});
  action('strip-erase',()=>{renderDrawer('erase');drawerVisibility(true)});
  action('strip-select',()=>{drawerVisibility(false);selectTool('pan')});
  action('drawer-close',()=>drawerVisibility(false));
