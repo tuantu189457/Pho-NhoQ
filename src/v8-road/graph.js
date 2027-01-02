@@ -29,22 +29,45 @@ function edgeBounds(e,a,b){
 }
 
 class RoadGraph{
- #nodes=new Map();#edges=new Map();#adj=new Map();#edgeChunks=new Map();#nodeChunks=new Map();#runs=new Map();
+ #nodes=new Map();#edges=new Map();#adj=new Map();#edgeChunks=new Map();#nodeChunks=new Map();#runs=new Map();#preparing=false;
  constructor({chunkSize=8}={}){check(Number.isInteger(chunkSize)&&chunkSize>0,"Invalid chunk size");Object.defineProperty(this,"chunkSize",{value:chunkSize,enumerable:true})}
  edgeChunkKeys(){return [...this.#edgeChunks.keys()].sort()}
  get nodeCount(){return this.#nodes.size}get edgeCount(){return this.#edges.size}
  #index(map,key,id){let s=map.get(key);if(!s)map.set(key,s=new Set());s.add(id)}
  #unindex(map,key,id){const s=map.get(key);if(s){s.delete(id);if(!s.size)map.delete(key)}}
- addNode(input){check(input&&typeof input.id==="string"&&input.id.length&&Number.isFinite(input.x)&&Number.isFinite(input.y)&&Number.isFinite(input.z??0)&&!this.#nodes.has(input.id),"Invalid/duplicate node");const n=freeze({...clone(input),z:input.z??0,revision:0});this.#nodes.set(n.id,n);this.#adj.set(n.id,new Set());this.#index(this.#nodeChunks,chunkKeys([n.x,n.y,n.x,n.y],this.chunkSize)[0],n.id);return this.getNode(n.id)}
+ #nodeRecord(input){check(input&&typeof input.id==="string"&&input.id.length&&Number.isFinite(input.x)&&Number.isFinite(input.y)&&Number.isFinite(input.z??0)&&!this.#nodes.has(input.id),"Invalid/duplicate node");return freeze({...clone(input),z:input.z??0,revision:0})}
+ #attachNode(n){this.#nodes.set(n.id,n);this.#adj.set(n.id,new Set());this.#index(this.#nodeChunks,chunkKeys([n.x,n.y,n.x,n.y],this.chunkSize)[0],n.id)}
+ #detachNode(n){this.#nodes.delete(n.id);this.#adj.delete(n.id);this.#unindex(this.#nodeChunks,chunkKeys([n.x,n.y,n.x,n.y],this.chunkSize)[0],n.id)}
+ #writable(){check(!this.#preparing,"Graph preparation in progress")}
+ addNode(input){this.#writable();const n=this.#nodeRecord(input);this.#attachNode(n);return this.getNode(n.id)}
  getNode(id){const n=this.#nodes.get(id);return n?freeze({...n,edgeIds:[...this.#adj.get(id)]}):null}
  getEdge(id){return this.#edges.get(id)||null}
- #prepare(input,revision){check(input&&typeof input.id==="string"&&input.id.length&&["line","arc","cubic"].includes(input.kind),"Invalid edge");const a=this.#nodes.get(input.from),b=this.#nodes.get(input.to);check(a&&b&&a.id!==b.id,"Invalid endpoints");const profile={halfWidth:.5,joinMargin:.25,...clone(input.profile||{})};check(Number.isFinite(profile.halfWidth)&&profile.halfWidth>0&&Number.isFinite(profile.joinMargin)&&profile.joinMargin>=0,"Invalid profile");check(profile.runId==null||(typeof profile.runId==="string"&&["dualRoad","medianRail"].includes(profile.runKind)),"Invalid run");const e={...clone(input),profile,revision};e.bounds=edgeBounds(e,a,b);return freeze(e)}
+ #prepare(input,revision,node=id=>this.#nodes.get(id)){check(input&&typeof input.id==="string"&&input.id.length&&["line","arc","cubic"].includes(input.kind),"Invalid edge");const a=node(input.from),b=node(input.to);check(a&&b&&a.id!==b.id,"Invalid endpoints");const profile={halfWidth:.5,joinMargin:.25,...clone(input.profile||{})};check(Number.isFinite(profile.halfWidth)&&profile.halfWidth>0&&Number.isFinite(profile.joinMargin)&&profile.joinMargin>=0,"Invalid profile");check(profile.runId==null||(typeof profile.runId==="string"&&["dualRoad","medianRail"].includes(profile.runKind)),"Invalid run");const e={...clone(input),profile,revision};e.bounds=edgeBounds(e,a,b);return freeze(e)}
  #attach(e){this.#edges.set(e.id,e);this.#adj.get(e.from).add(e.id);this.#adj.get(e.to).add(e.id);for(const c of chunkKeys(e.bounds,this.chunkSize))this.#index(this.#edgeChunks,c,e.id);if(e.profile.runId!=null)this.#index(this.#runs,e.profile.runId,e.id)}
  #detach(e){this.#edges.delete(e.id);this.#adj.get(e.from).delete(e.id);this.#adj.get(e.to).delete(e.id);for(const c of chunkKeys(e.bounds,this.chunkSize))this.#unindex(this.#edgeChunks,c,e.id);if(e.profile.runId!=null)this.#unindex(this.#runs,e.profile.runId,e.id)}
- addEdge(input){check(!this.#edges.has(input?.id),"Duplicate edge");const e=this.#prepare(input,0);this.#attach(e);return e}
- updateEdge(id,changes){const old=this.getEdge(id);check(old,"Unknown edge");const e=this.#prepare({...old,...changes,id,profile:{...old.profile,...changes.profile}},old.revision+1);this.#detach(old);this.#attach(e);return e}
- removeEdge(id){const e=this.getEdge(id);if(e)this.#detach(e);return e}
- removeNode(id){const n=this.getNode(id);if(!n)return null;for(const e of n.edgeIds)this.removeEdge(e);this.#nodes.delete(id);this.#adj.delete(id);this.#unindex(this.#nodeChunks,chunkKeys([n.x,n.y,n.x,n.y],this.chunkSize)[0],id);return n}
+ addEdge(input){this.#writable();check(!this.#edges.has(input?.id),"Duplicate edge");const e=this.#prepare(input,0);this.#attach(e);return e}
+ updateEdge(id,changes){this.#writable();const old=this.getEdge(id);check(old,"Unknown edge");const e=this.#prepare({...old,...changes,id,profile:{...old.profile,...changes.profile}},old.revision+1);this.#detach(old);this.#attach(e);return e}
+ removeEdge(id){this.#writable();const e=this.getEdge(id);if(e)this.#detach(e);return e}
+ removeNode(id){this.#writable();const n=this.getNode(id);if(!n)return null;for(const e of n.edgeIds)this.removeEdge(e);this.#detachNode(n);return n}
+ // Stage changed records only. Preserve chunk traversal and edge identity.
+ transact({nodes=[],edges=[],removeNodes=[],removeEdges=[]},prepare){
+  this.#writable();
+  const dn=new Set(removeNodes),de=new Set(removeEdges),an=new Map(),ae=new Map(),adj=new Map(),ec=new Map(),nc=new Map();
+  for(const id of de)check(this.#edges.has(id),"Unknown removed edge");
+  for(const id of dn){check(this.#nodes.has(id),"Unknown removed node");for(const eid of this.#adj.get(id))check(de.has(eid),"Node has unrelated edges")}
+  for(const input of nodes){const n=this.#nodeRecord(input);check(!an.has(n.id),"Duplicate staged node");an.set(n.id,n);this.#index(nc,chunkKeys([n.x,n.y,n.x,n.y],this.chunkSize)[0],n.id)}
+  const node=id=>dn.has(id)?null:an.get(id)||this.#nodes.get(id);
+  const edge=id=>de.has(id)?null:ae.get(id)||this.#edges.get(id)||null;
+  for(const input of edges){check(!this.#edges.has(input?.id)&&!ae.has(input?.id),"Duplicate edge");const e=this.#prepare(input,0,node);ae.set(e.id,e);this.#index(adj,e.from,e.id);this.#index(adj,e.to,e.id);for(const key of chunkKeys(e.bounds,this.chunkSize))this.#index(ec,key,e.id)}
+  const getNode=id=>{const n=node(id);return n?freeze({...n,edgeIds:[...(this.#adj.get(id)||[])].filter(e=>!de.has(e)).concat([...(adj.get(id)||[])])}):null};
+  const query=(b,old,added,get,accept)=>{const ids=new Set();for(const key of chunkKeys(b,this.chunkSize)){for(const id of old.get(key)||[])ids.add(id);for(const id of added.get(key)||[])ids.add(id)}return [...ids].map(get).filter(v=>v&&accept(v,b))};
+  const view=Object.freeze({chunkSize:this.chunkSize,getNode,getEdge:edge,getEdgesInBounds:b=>query(b,this.#edgeChunks,ec,edge,(e,b)=>intersects(e.bounds,b)),getNodesInBounds:b=>query(b,this.#nodeChunks,nc,getNode,(n,b)=>n.x>=b[0]&&n.x<=b[2]&&n.y>=b[1]&&n.y<=b[3])});
+  this.#preparing=true;let result;
+  try{result=prepare(view);check(!result?.then,"Preparation must be synchronous")}finally{this.#preparing=false}
+  for(const id of de)this.#detach(this.#edges.get(id));for(const id of dn)this.#detachNode(this.#nodes.get(id));
+  for(const n of an.values())this.#attachNode(n);for(const e of ae.values())this.#attach(e);
+  return result;
+ }
  getRunEdges(id){return [...(this.#runs.get(id)||[])].map(e=>this.getEdge(e))}
  getEdgesInBounds(b){const found=new Set();for(const c of chunkKeys(b,this.chunkSize))for(const id of this.#edgeChunks.get(c)||[])found.add(id);return [...found].map(id=>this.getEdge(id)).filter(e=>intersects(e.bounds,b))}
  getNodesInBounds(b){const found=new Set();for(const c of chunkKeys(b,this.chunkSize))for(const id of this.#nodeChunks.get(c)||[])found.add(id);return [...found].map(id=>this.getNode(id)).filter(n=>n.x>=b[0]&&n.x<=b[2]&&n.y>=b[1]&&n.y<=b[3])}

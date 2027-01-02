@@ -296,10 +296,10 @@ function junctionPacket(plan,key,box,profile,stats,work,cache){
  return getPacket(entry.chunks,key,box,profile,stats,work,cache,()=>junctionPolygons(plan));
 }
 // Chunk output is now an immutable packet manifest, not a concatenated mesh.
-export function buildChunks(graph,keys,profile=null,stats={}){
+export function buildChunks(graph,keys,profile=null,stats={},cacheOwner=graph){
  if(profile)Object.assign(profile,{polygons:0,clipMs:0,triangleMs:0,dedupMs:0,packMs:0});
  Object.assign(stats,{packetHits:0,packetMisses:0,packetBytesBuilt:0,packetVerticesAssembled:0,packetRefs:0});
- const plans=new Map(),work=new Map(),out=new Map(),cache=cacheFor(graph);
+ const plans=new Map(),work=new Map(),out=new Map(),cache=cacheFor(cacheOwner);
  for(const key of new Set(keys)){
   const box=chunkBounds(key,graph.chunkSize),edges=graph.getEdgesInBounds(box),nodes=new Set(),levels={};
   for(const lod of LODS){
