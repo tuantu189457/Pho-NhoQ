@@ -29,9 +29,9 @@ export function sampleEdge(graph,edge,lod='fine'){
   a={x:g.ports[0][0],y:g.ports[0][1],z:a.z};b={x:g.ports[1][0],y:g.ports[1][1],z:b.z}
  }
  const dx=b.x-a.x,dy=b.y-a.y;
- check((a.z===0&&b.z===0)||edge.profile.bridge&&edge.kind==='line','Unsupported elevation');
+ check((a.z===0&&b.z===0)||edge.profile.engineered||edge.profile.bridge&&edge.kind==='line','Unsupported elevation');
  const flare=edge.profile.flare;
- let n=flare?Math.ceil(Math.hypot(dx,dy)/.2):1;
+ let n=flare||edge.profile.engineered?Math.ceil(Math.hypot(dx,dy)/.2):1;
  if(edge.kind==='arc'){
   const r=Math.hypot(a.x-g.center[0],a.y-g.center[1]);
   n=Math.max(2,Math.ceil(Math.abs(g.sweep)/(lod==='fine'?.12:.35)),Math.ceil(r*Math.abs(g.sweep)/(lod==='fine'?.30:.90)));
@@ -47,7 +47,7 @@ export function sampleEdge(graph,edge,lod='fine'){
   else if(edge.kind==='arc'){const ang=g.sweep*t,c=Math.cos(ang),s=Math.sin(ang),rx=a.x-g.center[0],ry=a.y-g.center[1];x=g.center[0]+rx*c-ry*s;y=g.center[1]+rx*s+ry*c;tx=-(y-g.center[1])*g.sweep;ty=(x-g.center[0])*g.sweep}
   else{const [c,d]=g.controls;x=u*u*u*a.x+3*u*u*t*c[0]+3*u*t*t*d[0]+t*t*t*b.x;y=u*u*u*a.y+3*u*u*t*c[1]+3*u*t*t*d[1]+t*t*t*b.y;tx=3*(u*u*(c[0]-a.x)+2*u*t*(d[0]-c[0])+t*t*(b.x-d[0]));ty=3*(u*u*(c[1]-a.y)+2*u*t*(d[1]-c[1])+t*t*(b.y-d[1]))}
   if(i===0){x=a.x;y=a.y}if(i===n){x=b.x;y=b.y}
-  const [vx,vy]=norm(tx,ty);const row={x,y,z:lerp(a.z,b.z,t),tx:vx,ty:vy};
+  const [vx,vy]=norm(tx,ty);const row={x,y,z:lerp(a.z,b.z,edge.profile.engineered?t*t*(3-2*t):t),tx:vx,ty:vy};
   if(flare){
    const s=crossSection(edge.profile),distance=(flare.atStart?t:1-t)*Math.hypot(dx,dy);
    const f=Math.max(0,1-distance/(flare.auxiliary?3:.85)),k=f*f*(3-2*f);
@@ -160,7 +160,7 @@ class Mesh{
   if(p.length<3)return;
   let a=-1,prior=-1;
   for(let i=1;i+1<p.length;i++){
-   t=f?performance.now():0;const area=cross(p[0],p[i],p[i+1]);
+   t=f?performance.now():0;const area=material>=6?cross(...[p[0],p[i],p[i+1]].map(([x,y,z])=>[x-y,(x+y)*.5-z])):cross(p[0],p[i],p[i+1]);
    if(f)f.triangleMs+=performance.now()-t;
    if(Math.abs(area)<EPS){prior=-1;continue}
    t=f?performance.now():0;
@@ -215,13 +215,21 @@ export function findSurfaceConflict(graph,draftGraph,edge,allowed){
  if(!candidates.length)return null;
  const proposed=roadSurface(draftGraph,edge,false);
  for(const e of candidates){
+  for(const [x,y,z] of e.profile.piers??[]){
+   const r=.2;
+   if(proposed.some(a=>a.p.some(p=>p[2]>=0&&p[2]<z-.1)&&positiveOverlap(a.p,[[x-r,y-r],[x+r,y-r],[x+r,y+r],[x-r,y+r]])))return e.id
+  }
   const existing=roadSurface(graph,e,true);let first=0;
   for(const a of proposed){
    while(first<existing.length&&existing[first].x1<=a.x0+EPS)first++;
    for(let j=first;j<existing.length&&existing[j].x0<a.x1-EPS;j++){
     const b=existing[j];
     if(b.x1<=a.x0+EPS||b.y1<=a.y0+EPS||b.y0>=a.y1-EPS)continue;
-    if(positiveOverlap(a.p,b.p))return e.id;
+    if(positiveOverlap(a.p,b.p)){
+     const z=q=>q.p.map(p=>p[2]??0),x=z(a),y=z(b);
+     if(Math.max(...x)+.9<=Math.min(...y)||Math.max(...y)+.9<=Math.min(...x))continue;
+     return e.id
+    }
    }
   }
  }
@@ -258,6 +266,37 @@ function ribbon(rows,profile,ghost=false){
    polys.push([p,mats[j]]);
   }
   a=b;station=nextStation;
+ }
+ if(profile.engineered&&profile.bridge&&!ghost){
+  const sides=[-1,1],width=(r,k)=>k<0?-(r.section?.width??s.width):s.width;
+  const point=(r,k,h)=>{const p=offset(r,width(r,k));p[2]=Math.max(.001,p[2]+h);return p};
+  for(let i=1;i<rows.length;i++){
+   const a=rows[i-1],b=rows[i];
+   if(profile.roadClass==='divided'&&!profile.transition){
+    polys.push([[point(a,1,.03),point(b,1,.03),offset(b,s.width+.15),offset(a,s.width+.15)],7])
+   }
+   for(const side of sides)polys.push([[point(a,side,SIDEWALK_RISE),point(b,side,SIDEWALK_RISE),point(b,side,-.19),point(a,side,-.19)],6])
+  }
+  const post=(x,y,z,w)=>{
+   const ring=h=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[x+w*a,y+w*b,h]);
+   const bottom=ring(.01),top=ring(z-.025);
+   for(let i=0;i<4;i++){const j=(i+1)%4;polys.push([[bottom[i],bottom[j],top[j],top[i]],i%2?7:8])}
+  };
+  for(const [x,y,z] of profile.piers??[])post(x,y,z,profile.roadClass==='ramp'?.092:.18);
+ }
+ if(profile.tunnel&&!ghost){
+  for(const [poly] of polys)for(const p of poly)if(p[2]<0)p[2]=Math.max(p[2],-1.4);
+  for(let i=1;i<rows.length;i++){
+   const a=rows[i-1],b=rows[i];
+   if((a.z<-.46)!==(b.z<-.46)){
+    const port=(w,z)=>{const p=offset(a,w);p[2]=z;return p};
+    for(const side of [-1,1]){
+     const w=side*width;
+     polys.push([[port(w,.02),port(w,.5),port(w*.83,.5),port(w*.83,.02)],7])
+    }
+    polys.push([[port(-width,.42),port(width,.42),port(width,.55),port(-width,.55)],6])
+   }
+  }
  }
  return polys;
 }
@@ -442,6 +481,28 @@ function radialJunction({node,arms,trim}){
    for(let k=0;k<4;k++)out.push([[prev[k],prev[k+1],next[k+1],next[k]],[4,2,1,0][k]]);
    prev=next;
   }
+ }
+ return out
+}
+
+// Deck supports belong to the edge transaction. Keep the same anchors at both LODs.
+export function locatePiers(graph,draft,e,allowed){
+ const rows=sampleEdge(draft,e),out=[];
+ let d=0;
+ for(let i=1;i+1<rows.length;i++){
+  const {x,y,z}=rows[i];
+  d+=Math.hypot(x-rows[i-1].x,y-rows[i-1].y);
+  if(d<3.2||z<.42)continue;
+  const blocked=graph.getEdgesInBounds([x-.32,y-.32,x+.32,y+.32]).some(q=>{
+   if(allowed.has(q.id)||q.profile.tunnel)return false;
+   const line=sampleEdge(graph,q);
+   return line.some((r,k)=>{
+    if(!k||r.z>=z-.1)return false;
+    const a=line[k-1],dx=r.x-a.x,dy=r.y-a.y,t=Math.min(1,Math.max(0,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy)));
+    return Math.hypot(a.x+dx*t-x,a.y+dy*t-y)<q.profile.halfWidth+.3
+   })
+  });
+  if(!blocked){out.push([x,y,z]);d=0}
  }
  return out
 }

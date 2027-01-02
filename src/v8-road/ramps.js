@@ -1,5 +1,5 @@
 import {check,RoadGraph} from './graph.js';
-import {findSurfaceConflict,buildGhost,sampleEdge} from './meshBuilder.js';
+import {locatePiers,findSurfaceConflict,buildGhost,sampleEdge} from './meshBuilder.js';
 
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
 const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
@@ -14,9 +14,9 @@ function receiver(graph,point,split){
  let best;
  for(const edge of graph.getEdgesInBounds([x-2,y-2,x+2,y+2])){
   const p=edge.profile;
-  if(edge.kind!=='line'||p.direction!=='oneway'||p.runKind!=='dualRoad'||p.bridge||p.flare)continue;
+  if(edge.kind!=='line'||p.direction!=='oneway'||p.runKind!=='dualRoad'||p.flare)continue;
   const a=graph.getNode(edge.from),b=graph.getNode(edge.to);
-  if(a.z||b.z)continue;
+  if(a.z!==b.z||a.z<0)continue;
   const v=sub(xy(b),xy(a)),length=Math.hypot(...v),u=v.map(q=>q/length),outside=[u[1],-u[0]],w=sub(point,xy(a)),side=dot(w,outside);
   if(side< -p.halfWidth||side>p.halfWidth+1.4||length<4)continue;
   const station=Math.max(split?3:.9,Math.min(length-(split?.9:3),dot(w,u)));
@@ -37,7 +37,7 @@ export function rampPlan(graph,requestShape,serial,occupied){
  const controls=[move(a,start?.u??direction,length*.36),move(b,end?.u??direction,-length*.36)];
  for(const [i,r] of [start,end].entries()){
   const id=prefix+i;
-  nodes.push(vertex(id,r?.center??(i?b:a)));
+  nodes.push({...vertex(id,r?.center??(i?b:a)),z:r?.a.z??0});
   if(!r)continue;
   const {edge,u,outside}=r;
   check(dot(direction,u)>.1&&dot(direction,outside)*(i?-1:1)>.04,'Nhánh phải đi cùng chiều và nằm ngoài tuyến');
@@ -51,12 +51,14 @@ export function rampPlan(graph,requestShape,serial,occupied){
  }
  const shape={kind:'cubic',from:a,to:b,geometry:{controls}};
  const branch={id:prefix,kind:'cubic',from:prefix+0,to:prefix+1,geometry:{controls,ports:[a,b]},
-  profile:{halfWidth:half,asphaltHalfWidth:.12,sidewalkWidth:.02,laneCount:1,direction:'oneway',roadClass:'ramp',mode}};
+  profile:{engineered:!!(start?.a.z||end?.a.z),bridge:!!(start?.a.z||end?.a.z),halfWidth:half,asphaltHalfWidth:.12,sidewalkWidth:.02,laneCount:1,direction:'oneway',roadClass:'ramp',mode}};
+ check(length>=3*Math.abs(nodes[0].z-nodes[1].z),'Nhánh dốc quá ngắn');
  nodes.forEach(n=>temp.addNode(n));
  edges.push(branch);
  for(const input of edges){
   const e=temp.addEdge(input),[x,y,X,Y]=e.bounds;
   check(x>=0&&y>=0&&X<=120&&Y<=120,'Ngoài bản đồ');
+  if(input.profile.bridge)input.profile.piers=locatePiers(graph,temp,e,allowed);
   if(input!==branch&&!input.profile.flare.auxiliary)continue;
   if(occupied)check(!occupied([x+.25,y+.25,X-.25,Y-.25]),'Vùng xây có công trình');
   const conflict=findSurfaceConflict(graph,temp,e,allowed);

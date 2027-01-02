@@ -1,7 +1,7 @@
 import {rampPlan} from './ramps.js';
 import {RoadGraph,check} from './graph.js';
 import {collectDirty,mergeDirty} from './dirty.js';
-import {buildChunks,buildGhost,findSurfaceConflict} from './meshBuilder.js';
+import {locatePiers,buildChunks,buildGhost,findSurfaceConflict} from './meshBuilder.js';
 
 export const PRESETS=Object.freeze({
  alley:Object.freeze({lanes:1,width:1/3,asphalt:.14,walk:.15,gap:0,dual:false}),
@@ -108,6 +108,11 @@ export class Construction{
   }
   if(requestShape.mode)return {...rampPlan(this.graph,requestShape,this.serial,this.occupied),previousTail:this.tail};
   check(PRESETS[preset],'Preset không hợp lệ');
+  const levels=requestShape.levels??[0,0];
+  check(levels.length===2&&levels.every(n=>Number.isInteger(n)&&n>=-1&&n<=3),'Tầng không hợp lệ');
+  const [z0,z1]=levels.map(n=>n*1.4);
+  check(!cross||(!z0&&!z1),'Nút giao chỉ ở mặt đất');
+  check(distance(requestShape.from,requestShape.to)>=Math.abs(z1-z0)*3,'Tăng chiều dài dốc');
   const old=chain?this.tail:null,shape=chainShape(requestShape,preset,old),ways=carriageways(shape,preset);
   if(old&&old.preset!==preset)transition(ways,shape,old);
   // Only the existing single-road cardinal junction needs overlap exemption.
@@ -117,21 +122,27 @@ export class Construction{
   const junction=cross?crossings(this.graph,shape,prefix,allowed):null;
   for(let i=0;i<ways.length;i++){
    const w=ways[i],s=w.shape,id=prefix+i,a=old?.ends[i]||id+':a',b=id+':b';
-   if(old){const n=this.graph.getNode(a);check(n&&distance([n.x,n.y],s.from)<epsilon,'Đầu nối không khớp')}
+   if(old){const n=this.graph.getNode(a);check(n&&n.z===z0&&distance([n.x,n.y],s.from)<epsilon,'Đầu nối không khớp')}
    for(const [nodeId,pt,isNew] of [[a,s.from,!old],[b,s.to,true]]){
-    const n={id:nodeId,x:pt[0],y:pt[1],z:0};temp.addNode(n);if(isNew)nodes.push(n)
+    const n={id:nodeId,x:pt[0],y:pt[1],z:nodeId===a?z0:z1};temp.addNode(n);if(isNew)nodes.push(n)
    }
    const profile={...w.profile};
+   if(z0||z1){
+    check(z0*z1>=0,'Qua mặt đất trước khi đổi từ cầu sang hầm');
+    profile.bridge=Math.max(z0,z1)>0;profile.tunnel=Math.min(z0,z1)<0;profile.engineered=true;
+    check(!profile.tunnel||!old||old.preset===preset,'Không đổi làn trong hầm')
+   }
    if(PRESETS[preset].dual){profile.runId=old?.runId||prefix+'pair';profile.runKind='dualRoad'}
    const geometry=s.kind==='cubic'?s.geometry:s.kind==='arc'?{center:s.geometry.center.slice(),sweep:s.geometry.sweep}:{};if(w.reverse&&s.kind==='arc')geometry.sweep*=-1;
    const e={id,from:w.reverse?b:a,to:w.reverse?a:b,kind:s.kind,geometry,profile},record=temp.addEdge(e);
    check(record.bounds[0]>=0&&record.bounds[1]>=0&&record.bounds[2]<=120&&record.bounds[3]<=120,'Ngoài bản đồ');
-   if(this.occupied){
+   if(this.occupied&&!(profile.engineered&&this.allowWater)){
     const [x,y,r,b]=record.bounds,pad=record.profile.joinMargin;
     check(!this.occupied([x+pad,y+pad,r-pad,b-pad]),'Vùng xây có công trình');
    }
    const conflict=findSurfaceConflict(this.graph,temp,record,allowed);
    check(conflict===null,'Mặt đường chồng lấn: '+conflict);
+   if(profile.bridge)profile.piers=locatePiers(this.graph,temp,record,allowed);
    edges.push(e);ends.push(b)
   }
   const preview=edges.slice();
@@ -154,7 +165,7 @@ export class Construction{
  commit(draft,{profile=null}={}){
   check(draft.serial===this.serial,'Draft hết hạn');
   const validationStart=performance.now(),d=this.#prepare(draft.requestShape,draft.preset,draft.chain,draft.cross),start=performance.now(),validationMs=start-validationStart,nodes=d.nodes.map(n=>n.id),edges=d.edges.map(e=>e.id);
-  const tail=d.chain?{point:d.shape.to,direction:endDirection(d.shape),ends:d.ends,edges,preset:d.preset,runId:d.edges[0].profile.runId}:null;
+  const tail=d.chain?{level:d.requestShape.levels?.[1]??0,point:d.shape.to,direction:endDirection(d.shape),ends:d.ends,edges,preset:d.preset,runId:d.edges[0].profile.runId}:null;
   const prior=d.removed.length?collectDirty(this.graph,{edgeIds:d.removed.map(e=>e.id)}):null;
   const result=this.graph.transact({nodes:d.nodes,edges:d.edges,removeEdges:d.removed.map(e=>e.id)},view=>{
    const after=collectDirty(view,{edgeIds:edges}),dirty=prior?mergeDirty(prior,after):after,dirtyMs=performance.now()-start,t=performance.now(),meshStats={},chunks=buildChunks(view,dirty.roadChunks,profile,meshStats,this.graph),meshMs=performance.now()-t;
@@ -168,7 +179,7 @@ export class Construction{
   const a=g.getNode(e.from),b=g.getNode(e.to),removed=[e],edges=[],drop=[];
   check(!e.profile.flare&&e.profile.roadClass!=='ramp','Hoàn tác nhánh trước khi chỉnh tuyến');
   if(mid){
-   check(!e.profile.runId&&!e.profile.bridge&&a.edgeIds.length===1&&b.edgeIds.length===1,'Chỉ nắn đường đơn chưa nối');
+   check(!e.profile.runId&&!e.profile.engineered&&!e.profile.bridge&&a.edgeIds.length===1&&b.edgeIds.length===1,'Chỉ nắn đường đơn chưa nối');
    const shape=solveThree([a.x,a.y],mid,[b.x,b.y]);
    const candidate={...e,id:'build:'+this.serial+':edit',kind:shape.kind,geometry:shape.geometry};
    edges.push(candidate)

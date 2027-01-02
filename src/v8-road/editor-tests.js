@@ -14,3 +14,24 @@ assert.equal(g.edgeCount,5);core.undo();core.undo();
 put(solveThree([20,30],[30,20],[40,30]));
 put(line([30,14],[30,28]),'2',{cross:true});
 assert.equal(g.edgeCount,4);core.undo();core.undo();
+const grade=(a,b,l,h)=>({...line(a,b),levels:[l,h]});
+put(line([10,30],[40,30]),'2+2');
+put(grade([30,10],[30,40],1,1),'2+2');
+put({...line([20,29.2],[29.2,20]),mode:'link'});
+const ramp=g.snapshot().edges.find(e=>e.profile.roadClass==='ramp');
+assert.equal(g.getNode(ramp.to).z,1.4);
+core.undo();core.undo();
+put(grade([30,10],[30,40],-1,-1));core.undo();
+assert.throws(()=>put(grade([30,10],[30,12],0,1)),/dốc/);
+core.undo();
+for(const l of [-1,1,2,3]){put(grade([20,20],[45,20],0,l));core.undo()}
+import {interchange} from './interchange.js';
+const joins=interchange(core,()=>{});
+assert.equal(joins.length,8);assert.equal(g.edgeCount,20);
+for(let i=0;i<8;i++)core.undo();
+assert.equal(g.edgeCount,0);
+import {cityLots} from './city.js';
+import {readFileSync} from 'node:fs';
+const catalog=JSON.parse(readFileSync(new URL('atlas/catalog.json',import.meta.url))).catalog;
+const base=cityLots(catalog,1000,true);
+assert.equal(interchange(new Construction(new RoadGraph(),base.occupied),()=>{},109.5,66).length,8)
