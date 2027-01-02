@@ -1,5 +1,5 @@
 import {check} from '../../v8-a05-test/lab/graph.js';
-import {BuildingLab} from './buildingLab.js';
+import {BuildingLab} from './buildingLab.js?v=2';
 import {StreetLights} from '../../v8-b01-2-test/lab/streetLights.js';
 import {STRIDE,LODS,chunkBounds} from '../../v8-b01-2-test/lab/meshBuilder.js';
 const VS=`#version 300 es

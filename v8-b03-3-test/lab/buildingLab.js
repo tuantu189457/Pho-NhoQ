@@ -4,7 +4,7 @@ import {cityLots} from '../../v8-a05-test/lab/city.js';
 
 const STRIDE=16, budget=80*1024*1024;
 export async function loadAtlas(gl,progress=()=>{}){
- const start=performance.now(),url=new URL('../../v8-m32a-test/lab/atlas/',import.meta.url);
+ const start=performance.now(),url=new URL('../../v8-m31-test/lab/atlas/',import.meta.url);
  async function get(name){
   const response=await fetch(new URL(name,url));
   check(response.ok,name+' HTTP '+response.status);return response;
