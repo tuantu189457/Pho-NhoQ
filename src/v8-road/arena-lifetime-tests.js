@@ -44,9 +44,9 @@ export function runArenaTests(){
  r.dispose();check(r.gl.buffers.size===0&&r.arenaLife.reservedBytes===0,'dispose');
  // Many empty chunks exceed the cap: excess must be released immediately.
  const stress=makeRenderer(),g=new RoadGraph();
- for(let i=0;i<120;i++){const x=(i%12)*8+2,y=Math.floor(i/12)*8+2;g.addNode({id:'a'+i,x,y});g.addNode({id:'b'+i,x:x+4,y});g.addEdge({id:'e'+i,from:'a'+i,to:'b'+i,kind:'line',profile:{halfWidth:.5}})}
- const keys=allRoadChunks(g);stress.apply(buildChunks(g,keys));const heavy=bytes(stress);for(let i=0;i<120;i++)g.removeEdge('e'+i);stress.apply(buildChunks(g,keys));const held=bytes(stress);
- check(held<=512*1024&&held===stress.resident().retainedReservedBytes,'retention cap');
+ for(let i=0;i<240;i++){const x=(i%12)*8+2,y=Math.floor(i/12)*8+2;g.addNode({id:'a'+i,x,y});g.addNode({id:'b'+i,x:x+4,y});g.addEdge({id:'e'+i,from:'a'+i,to:'b'+i,kind:'line',profile:{halfWidth:.5}})}
+ const keys=allRoadChunks(g);stress.apply(buildChunks(g,keys));const heavy=bytes(stress);for(let i=0;i<240;i++)g.removeEdge('e'+i);stress.apply(buildChunks(g,keys));const held=bytes(stress);
+ check(heavy>512*1024&&held<heavy&&held<=512*1024&&held===stress.resident().retainedReservedBytes,'retention cap');
  for(const c of stress.chunks.values())for(const k of LODS)if(c[k]?.retireAt!=null)c[k].retireAt=-1;
  stress.draw({x:60,y:60,scale:12});check(bytes(stress)===0&&stress.gl.draws.length===0,'empty cleanup/no stale draws');stress.dispose();check(stress.gl.buffers.size===0,'cleanup');
  return {initial,peak,restored,retained,expired,delta,counts,heavy,held};
