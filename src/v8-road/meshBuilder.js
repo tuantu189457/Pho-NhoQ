@@ -64,11 +64,9 @@ function planNode(graph,node,plans){
  }
  plans.set(node.id,plan);return plan;
 }
-function clipPolygon(poly,box){
+function clipPolygon(poly,box,bounds){
  if(!box)return poly;
- let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
- for(const p of poly){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1])}
- if(x1<=box[0]||x0>=box[2]||y1<=box[1]||y0>=box[3])return [];
+ const [x0,y0,x1,y1]=bounds;
  if(x0>=box[0]&&x1<=box[2]&&y0>=box[1]&&y1<=box[3])return poly;
  for(const [axis,value,sign] of [[0,box[0],1],[0,box[2],-1],[1,box[1],1],[1,box[3],-1]]){
   if(!poly.length)break;const next=[];let a=poly.at(-1),inside=(a[axis]-value)*sign>=0;
@@ -108,9 +106,9 @@ class Mesh{
   }
   const i=v.length/STRIDE;this.slots[k]=i+1;v.push(x,y,z,material);return i;
  }
- polygon(points,material){
+ polygon(points,material,bounds){
   const f=this.profile;let t=f?performance.now():0;
-  const p=clipPolygon(points,this.box);
+  const p=clipPolygon(points,this.box,bounds);
   if(f){f.polygons++;f.clipMs+=performance.now()-t}
   if(p.length<3)return;
   let a=-1,prior=-1;
@@ -269,11 +267,37 @@ function touch(cache,p,group,key){
   if(r.group.get(r.key)===first)r.group.delete(r.key);
  }
 }
+// Replace rebuild-local raw polygon lists with chunk bins, preserving insertion order.
+// One bounds scan per polygon; no extra persistent cache or geometry approximation.
+function binPolygons(polys,work,stats){
+ const bins=new Map(),size=work.size;
+ stats.rawPolygons+=polys.length;
+ for(const record of polys){
+  const [poly]=record;let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(const p of poly){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1])}
+  record[2]=[x0,y0,x1,y1];
+  let lx=Math.floor(x0/size),ly=Math.floor(y0/size),hx=Math.floor(x1/size),hy=Math.floor(y1/size);
+  if(x0<lx*size)lx--;if(y0<ly*size)ly--;
+  if(x1>(hx+1)*size)hx++;if(y1>(hy+1)*size)hy++;
+  for(let y=ly;y<=hy;y++)for(let x=lx;x<=hx;x++){
+   if(x1<=x*size||x0>=(x+1)*size||y1<=y*size||y0>=(y+1)*size)continue;
+   const key=x+':'+y;if(!work.keys.has(key))continue;
+   let bin=bins.get(key);if(!bin)bins.set(key,bin=[]);bin.push(record);stats.polygonChunkRefs++;
+  }
+ }
+ return bins;
+}
 function getPacket(group,key,box,profile,stats,work,cache,make){
  let p=group.get(key);
  if(p){stats.packetHits++;touch(cache,p,group,key);return p}
- if(!work.has(group))work.set(group,make());
- const mesh=new Mesh(box,profile);for(const [poly,mat] of work.get(group))mesh.polygon(poly,mat);
+ if(!work.groups.has(group)){
+  const t=profile?performance.now():0,polys=make();
+  if(profile)profile.geometryMs+=performance.now()-t;
+  const b=profile?performance.now():0;work.groups.set(group,binPolygons(polys,work,stats));
+  if(profile)profile.binMs+=performance.now()-b;
+ }
+ const mesh=new Mesh(box,profile),bin=work.groups.get(group).get(key);
+ if(bin){stats.clipPolygons+=bin.length;for(const [poly,mat,bounds] of bin)mesh.polygon(poly,mat,bounds)}
  p=mesh.finish();group.set(key,p);touch(cache,p,group,key);stats.packetMisses++;stats.packetBytesBuilt+=p.vertices.byteLength+p.indices.byteLength;return p;
 }
 function edgePacket(graph,edge,pa,pb,lod,key,box,profile,stats,work,cache){
@@ -297,10 +321,10 @@ function junctionPacket(plan,key,box,profile,stats,work,cache){
 }
 // Chunk output is now an immutable packet manifest, not a concatenated mesh.
 export function buildChunks(graph,keys,profile=null,stats={},cacheOwner=graph){
- if(profile)Object.assign(profile,{polygons:0,clipMs:0,triangleMs:0,dedupMs:0,packMs:0});
- Object.assign(stats,{packetHits:0,packetMisses:0,packetBytesBuilt:0,packetVerticesAssembled:0,packetRefs:0});
- const plans=new Map(),work=new Map(),out=new Map(),cache=cacheFor(cacheOwner);
- for(const key of new Set(keys)){
+ if(profile)Object.assign(profile,{polygons:0,clipMs:0,triangleMs:0,dedupMs:0,packMs:0,geometryMs:0,binMs:0});
+ Object.assign(stats,{packetHits:0,packetMisses:0,packetBytesBuilt:0,packetVerticesAssembled:0,packetRefs:0,rawPolygons:0,polygonChunkRefs:0,clipPolygons:0});
+ const plans=new Map(),work={groups:new Map(),keys:new Set(keys),size:graph.chunkSize},out=new Map(),cache=cacheFor(cacheOwner);
+ for(const key of work.keys){
   const box=chunkBounds(key,graph.chunkSize),edges=graph.getEdgesInBounds(box),nodes=new Set(),levels={};
   for(const lod of LODS){
    const packets=new Map();let vertexCount=0,indexCount=0,bytes=0;
