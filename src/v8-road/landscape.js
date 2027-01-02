@@ -68,7 +68,7 @@ export async function loadLandscape(gl){
   const tex=gl.createTexture(),target=gl.TEXTURE_2D,levels=tree?3:5,w=tree?1024:1536;
   textures.push(tex);gl.bindTexture(target,tex);
   gl.texStorage2D(target,levels,tree?gl.RGBA8:gl.RGB8,w,1024);
-  gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,tree?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR_MIPMAP_NEAREST);
   gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texParameteri(target,gl.TEXTURE_MAX_LEVEL,levels-1);
   for(let l=0;l<levels;l++)stats[tree?'treeBytes':'grassBytes']+=(w>>l)*(1024>>l)*(tree?4:3);

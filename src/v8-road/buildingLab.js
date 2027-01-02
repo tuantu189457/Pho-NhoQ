@@ -19,7 +19,7 @@ export async function loadAtlas(gl,progress=()=>{}){
   const t=gl.createTexture();gl.bindTexture(target,t);
   gl.texStorage3D(target,levels,format,size,size,layers);
   gl.texParameteri(target,gl.TEXTURE_MAX_LEVEL,levels-1);
-  gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_NEAREST);
   gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   return t;
  }
