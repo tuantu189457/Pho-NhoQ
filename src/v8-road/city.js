@@ -22,7 +22,7 @@ export function* streets(graph,target,scenic=false){
     const u=x-(axis?0:d),v=y-(axis?d:0);
     const z=bridge?lift(y)*Math.max(0,Math.min(1,(u-37.65)/2.6,(48.35-u)/2.6)):0;
     if(k<count)graph.addNode({id:to,x:u,y:v,z});
-    graph.addEdge({id:'r'+n+':'+k,from,to,kind:'line',profile:{halfWidth:.5,asphaltHalfWidth:.26,joinMargin:.25,bridge}});
+    graph.addEdge({id:'r'+n+':'+k,from,to,kind:'line',profile:{halfWidth:.5,asphaltHalfWidth:.19,sidewalkWidth:.26,joinMargin:.25,bridge}});
     from=to;
    }
    n++;yield;

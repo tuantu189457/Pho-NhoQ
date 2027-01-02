@@ -4,15 +4,15 @@ export const STRIDE=4; // x,y,z,material float32, 16 bytes
 const EPS=1e-8;
 // One continuous cross-section within the existing road footprint.
 const materials=[0,1,2,4,3,4,2,1,0];
-export const SIDEWALK_RISE=.035;
-// Physical widths: preserve asphalt and its paint/gutter/bevel widths,
-// allocate additional footprint exclusively to the raised sidewalk.
+export const SIDEWALK_RISE=(2.2-.8)/34;
+// Art dimensions only: V8 owns all geometry and indexing.
+// For a one-tile street the raised flat walk is 0.26 on each side.
 const sections=new WeakMap();
 export function crossSection(profile){
  let section=sections.get(profile);if(section)return section;
- const w=profile.halfWidth,a=profile.asphaltHalfWidth??.65*w,base=a/.65;
- const paint=a+.05*base,gutter=a+.13*base,curb=a+.20*base;
- check(a>0&&curb<w,'Invalid sidewalk cross-section');
+ const w=profile.halfWidth,a=profile.asphaltHalfWidth??.65*w,curb=w-(profile.sidewalkWidth??.15*w),margin=curb-a;
+ const paint=a+.25*margin,gutter=a+.65*margin;
+ check(a>0&&curb<w&&margin>EPS,'Invalid sidewalk cross-section');
  const bands=[-w,-curb,-gutter,-paint,-a,a,paint,gutter,curb,w];
  section={bands,curb,gutter,paint,asphalt:a,width:w};sections.set(profile,section);return section;
 }
@@ -181,7 +181,12 @@ export function findSurfaceConflict(graph,draftGraph,edge,allowed){
  return null;
 }
 function ribbon(rows,profile,ghost=false){
- const s=crossSection(profile),width=s.width,offsets=ghost?[-width,width]:s.bands,mats=ghost?[3]:materials,polys=[];
+ const s=crossSection(profile),width=s.width,first=rows[0],last=rows.at(-1);
+ // A cardinal two-way street has a world-phase yellow centre mark.
+ // Curves and one-way carriageways do not yet carry a station attribute.
+ const centre=!ghost&&profile.direction!=='oneway'&&(!profile.laneCount||profile.laneCount===2)&&rows.length===2&&(Math.abs(first.x-last.x)<EPS||Math.abs(first.y-last.y)<EPS);
+ const offsets=ghost?[-width,width]:centre?[...s.bands.slice(0,5),-.012,.012,...s.bands.slice(5)]:s.bands;
+ const mats=ghost?[3]:centre?[0,1,2,4,3,5,3,4,2,1,0]:materials,polys=[];
  const section=r=>offsets.map(w=>{const p=offset(r,w);if(!ghost)p[2]+=sectionHeight(w,s);return p});
  let a=section(rows[0]);
  for(let i=1;i<rows.length;i++){
@@ -201,26 +206,51 @@ function trimRows(rows,start,end){
  const slope=(b.z-a.z)/Math.hypot(b.x-a.x,b.y-a.y);
  return [{...a,x:a.x+a.tx*start,y:a.y+a.ty*start,z:a.z+slope*start},{...b,x:b.x-b.tx*end,y:b.y-b.ty*end,z:b.z-slope*end}];
 }
-// Junctions use the same continuous cross-section as trimmed approaches.
-function junction(plan){
+// Disjoint quadrants with concentric curb ribbons, no overlay polygons.
+// The boundaries on each approach match the same straight ribbon section.
+export function junctionPolygons(plan){
  if(!plan.patch)return [];
- const {node,arms}=plan,s=crossSection(arms[0].edge.profile),positions=s.bands,polys=[],n=positions.length-1,cells=new Int8Array(n*n);
- const distance=(x,y)=>{let d=Infinity;for(const a of arms)d=Math.min(d,x*a.x+y*a.y>=0?Math.abs(x*a.y-y*a.x):Math.hypot(x,y));return d};
- const points=positions.map(y=>positions.map(x=>[node.x+x,node.y+y,node.z+sectionHeight(distance(x,y),s)]));
- const p=(ix,iy)=>points[iy][ix];
- for(let y=0;y<n;y++)for(let x=0;x<n;x++)cells[y*n+x]=sectionMaterial(distance((positions[x]+positions[x+1])/2,(positions[y]+positions[y+1])/2),s);
- for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-  const mat=cells[y*n+x];if(mat<0)continue;let right=x+1,bottom=y+1;
-  // Merge flat rectangles only; retain intermediate vertices on bevel turns.
-  const z=p(x,y)[2],flat=(ix,iy)=>p(ix,iy)[2]===z&&p(ix+1,iy)[2]===z&&p(ix+1,iy+1)[2]===z&&p(ix,iy+1)[2]===z;
-  if(flat(x,y)){
-   while(right<n&&cells[y*n+right]===mat&&flat(right,y))right++;
-   outer:while(bottom<n){for(let k=x;k<right;k++)if(cells[bottom*n+k]!==mat||!flat(k,bottom))break outer;bottom++}
+ const {node,arms}=plan,s=crossSection(arms[0].edge.profile),w=s.width,bands=[0,s.asphalt,s.paint,s.gutter,s.curb],mats=[3,4,2,1];
+ const polygons=[],steps=4,angles=Array.from({length:steps+1},(_,i)=>i*Math.PI/(2*steps));
+ const side=(x,y)=>arms.some(a=>Math.abs(a.x-x)<EPS&&Math.abs(a.y-y)<EPS);
+ const h=r=>sectionHeight(r,s);
+ for(const sx of [-1,1])for(const sy of [-1,1]){
+  const armX=side(sx,0),armY=side(0,sy);
+  const add=(points,mat)=>polygons.push([points.map(([x,y,z])=>[node.x+sx*x,node.y+sy*y,node.z+z]),mat]);
+  const rect=(x0,y0,x1,y1,z00,z10,z11,z01,mat)=>add([[x0,y0,z00],[x1,y0,z10],[x1,y1,z11],[x0,y1,z01]],mat);
+  if(armX&&armY){
+   // A fillet centered inside the sidewalk, with shared bevel boundaries.
+   const C=s.curb+Math.min(.10,(w-s.curb)*.5);
+   const arc=b=>angles.map((t,i)=>i===0?[b,C,h(b)]:i===steps?[C,b,h(b)]:[C-(C-b)*Math.cos(t),C-(C-b)*Math.sin(t),h(b)]);
+   const arcs=bands.slice(1).map(arc);
+   add([[0,0,0],[C,0,0],...arcs[0].slice().reverse(),[0,C,0]],3);
+   for(let j=1;j<arcs.length;j++)for(let i=0;i<steps;i++)add([arcs[j-1][i],arcs[j-1][i+1],arcs[j][i+1],arcs[j][i]],mats[j]);
+   const top=h(s.curb);add([[C,C,top],...arcs.at(-1)],0);
+   const borders=[...bands,C];
+   for(let j=0;j+1<borders.length;j++){
+    const a=borders[j],b=borders[j+1],za=h(a),zb=h(b),mat=j<4?mats[j]:0;
+    rect(C,a,w,b,za,za,zb,zb,mat);
+    rect(a,C,b,w,za,zb,zb,za,mat);
+   }
+   rect(C,C,w,w,top,top,top,top,0);
+  }else if(armX||armY){
+   const borders=[...bands,w];
+   for(let j=0;j+1<borders.length;j++){
+    const a=borders[j],b=borders[j+1],za=h(a),zb=h(b),mat=j<4?mats[j]:0;
+    if(armX)rect(0,a,w,b,za,za,zb,zb,mat);
+    else rect(a,0,b,w,za,zb,zb,za,mat);
+   }
+  }else{
+   // Closed corner of an elbow: radial curb, then the outer square walk.
+   const arc=b=>angles.map((t,i)=>i===0?[b,0,h(b)]:i===steps?[0,b,h(b)]:[b*Math.cos(t),b*Math.sin(t),h(b)]);
+   const arcs=bands.slice(1).map(arc);
+   add([[0,0,0],...arcs[0]],3);
+   for(let j=1;j<arcs.length;j++)for(let i=0;i<steps;i++)add([arcs[j-1][i],arcs[j-1][i+1],arcs[j][i+1],arcs[j][i]],mats[j]);
+   const outer=angles.map(t=>{const x=Math.cos(t),y=Math.sin(t),r=w/Math.max(x,y);return [r*x,r*y,h(s.curb)]});
+   for(let i=0;i<steps;i++)add([arcs.at(-1)[i],outer[i],outer[i+1],arcs.at(-1)[i+1]],0);
   }
-  for(let r=y;r<bottom;r++)for(let k=x;k<right;k++)cells[r*n+k]=-1;
-  polys.push([[p(x,y),p(right,y),p(right,bottom),p(x,bottom)],mat]);
  }
- return polys;
+ return polygons;
 }
 export function chunkBounds(key,size){const [x,y]=key.split(':').map(Number);return [x*size,y*size,(x+1)*size,(y+1)*size]}
 export function allRoadChunks(graph){return graph.edgeChunkKeys()}
@@ -263,7 +293,7 @@ function junctionPacket(plan,key,box,profile,stats,work,cache){
  if(!entry||entry.refs.length!==refs.length||entry.refs.some((e,i)=>e!==refs[i])){
   entry={refs,chunks:new Map()};nodes.set(plan.node.id,entry);
  }
- return getPacket(entry.chunks,key,box,profile,stats,work,cache,()=>junction(plan));
+ return getPacket(entry.chunks,key,box,profile,stats,work,cache,()=>junctionPolygons(plan));
 }
 // Chunk output is now an immutable packet manifest, not a concatenated mesh.
 export function buildChunks(graph,keys,profile=null,stats={}){

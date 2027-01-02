@@ -3,9 +3,9 @@ import {collectDirty} from './dirty.js';
 import {buildChunks,buildGhost,findSurfaceConflict} from './meshBuilder.js';
 
 export const PRESETS=Object.freeze({
- '2':Object.freeze({lanes:2,width:.5,asphalt:.26,gap:0,dual:false}),
- '2+2':Object.freeze({lanes:2,width:.65,asphalt:.3575,gap:.3,dual:true}),
- '4+4':Object.freeze({lanes:4,width:1,asphalt:.585,gap:.3,dual:true})
+ '2':Object.freeze({lanes:2,width:.5,asphalt:.19,walk:.26,gap:0,dual:false}),
+ '2+2':Object.freeze({lanes:2,width:.65,asphalt:.34,walk:.26,gap:.3,dual:true}),
+ '4+4':Object.freeze({lanes:4,width:1,asphalt:.585,walk:.26,gap:.3,dual:true})
 });
 const epsilon=1e-7,tau=2*Math.PI;
 const diff=(a,b)=>[a[0]-b[0],a[1]-b[1]];
@@ -62,7 +62,7 @@ export function carriageways(shape,preset){
  return (p.dual?[-p.width-p.gap/2,p.width+p.gap/2]:[0]).map((offset,i)=>{
   const s=offsetShape(shape,offset);
   if(s.kind==='arc')check(distance(s.from,s.geometry.center)>p.width+.08,'Bán kính quá nhỏ so với bề rộng');
-  return {shape:s,reverse:p.dual&&i===1,profile:{halfWidth:p.width,asphaltHalfWidth:p.asphalt,joinMargin:.25,laneCount:p.lanes,direction:p.dual?'oneway':'both',roadClass:p.dual?'divided':'street',medianWidth:p.gap}}
+  return {shape:s,reverse:p.dual&&i===1,profile:{halfWidth:p.width,asphaltHalfWidth:p.asphalt,sidewalkWidth:p.walk,joinMargin:.25,laneCount:p.lanes,direction:p.dual?'oneway':'both',roadClass:p.dual?'divided':'street',medianWidth:p.gap}}
  })
 }
 function combine(meshes){
