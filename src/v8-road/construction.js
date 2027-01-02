@@ -56,7 +56,7 @@ function combine(meshes){
 export class Construction{
  constructor(graph){this.graph=graph;this.serial=0;this.history=[];this.tail=null}
  endChain(){this.tail=null}
- draft(shape,preset,{chain=false}={}){
+ #prepare(shape,preset,chain){
   const ways=carriageways(shape,preset),old=chain?this.tail:null;
   if(old){
    check(old.preset===preset&&distance(old.point,shape.from)<epsilon,'Đổi preset hoặc đầu nối: bắt đầu chuỗi mới');
@@ -81,19 +81,22 @@ export class Construction{
    check(conflict===null,'Mặt đường chồng lấn: '+conflict);
    edges.push(e);ends.push(b)
   }
-  const mesh=combine(edges.map(e=>buildGhost(temp,temp.getEdge(e.id))));
-  return {nodes,edges,ends,mesh,shape,preset,chain,serial:this.serial,previousTail:this.tail}
+  return {temp,nodes,edges,ends,shape,preset,chain,serial:this.serial,previousTail:this.tail}
  }
- commit(draft){
+ draft(shape,preset,{chain=false}={}){
+  const {temp,...d}=this.#prepare(shape,preset,chain);
+  return {...d,mesh:combine(d.edges.map(e=>buildGhost(temp,temp.getEdge(e.id))))}
+ }
+ commit(draft,{profile=null}={}){
   check(draft.serial===this.serial,'Draft hết hạn');
-  const d=this.draft(draft.shape,draft.preset,{chain:draft.chain}),start=performance.now(),nodes=[],edges=[];
+  const validationStart=performance.now(),d=this.#prepare(draft.shape,draft.preset,draft.chain),start=performance.now(),validationMs=start-validationStart,nodes=[],edges=[];
   try{
    for(const n of d.nodes){this.graph.addNode(n);nodes.push(n.id)}
    for(const e of d.edges){this.graph.addEdge(e);edges.push(e.id)}
-   const dirty=collectDirty(this.graph,{edgeIds:edges}),dirtyMs=performance.now()-start,t=performance.now(),chunks=buildChunks(this.graph,dirty.roadChunks),meshMs=performance.now()-t;
+   const dirty=collectDirty(this.graph,{edgeIds:edges}),dirtyMs=performance.now()-start,t=performance.now(),chunks=buildChunks(this.graph,dirty.roadChunks,profile),meshMs=performance.now()-t;
    this.history.push({nodes,edges,previousTail:d.previousTail});
    this.tail=d.chain?{point:d.shape.to,previous:d.shape.from,ends:d.ends,edges,preset:d.preset,runId:d.edges[0].profile.runId}:null;this.serial++;
-   return {dirty,chunks,dirtyMs,meshMs,addedEdges:edges.length}
+   return {dirty,chunks,dirtyMs,meshMs,validationMs,addedEdges:edges.length}
   }catch(e){for(const id of edges)this.graph.removeEdge(id);for(const id of nodes)this.graph.removeNode(id);throw e}
  }
  undo(){

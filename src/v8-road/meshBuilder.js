@@ -57,14 +57,56 @@ function clipPolygon(poly,box){
  return poly;
 }
 const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+// Float32 keys, exact equality, open addressing. No coordinate quantization beyond GPU precision.
 class Mesh{
- constructor(box=null){this.box=box;this.vertices=[];this.indices=[];this.lookup=new Map()}
- vertex(p,material){const q=[Math.fround(p[0]),Math.fround(p[1]),Math.fround(p[2]),material],key=q.join(':');let i=this.lookup.get(key);if(i===undefined){i=this.vertices.length/STRIDE;this.lookup.set(key,i);this.vertices.push(...q)}return i}
- polygon(points,material){
-  const p=clipPolygon(points,this.box);if(p.length<3)return;
-  for(let i=1;i+1<p.length;i++){const area=cross(p[0],p[i],p[i+1]);if(Math.abs(area)<EPS)continue;const a=this.vertex(p[0],material),b=this.vertex(p[i],material),c=this.vertex(p[i+1],material);if(a!==b&&b!==c&&a!==c)this.indices.push(a,...(area>0?[b,c]:[c,b]))}
+ constructor(box=null,profile=null){
+  this.box=box;this.profile=profile;this.vertices=[];this.indices=[];
+  this.slots=new Uint32Array(128);this.bits=new Uint32Array(3);this.floats=new Float32Array(this.bits.buffer);
  }
- finish(){const vertices=new Float32Array(this.vertices),indices=vertices.length/STRIDE>65536?new Uint32Array(this.indices):new Uint16Array(this.indices);return {vertices,indices,vertexCount:vertices.length/STRIDE,indexCount:indices.length}}
+ hash(x,y,z,material){
+  this.floats[0]=x===0?0:x;this.floats[1]=y===0?0:y;this.floats[2]=z===0?0:z;
+  let h=Math.imul(this.bits[0]^0x9e3779b9,0x85ebca6b)^Math.imul(this.bits[1],0xc2b2ae35)^Math.imul(this.bits[2]^material,0x27d4eb2d);
+  h=Math.imul(h^(h>>>16),0x7feb352d);return (h^(h>>>15))>>>0;
+ }
+ grow(){
+  const v=this.vertices,slots=new Uint32Array(this.slots.length*2),mask=slots.length-1;
+  for(let j=0;j<v.length;j+=STRIDE){
+   let k=this.hash(v[j],v[j+1],v[j+2],v[j+3])&mask;
+   while(slots[k])k=(k+1)&mask;slots[k]=j/STRIDE+1;
+  }
+  this.slots=slots;
+ }
+ vertex(p,material){
+  const x=Math.fround(p[0]),y=Math.fround(p[1]),z=Math.fround(p[2]),v=this.vertices;
+  if((v.length/STRIDE+1)*2>this.slots.length)this.grow();
+  const mask=this.slots.length-1;let k=this.hash(x,y,z,material)&mask;
+  while(this.slots[k]){
+   const i=this.slots[k]-1,j=i*STRIDE;
+   if(v[j]===x&&v[j+1]===y&&v[j+2]===z&&v[j+3]===material)return i;
+   k=(k+1)&mask;
+  }
+  const i=v.length/STRIDE;this.slots[k]=i+1;v.push(x,y,z,material);return i;
+ }
+ polygon(points,material){
+  const f=this.profile;let t=f?performance.now():0;
+  const p=clipPolygon(points,this.box);
+  if(f){f.polygons++;f.clipMs+=performance.now()-t}
+  if(p.length<3)return;
+  let a=-1,prior=-1;
+  for(let i=1;i+1<p.length;i++){
+   t=f?performance.now():0;const area=cross(p[0],p[i],p[i+1]);
+   if(f)f.triangleMs+=performance.now()-t;
+   if(Math.abs(area)<EPS){prior=-1;continue}
+   t=f?performance.now():0;
+   if(a<0)a=this.vertex(p[0],material);
+   const b=prior<0?this.vertex(p[i],material):prior,c=this.vertex(p[i+1],material);prior=c;
+   if(f)f.dedupMs+=performance.now()-t;
+   t=f?performance.now():0;
+   if(a!==b&&b!==c&&a!==c){if(area>0)this.indices.push(a,b,c);else this.indices.push(a,c,b)}
+   if(f)f.triangleMs+=performance.now()-t;
+  }
+ }
+ finish(){const t=this.profile?performance.now():0,vertices=new Float32Array(this.vertices),indices=vertices.length/STRIDE>65536?new Uint32Array(this.indices):new Uint16Array(this.indices);if(this.profile)this.profile.packMs+=performance.now()-t;return {vertices,indices,vertexCount:vertices.length/STRIDE,indexCount:indices.length}}
 }
 const offset=(r,w)=>[r.x-r.ty*w,r.y+r.tx*w,r.z];
 const stripQuad=(a,b,lo,hi)=>[offset(a,lo),offset(b,lo),offset(b,hi),offset(a,hi)];
@@ -148,12 +190,13 @@ function junction(plan){
 }
 export function chunkBounds(key,size){const [x,y]=key.split(':').map(Number);return [x*size,y*size,(x+1)*size,(y+1)*size]}
 export function allRoadChunks(graph){const keys=new Set();for(const e of graph.snapshot().edges)for(const key of chunkKeys(e.bounds,graph.chunkSize))keys.add(key);return [...keys].sort()}
-export function buildChunks(graph,keys){
+export function buildChunks(graph,keys,profile=null){
+ if(profile)Object.assign(profile,{polygons:0,clipMs:0,triangleMs:0,dedupMs:0,packMs:0});
  const plans=new Map(),strips=new Map(),junctions=new Map(),out=new Map();
  for(const key of new Set(keys)){
   const box=chunkBounds(key,graph.chunkSize),edges=graph.getEdgesInBounds(box),nodes=new Set(),levels={};
   for(const lod of LODS){
-   const mesh=new Mesh(box);
+   const mesh=new Mesh(box,profile);
    for(const edge of edges){
     const a=graph.getNode(edge.from),b=graph.getNode(edge.to),pa=planNode(graph,a,plans),pb=planNode(graph,b,plans);nodes.add(a.id);nodes.add(b.id);
     const cacheKey=edge.id+'|'+lod;

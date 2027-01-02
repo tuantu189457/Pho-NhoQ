@@ -22,3 +22,6 @@ Replace the bounding-box veto with fine-LOD convex road strip overlap, sharing s
 
 ## M2.3 — mesh work reuse
 Generate ribbon polygons once per edge/LOD and junction polygons once per node per rebuild; skip clipping only for wholly inside/outside polygons. Retain chunk ownership, sample density, materials and topology. No persistent geometry cache. Auto test retains M2.2 phases and adds 12 build/undo cycles, frame gaps and optional Long Tasks telemetry. Dual D-Pad turns remain unsupported.
+
+## M2.4 — numeric vertex identity and commit validation
+Replace string keys with exact Float32 coordinate/material hashing, open addressing and equality checks. Reuse fan vertex indices within each clipped polygon. Commit revalidates through the same preparation function but no longer constructs a discarded ghost; actual chunk mesh validation remains transactional. Auto test reports reset/warmup separately and two pan passes. Optional Profile mesh button measures clipping, triangle handling, deduplication and packing with instrumentation overhead, separate from benchmark FPS. Browser GC is not directly observable in standard PerformanceObserver; long tasks remain indirect evidence.
