@@ -1,7 +1,12 @@
 import {check} from './graph.js';
 export const LODS=Object.freeze(['coarse','fine']);
 export const STRIDE=4; // x,y,z,material float32, 16 bytes
-const EPS=1e-8,bands=[-1,-.85,-.73,-.65,.65,.73,.85,1],materials=[0,1,2,3,2,1,0];
+const EPS=1e-8;
+// One continuous cross-section within the existing road footprint.
+const bands=[-1,-.85,-.78,-.70,-.65,.65,.70,.78,.85,1],materials=[0,1,2,4,3,4,2,1,0];
+const SIDEWALK_RISE=.035;
+function sectionHeight(r){r=Math.abs(r);return r>=.85-1e-9?SIDEWALK_RISE:r<=.78+1e-9?0:SIDEWALK_RISE*(r-.78)/.07}
+function sectionMaterial(r){r=Math.abs(r);return r<=.65?3:r<=.70?4:r<=.78?2:r<=.85?1:0}
 const norm=(x,y)=>{const n=Math.hypot(x,y);check(n>EPS,'Degenerate tangent');return [x/n,y/n]};
 const lerp=(a,b,t)=>a+(b-a)*t;
 export function sampleEdge(graph,edge,lod='fine'){
@@ -165,9 +170,10 @@ export function findSurfaceConflict(graph,draftGraph,edge,allowed){
 }
 function ribbon(rows,width,ghost=false){
  const offsets=ghost?[-width,width]:bands.map(v=>v*width),mats=ghost?[3]:materials,polys=[];
- let a=offsets.map(w=>offset(rows[0],w));
+ const section=r=>offsets.map((w,k)=>{const p=offset(r,w);if(!ghost)p[2]+=sectionHeight(bands[k]);return p});
+ let a=section(rows[0]);
  for(let i=1;i<rows.length;i++){
-  const b=offsets.map(w=>offset(rows[i],w));
+  const b=section(rows[i]);
   for(let j=0;j<mats.length;j++){
    const p=[a[j],b[j],b[j+1],a[j+1]];
    check(cross(p[0],p[1],p[2])>EPS&&cross(p[0],p[2],p[3])>EPS,'Folded ribbon; curvature too tight');
@@ -183,23 +189,23 @@ function trimRows(rows,start,end){
  const slope=(b.z-a.z)/Math.hypot(b.x-a.x,b.y-a.y);
  return [{...a,x:a.x+a.tx*start,y:a.y+a.ty*start,z:a.z+slope*start},{...b,x:b.x-b.tx*end,y:b.y-b.ty*end,z:b.z-slope*end}];
 }
-// Classify the original 7x7 material cells, then cover with disjoint maximal
-// equal-material rectangles. Same surface coverage, no internal redundant triangles.
+// Junctions use the same continuous cross-section as trimmed approaches.
 function junction(plan){
- if(!plan.patch)return [];const {node,arms,trim:w}=plan,positions=bands.map(v=>v*w),polys=[],cells=new Int8Array(49);
- for(let iy=0;iy<7;iy++)for(let ix=0;ix<7;ix++){
-  const x=(positions[ix]+positions[ix+1])/2,y=(positions[iy]+positions[iy+1])/2;
-  let dist=Infinity;for(const a of arms)dist=Math.min(dist,x*a.x+y*a.y>=0?Math.abs(x*a.y-y*a.x):Math.hypot(x,y));
-  cells[iy*7+ix]=dist<=.65*w?3:dist<=.73*w?2:dist<=.85*w?1:0;
- }
- for(let y=0;y<7;y++)for(let x=0;x<7;x++){
-  const mat=cells[y*7+x];if(mat<0)continue;
-  let right=x+1,bottom=y+1;
-  while(right<7&&cells[y*7+right]===mat)right++;
-  outer:while(bottom<7){for(let k=x;k<right;k++)if(cells[bottom*7+k]!==mat)break outer;bottom++}
-  for(let r=y;r<bottom;r++)for(let k=x;k<right;k++)cells[r*7+k]=-1;
-  const x0=node.x+positions[x],x1=node.x+positions[right],y0=node.y+positions[y],y1=node.y+positions[bottom];
-  polys.push([[[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]],mat]);
+ if(!plan.patch)return [];
+ const {node,arms,trim:w}=plan,positions=bands.map(v=>v*w),polys=[],n=bands.length-1,cells=new Int8Array(n*n);
+ const distance=(x,y)=>{let d=Infinity;for(const a of arms)d=Math.min(d,x*a.x+y*a.y>=0?Math.abs(x*a.y-y*a.x):Math.hypot(x,y));return d/w};
+ const p=(ix,iy)=>[node.x+positions[ix],node.y+positions[iy],node.z+sectionHeight(distance(positions[ix],positions[iy]))];
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++)cells[y*n+x]=sectionMaterial(distance((positions[x]+positions[x+1])/2,(positions[y]+positions[y+1])/2));
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const mat=cells[y*n+x];if(mat<0)continue;let right=x+1,bottom=y+1;
+  // Merge flat rectangles only; retain intermediate vertices on bevel turns.
+  const z=p(x,y)[2],flat=(ix,iy)=>p(ix,iy)[2]===z&&p(ix+1,iy)[2]===z&&p(ix+1,iy+1)[2]===z&&p(ix,iy+1)[2]===z;
+  if(flat(x,y)){
+   while(right<n&&cells[y*n+right]===mat&&flat(right,y))right++;
+   outer:while(bottom<n){for(let k=x;k<right;k++)if(cells[bottom*n+k]!==mat||!flat(k,bottom))break outer;bottom++}
+  }
+  for(let r=y;r<bottom;r++)for(let k=x;k<right;k++)cells[r*n+k]=-1;
+  polys.push([[p(x,y),p(right,y),p(right,bottom),p(x,bottom)],mat]);
  }
  return polys;
 }

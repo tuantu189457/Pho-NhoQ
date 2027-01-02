@@ -8,7 +8,7 @@ uniform mat4 uMVP;
 uniform bool uGhost;
 uniform float uNight;
 out mediump vec4 vColor;
-const vec3 colors[4]=vec3[4](vec3(.76,.71,.62),vec3(.58,.55,.49),vec3(.42,.43,.42),vec3(.27,.30,.32));
+const vec3 colors[5]=vec3[5](vec3(.76,.71,.62),vec3(.58,.55,.49),vec3(.42,.43,.42),vec3(.27,.30,.32),vec3(237.,233.,223.)/255.);
 void main(){gl_Position=uMVP*vec4(aVertex.xyz,1.);gl_Position.z=-(aVertex.x+aVertex.y+aVertex.z+.01)/512.;vColor=uGhost?vec4(.15,.72,.91,.67):vec4(colors[int(aVertex.w)]*mix(vec3(1.),vec3(.46,.53,.68),uNight),1.);}`;
 const FS=`#version 300 es
 precision mediump float;
