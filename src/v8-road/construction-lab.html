@@ -1,8 +1,8 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Phố Nhỏ V8 M2.8</title><style>
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Phố Nhỏ V8 M2.9</title><style>
 *{box-sizing:border-box}body{margin:0;background:#192923;color:#e8f1e9;font:14px system-ui,sans-serif}header,section{padding:8px 12px}h1{font-size:18px;margin:0}small{color:#bacbbe}.stage{position:relative;overflow:hidden}canvas{width:100%;height:auto;display:block;touch-action:none}.marker{position:absolute;pointer-events:none;border-radius:50%;width:20px;height:20px;transform:translate(-50%,-50%);background:#f5da85;color:#192923;text-align:center;font-weight:bold;line-height:20px;box-shadow:0 0 0 2px #263a31}#markers{position:absolute;inset:0;pointer-events:none}.buttons{display:flex;gap:6px;flex-wrap:wrap;align-items:center}button,select{background:#31493d;color:#fff;border:1px solid #6c8477;border-radius:7px;padding:8px;font:inherit}button:disabled{opacity:.45}#commit,#auto{background:#467950}#status,#log{white-space:pre-wrap;overflow-wrap:anywhere}#log{max-height:200px;overflow:auto;font-size:12px}
-</style></head><body><header><h1>Phố Nhỏ · V8 M2.8</h1><small>3 điểm / D-Pad bo góc đường đôi · 2 làn, 2+2, 4+4 · chưa nhập/tách làn</small></header>
+</style></head><body><header><h1>Phố Nhỏ · V8 M2.9</h1><small>3 điểm / D-Pad bo góc đường đôi · 2 làn, 2+2, 4+4 · district công trình thử nghiệm · chưa nhập/tách làn</small></header>
 <div class="stage"><canvas id="world" width="1435" height="466"></canvas><div id="markers"></div></div>
-<section class="buttons"><select id="screen"><option value="1435,466">765G · 1435×466</option><option value="1443,603">888 · 1443×603</option></select><select id="load"><option value="872">872 cạnh</option><option value="2000">2.000 cạnh</option><option value="5000">5.000 cạnh</option><option value="10000">10.000 cạnh</option></select><select id="layout"><option value="parallel">Đường song song</option><option value="grid">Lưới nút giao + vòng cong</option></select><select id="mode"><option value="three">3 điểm</option><option value="pad">D-Pad</option><option value="pan">Camera</option></select><select id="preset"><option>2</option><option>2+2</option><option>4+4</option></select><button id="plot">Khu thử</button><button id="wide">Toàn map</button><button id="plus">Zoom +</button><button id="minus">Zoom −</button></section>
+<section class="buttons"><select id="screen"><option value="1435,466">765G · 1435×466</option><option value="1443,603">888 · 1443×603</option></select><select id="load"><option value="872">872 cạnh</option><option value="2000">2.000 cạnh</option><option value="5000">5.000 cạnh</option><option value="10000">10.000 cạnh</option></select><select id="layout"><option value="parallel">Đường song song</option><option value="grid">Lưới nút giao + vòng cong</option></select><select id="houses"><option value="0">0 nhà</option><option value="1000">1.000 nhà</option><option value="3000">3.000 nhà</option><option value="5000">5.000 nhà</option></select><select id="mode"><option value="three">3 điểm</option><option value="pad">D-Pad</option><option value="pan">Camera</option></select><select id="preset"><option>2</option><option>2+2</option><option>4+4</option></select><button id="plot">Khu thử</button><button id="wide">Toàn map</button><button id="district">Khu nhà</button><button id="plus">Zoom +</button><button id="minus">Zoom −</button></section>
 <section class="buttons"><label>L <input id="length" type="range" min="1.5" max="6" step=".5" value="3"><output id="len">3</output></label><button data-step="-1,0">↖</button><button data-step="0,-1">↗</button><button data-step="0,1">↙</button><button data-step="1,0">↘</button><button id="commit">Xây</button><button id="cancel">Hủy / chuỗi mới</button><button id="undo">Lùi 1 đoạn</button><button id="auto">Auto test</button><button id="profile">Profile mesh</button><button id="reset">Reset</button><button id="json">JSON</button></section><section id="status"></section><section id="log"></section>
 <script type="module">
 import {RoadLab} from './adapters.js';
@@ -18,7 +18,7 @@ const copy=o=>JSON.parse(JSON.stringify(o)),delta=(a,b)=>Object.fromEntries(Obje
 const pct=(a,p)=>a.length?a.slice().sort((x,y)=>x-y)[Math.ceil(a.length*p)-1]:null;
 function focus(x,y,scale){camera={x,y,scale}}
 function plot(){focus(109,73,16)}
-function wide(){focus(60,60,Math.min(canvas.width/180,canvas.height/120)*.9)}
+function wide(){focus(gpu.buildings?105:60,60,Math.min(canvas.width/(gpu.buildings?260:180),canvas.height/(gpu.buildings?165:120))*.9)}
 function redrawDraft(){
  draft=null;gpu.setGhost(null);
  if(points.length===3){const t=performance.now();draft=core.draft(solveThree(...points),$('preset').value);gpu.setGhost(draft.mesh);report.previewMs.push(performance.now()-t)}
@@ -27,9 +27,9 @@ function safePreview(){try{redrawDraft()}catch(e){say(e.message)}}
 function clearDraft(end=true){points=[];anchor=null;draft=null;gpu.setGhost(null);if(end)core.endChain()}
 function reset(auto=false){
  const resetStart=performance.now();
- if(gpu)gpu.dispose();lab=new RoadLab(+$('load').value,$('layout').value);core=new Construction(lab.graph);gpu=new RoadGpuRenderer(canvas,lab.graph.chunkSize);
+ if(gpu)gpu.dispose();lab=new RoadLab(+$('load').value,$('layout').value);core=new Construction(lab.graph);gpu=new RoadGpuRenderer(canvas,lab.graph.chunkSize,+$('houses').value);
  gpu.setResolution(...$('screen').value.split(',').map(Number));plot();clearDraft();pointer=null;pending=null;last=0;intervals=[];lastHUD=0;
- longTasks=[];report={version:'V8-M2.8',startedAt:resetStart,resetMs:performance.now()-resetStart,longTaskSupported:typeof PerformanceObserver!=='undefined'&&!!PerformanceObserver.supportedEntryTypes?.includes('longtask'),stress:[],dualTurns:[],framebuffer:[canvas.width,canvas.height],userAgent:navigator.userAgent,fixture:{roadTiles:lab.roadTiles,edges:lab.graph.edgeCount,layout:$('layout').value},operations:[],phases:[],previewMs:[],errors:[],initial:null};loading={keys:allRoadChunks(lab.graph),i:0,start:resetStart,auto: auto===true,slices:0,maxSliceMs:0};busy(true);say('Đang dựng map theo từng lát')
+ longTasks=[];report={version:'V8-M2.9',startedAt:resetStart,resetMs:performance.now()-resetStart,longTaskSupported:typeof PerformanceObserver!=='undefined'&&!!PerformanceObserver.supportedEntryTypes?.includes('longtask'),stress:[],dualTurns:[],framebuffer:[canvas.width,canvas.height],userAgent:navigator.userAgent,fixture:{roadTiles:lab.roadTiles,edges:lab.graph.edgeCount,layout:$('layout').value,buildings:+$('houses').value,buildingLayout:'separate district x>=122; road construction plot preserved'},buildingStress:[],operations:[],phases:[],previewMs:[],errors:[],initial:null};loading={keys:allRoadChunks(lab.graph),i:0,start:resetStart,auto: auto===true,slices:0,maxSliceMs:0};busy(true);say('Đang dựng map theo từng lát')
 }
 function commit(d=draft){
  if(!d)return say('Chưa có preview hợp lệ');const t=performance.now(),before=copy(gpu.stats),r=core.commit(d),u=performance.now();gpu.apply(r.chunks);
@@ -68,10 +68,10 @@ canvas.addEventListener('pointerup',e=>{
 canvas.addEventListener('pointercancel',()=>{pointer=null;pending=null});
 canvas.addEventListener('wheel',e=>{e.preventDefault();if(!suite)camera.scale=Math.max(2,Math.min(48,camera.scale*Math.exp(-e.deltaY*.0015)))},{passive:false});
 function busy(v){for(const b of document.querySelectorAll('button,select,input'))if(b.id!=='json')b.disabled=v}
-function begin(name){suite.phase=name;suite.startedAt=performance.now();suite.gaps=[];suite.n=0;suite.last=null;suite.dt=[];suite.submit=[];suite.preview=[];suite.before=copy(gpu.stats)}
+function begin(name){suite.phase=name;suite.startedAt=performance.now();suite.gaps=[];suite.n=0;suite.last=null;suite.dt=[];suite.submit=[];suite.preview=[];suite.buildingDraws=[];suite.roadDraws=[];suite.buildingInstances=[];suite.before=copy(gpu.stats)}
 function finish(){
  const a=suite.dt,d=delta(suite.before,gpu.stats),duration=a.reduce((s,v)=>s+v,0);
- report.phases.push({name:suite.phase,fps:duration?1000*a.length/duration:null,p95Ms:pct(a,.95),maxMs:Math.max(0,...a),submitP95:pct(suite.submit,.95),previewP95:pct(suite.preview,.95),gaps:suite.gaps,startedAt:suite.startedAt,endedAt:performance.now(),delta:d})
+ report.phases.push({name:suite.phase,fps:duration?1000*a.length/duration:null,p95Ms:pct(a,.95),maxMs:Math.max(0,...a),submitP95:pct(suite.submit,.95),previewP95:pct(suite.preview,.95),buildingInstancesMin:Math.min(...suite.buildingInstances),buildingInstancesMax:Math.max(...suite.buildingInstances),buildingDrawsMax:Math.max(...suite.buildingDraws),roadDrawsMax:Math.max(...suite.roadDraws),gaps:suite.gaps,startedAt:suite.startedAt,endedAt:performance.now(),delta:d})
 }
 const actions=[
  {preset:'2',points:[[102,55],[106,59],[110,55]]},
@@ -90,12 +90,15 @@ const dualActions=[
 ];
 function prepare(){
  if(!suite)return;const t=suite.n/89;
- if(suite.phase==='pan'||suite.phase==='pan-repeat')focus(60+26*Math.sin(t*6.283),60+18*Math.cos(t*6.283),12);
+ if(suite.phase==='mixed-pan')focus(118+14*Math.sin(t*6.283),55+16*Math.cos(t*6.283),9);
+ else if(suite.phase==='mixed-zoom')focus(122,55,4+16*(.5-.5*Math.cos(t*6.283)));
+ else if(suite.phase==='building-stress'&&suite.n%6===0){const b=gpu.buildings,i=suite.n/6,t0=performance.now(),before=copy(gpu.stats),remove=i%2===0;focus(b.target.x-8,b.target.y,14);b.edit(remove);report.buildingStress.push({kind:remove?'remove':'restore',ms:performance.now()-t0,count:b.count,uploads:delta(before,gpu.stats)})}
+ else if(suite.phase==='pan'||suite.phase==='pan-repeat')focus(60+26*Math.sin(t*6.283),60+18*Math.cos(t*6.283),12);
  else if(suite.phase==='zoom')focus(60,60,5+20*(.5-.5*Math.cos(t*6.283)));
  else if(suite.phase==='preview'){
   focus(106,83,24);const at=performance.now(),d=core.draft(solveThree([102,79],[106,82.5+.4*Math.sin(t*6.283)],[110,79]),'4+4');gpu.setGhost(d.mesh);suite.preview.push(performance.now()-at)
  }else if(suite.phase==='stress'&&suite.n%6===0){
-  const i=suite.n/6,t0=performance.now(),before=copy(gpu.stats);focus(106,48,24);
+  const i=suite.n/6,t0=performance.now(),before=copy(gpu.stats);focus(gpu.buildings?112:106,48,gpu.buildings?16:24);
   if(i%2===0){core.endChain();const d=core.draft(solveThree([102,43],[106,47],[110,43]),['2','2+2','4+4'][(i/2)%3]);const r=core.commit(d);gpu.apply(r.chunks);report.stress.push({kind:'build',preset:d.preset,ms:performance.now()-t0,meshMs:r.meshMs,meshStats:r.meshStats,chunks:r.dirty.roadChunks.length,uploads:delta(before,gpu.stats)})}
   else{const r=core.undo();gpu.apply(r.chunks);report.stress.push({kind:'undo',ms:performance.now()-t0,meshMs:r.meshMs,meshStats:r.meshStats,chunks:r.dirty.roadChunks.length,uploads:delta(before,gpu.stats)})}
  }else if(suite.phase==='dual'&&suite.n===0){
@@ -107,13 +110,14 @@ function prepare(){
   const a=actions[suite.i];if(!a.chain||suite.i===3)core.endChain();const s=a.points?solveThree(...a.points):line(a.from,a.to);focus(...s.from,22);commit(core.draft(s,a.preset,{chain:!!a.chain}))
  }
 }
+function complete(){suite=null;busy(false);report.completed=true;say('Hoàn tất. Bấm JSON hoặc Profile mesh.')}
 function after(ts,draw){
  if(!suite)return;
  if(suite.phase==='warmup'){if(++suite.n===30){report.warmupMs=performance.now()-suite.startedAt;begin('pan')}return}
- if(suite.phase==='dual'){if(++suite.n>=12){suite.i++;suite.n=0;if(suite.i===dualActions.length){report.dualCompleted=true;suite=null;busy(false);report.completed=true;say('Hoàn tất. Bấm JSON hoặc Profile mesh.')}}return}
+ if(suite.phase==='dual'){if(++suite.n>=12){suite.i++;suite.n=0;if(suite.i===dualActions.length){report.dualCompleted=true;if(gpu.buildings)begin('mixed-pan');else complete()}}return}
  if(suite.phase==='build'){if(++suite.n>=12){suite.i++;suite.n=0;if(suite.i===actions.length){suite.stressBase=lab.graph.edgeCount;begin('stress')}}return}
- if(suite.last!==null){const dt=ts-suite.last;suite.dt.push(dt);if(dt>33.4)suite.gaps.push({frame:suite.n,ms:dt,at:ts})}suite.last=ts;suite.submit.push(draw.cpuSubmitMs);
- if(++suite.n===(suite.phase==='stress'?144:90)){finish();if(suite.phase==='pan')begin('pan-repeat');else if(suite.phase==='pan-repeat')begin('zoom');else if(suite.phase==='zoom')begin('preview');else if(suite.phase==='preview'){gpu.setGhost(null);suite.phase='build';suite.n=0;suite.i=0}else{if(lab.graph.edgeCount!==suite.stressBase)throw Error('Stress edge count mismatch');report.stressRestored=true;suite.phase='dual';suite.n=0;suite.i=0}}
+ if(suite.last!==null){const dt=ts-suite.last;suite.dt.push(dt);if(dt>33.4)suite.gaps.push({frame:suite.n,ms:dt,at:ts})}suite.last=ts;suite.submit.push(draw.cpuSubmitMs);suite.buildingDraws.push(draw.buildingDraws);suite.roadDraws.push(draw.roadDraws);suite.buildingInstances.push(draw.buildingInstances);
+ if(++suite.n===(['stress','building-stress'].includes(suite.phase)?144:90)){finish();if(suite.phase==='pan')begin('pan-repeat');else if(suite.phase==='pan-repeat')begin('zoom');else if(suite.phase==='zoom')begin('preview');else if(suite.phase==='preview'){gpu.setGhost(null);suite.phase='build';suite.n=0;suite.i=0}else if(suite.phase==='mixed-pan')begin('mixed-zoom');else if(suite.phase==='mixed-zoom')begin('building-stress');else if(suite.phase==='building-stress'){if(gpu.buildings.count!==report.fixture.buildings)throw Error('Building count mismatch');report.buildingsRestored=true;complete()}else{if(lab.graph.edgeCount!==suite.stressBase)throw Error('Stress edge count mismatch');report.stressRestored=true;suite.phase='dual';suite.n=0;suite.i=0}}
 }
 function loadSlice(){
  const l=loading,t=performance.now();do{gpu.apply(buildChunks(lab.graph,[l.keys[l.i++]]))}while(l.i<l.keys.length&&performance.now()-t<5);
@@ -126,13 +130,13 @@ function loop(ts){
   if(document.hidden&&suite){suite=null;report.interrupted=true;busy(false);gpu.setGhost(null)}
   if(pending){points[pending.i]=pending.w;pending=null;safePreview()}
   if(loading)loadSlice();prepare();const draw=gpu.draw(camera);markers();if(last){intervals.push(ts-last);if(intervals.length>90)intervals.shift()}last=ts;after(ts,draw);
-  if(ts-lastHUD>350){lastHUD=ts;const fps=intervals.length?1000*intervals.length/intervals.reduce((s,v)=>s+v,0):0;status.textContent=(suite?suite.phase+' · ':'')+fps.toFixed(1)+' FPS | '+draw.draws+' draw | '+draw.vertices+' đỉnh | '+draw.cpuSubmitMs.toFixed(2)+' ms submit\n'+lab.graph.edgeCount+' cạnh · '+(gpu.stats.staticUploadBytes/1048576).toFixed(3)+' MiB static upload tích lũy · '+gpu.stats.ghostUploadBytes+' B ghost\n'+(draft?'Preview sẵn sàng. Bấm Xây.':$('mode').value==='three'?'Chạm 3 điểm, kéo các chấm để nắn.':$('mode').value==='pad'?'Chạm đầu đường, chọn mũi tên rồi Xây.':'Kéo để di chuyển camera.')}
+  if(ts-lastHUD>350){lastHUD=ts;const fps=intervals.length?1000*intervals.length/intervals.reduce((s,v)=>s+v,0):0;status.textContent=(suite?suite.phase+' · ':'')+fps.toFixed(1)+' FPS | '+draw.draws+' draw | '+draw.vertices+' đỉnh | '+draw.cpuSubmitMs.toFixed(2)+' ms submit\n'+lab.graph.edgeCount+' cạnh · '+(gpu.buildings?.count||0)+' nhà · '+draw.buildingInstances+' instance submit · '+(gpu.stats.staticUploadBytes/1048576).toFixed(3)+' MiB static upload tích lũy · '+gpu.stats.ghostUploadBytes+' B ghost\n'+(draft?'Preview sẵn sàng. Bấm Xây.':$('mode').value==='three'?'Chạm 3 điểm, kéo các chấm để nắn.':$('mode').value==='pad'?'Chạm đầu đường, chọn mũi tên rồi Xây.':'Kéo để di chuyển camera.')}
  }catch(e){report.errors.push(String(e));say(e.message);suite=null;loading=null;busy(false);gpu.setGhost(null);if(gpu.lost)return}
  requestAnimationFrame(loop)
 }
 function action(fn){return()=>{try{fn()}catch(e){say(e.message)}}}
-const query=new URLSearchParams(location.search);if(query.get('screen')==='888')$('screen').value='1443,603';if(['872','2000','5000','10000'].includes(query.get('load')))$('load').value=query.get('load');if(query.get('layout')==='grid')$('layout').value='grid';
-reset();$('screen').onchange=action(reset);$('load').onchange=action(reset);$('layout').onchange=action(reset);$('mode').onchange=action(()=>clearDraft());$('preset').onchange=action(()=>clearDraft());$('plot').onclick=plot;$('wide').onclick=wide;$('plus').onclick=()=>camera.scale=Math.min(48,camera.scale*1.25);$('minus').onclick=()=>camera.scale=Math.max(2,camera.scale/1.25);
+const query=new URLSearchParams(location.search);if(query.get('screen')==='888')$('screen').value='1443,603';if(['872','2000','5000','10000'].includes(query.get('load')))$('load').value=query.get('load');if(query.get('layout')==='grid')$('layout').value='grid';if(['0','1000','3000','5000'].includes(query.get('houses')))$('houses').value=query.get('houses');
+reset();$('screen').onchange=action(reset);$('load').onchange=action(reset);$('layout').onchange=action(reset);$('houses').onchange=action(reset);$('district').onclick=()=>focus(145,55,12);$('mode').onchange=action(()=>clearDraft());$('preset').onchange=action(()=>clearDraft());$('plot').onclick=plot;$('wide').onclick=wide;$('plus').onclick=()=>camera.scale=Math.min(48,camera.scale*1.25);$('minus').onclick=()=>camera.scale=Math.max(2,camera.scale/1.25);
 $('length').oninput=()=>$('len').value=$('length').value;for(const b of document.querySelectorAll('[data-step]'))b.onclick=action(()=>step(...b.dataset.step.split(',').map(Number)));
 $('commit').onclick=action(()=>commit());$('cancel').onclick=action(()=>clearDraft());$('undo').onclick=action(()=>{const t=performance.now(),r=core.undo();gpu.apply(r.chunks);clearDraft(false);anchor=core.tail?.point||null;report.operations.push({kind:'undo',chunks:r.dirty.roadChunks.length,totalCpuMs:performance.now()-t});say('Đã lùi 1 đoạn')});
 $('reset').onclick=action(reset);$('auto').onclick=action(()=>reset(true));
@@ -144,6 +148,6 @@ $('profile').onclick=action(()=>{
  }
  report.meshProfile={instrumented:true,results};say('Profile mesh hoàn tất (đo riêng, có overhead). Bấm JSON.')
 });
-$('json').onclick=()=>{const data={...report,packetCache:packetCacheStats(lab.graph),memory:performance.memory?{usedJSHeapSize:performance.memory.usedJSHeapSize,totalJSHeapSize:performance.memory.totalJSHeapSize,jsHeapSizeLimit:performance.memory.jsHeapSizeLimit}:null,longTasks:longTasks.filter(e=>e.start>=report.startedAt),renderer:copy(gpu.stats),resident:gpu.resident()},url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Pho-Nho-V8-M2.8-'+report.fixture.edges+'edges-'+report.fixture.layout+'-'+canvas.width+'x'+canvas.height+'-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$('json').onclick=()=>{const data={...report,packetCache:packetCacheStats(lab.graph),memory:performance.memory?{usedJSHeapSize:performance.memory.usedJSHeapSize,totalJSHeapSize:performance.memory.totalJSHeapSize,jsHeapSizeLimit:performance.memory.jsHeapSizeLimit}:null,longTasks:longTasks.filter(e=>e.start>=report.startedAt),renderer:copy(gpu.stats),resident:gpu.resident(),buildingResident:gpu.buildings?.resident()||null},url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Pho-Nho-V8-M2.9-'+report.fixture.edges+'edges-'+report.fixture.layout+'-'+report.fixture.buildings+'houses-'+canvas.width+'x'+canvas.height+'-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 requestAnimationFrame(loop);
 </script></body></html>
