@@ -1,0 +1,248 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Phố Nhỏ V8 M3.2h RC1</title><style>
+*{box-sizing:border-box}body{margin:0;background:#192923;color:#e8f1e9;font:14px system-ui,sans-serif}header,section{padding:8px 12px}h1{font-size:18px;margin:0}small{color:#bacbbe}.stage{position:relative;overflow:hidden}canvas{width:100%;height:auto;display:block;touch-action:none}.marker{position:absolute;pointer-events:none;border-radius:50%;width:20px;height:20px;transform:translate(-50%,-50%);background:#f5da85;color:#192923;text-align:center;font-weight:bold;line-height:20px;box-shadow:0 0 0 2px #263a31}#markers{position:absolute;inset:0;pointer-events:none}.buttons{display:flex;gap:6px;flex-wrap:wrap;align-items:center}button,select{background:#31493d;color:#fff;border:1px solid #6c8477;border-radius:7px;padding:8px;font:inherit}button:disabled{opacity:.45}#commit,#auto{background:#467950}#status,#log{white-space:pre-wrap;overflow-wrap:anywhere}#log{max-height:200px;overflow:auto;font-size:12px}
+</style></head><body><header><h1>Phố Nhỏ · V8 M3.2h RC1</h1><small>3 điểm / D-Pad bo góc đường đôi · 2 làn, 2+2, 4+4 · địa hình và cây gốc · đèn GPU · vỉa hè gốc · bo góc · High · chưa nhập/tách làn</small></header>
+<div class="stage"><canvas id="world" width="1435" height="466"></canvas><div id="markers"></div></div>
+<section class="buttons"><select id="screen"><option value="1435,466">Gốc · 1435×466</option><option value="1884,612">HD+ tương đương pixel · 1884×612</option><option value="2527,821">FHD tương đương pixel · 2527×821</option><option value="2825,917">FHD+ tương đương pixel · 2825×917</option><option value="3574,1161">Stress 4,15 triệu pixel · 3574×1161</option><option value="2400,1080">Full HD+ đúng tỷ lệ màn · 2400×1080</option><option value="1600,720">HD+ đúng tỷ lệ màn · 1600×720</option><option value="1920,1080">Full HD đúng tỷ lệ màn · 1920×1080</option><option value="2880,1440">Stress đúng tỷ lệ màn · 2880×1440</option><option value="1443,603">888 · 1443×603</option></select><select id="load"><option value="872">872 cạnh</option><option value="2000">2.000 cạnh</option><option value="5000">5.000 cạnh</option><option value="10000" selected>10.000 cạnh</option></select><select id="layout"><option value="city" selected>Ô phố</option><option value="parallel">Đường song song</option><option value="grid">Lưới nút giao + vòng cong</option></select><select id="houses"><option value="0">0 nhà</option><option value="1000">1.000 nhà</option><option value="3000">3.000 nhà</option><option value="5000" selected>5.000 nhà</option></select><select id="mode"><option value="three">3 điểm</option><option value="pad">D-Pad</option><option value="pan" selected>Camera</option></select><select id="preset"><option>2</option><option>2+2</option><option>4+4</option></select><button id="plot">Khu thử</button><button id="wide">Toàn map</button><button id="district">Khu nhà</button><button id="river">Sông / cầu</button><button id="lake">Hồ</button><button id="peak">Núi</button><button id="forest">Rừng</button><button id="plus">Zoom +</button><button id="minus">Zoom −</button></section>
+<section class="buttons"><label>L <input id="length" type="range" min="1.5" max="6" step=".5" value="3"><output id="len">3</output></label><button data-step="-1,0">↖</button><button data-step="0,-1">↗</button><button data-step="0,1">↙</button><button data-step="1,0">↘</button><button id="commit">Xây</button><button id="cancel">Hủy / chuỗi mới</button><button id="undo">Lùi 1 đoạn</button><button id="night">Ngày / đêm</button><button id="lights" aria-pressed="true">Đèn: Bật</button><button id="auto">Auto test</button><button id="all">Đo 1k → 3k → 5k</button><button id="pixels">Stress pixel 5k nhà</button><button id="profile">Profile mesh</button><button id="reset">Reset</button><button id="json">JSON</button></section><section id="status"></section><section id="log"></section>
+<script type="module">
+import {loadLandscape} from '../../v8-m31-test/lab/landscape.js';
+import {loadAtlas} from '../../v8-m32a-test/lab/buildingLab.js';
+import {RoadLab} from '../../v8-m32f-test/lab/adapters.js';
+import {Construction,solveThree,line} from '../../v8-m32f-test/lab/construction.js';
+import {packetCacheStats,allRoadChunks,buildChunks} from '../../v8-m32f-test/lab/meshBuilder.js';
+import {RoadGpuRenderer,worldAt} from '../../v8-m32g-test/lab/gpuRenderer.js';
+const $=id=>document.getElementById(id),canvas=$('world'),log=$('log'),status=$('status');
+let lab,core,gpu,camera,points=[],draft=null,anchor=null,pointer=null,pending=null,suite=null,report,last=0,intervals=[],lastHUD=0,markerKey='';
+let preparing=false,rendererName,atlas,queue=[],runs=[],sequence=false,bootTasks=[],longTasks=[],loading=null;
+if(typeof PerformanceObserver!=='undefined'&&PerformanceObserver.supportedEntryTypes?.includes('longtask'))new PerformanceObserver(list=>{for(const e of list.getEntries())longTasks.push({start:e.startTime,ms:e.duration});if(longTasks.length>256)longTasks.splice(0,longTasks.length-256)}).observe({type:'longtask'});
+const say=s=>log.textContent=s+'\n'+log.textContent;
+const copy=o=>JSON.parse(JSON.stringify(o)),delta=(a,b)=>Object.fromEntries(Object.keys(b).map(k=>[k,b[k]-(a[k]||0)]));
+const pct=(a,p)=>a.length?a.slice().sort((x,y)=>x-y)[Math.ceil(a.length*p)-1]:null;
+const BASE_WIDTH=1435,BASE_HEIGHT=466;
+const screenPresets={"888":[1443,603],"base":[1435,466],"hd":[1884,612],"fhd":[2527,821],"fhdplus":[2825,917],"max":[3574,1161],"native":[2400,1080],"nativehd":[1600,720],"nativefhd":[1920,1080],"nativemax":[2880,1440]};
+const scaleFactor=()=>canvas.width/BASE_WIDTH;
+function focus(x,y,scale){camera??={};camera.x=x;camera.y=y;camera.scale=scale*scaleFactor()}
+function plot(){focus(109,73,16)}
+function wide(){focus(60,60,Math.min(canvas.width/240,canvas.height/120)*.96/scaleFactor())}
+function redrawDraft(){
+ draft=null;gpu.setGhost(null);
+ if(points.length===3){const t=performance.now();draft=core.draft(solveThree(...points),$('preset').value);gpu.setGhost(draft.mesh);report.previewMs.push(performance.now()-t)}
+}
+function safePreview(){try{redrawDraft()}catch(e){say(e.message)}}
+function clearDraft(end=true){points=[];anchor=null;draft=null;gpu.setGhost(null);if(end)core.endChain()}
+function reset(auto=false){
+ preparing=true;busy(true);status.textContent='Đang xếp cây và công trình…';
+ prepareCity(auto).then(()=>{preparing=false}).catch(e=>{preparing=false;gpu=null;sequence=false;queue=[];$('reset').disabled=false;status.textContent='Không dựng được cảnh · '+e.message;console.error(e)});
+}
+async function prepareCity(auto){
+ longTasks=[];const resetStart=performance.now();
+ if(gpu)gpu.dispose();
+ if(+$('houses').value)$('layout').value='city';
+ if(!sequence)runs=[];
+ const target=+$('load').value;
+ const count=+$('houses').value;
+ const lots=count?await atlas.land.populate(atlas.catalog,count):undefined;
+ lab=new RoadLab(target,$('layout').value,!!lots);
+ gpu=new RoadGpuRenderer(canvas,lab.graph.chunkSize,count,atlas,lots);
+ core=new Construction(lab.graph,gpu.buildings?.occupied);
+
+ const requested=$('screen').value.split(',').map(Number);gpu.setResolution(...requested);
+ if(gpu.gl.drawingBufferWidth!==requested[0]||gpu.gl.drawingBufferHeight!==requested[1])throw Error('GPU không cấp đúng framebuffer '+requested.join('×'));
+ if(gpu.buildings)focus(43,56,29);else plot();clearDraft();pointer=null;pending=null;last=0;intervals=[];lastHUD=0;
+ report={version:'V8-M3.2h RC1',quick,startedAt:resetStart,resetMs:performance.now()-resetStart,longTaskSupported:typeof PerformanceObserver!=='undefined'&&!!PerformanceObserver.supportedEntryTypes?.includes('longtask'),stress:[],dualTurns:[],framebuffer:[gpu.gl.drawingBufferWidth,gpu.gl.drawingBufferHeight],pixelTest:{requested,actual:[gpu.gl.drawingBufferWidth,gpu.gl.drawingBufferHeight],pixels:canvas.width*canvas.height,pixelRatio:canvas.width*canvas.height/(BASE_WIDTH*BASE_HEIGHT),cameraScaleFactor:scaleFactor(),worldWidthRatio:1,worldHeightRatio:(canvas.height/BASE_HEIGHT)/scaleFactor(),deviceDPR:window.devicePixelRatio,screenCSS:[window.screen.width,window.screen.height],quality:"High",dynamicResolution:false},userAgent:navigator.userAgent,fixture:{roadTiles:lab.roadTiles,edges:target,layout:$('layout').value,buildings:+$('houses').value,buildingLayout:gpu.buildings?'120x120 / river corridor, pitch 6, 20 raised crossings, reserved east plot':null},buildingStress:[],operations:[],phases:[],previewMs:[],errors:[],initial:null};loading={keys:lab.steps?null:allRoadChunks(lab.graph),i:0,start:resetStart,auto: auto===true,slices:0,maxSliceMs:0};busy(true);say('Đang dựng map theo từng lát')
+}
+function commit(d=draft){
+ if(!d)return say('Chưa có preview hợp lệ');const t=performance.now(),before=copy(gpu.stats),r=core.commit(d),u=performance.now();gpu.apply(r.chunks,lab.graph,r.dirty);
+ const rec={kind:d.shape.kind,preset:d.preset,chain:d.chain,edges:r.addedEdges,chunks:r.dirty.roadChunks.length,dirtyMs:r.dirtyMs,meshMs:r.meshMs,meshStats:r.meshStats,validationMs:r.validationMs,uploadSubmitMs:performance.now()-u,totalCpuMs:performance.now()-t,uploads:delta(before,gpu.stats)};
+ report.operations.push(rec);say('Xây '+rec.preset+' · '+rec.totalCpuMs.toFixed(2)+' ms · '+rec.chunks+' chunk');
+ anchor=d.chain?d.shape.to:null;points=[];draft=null;gpu.setGhost(null);return rec
+}
+function step(dx,dy){
+ if(!anchor)return say('Chạm map để đặt đầu D-Pad');
+ draft=null;gpu.setGhost(null);const len=+$('length').value,to=[anchor[0]+dx*len,anchor[1]+dy*len],t=performance.now();
+ draft=core.draft(line(anchor,to),$('preset').value,{chain:true});gpu.setGhost(draft.mesh);report.previewMs.push(performance.now()-t)
+}
+function pos(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height}}
+function world(p){const w=worldAt(camera,canvas.width,canvas.height,p.x,p.y);return [w.x,w.y]}
+function screen(p){return [(canvas.width/2+(p[0]-p[1]-camera.x+camera.y)*camera.scale)/canvas.width*100,(canvas.height/2+(p[0]+p[1]-camera.x-camera.y)*camera.scale/2)/canvas.height*100]}
+function markers(){
+ if(!points.length&&!anchor&&markerKey==='[]')return;
+ const ps=points.length?points:anchor?[anchor,...(draft?[draft.shape.to]:[])]:[],coords=ps.map(screen),key=JSON.stringify(coords);
+ if(key===markerKey)return;markerKey=key;$('markers').replaceChildren(...coords.map(([x,y],i)=>{const d=document.createElement('span');d.className='marker';d.style.left=x+'%';d.style.top=y+'%';d.textContent=i+1;return d}))
+}
+canvas.addEventListener('pointerdown',e=>{
+ if(loading||suite||pointer)return;canvas.setPointerCapture(e.pointerId);const p=pos(e);let handle=-1;
+ if($('mode').value==='three'&&points.length===3){let best=24*canvas.width/canvas.getBoundingClientRect().width;points.forEach((q,i)=>{const [x,y]=screen(q),d=Math.hypot(x*canvas.width/100-p.x,y*canvas.height/100-p.y);if(d<best){handle=i;best=d}})}
+ pointer={id:e.pointerId,p,cam:{...camera},handle,moved:false}
+});
+canvas.addEventListener('pointermove',e=>{
+ if(!pointer||pointer.id!==e.pointerId)return;const p=pos(e);if(Math.hypot(p.x-pointer.p.x,p.y-pointer.p.y)>5)pointer.moved=true;
+ if(pointer.handle>=0){pending={i:pointer.handle,w:world(p)}}
+ else if($('mode').value==='pan'||pointer.moved){const a=worldAt(pointer.cam,canvas.width,canvas.height,pointer.p.x,pointer.p.y),b=worldAt(pointer.cam,canvas.width,canvas.height,p.x,p.y);camera={...pointer.cam,x:pointer.cam.x+a.x-b.x,y:pointer.cam.y+a.y-b.y}}
+});
+canvas.addEventListener('pointerup',e=>{
+ if(!pointer||pointer.id!==e.pointerId)return;
+ if(pointer.handle>=0){pending=null;points[pointer.handle]=world(pos(e));safePreview()}
+ else if(!pointer.moved){const w=world(pos(e));if($('mode').value==='three'){if(points.length===3)clearDraft();points.push(w);if(points.length===3)safePreview()}else if($('mode').value==='pad'){clearDraft();anchor=w}}
+ pointer=null
+});
+canvas.addEventListener('pointercancel',()=>{pointer=null;pending=null});
+canvas.addEventListener('wheel',e=>{e.preventDefault();if(!suite)camera.scale=Math.max(2*scaleFactor(),Math.min(48*scaleFactor(),camera.scale*Math.exp(-e.deltaY*.0015)))},{passive:false});
+function busy(v){for(const b of document.querySelectorAll('button,select,input'))b.disabled=v}
+function begin(name){suite.phase=name;suite.startedAt=performance.now();suite.gaps=[];suite.n=0;suite.last=null;suite.dt=[];suite.submit=[];suite.preview=[];suite.buildingDraws=[];suite.roadDraws=[];suite.buildingInstances=[];suite.terrainMax=0;suite.lampDrawMax=0;suite.drawMax=0;suite.before=copy(gpu.stats);suite.uploadStart=atlas.stats.uploadBytes+atlas.land.stats.uploadBytes;suite.callStart=atlas.stats.uploadCalls+atlas.land.stats.uploadCalls}
+function finish(){
+ const a=suite.dt,d=delta(suite.before,gpu.stats),duration=a.reduce((s,v)=>s+v,0);
+ d.textureUploadBytes=atlas.stats.uploadBytes+atlas.land.stats.uploadBytes-suite.uploadStart;d.textureUploadCalls=atlas.stats.uploadCalls+atlas.land.stats.uploadCalls-suite.callStart;
+ report.phases.push({name:suite.phase,drawCallsMax:suite.drawMax,terrainDrawsMax:suite.terrainMax,lampDrawsMax:suite.lampDrawMax,fps:duration?1000*a.length/duration:null,frames:a.length,edges:lab.graph.edgeCount,p99Ms:pct(a,.99),heapUsed:performance.memory?.usedJSHeapSize??null,p95Ms:pct(a,.95),maxMs:Math.max(0,...a),submitP95:pct(suite.submit,.95),previewP95:pct(suite.preview,.95),buildingInstancesMin:Math.min(...suite.buildingInstances),buildingInstancesMax:Math.max(...suite.buildingInstances),buildingDrawsMax:Math.max(...suite.buildingDraws),roadDrawsMax:Math.max(...suite.roadDraws),gaps:suite.gaps,startedAt:suite.startedAt,endedAt:performance.now(),delta:d})
+}
+const actions=[
+ {preset:'2',points:[[102,55],[106,59],[110,55]]},
+ {preset:'2+2',points:[[102,67],[106,71],[110,67]]},
+ {preset:'4+4',points:[[102,79],[106,83],[110,79]]},
+ {preset:'2',from:[103,93],to:[106,93],chain:true},
+ {preset:'2',from:[106,93],to:[106,96],chain:true}
+];
+const dualActions=[
+ {preset:'2+2',from:[103,8],to:[107,8],start:true},
+ {preset:'2+2',direction:[0,1]},
+ {preset:'2+2',direction:[0,1]},
+ {preset:'4+4',from:[103,27],to:[107,27],start:true},
+ {preset:'4+4',direction:[0,-1]},
+ {preset:'4+4',direction:[0,-1]}
+];
+const quick=new URLSearchParams(location.search).get('quick')==='1';
+const frames=quick?12:90,hold=quick?1:12,period=quick?2:6;
+function prepare(){
+ if(!suite)return;const t=suite.n/(frames-1);
+ if(suite.phase==='scenery')focus(44+68*t,56-21*t,12+14*Math.sin(t*Math.PI));
+ else if(suite.phase==='mixed-pan')focus(49+21*Math.sin(t*6.283),55+16*Math.cos(t*6.283),9);
+ else if(suite.phase==='mixed-zoom')focus(49,55,4+16*(.5-.5*Math.cos(t*6.283)));
+ else if(suite.phase==='day-night'){focus(44,56,24);gpu.night=.5-.5*Math.cos(2*Math.PI*t)}
+ else if(suite.phase==='building-stress'&&suite.n%period===0){const b=gpu.buildings,i=suite.n/period,t0=performance.now(),before=copy(gpu.stats),remove=i%2===0;focus(b.target.x,b.target.y,30);b.edit(remove);report.buildingStress.push({kind:remove?'remove':'restore',ms:performance.now()-t0,count:b.count,uploads:delta(before,gpu.stats)})}
+ else if(suite.phase==='pan'||suite.phase==='pan-repeat')focus(60+26*Math.sin(t*6.283),60+18*Math.cos(t*6.283),12);
+ else if(suite.phase==='zoom')focus(60,60,5+20*(.5-.5*Math.cos(t*6.283)));
+ else if(suite.phase==='preview'){
+  focus(106,83,24);const at=performance.now(),d=core.draft(solveThree([102,79],[106,82.5+.4*Math.sin(t*6.283)],[110,79]),'4+4');gpu.setGhost(d.mesh);suite.preview.push(performance.now()-at)
+ }else if(suite.phase==='stress'&&suite.n%period===0){
+  const i=suite.n/period,t0=performance.now(),before=copy(gpu.stats);focus(gpu.buildings?112:106,48,gpu.buildings?16:24);
+  if(i%2===0){core.endChain();const d=core.draft(solveThree([102,43],[106,47],[110,43]),['2','2+2','4+4'][(i/2)%3]);const r=core.commit(d);gpu.apply(r.chunks,lab.graph,r.dirty);report.stress.push({kind:'build',preset:d.preset,ms:performance.now()-t0,meshMs:r.meshMs,meshStats:r.meshStats,chunks:r.dirty.roadChunks.length,uploads:delta(before,gpu.stats)})}
+  else{const r=core.undo();gpu.apply(r.chunks,lab.graph,r.dirty);report.stress.push({kind:'undo',ms:performance.now()-t0,meshMs:r.meshMs,meshStats:r.meshStats,chunks:r.dirty.roadChunks.length,uploads:delta(before,gpu.stats)})}
+ }else if(suite.phase==='dual'&&suite.n===0){
+  const a=dualActions[suite.i];if(a.start)core.endChain();
+  const from=a.start?a.from:core.tail.point,to=a.start?a.to:[from[0]+4*a.direction[0],from[1]+4*a.direction[1]];
+  const d=core.draft(line(from,to),a.preset,{chain:true});focus(...d.shape.from,22);
+  const rec=commit(d);report.dualTurns.push({...rec,from:d.shape.from,to:d.shape.to,sweep:d.shape.geometry.sweep??0});
+ }else if(suite.phase==='build'&&suite.n===0){
+  const a=actions[suite.i];if(!a.chain||suite.i===3)core.endChain();const s=a.points?solveThree(...a.points):line(a.from,a.to);focus(...s.from,22);commit(core.draft(s,a.preset,{chain:!!a.chain}))
+ }
+}
+function complete(){
+ const err=gpu.gl.getError();
+ if(err)throw Error('WebGL '+err);
+ suite=null;report.completed=true;
+ setTimeout(()=>{
+  runs.push(snapshot());
+  const stats=report.phases.filter(p=>['pan','zoom','day-night'].includes(p.name));
+  say(report.framebuffer.join('×')+' · '+report.fixture.buildings+' nhà · '+stats.map(p=>p.name+' '+p.fps.toFixed(1)+' FPS').join(' · '));
+  if(queue.length){startJob(queue.shift());return}
+  sequence=false;busy(false);
+  if(gpu.buildings)focus(43,56,29);
+  say('Hoàn tất · '+runs.length+' lượt. Bấm JSON để lưu.');
+ },120);
+}
+function startJob(job){
+ $('houses').value=String(job.houses);$('screen').value=job.screen;
+ $('layout').value='city';$('load').value='10000';reset(true);
+}
+function startSequence(jobs){
+ sequence=true;runs=[];queue=jobs.slice(1);startJob(jobs[0]);
+}
+function autoAll(){
+ const screen=$('screen').value;startSequence([1000,3000,5000].map(houses=>({houses,screen})));
+}
+function autoPixels(){
+ startSequence(['base','hd','fhd','fhdplus','max','native'].map(id=>({houses:5000,screen:screenPresets[id].join(',')})));
+}
+function after(ts,draw){
+ if(!suite)return;
+ if(suite.phase==='warmup'){if(++suite.n===(quick?3:30)){report.warmupMs=performance.now()-suite.startedAt;begin('pan')}return}
+ if(suite.phase==='dual'){if(++suite.n>=hold){suite.i++;suite.n=0;if(suite.i===dualActions.length){report.dualCompleted=true;if(gpu.buildings)begin('mixed-pan');else complete()}}return}
+ if(suite.phase==='build'){if(++suite.n>=hold){suite.i++;suite.n=0;if(suite.i===actions.length){suite.stressBase=lab.graph.edgeCount;begin('stress')}}return}
+ if(suite.last!==null){const dt=ts-suite.last;suite.dt.push(dt);if(dt>33.4)suite.gaps.push({frame:suite.n,ms:dt,at:ts})}suite.last=ts;suite.drawMax=Math.max(suite.drawMax,draw.draws);suite.terrainMax=Math.max(suite.terrainMax,draw.terrainDraws);suite.lampDrawMax=Math.max(suite.lampDrawMax,draw.lampDraws);suite.submit.push(draw.cpuSubmitMs);suite.buildingDraws.push(draw.buildingDraws);suite.roadDraws.push(draw.roadDraws);suite.buildingInstances.push(draw.buildingInstances);
+ if(++suite.n===(['stress','building-stress'].includes(suite.phase)?(quick?12:144):frames)){finish();if(suite.phase==='pan')begin('pan-repeat');else if(suite.phase==='pan-repeat')begin('zoom');else if(suite.phase==='zoom')begin('preview');else if(suite.phase==='preview'){gpu.setGhost(null);suite.phase='build';suite.n=0;suite.i=0}else if(suite.phase==='mixed-pan')begin('mixed-zoom');else if(suite.phase==='mixed-zoom')begin('scenery');else if(suite.phase==='scenery')begin('day-night');else if(suite.phase==='day-night'){gpu.night=0;begin('building-stress')}else if(suite.phase==='building-stress'){if(gpu.buildings.count!==report.fixture.buildings)throw Error('Building count mismatch');report.buildingsRestored=true;complete()}else{if(lab.graph.edgeCount!==suite.stressBase)throw Error('Stress edge count mismatch');report.stressRestored=true;suite.phase='dual';suite.n=0;suite.i=0}}
+}
+function loadSlice(){
+ const l=loading,t=performance.now();
+ if(!l.keys){
+  do{
+   if(lab.steps.next().done){l.keys=allRoadChunks(lab.graph);break}
+  }while(performance.now()-t<5);
+  l.slices++;l.maxSliceMs=Math.max(l.maxSliceMs,performance.now()-t);return;
+ }
+ if(l.i<l.keys.length){do{gpu.apply(buildChunks(lab.graph,[l.keys[l.i++]]))}while(l.i<l.keys.length&&performance.now()-t<5);l.slices++;l.maxSliceMs=Math.max(l.maxSliceMs,performance.now()-t);return;}
+ if(!gpu.streetLights){l.lightStart=performance.now();gpu.initStreetLights(lab.graph);}
+ const done=gpu.streetLights.prepare(lab.graph,5);l.slices++;l.maxSliceMs=Math.max(l.maxSliceMs,performance.now()-t);
+ if(done){report.lampInitMs=performance.now()-l.lightStart;$('lights').textContent='Đèn: Bật';$('lights').setAttribute('aria-pressed','true');report.resetMs=performance.now()-l.start;report.initial=gpu.resident();report.loadSlices=l.slices;report.maxLoadSliceMs=l.maxSliceMs;loading=null;last=0;intervals=[];if(l.auto){suite={};begin('warmup')}else busy(false);say('Sẵn sàng')}
+}
+function loop(ts){
+ if(preparing||!gpu){requestAnimationFrame(loop);return}
+ try{
+  if(gpu.lost)throw Error('WebGL context lost');
+  if(document.hidden&&suite){suite=null;sequence=false;queue=[];report.interrupted=true;busy(false);gpu.setGhost(null)}
+  if(pending){points[pending.i]=pending.w;pending=null;safePreview()}
+  if(loading){loadSlice();if(loading){status.textContent='Đang dựng · '+lab.graph.edgeCount+' cạnh · '+loading.i+' chunk';requestAnimationFrame(loop);return}}prepare();const draw=gpu.draw(camera);markers();if(last){intervals.push(ts-last);if(intervals.length>90)intervals.shift()}last=ts;after(ts,draw);
+  if(ts-lastHUD>350){lastHUD=ts;const fps=intervals.length?1000*intervals.length/intervals.reduce((s,v)=>s+v,0):0;status.textContent=(suite?suite.phase+' · ':'')+fps.toFixed(1)+' FPS | '+canvas.width+'×'+canvas.height+' | '+draw.draws+' draw | '+draw.vertices+' đỉnh | '+draw.cpuSubmitMs.toFixed(2)+' ms submit\n'+lab.graph.edgeCount+' cạnh · '+(gpu.buildings?.count||0)+' nhà · '+draw.lampInstances+' đèn · '+draw.buildingInstances+' instance submit · '+(gpu.stats.staticUploadBytes/1048576).toFixed(3)+' MiB static upload tích lũy · '+gpu.stats.ghostUploadBytes+' B ghost\n'+(draft?'Preview sẵn sàng. Bấm Xây.':$('mode').value==='three'?'Chạm 3 điểm, kéo các chấm để nắn.':$('mode').value==='pad'?'Chạm đầu đường, chọn mũi tên rồi Xây.':'Kéo để di chuyển camera.')}
+ }catch(e){report.errors.push(String(e));say(e.message);suite=null;sequence=false;queue=[];loading=null;busy(false);gpu.setGhost(null);if(gpu.lost)return}
+ requestAnimationFrame(loop)
+}
+function action(fn){return()=>{try{fn()}catch(e){say(e.message)}}}
+const query=new URLSearchParams(location.search);if(Object.hasOwn(screenPresets,query.get('screen')))$('screen').value=screenPresets[query.get('screen')].join(',');if(['872','2000','5000','10000'].includes(query.get('load')))$('load').value=query.get('load');if(['parallel','grid'].includes(query.get('layout')))$('layout').value=query.get('layout');if(['0','1000','3000','5000'].includes(query.get('houses')))$('houses').value=query.get('houses');
+$('river').onclick=()=>focus(43,56,29);
+$('lake').onclick=()=>focus(52,58,41.65);
+$('peak').onclick=()=>focus(112,35,27);
+$('forest').onclick=()=>focus(-5,56,23);
+$('night').onclick=()=>gpu.night=1-gpu.night;$('lights').onclick=()=>{gpu.showStreetLights=!gpu.showStreetLights;$('lights').textContent='Đèn: '+(gpu.showStreetLights?'Bật':'Tắt');$('lights').setAttribute('aria-pressed',String(gpu.showStreetLights))};$('all').onclick=action(autoAll);$('pixels').onclick=action(autoPixels);$('screen').onchange=action(reset);$('load').onchange=action(reset);$('layout').onchange=action(()=>{if($('layout').value!=='city')$('houses').value='0';reset()});$('houses').onchange=action(reset);$('district').onclick=()=>focus(49,58,34);$('mode').onchange=action(()=>clearDraft());$('preset').onchange=action(()=>clearDraft());$('plot').onclick=plot;$('wide').onclick=wide;$('plus').onclick=()=>camera.scale=Math.min(48*scaleFactor(),camera.scale*1.25);$('minus').onclick=()=>camera.scale=Math.max(2*scaleFactor(),camera.scale/1.25);
+$('length').oninput=()=>$('len').value=$('length').value;for(const b of document.querySelectorAll('[data-step]'))b.onclick=action(()=>step(...b.dataset.step.split(',').map(Number)));
+$('commit').onclick=action(()=>commit());$('cancel').onclick=action(()=>clearDraft());$('undo').onclick=action(()=>{const t=performance.now(),r=core.undo();gpu.apply(r.chunks,lab.graph,r.dirty);clearDraft(false);anchor=core.tail?.point||null;report.operations.push({kind:'undo',chunks:r.dirty.roadChunks.length,totalCpuMs:performance.now()-t});say('Đã lùi 1 đoạn')});
+$('reset').onclick=action(reset);$('auto').onclick=action(()=>reset(true));
+$('profile').onclick=action(()=>{
+ const probe=new RoadLab(+$('load').value,$('layout').value);if(probe.steps)for(const _ of probe.steps){}probe.buildAll();const builder=new Construction(probe.graph),results=[];
+ for(const p of ['2','2+2','4+4']){
+  const shape=solveThree([102,43],[106,47],[110,43]),d=builder.draft(shape,p),profile={};
+  const r=builder.commit(d,{profile});results.push({preset:p,meshMs:r.meshMs,validationMs:r.validationMs,meshStats:r.meshStats,...profile});builder.undo();
+ }
+ report.meshProfile={instrumented:true,results};say('Profile mesh hoàn tất (đo riêng, có overhead). Bấm JSON.')
+});
+function snapshot(){
+ const roads=gpu.resident(),buildings=gpu.buildings?.resident(),land=atlas.land.stats;
+ const gpuBytes={roadBuffers:roads.uniqueReservedBytes,ghost:gpu.stats.ghostReservedBytes,buildingBuffers:buildings?.bufferBytes||0,
+  buildingAtlas:atlas.stats.bytes,treeInstances:buildings?.landscape?.treeInstanceBytes||0,trees:land.treeBytes,meadow:land.grassBytes,
+  mountains:land.mountainsBytes,riverAndLakes:land.waterBytes,bridges:land.bridgesBytes,streetLights:gpu.streetLights?.resident().bufferBytes||0};
+ gpuBytes.total=Object.values(gpuBytes).reduce((a,b)=>a+b,0);
+ const records=[...report.operations,...report.stress],cache=packetCacheStats(lab.graph);
+ let hits=0,misses=0;
+ for(const r of records){if(!r.meshStats)continue;hits+=r.meshStats.packetHits;misses+=r.meshStats.packetMisses}
+ return {...report,gpuBytes,streetLights:gpu.streetLights?.resident()||null,packetCache:{...cache,hits,misses,editHitRate:hits+misses?hits/(hits+misses):null},
+  memory:performance.memory?{usedJSHeapSize:performance.memory.usedJSHeapSize,totalJSHeapSize:performance.memory.totalJSHeapSize,jsHeapSizeLimit:performance.memory.jsHeapSizeLimit}:null,
+  longTasks:longTasks.filter(e=>e.start>=report.startedAt),renderer:copy(gpu.stats),resident:gpu.resident(),buildingResident:gpu.buildings?.resident()||null};
+}
+$('json').onclick=()=>{
+ const data={version:'V8-M3.2h RC1',pixelProtocol:'Fixed High; horizontal world span constant; matched aspect sweep plus separate native FHD+ run',rendererName,atlas:atlas.stats,landscape:atlas.land.stats,bootTasks,runs:report.completed?runs:[...runs,snapshot()]};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=document.createElement('a');
+ a.href=url;a.download='Pho-Nho-V8-M3.2h-RC1-'+data.runs.length+'runs-'+Date.now()+'.json';
+ a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+try{
+ busy(true);status.textContent='Đang mở atlas High…';
+ const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,stencil:true,preserveDrawingBuffer:false});
+ if(!gl)throw Error('Cần WebGL2');
+ const ext=gl.getExtension('WEBGL_debug_renderer_info');
+ rendererName=gl.getParameter(ext?ext.UNMASKED_RENDERER_WEBGL:gl.RENDERER);
+ atlas=await loadAtlas(gl,(i,n)=>status.textContent='Đang tải đồ họa gốc · '+i+'/'+n);
+ status.textContent='Đang tải địa hình High…';
+ atlas.land=await loadLandscape(gl);
+ bootTasks=longTasks;
+ if(query.get('pixels')==='1')autoPixels();else if(query.get('suite')==='1')autoAll();else reset(query.get('auto')==='1');
+ requestAnimationFrame(loop);
+}catch(e){status.textContent='Không khởi động được · '+e.message;console.error(e)}
+</script></body></html>
