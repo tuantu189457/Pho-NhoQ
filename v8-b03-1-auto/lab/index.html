@@ -1,0 +1,100 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Phố Nhỏ · Auto GPU Audit</title><style>body{margin:0;background:#192923;color:#e8f1e9;font:14px system-ui}header,section{padding:12px}h1{font-size:20px;margin:0 0 6px}canvas{display:block;width:100%;height:auto}button{padding:12px;border:1px solid #91b09a;border-radius:8px;background:#365741;color:white;font-weight:bold}button:disabled{opacity:.45}pre{white-space:pre-wrap;overflow-wrap:anywhere}progress{width:100%}#gallery{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}#gallery img{width:100%;display:block}small{display:block}</style></head><body><header><h1>PHỐ NHỎ — TỰ KIỂM TRA B03.1</h1><div>Máy tự kiểm tra. Không cần xây đường hay chỉnh nút.</div><progress id="progress" max="1" value="0"></progress></header><canvas id="world" width="2400" height="1080"></canvas><section><button id="export" disabled>Gửi kết quả · Xuất JSON</button> <button onclick="location.reload()">Chạy lại</button><pre id="status">Đang chuẩn bị dữ liệu...</pre><div id="gallery"></div></section>
+<script type="module">
+import {loadLandscape} from './landscape.js';
+import {RoadGraph} from '../../v8-a05-test/lab/graph.js';
+import {loadAtlas} from '../../v8-m32a-test/lab/buildingLab.js';
+import {RoadLab} from '../../v8-b01-2-test/lab/adapters.js';
+import {Construction,line,solveThree} from '../../v8-b01-2-test/lab/construction.js';
+import {buildChunks,allRoadChunks} from '../../v8-b01-2-test/lab/meshBuilder.js';
+import {RoadGpuRenderer} from './probeRenderer.js';
+const W=2400,H=1080,N=90,canvas=document.querySelector('#world'),status=document.querySelector('#status'),progress=document.querySelector('#progress'),save=document.querySelector('#export');
+const check=(v,msg)=>{if(!v)throw Error(msg)},raf=()=>new Promise(r=>requestAnimationFrame(ts=>r({ts,start:performance.now()}))),pct=(v,p)=>v.slice().sort((a,b)=>a-b)[Math.ceil(v.length*p)-1]??null;
+const report={version:'B03.1-AUTO-1',base:'68fb14062674f7d7b8c9b170a471ec0297a3b06e',protocol:'B01.2 isolated diagnostic. 90 pan frames per mode, 3 rounds at 2400x1080 and 1800x810; same visible world. Terrain repeats 1/3/5 with same depth and blend state (not linear GPU time); effective wall-time slope only. Flat alpha retains texture read; flat opaque removes read AND alpha coverage. Nearest changes filtering. No production changes.',runs:[],visual:[],batchParity:[],errors:[],completed:false};
+const camera=(x,y,s=12,f=1)=>({x,y,scale:s*W/1435*f}),path=Array.from({length:N},(_,i)=>{const t=i/(N-1);return camera(60+26*Math.sin(t*6.283),60+18*Math.cos(t*6.283))});
+let gpu,gl,core,lab,baseInstances,ext,done=0,total=0,atlas,filters={};
+const masks={};
+function update(s){status.textContent=s+'\n'+report.runs.map(r=>r.mode+' '+(r.view??'')+' #'+r.round+': '+r.fps.toFixed(2)+' FPS').join('\n');progress.value=done/total}
+function errorCheck(){check(!gpu.lost&&!gl.isContextLost(),'Mất WebGL');check(gl.getError()===gl.NO_ERROR,'WebGL error')}
+function image(c,label){gpu.draw(c);const url=canvas.toDataURL('image/jpeg',.72);const d=document.createElement('div'),i=document.createElement('img'),l=document.createElement('small');i.src=url;l.textContent=label;d.append(i,l);document.querySelector('#gallery').append(d);return url}
+function pixels(c){gpu.draw(c);const a=new Uint8Array(canvas.width*canvas.height*4);gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,a);return a}
+function diff(a,b){check(a.length===b.length,'Pixel size mismatch');let changed=0,max=0;for(let i=0;i<a.length;i+=4){let d=0;for(let k=0;k<4;k++)d=Math.max(d,Math.abs(a[i+k]-b[i+k]));if(d)changed++;max=Math.max(max,d)}return {changedPixels:changed,maxChannelDelta:max,totalPixels:a.length/4}}
+function apply(r){gpu.apply(r.chunks,lab.graph,r.dirty);return r}
+function build(shape,preset,chain=false){if(!chain)core.endChain();return apply(core.commit(core.draft(shape,preset,{chain})))}
+function readBuffer(b,arr){gl.bindBuffer(gl.COPY_READ_BUFFER,b);gl.getBufferSubData(gl.COPY_READ_BUFFER,0,arr);gl.bindBuffer(gl.COPY_READ_BUFFER,null);return arr}
+function mode(name,f){
+ gpu.setResolution(W*f,H*f);
+ const p=gpu.land.probe;p.skip=name.startsWith('skip-')?name.slice(5):null;p.repeat=null;p.n=1;p.opaqueBridge=name==='opaque-bridges';
+ const repeat=/^repeat-(grass|mountains|water|bridges)-(3|5)$/.exec(name);if(repeat){p.repeat=repeat[1];p.n=Number(repeat[2])}
+ gpu.buildings.probeFlat=name==='flat-alpha'?1:name==='flat-opaque'?2:0;
+ gl.bindBuffer(gl.ARRAY_BUFFER,gpu.buildings.buffer);gl.bufferSubData(gl.ARRAY_BUFFER,0,masks[name]||baseInstances);
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,atlas.texture);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,name==='nearest-atlas'?gl.NEAREST_MIPMAP_NEAREST:gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,name==='nearest-atlas'?gl.NEAREST:gl.LINEAR);
+ return f;
+}
+async function run(name,round,cameras,f=1){
+ mode(name,f);const cams=cameras.map(c=>({...c,scale:c.scale*f}));
+ update('Đang đo '+name+' · '+canvas.width+'×'+canvas.height+' · lượt '+round);for(let i=0;i<20;i++){await raf();check(!document.hidden,'Tab bị ẩn');gpu.draw(cams[i%cams.length])}
+ const rows=[],queries=ext?Array.from({length:N},()=>gl.createQuery()):null,before={...gpu.stats};let prev=null;
+ try{
+ for(let i=0;i<N;i++){
+  const a=await raf();check(!document.hidden&&!gpu.lost,'Đo bị gián đoạn');
+  if(prev){prev.dt=a.ts-prev.ts;prev.callbackGap=a.start-prev.start}
+  if(queries)gl.beginQuery(ext.TIME_ELAPSED_EXT,queries[i]);
+  const d=gpu.draw(cams[i%cams.length]);if(queries)gl.endQuery(ext.TIME_ELAPSED_EXT);
+  prev={...a,submit:d.cpuSubmitMs,callback:performance.now()-a.start,draws:d.draws,roadDraws:d.roadDraws,indices:d.indices,instances:d.buildingInstances,buildingDraws:d.buildingDraws,lampDraws:d.lampDraws,terrainDraws:d.terrainDraws,lod:d.lod};rows.push(prev)
+ }
+ const next=await raf();prev.dt=next.ts-prev.ts;prev.callbackGap=next.start-prev.start;
+ let gpuMs=null,disjoint=null;
+ if(queries){for(let i=0;i<60&&!queries.every(q=>gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE));i++)await raf();disjoint=gl.getParameter(ext.GPU_DISJOINT_EXT);if(!disjoint&&queries.every(q=>gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE)))gpuMs=queries.map(q=>gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6)}
+ errorCheck();const dt=rows.map(r=>r.dt),delta=Object.fromEntries(Object.keys(gpu.stats).map(k=>[k,gpu.stats[k]-before[k]]));check(delta.staticUploadBytes===0&&delta.buildingUploadBytes===0,'Unexpected measured uploads');
+ const bins={one:0,two:0,threePlus:0,other:0};for(const t of dt){if(t>=12.5&&t<25)bins.one++;else if(t>=25&&t<41.667)bins.two++;else if(t>=41.667)bins.threePlus++;else bins.other++}
+ report.runs.push({name,mode:name,round,framebuffer:[canvas.width,canvas.height],fps:1000*N/dt.reduce((a,b)=>a+b,0),p95:pct(dt,.95),submitP95:pct(rows.map(r=>r.submit),.95),callbackP95:pct(rows.map(r=>r.callback),.95),vsync60Bins:bins,gpuMs,gpuDisjoint:disjoint,gpuMedian:gpuMs?pct(gpuMs,.5):null,gpuP95:gpuMs?pct(gpuMs,.95):null,delta,rows});done++;update('Đã đo '+done+'/'+total)
+ }finally{if(queries)for(const q of queries)gl.deleteQuery(q)}
+}
+async function visual(){
+ const c=camera(106,46,25),before=pixels(c),edgeCount=lab.graph.edgeCount,initialLamps=gpu.streetLights.count;
+ for(let i=0;i<10;i++){const r=build(solveThree([102,43],[106,47],[110,43]),'4+4');gpu.draw(c);if(i===0)report.visual.push({label:'4+4 sau xây',image:image(c,'4+4 sau xây'),chunks:r.dirty.roadChunks.length});await raf();apply(core.undo());const after=pixels(c);report.visual.push({label:'undo '+(i+1),...diff(before,after),edgeRestored:lab.graph.edgeCount===edgeCount,lampsRestored:gpu.streetLights.count===initialLamps});await raf()}
+ report.visual.push({label:'sau Undo',image:image(c,'Sau 10 lần Undo')});
+ // Existing supported cardinal join, dual curve and lights; medianRail is not invented.
+ report.visual.push({label:'nút giao',image:image(camera(106,94,28),'Nút giao góc vuông')});gpu.night=1;report.visual.push({label:'đèn đêm',image:image(camera(44,56,20),'Đèn ban đêm')});gpu.night=0;
+ const rail=lab.graph.snapshot().edges.find(e=>e.profile.runKind==='medianRail');if(rail){const n=lab.graph.getNode(rail.from);report.visual.push({label:'medianRail',image:image(camera(n.x,n.y,25),'Median rail')})}else report.visual.push({label:'medianRail',status:'Dedicated fixture captured after timing'});
+ errorCheck();
+}
+try{
+ gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,stencil:true,preserveDrawingBuffer:false});check(gl,'WebGL2 unavailable');const info=gl.getExtension('WEBGL_debug_renderer_info');report.renderer=gl.getParameter(info?info.UNMASKED_RENDERER_WEBGL:gl.RENDERER);ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');report.gpuTimerSupported=!!ext;
+ atlas=await loadAtlas(gl,(i,n)=>update('Tải atlas '+i+'/'+n));atlas.land=await loadLandscape(gl);
+ const lots=await atlas.land.populate(atlas.catalog,5000);lab=new RoadLab(10000,'city',true);gpu=new RoadGpuRenderer(canvas,lab.graph.chunkSize,5000,atlas,lots);gpu.setResolution(W,H);core=new Construction(lab.graph,gpu.buildings?.occupied);
+ let i=0;for(const _ of lab.steps){if(++i%32===0)await raf()}
+ const keys=allRoadChunks(lab.graph);for(let j=0;j<keys.length;j++){gpu.apply(buildChunks(lab.graph,[keys[j]]));if(j%4===3)await raf()}
+ gpu.initStreetLights(lab.graph);while(!gpu.streetLights.prepare(lab.graph,5))await raf();
+ report.initial={edges:lab.graph.edgeCount,buildings:gpu.buildings.count,lamps:gpu.streetLights.count,roadBytes:gpu.resident().uniqueReservedBytes,atlasBytes:atlas.stats.bytes};
+ for(const [p,y] of [['2',55],['2+2',67],['4+4',79]])build(solveThree([102,y],[106,y+4],[110,y]),p);
+ core.endChain();build(line([103,93],[106,93]),'2',true);build(line([106,93],[106,96]),'2',true);core.endChain();
+ update('Tự kiểm tra xây và Undo');await visual();
+ baseInstances=readBuffer(gpu.buildings.buffer,new Float32Array(gpu.buildings.full*16));
+ for(const [name,test] of [['no-houses',s=>s>=0],['no-inner',s=>s===-1],['no-outer',s=>s<-1]]){
+  const a=baseInstances.slice();let n=0;for(let i=0;i<a.length;i+=16)if(test(a[i+12])){a[i+15]=0;n++}masks[name]=a;filters[name]=n
+ }
+ report.maskCounts=filters;
+ const baseModes=['baseline','skip-grass','skip-mountains','skip-water','skip-bridges','no-houses','no-inner','no-outer','flat-alpha','flat-opaque','nearest-atlas','opaque-bridges'];
+ const heavyModes=['repeat-grass-3','repeat-grass-5','repeat-mountains-3','repeat-mountains-5','repeat-water-3','repeat-water-5','repeat-bridges-3','repeat-bridges-5'];
+ const modes=[...baseModes,...heavyModes];total=modes.length*3+baseModes.length*3;
+ // Interleave resolution order and rotate conditions, preserving exact camera path.
+ for(let round=0;round<3;round++){
+  for(const f of round%2?[.75,1]:[1,.75]){
+   const list=f===1?modes:baseModes;
+   for(let j=0;j<list.length;j++)await run(list[(j+round*5)%list.length],round+1,path,f);
+  }
+ }
+ mode('baseline',1);
+ // New medianRail visual-only fixture, after benchmark, outside original map.
+ try{
+  const g=new RoadGraph(),p={halfWidth:.5,joinMargin:.25,asphaltHalfWidth:.19,sidewalkWidth:.26,runId:'audit-median',runKind:'medianRail'};
+  for(let j=0;j<2;j++){for(let i=0;i<=4;i++)g.addNode({id:'n'+j+':'+i,x:150+i*2,y:150+j*2});for(let i=0;i<4;i++)g.addEdge({id:'e'+j+':'+i,from:'n'+j+':'+i,to:'n'+j+':'+(i+1),kind:'line',profile:p})}
+  g.addNode({id:'branch',x:154,y:146});g.addEdge({id:'branchE',from:'n0:2',to:'branch',kind:'line',profile:{halfWidth:.5,joinMargin:.25,asphaltHalfWidth:.19,sidewalkWidth:.26}});
+  for(let j=0;j<2;j++){const r=4+j*2;for(let i=0;i<=4;i++){const a=-Math.PI/2+i*Math.PI/8;g.addNode({id:'a'+j+':'+i,x:163+r*Math.cos(a),y:156+r*Math.sin(a)})}for(let i=0;i<4;i++)g.addEdge({id:'arc'+j+':'+i,from:'a'+j+':'+i,to:'a'+j+':'+(i+1),kind:'arc',geometry:{center:[163,156],sweep:Math.PI/8},profile:{...p,runId:'audit-arc'}})}
+  gpu.apply(buildChunks(g,allRoadChunks(g)));report.visual.push({label:'medianRail tagged T and arc',fixtureEdges:g.edgeCount,image:image(camera(159,151,24),'MedianRail: ngã ba và cung cong')});errorCheck();
+ }catch(e){report.visual.push({label:'medianRail',error:String(e)})}
+ gpu.draw(path[0]);report.completed=true;progress.value=1;update('HOÀN TẤT — bấm Xuất JSON gửi ChatGPT');
+}catch(e){report.errors.push(String(e));update('Có lỗi: '+e.message+' — vẫn xuất JSON để sửa.');console.error(e)}
+save.disabled=false;save.onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(report)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Pho-Nho-B03.1-AUTO-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+</script></body></html>
