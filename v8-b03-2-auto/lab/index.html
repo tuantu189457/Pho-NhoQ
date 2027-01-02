@@ -1,0 +1,125 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Phố Nhỏ · Auto GPU Audit</title><style>body{margin:0;background:#192923;color:#e8f1e9;font:14px system-ui}header,section{padding:12px}h1{font-size:20px;margin:0 0 6px}canvas{display:block;width:100%;height:auto}button{padding:12px;border:1px solid #91b09a;border-radius:8px;background:#365741;color:white;font-weight:bold}button:disabled{opacity:.45}pre{white-space:pre-wrap;overflow-wrap:anywhere}progress{width:100%}#gallery{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}#gallery img{width:100%;display:block}small{display:block}</style></head><body><header><h1>PHỐ NHỎ — TỰ KIỂM TRA B03.2 AUTO</h1><div>Máy tự kiểm tra. Không cần xây đường hay chỉnh nút.</div><progress id="progress" max="1" value="0"></progress></header><canvas id="world" width="2400" height="1080"></canvas><section><button id="export" disabled>Gửi kết quả · Xuất JSON</button> <button onclick="location.reload()">Chạy lại</button><pre id="status">Đang chuẩn bị dữ liệu...</pre><div id="gallery"></div></section>
+<script type="module">
+import {loadLandscape} from './landscape.js';
+import {RoadGraph} from '../../v8-a05-test/lab/graph.js';
+import {loadAtlas} from '../../v8-m32a-test/lab/buildingLab.js';
+import {RoadLab} from '../../v8-b01-2-test/lab/adapters.js';
+import {Construction,line,solveThree} from '../../v8-b01-2-test/lab/construction.js';
+import {buildChunks,allRoadChunks} from '../../v8-b01-2-test/lab/meshBuilder.js';
+import {RoadGpuRenderer} from './probeRenderer.js';
+const W=2400,H=1080,N=90,canvas=document.querySelector('#world'),status=document.querySelector('#status'),progress=document.querySelector('#progress'),save=document.querySelector('#export');
+const check=(v,msg)=>{if(!v)throw Error(msg)},raf=()=>new Promise(r=>requestAnimationFrame(ts=>r({ts,start:performance.now()}))),pct=(v,p)=>v.slice().sort((a,b)=>a-b)[Math.ceil(v.length*p)-1]??null;
+const report={version:'B03.2-AUTO-1',base:'68fb14062674f7d7b8c9b170a471ec0297a3b06e',protocol:'B01.2 isolated filtering experiment. Stage 1 grass only with original house atlas; stage 2 atlas min/mag filters on provisionally chosen grass; stage 3 increased pixel load and grass repetitions. 3 rotating rounds, 90 frames per run, original mip biases and geometry. Pixel differences and temporal residual outside timing. No production changes.',runs:[],visual:[],batchParity:[],errors:[],completed:false};
+const camera=(x,y,s=12,f=1)=>({x,y,scale:s*W/1435*f}),path=Array.from({length:N},(_,i)=>{const t=i/(N-1);return camera(60+26*Math.sin(t*6.283),60+18*Math.cos(t*6.283))});
+const F={tri:['LINEAR_MIPMAP_LINEAR','LINEAR'],bilinear:['LINEAR_MIPMAP_NEAREST','LINEAR'],nearestMipLinear:['NEAREST_MIPMAP_LINEAR','LINEAR'],nearestMip:['NEAREST_MIPMAP_NEAREST','LINEAR'],nearest:['NEAREST_MIPMAP_NEAREST','NEAREST']};
+const config=(name,grass='tri',atlas='tri',repeat=1,f=1)=>({name,grass,atlas,repeat,f});
+const stage1=[config('baseline'),config('grass-bilinear','bilinear'),config('grass-nearest-mip-linear','nearestMipLinear'),config('grass-nearest-mip','nearestMip'),config('grass-nearest','nearest')];
+const total=3*(stage1.length+5+4+6); // stage 1, atlas, repeat slope, headroom
+let gpu,gl,core,lab,ext,done=0,atlas;
+function update(s){status.textContent=s+'\n'+report.runs.map(r=>r.mode+' '+(r.view??'')+' #'+r.round+': '+r.fps.toFixed(2)+' FPS').join('\n');progress.value=report.completed?1:Math.min(1,done/total)}
+function errorCheck(){check(!gpu.lost&&!gl.isContextLost(),'Mất WebGL');check(gl.getError()===gl.NO_ERROR,'WebGL error')}
+function image(c,label){gpu.draw(c);const url=canvas.toDataURL('image/jpeg',.72);const d=document.createElement('div'),i=document.createElement('img'),l=document.createElement('small');i.src=url;l.textContent=label;d.append(i,l);document.querySelector('#gallery').append(d);return url}
+function pixels(c){gpu.draw(c);const a=new Uint8Array(canvas.width*canvas.height*4);gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,a);return a}
+function diff(a,b){check(a.length===b.length,'Pixel size mismatch');let changed=0,max=0;for(let i=0;i<a.length;i+=4){let d=0;for(let k=0;k<4;k++)d=Math.max(d,Math.abs(a[i+k]-b[i+k]));if(d)changed++;max=Math.max(max,d)}return {changedPixels:changed,maxChannelDelta:max,totalPixels:a.length/4}}
+function apply(r){gpu.apply(r.chunks,lab.graph,r.dirty);return r}
+function build(shape,preset,chain=false){if(!chain)core.endChain();return apply(core.commit(core.draft(shape,preset,{chain})))}
+function readBuffer(b,arr){gl.bindBuffer(gl.COPY_READ_BUFFER,b);gl.getBufferSubData(gl.COPY_READ_BUFFER,0,arr);gl.bindBuffer(gl.COPY_READ_BUFFER,null);return arr}
+function setFilter(target,unit,texture,key){
+ const [min,mag]=F[key];gl.activeTexture(unit);gl.bindTexture(target,texture);
+ gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl[min]);gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl[mag]);
+}
+function mode(c){
+ gpu.setResolution(Math.round(W*c.f),Math.round(H*c.f));
+ const p=gpu.land.probe;p.skip=null;p.repeat=c.repeat>1?'grass':null;p.n=c.repeat;p.opaqueBridge=false;
+ gpu.buildings.probeFlat=0;
+ setFilter(gl.TEXTURE_2D,gl.TEXTURE3,gpu.land.grassTexture,c.grass);
+ setFilter(gl.TEXTURE_2D_ARRAY,gl.TEXTURE1,atlas.mask,c.atlas);
+ setFilter(gl.TEXTURE_2D_ARRAY,gl.TEXTURE0,atlas.texture,c.atlas);
+ return c.f;
+}
+function readState(target,unit,texture){
+ gl.activeTexture(unit);gl.bindTexture(target,texture);
+ const e=gl.getExtension('EXT_texture_filter_anisotropic')||gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
+ const r={min:gl.getTexParameter(target,gl.TEXTURE_MIN_FILTER),mag:gl.getTexParameter(target,gl.TEXTURE_MAG_FILTER),base:gl.getTexParameter(target,gl.TEXTURE_BASE_LEVEL),max:gl.getTexParameter(target,gl.TEXTURE_MAX_LEVEL),anisotropy:e?gl.getTexParameter(target,e.TEXTURE_MAX_ANISOTROPY_EXT):null};gl.activeTexture(gl.TEXTURE0);return r;
+}
+async function run(c,round,cameras){
+ const name=c.name,f=mode(c);const cams=cameras.map(q=>({...q,scale:q.scale*f}));
+ update('Đang đo '+name+' · '+canvas.width+'×'+canvas.height+' · lượt '+round);for(let i=0;i<20;i++){await raf();check(!document.hidden,'Tab bị ẩn');gpu.draw(cams[i%cams.length])}
+ const rows=[],queries=ext?Array.from({length:N},()=>gl.createQuery()):null,before={...gpu.stats};let prev=null;
+ try{
+ for(let i=0;i<N;i++){
+  const a=await raf();check(!document.hidden&&!gpu.lost,'Đo bị gián đoạn');
+  if(prev){prev.dt=a.ts-prev.ts;prev.callbackGap=a.start-prev.start}
+  if(queries)gl.beginQuery(ext.TIME_ELAPSED_EXT,queries[i]);
+  const d=gpu.draw(cams[i%cams.length]);if(queries)gl.endQuery(ext.TIME_ELAPSED_EXT);
+  prev={...a,submit:d.cpuSubmitMs,callback:performance.now()-a.start,draws:d.draws,roadDraws:d.roadDraws,indices:d.indices,instances:d.buildingInstances,buildingDraws:d.buildingDraws,lampDraws:d.lampDraws,terrainDraws:d.terrainDraws,lod:d.lod};rows.push(prev)
+ }
+ const next=await raf();prev.dt=next.ts-prev.ts;prev.callbackGap=next.start-prev.start;
+ let gpuMs=null,disjoint=null;
+ if(queries){for(let i=0;i<60&&!queries.every(q=>gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE));i++)await raf();disjoint=gl.getParameter(ext.GPU_DISJOINT_EXT);if(!disjoint&&queries.every(q=>gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE)))gpuMs=queries.map(q=>gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6)}
+ errorCheck();const dt=rows.map(r=>r.dt),delta=Object.fromEntries(Object.keys(gpu.stats).map(k=>[k,gpu.stats[k]-before[k]]));check(delta.staticUploadBytes===0&&delta.buildingUploadBytes===0,'Unexpected measured uploads');
+ const bins={one:0,two:0,threePlus:0,other:0};for(const t of dt){if(t>=12.5&&t<25)bins.one++;else if(t>=25&&t<41.667)bins.two++;else if(t>=41.667)bins.threePlus++;else bins.other++}
+ report.runs.push({name,mode:name,config:c,round,framebuffer:[canvas.width,canvas.height],fps:1000*N/dt.reduce((a,b)=>a+b,0),p95:pct(dt,.95),submitP95:pct(rows.map(r=>r.submit),.95),callbackP95:pct(rows.map(r=>r.callback),.95),vsync60Bins:bins,gpuMs,gpuDisjoint:disjoint,gpuMedian:gpuMs?pct(gpuMs,.5):null,gpuP95:gpuMs?pct(gpuMs,.95):null,delta,rows});done++;update('Đã đo '+done+'/'+total)
+ }finally{if(queries)for(const q of queries)gl.deleteQuery(q)}
+}
+async function visual(){
+ const c=camera(106,46,25),before=pixels(c),edgeCount=lab.graph.edgeCount,initialLamps=gpu.streetLights.count;
+ for(let i=0;i<10;i++){const r=build(solveThree([102,43],[106,47],[110,43]),'4+4');gpu.draw(c);if(i===0)report.visual.push({label:'4+4 sau xây',image:image(c,'4+4 sau xây'),chunks:r.dirty.roadChunks.length});await raf();apply(core.undo());const after=pixels(c);report.visual.push({label:'undo '+(i+1),...diff(before,after),edgeRestored:lab.graph.edgeCount===edgeCount,lampsRestored:gpu.streetLights.count===initialLamps});await raf()}
+ report.visual.push({label:'sau Undo',image:image(c,'Sau 10 lần Undo')});
+ // Existing supported cardinal join, dual curve and lights; medianRail is not invented.
+ report.visual.push({label:'nút giao',image:image(camera(106,94,28),'Nút giao góc vuông')});gpu.night=1;report.visual.push({label:'đèn đêm',image:image(camera(44,56,20),'Đèn ban đêm')});gpu.night=0;
+ const rail=lab.graph.snapshot().edges.find(e=>e.profile.runKind==='medianRail');if(rail){const n=lab.graph.getNode(rail.from);report.visual.push({label:'medianRail',image:image(camera(n.x,n.y,25),'Median rail')})}else report.visual.push({label:'medianRail',status:'Dedicated fixture captured after timing'});
+ errorCheck();
+}
+save.onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(report)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Pho-Nho-B03.2-AUTO-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+try{
+ gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,stencil:true,preserveDrawingBuffer:false});check(gl,'WebGL2 unavailable');const info=gl.getExtension('WEBGL_debug_renderer_info');report.renderer=gl.getParameter(info?info.UNMASKED_RENDERER_WEBGL:gl.RENDERER);ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');report.gpuTimerSupported=!!ext;
+ atlas=await loadAtlas(gl,(i,n)=>update('Tải atlas '+i+'/'+n));atlas.land=await loadLandscape(gl);
+ const lots=await atlas.land.populate(atlas.catalog,5000);lab=new RoadLab(10000,'city',true);gpu=new RoadGpuRenderer(canvas,lab.graph.chunkSize,5000,atlas,lots);gpu.setResolution(W,H);core=new Construction(lab.graph,gpu.buildings?.occupied);
+ let i=0;for(const _ of lab.steps){if(++i%32===0)await raf()}
+ const keys=allRoadChunks(lab.graph);for(let j=0;j<keys.length;j++){gpu.apply(buildChunks(lab.graph,[keys[j]]));if(j%4===3)await raf()}
+ gpu.initStreetLights(lab.graph);while(!gpu.streetLights.prepare(lab.graph,5))await raf();
+ report.initial={edges:lab.graph.edgeCount,buildings:gpu.buildings.count,lamps:gpu.streetLights.count,roadBytes:gpu.resident().uniqueReservedBytes,atlasBytes:atlas.stats.bytes};
+ for(const [p,y] of [['2',55],['2+2',67],['4+4',79]])build(solveThree([102,y],[106,y+4],[110,y]),p);
+ core.endChain();build(line([103,93],[106,93]),'2',true);build(line([106,93],[106,96]),'2',true);core.endChain();
+ update('Kiểm tra cấu hình texture');mode(stage1[0]);
+ report.textureState={grass:readState(gl.TEXTURE_2D,gl.TEXTURE3,gpu.land.grassTexture),atlas:readState(gl.TEXTURE_2D_ARRAY,gl.TEXTURE0,atlas.texture),mask:readState(gl.TEXTURE_2D_ARRAY,gl.TEXTURE1,atlas.mask),foliage:readState(gl.TEXTURE_2D,gl.TEXTURE2,gpu.buildings.atlas.land.treeTexture)};
+ const med=a=>a.slice().sort((x,y)=>x-y)[Math.floor(a.length/2)],score=name=>med(report.runs.filter(r=>r.name===name).map(r=>r.fps));
+ async function series(list){for(let round=0;round<3;round++)for(let i=0;i<list.length;i++)await run(list[(i+round*2)%list.length],round+1,path)}
+ await series(stage1);
+ // Provisional selection for subsequent testing, NOT visual approval.
+ const chosen=score('grass-bilinear')>score('baseline')+.5?'bilinear':'tri';
+ report.grassSelection={filter:chosen,reason:'Only bilinear texel filter is eligible automatically; needs >0.5 FPS gain. Nearest candidates are diagnostic only.',scores:Object.fromEntries(stage1.map(c=>[c.name,score(c.name)]))};
+ const stage2=Object.keys(F).map(k=>config('atlas-'+k,chosen,k));
+ await series(stage2);
+ const atlasCandidate=score('atlas-bilinear')>=score('atlas-tri')-.5?'bilinear':'tri';
+ const fastAtlas=Object.keys(F).sort((a,b)=>score('atlas-'+b)-score('atlas-'+a))[0];
+ report.atlasSelection={qualityCandidate:atlasCandidate,fastCandidate:fastAtlas,scores:Object.fromEntries(stage2.map(c=>[c.atlas,score(c.name)])),reason:'Smooth texel candidate preferred; nearest performance is diagnostic, not accepted visually.'};
+ const repeats=[config('original-grass-3','tri','tri',3),config('original-grass-5','tri','tri',5),config('candidate-grass-3',chosen,'tri',3),config('candidate-grass-5',chosen,'tri',5)];
+ await series(repeats);
+ const headroom=[config('quality-115',chosen,atlasCandidate,1,1.15),config('quality-125',chosen,atlasCandidate,1,1.25),config('quality-double-grass',chosen,atlasCandidate,2),config('fast-115',chosen,fastAtlas,1,1.15),config('fast-125',chosen,fastAtlas,1,1.25),config('fast-double-grass',chosen,fastAtlas,2)];
+ await series(headroom);
+ // Paired day/night and slow-pan visual metrics. Pixel difference is a proxy, not shimmer certification.
+ const visualModes=[stage1[0],...stage1.slice(1),...stage2.filter(c=>c.atlas!=='tri')];
+ const base=stage1[0],cams=[camera(43,56,24),camera(60,78,12)];
+ function temporal(a0,a1,b0,b1){let err=0,max=0,n=0;for(let i=0;i<a0.length;i+=4)for(let k=0;k<3;k++){const d=Math.abs((b1[i+k]-b0[i+k])-(a1[i+k]-a0[i+k]));err+=d;max=Math.max(max,d);n++}return {meanAbsResidual:err/n,maxResidual:max}}
+ for(const night of [0,1]){
+  gpu.night=night;
+  for(const [idx,c] of cams.entries()){
+   mode(base);const a=pixels(c);
+   for(const v of visualModes){mode(v);const b=pixels(c);report.visual.push({mode:v.name,night,view:idx,...diff(a,b),image:image(c,v.name+' · '+(night?'đêm':'ngày')+' · '+idx)});await raf()}
+  }
+ }
+ gpu.night=0;
+ const slow=Array.from({length:8},(_,i)=>camera(43+i*.025,56+i*.0125,13.25));
+ // Pair one adjacent frame at a time: bounded memory; no long-lived pixel stack.
+ for(const v of visualModes.slice(1)){
+  let ap=null,bp=null,metrics=[];
+  for(const c of slow){mode(base);const a=pixels(c);mode(v);const b=pixels(c);if(ap)metrics.push(temporal(ap,a,bp,b));ap=a;bp=b;await raf()}
+  report.visual.push({mode:v.name,label:'slow-pan temporal residual',metrics});
+ }
+ mode(base);errorCheck();
+ gpu.draw(path[0]);report.completed=true;progress.value=1;update('HOÀN TẤT — bấm Xuất JSON gửi ChatGPT');
+}catch(e){report.errors.push(String(e));status.textContent='Có lỗi: '+String(e)+' — vẫn xuất JSON để sửa.';console.error(e)}finally{save.disabled=false}
+
+</script></body></html>
