@@ -14,17 +14,38 @@ function receiver(graph,point,split){
  let best;
  for(const edge of graph.getEdgesInBounds([x-2,y-2,x+2,y+2])){
   const p=edge.profile;
-  if(edge.kind!=='line'||p.direction!=='oneway'||p.runKind!=='dualRoad'||p.flare)continue;
+  if(!['line','arc'].includes(edge.kind)||p.direction!=='oneway'||p.runKind!=='dualRoad'||p.flare)continue;
   const a=graph.getNode(edge.from),b=graph.getNode(edge.to);
   if(a.z!==b.z||a.z<0)continue;
-  const v=sub(xy(b),xy(a)),length=Math.hypot(...v),u=v.map(q=>q/length),outside=[u[1],-u[0]],w=sub(point,xy(a)),side=dot(w,outside);
-  if(side< -p.halfWidth||side>p.halfWidth+1.4||length<4)continue;
-  const station=Math.max(split?3:.9,Math.min(length-(split?.9:3),dot(w,u)));
-  const center=move(xy(a),u,station),score=Math.hypot(...sub(point,center));
+  const circle=edge.kind==='arc',origin=edge.geometry?.center;
+  let length,project,position,tangent;
+  if(circle){
+   const radial=sub(xy(a),origin),w=sub(point,origin),radius=Math.hypot(...radial);
+   const {sweep}=edge.geometry,sign=Math.sign(sweep);
+   if(radius<p.halfWidth+1)continue;
+   length=radius*Math.abs(sweep);
+   const theta=Math.atan2(radial[1],radial[0]);
+   let angle=sign*Math.atan2(radial[0]*w[1]-radial[1]*w[0],dot(radial,w));
+   if(angle<0&&angle+Math.PI*2<=Math.abs(sweep)+1e-6)angle+=Math.PI*2;
+   project=radius*angle;
+   const at=s=>theta+sign*s/radius;
+   position=s=>[origin[0]+radius*Math.cos(at(s)),origin[1]+radius*Math.sin(at(s))];
+   tangent=s=>[-sign*Math.sin(at(s)),sign*Math.cos(at(s))]
+  }else{
+   const v=sub(xy(b),xy(a));length=Math.hypot(...v);
+   const dir=v.map(q=>q/length);
+   project=dot(sub(point,xy(a)),dir);
+   position=s=>move(xy(a),dir,s);tangent=()=>dir
+  }
+  if(length<4)continue;
+  const station=Math.max(split?3:.9,Math.min(length-(split?.9:3),project));
+  const center=position(station),u=tangent(station),outside=[u[1],-u[0]],delta=sub(point,center);
+  const side=dot(delta,outside),score=Math.hypot(...delta);
+  if(side< -p.halfWidth||side>p.halfWidth+1.4)continue;
   if(score>2||best&&best.score<=score)continue;
-  best={edge,a,b,u,outside,center,score,tip:move(center,outside,p.halfWidth+half)}
+  best={edge,a,b,u,outside,center,score,fraction:station/length,station,tip:move(center,outside,p.halfWidth+half)}
  }
- check(best,'Chạm phía ngoài đường đôi thẳng dài ≥ 4 ô');
+ check(best,'Chạm phía ngoài đường đôi dài ≥ 4 ô');
  return best
 }
 export function rampPlan(graph,requestShape,serial,occupied){
@@ -46,7 +67,10 @@ export function rampPlan(graph,requestShape,serial,occupied){
   for(const j of [0,1]){
    const flare={atStart:j===1,auxiliary:i===j};
    const profile={...edge.profile,flare,joinMargin:edge.profile.joinMargin+.32};
-   edges.push({...edge,id:id+':'+j,from:j?id:edge.from,to:j?edge.to:id,profile})
+   const geometry={...edge.geometry};
+   if(edge.kind==='arc')geometry.sweep*=j?1-r.fraction:r.fraction;
+   if(j)profile.station=(profile.station??0)+r.station;
+   edges.push({...edge,geometry,id:id+':'+j,from:j?id:edge.from,to:j?edge.to:id,profile})
   }
  }
  const shape={kind:'cubic',from:a,to:b,geometry:{controls}};
@@ -60,14 +84,17 @@ export function rampPlan(graph,requestShape,serial,occupied){
   check(x>=0&&y>=0&&X<=120&&Y<=120,'Ngoài bản đồ');
   if(input.profile.bridge)input.profile.piers=locatePiers(graph,temp,e,allowed);
   if(input!==branch&&!input.profile.flare.auxiliary)continue;
-  if(occupied)check(!occupied([x+.25,y+.25,X-.25,Y-.25]),'Vùng xây có công trình');
+  if(occupied)check(!occupied([x+.25,y+.25,X-.25,Y-.25],input.profile),'Vùng xây có công trình');
   const conflict=findSurfaceConflict(graph,temp,e,allowed);
   check(conflict===null,'Nhánh chồng lấn: '+conflict)
  }
  const record=temp.getEdge(prefix);
  for(const row of sampleEdge(temp,record))for(const r of [start,end])if(r){
   const delta=sub([row.x,row.y],r.center);
-  check(dot(delta,r.outside)>=r.edge.profile.halfWidth+half-1e-6,'Nhánh lấn tuyến nhận')
+  const distance=r.edge.kind==='arc'
+    ?Math.sign(r.edge.geometry.sweep)*(Math.hypot(...sub([row.x,row.y],r.edge.geometry.center))-Math.hypot(...sub(r.center,r.edge.geometry.center)))
+    :dot(delta,r.outside);
+  check(distance>=r.edge.profile.halfWidth+half-1e-6,'Nhánh lấn tuyến nhận')
  }
  return {shape,requestShape,preset:'2',chain:false,serial,removed,nodes,edges,mesh:buildGhost(temp,record)}
 }

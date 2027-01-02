@@ -10,6 +10,7 @@ import {allRoadChunks,buildChunks,sampleEdge} from './meshBuilder.js';
 import {RoadGpuRenderer,worldAt} from './gpuRenderer.js';
 import {loadAtlas} from './buildingLab.js';
 import {loadLandscape} from './landscape.js';
+const params=new URLSearchParams(location.search),testing=params.get('test')==='1';
 const $=id=>document.getElementById(id),canvas=$('map'),gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,stencil:true});
 const say=s=>$('status').textContent=s,tool=()=>$('tool').value,preset=()=>$('preset').value;
 let gpu,atlas,lots,graph,core,points=[],draft=null,loupe=true,drag=null,dirty=true,ratio=1;
@@ -18,13 +19,14 @@ function attempt(fn){try{return fn()}catch(e){say(e.message);dirty=true}}
 function action(id,fn){$(id).onclick=()=>attempt(fn)}
 function resize(){
  const zoom=camera.scale/ratio;
- ratio=devicePixelRatio;camera.scale=zoom*ratio;
+ ratio=devicePixelRatio*Number($('quality').value);camera.scale=zoom*ratio;
  gpu.setResolution(Math.round(innerWidth*ratio),Math.round(innerHeight*ratio));dirty=true
 }
 let town,actions=[],timer,loading=false;
 const lotTools=['place','area','front','bulldoze'];
-const saveText=()=>encode(graph,town,camera,core.serial,{night:gpu.night,works:graph.works.json()});
+const saveText=()=>encode(graph,town,camera,core.serial,{night:gpu.night,works:graph.works.json(),noir:gpu.noir===true,quality:$('quality').value,ratio});
 function changed(){
+ if(testing)return;
  clearTimeout(timer);
  timer=setTimeout(()=>storeCity('auto',saveText()).catch(()=>say('Chưa lưu được · hãy xuất JSON')),800)
 }
@@ -39,7 +41,10 @@ function setup(g,chunks=null){
  while(!gpu.streetLights.prepare(g,10)){}
  reset();say('Chọn công cụ · kéo để di chuyển')
 }
-function height(i){return 1.4*+$(i===0?'from':'to').value}
+function height(i){
+ const h0=+$('from').value,h1=+$('to').value;
+ return 1.4*(h0+(h1-h0)*Math.min(1,i/Math.max(1,needed()-1)))
+}
 async function restore(raw){
  check(!loading,'Đang mở bản lưu');const state=decode(raw,atlas.catalog);
  loading=true;document.querySelector('main').inert=true;
@@ -48,8 +53,11 @@ async function restore(raw){
   const order=[...state.lots.items.values()].sort((a,b)=>a.x+a.y-b.x-b.y);
   const next=await atlas.land.populate(atlas.catalog,order.length,{order,occupied:state.lots.occupied});
   lots=next;town=state.lots;town.seed(lots.order);
-  Object.assign(camera,state.camera);setup(state.graph,state.chunks);
-  core.serial=state.serial;gpu.night=state.extras.night===1?1:0;
+  $('quality').value=['1','.8','.6'].includes(state.extras.quality)?state.extras.quality:'1';
+  Object.assign(camera,state.camera);
+  camera.scale=camera.scale*ratio/(Number(state.extras.ratio)>0?Number(state.extras.ratio):1);
+  setup(state.graph,state.chunks);
+  core.serial=state.serial;gpu.night=state.extras.night===1?1:0;theme(state.extras.noir===true);
   dirty=true;say('Chọn công cụ · đã mở '+town.items.size+' công trình')
  }finally{loading=false;document.querySelector('main').inert=false}
 }
@@ -137,7 +145,7 @@ function undo(){
  if(last.work)alterWorks(last.work);
  else if(last.lots)lotChange({...last,add:!last.add});
  else for(let i=0;i<last.roads;i++)applyResult(core.undo());
- actions.pop();changed();reset(false);if(tool()==='pad'&&core.tail)points=[core.tail.point];say('Đã hoàn tác')}
+ actions.pop();changed();reset(false);if(tool()==='pad'&&core.tail){points=[core.tail.point];$('from').value=String(core.tail.level)}say('Đã hoàn tác')}
 function tap(p){
  if(tool()==='pan')return;
  if(tool()==='pad'){reset();points=[world(p)];say('Chọn hướng');return}
@@ -145,7 +153,56 @@ function tap(p){
  points.push(world(p));preview()
 }
 function zoom(f){camera.scale=Math.min(180*ratio,Math.max(2*ratio,camera.scale*f));dirty=true}
+function theme(noir){
+ gpu.noir=atlas.land.noir=gpu.buildings.noir=noir;
+ document.body.classList.toggle('noir',noir);
+ $('noir').textContent=noir?'Phố Nhỏ':'Phố Hắc Hoá';dirty=true
+}
+function controls(){
+ const t=tool(),group=lotTools.includes(t)?'place':['pond','fill'].includes(t)?'pond':tools.includes(t)?'rail':t==='pan'?'pan':'line';
+ for(const b of document.querySelectorAll('[data-mode]'))b.classList.toggle('active',b.dataset.mode===group);
+ const road=group==='line';
+ $('bend').hidden=t!=='arc';
+ $('apply').hidden=t==='pan';$('cancel').hidden=t==='pan';
+ $('tool').title=$('tool').selectedOptions[0]?.text??'';
+ $('preset').hidden=!road||['link','split','merge','ring','erase','reshape'].includes(t);
+ $('grades').hidden=!road;$('stack').hidden=!road&&t!=='pan';
+ $('apply').textContent=['erase','removeWork','bulldoze'].includes(t)?'Xóa':'Xây';
+ if(!road){$('levels').hidden=true;$('from').value=$('to').value='0'}
+}
+function adjustCurve(delta){
+ check(points.length===3,'Chọn ba điểm trước');
+ const [a,b,c]=points,L=dist(a,c),h=L/2,mid=a.map((v,i)=>(v+c[i])/2);
+ check(L>.1,'Hai đầu quá gần');
+ const nx=(a[1]-c[1])/L,ny=(c[0]-a[0])/L;
+ const side=Math.sign((b[0]-mid[0])*nx+(b[1]-mid[1])*ny)||1;
+ const s=solveThree(a,b,c);
+ if(delta===0){
+  const d=2*((b[0]-mid[0])*nx+(b[1]-mid[1])*ny);
+  points[1]=[b[0]-nx*d,b[1]-ny*d]
+ }else{
+  const r=Math.max(h,(s.kind==='arc'?dist(s.geometry.center,a):L)+delta);
+  const sag=r+(Math.abs(s.geometry.sweep??0)>Math.PI?1:-1)*Math.sqrt(Math.max(0,r*r-h*h));
+  points[1]=[mid[0]+side*nx*sag,mid[1]+side*ny*sag]
+ }
+ preview()
+}
 function bind(){
+ action('smaller',()=>adjustCurve(-.15));action('larger',()=>adjustCurve(.15));action('flip',()=>adjustCurve(0));
+ action('trees',()=>{$('model').value=atlas.catalog.findIndex(m=>m.planted);reset();say('Chọn loài cây rồi chạm đất')});
+ action('grid',()=>{atlas.land.grid=!atlas.land.grid;$('grid').textContent=atlas.land.grid?'Lưới ✓':'Lưới';dirty=true});
+ action('district',()=>$('center').click());
+ for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{$('tool').value=b.dataset.mode;$('tool').onchange()};
+ action('menu',()=>{
+  $('settings').hidden=!$('settings').hidden;
+  $('count').textContent=town.items.size+' công trình · '+graph.edgeCount+' cạnh · '+canvas.width+'×'+canvas.height
+ });
+ action('grades',()=>{$('levels').hidden=!$('levels').hidden});
+ action('center',()=>{Object.assign(camera,{x:57,y:50,scale:22*ratio});$('settings').hidden=true;dirty=true});
+ action('wide',()=>{Object.assign(camera,{x:60,y:60,scale:Math.min(canvas.width/245,canvas.height/125)});$('settings').hidden=true;dirty=true});
+ action('noir',()=>{theme(!gpu.noir);changed()});
+ $('quality').onchange=()=>{resize();changed()};
+ controls();
  for(const id of ['from','to']){
   const el=$(id);
   for(const n of [-1,0,1,2,3])el.add(new Option('T'+n,n));
@@ -156,9 +213,9 @@ function bind(){
  action('apply',build);action('undo',undo);action('cancel',()=>{reset();say('Đã hủy')});
  action('plus',()=>zoom(1.3));action('minus',()=>zoom(1/1.3));
  action('home',()=>{camera.x=109.5;camera.y=66;camera.scale=30*ratio;dirty=true});
- action('night',()=>{gpu.night=1-gpu.night;dirty=true});
+ action('night',()=>{gpu.night=1-gpu.night;changed();dirty=true});
  action('magnify',()=>{loupe=!loupe;$('magnify').textContent=loupe?'Lúp ✓':'Lúp'});
- $('tool').onchange=()=>{reset();$('models').hidden=!['place','area','front'].includes(tool());if(lotTools.includes(tool())||tools.includes(tool()))$('from').value=$('to').value='0';$('pad').hidden=tool()!=='pad';say(({pan:'Kéo hoặc chụm hai ngón',ring:'Chọn tâm, rồi chọn bán kính',reshape:'Chọn đường đơn, rồi điểm uốn',parallel:'Chạm phía muốn bám',link:'Chạm hai tuyến theo chiều xe',pad:'Chọn đầu tuyến',station:'Chạm chân tuyến metro để đặt ga',pond:'Chọn hai góc hồ',fill:'Chọn hai góc vùng san lấp'})[tool()]||'Chạm '+needed()+' điểm')};
+ $('tool').onchange=()=>{reset();controls();$('models').hidden=!['place','area','front'].includes(tool());if(lotTools.includes(tool())||tools.includes(tool()))$('from').value=$('to').value='0';$('pad').hidden=tool()!=='pad';say(({pan:'Kéo hoặc chụm hai ngón',ring:'Chọn tâm, rồi chọn bán kính',reshape:'Chọn đường đơn, rồi điểm uốn',parallel:'Chạm phía muốn bám',link:'Chạm hai tuyến theo chiều xe',pad:'Chọn đầu tuyến',station:'Chạm chân tuyến metro để đặt ga',pond:'Chọn hai góc hồ',fill:'Chọn hai góc vùng san lấp'})[tool()]||'Chạm '+needed()+' điểm')};
  $('preset').onchange=()=>attempt(()=>{if(points.length)preview()});
  for(const b of document.querySelectorAll('[data-d]'))b.onclick=()=>attempt(()=>{
   check(points.length,'Chạm đầu tuyến');const len=+$('length').value;
@@ -192,26 +249,64 @@ function draw(){
  $('dots').replaceChildren(...points.map((p,i)=>{const el=document.createElement('i'),[x,y]=screen(p,i);el.style.left=x+'px';el.style.top=y+'px';el.textContent=i+1;return el}));
  const lens=$('lens');lens.style.display='none';
  if(loupe&&drag?.handle>=0&&drag.moved){
-  const [x,y]=world(drag.last),size=Math.round(128*ratio),left=drag.last[0]>innerWidth/2?10:innerWidth-138;
+  const [x,y]=world(drag.last,drag.handle),size=Math.round(128*ratio),left=drag.last[0]>innerWidth/2?10:innerWidth-204;
   Object.assign(lens.style,{display:'block',left:left+'px',top:'60px',width:'128px',height:'128px'});
   const region=[Math.round(left*ratio),canvas.height-Math.round(60*ratio)-size,size,size];
-  gl.enable(gl.SCISSOR_TEST);gl.scissor(...region);gl.viewport(...region);
-  try{gpu.draw({x,y,scale:camera.scale*2.5*canvas.width/size})}finally{gl.disable(gl.SCISSOR_TEST);gl.viewport(0,0,canvas.width,canvas.height)}
+  gl.enable(gl.SCISSOR_TEST);gl.scissor(...region);gl.viewport(Math.round(region[0]+(size-canvas.width)/2),Math.round(region[1]+(size-canvas.height)/2),canvas.width,canvas.height);
+  const scale=camera.scale*2.5;
+  try{const h=height(drag.handle);gpu.draw({x:x-h,y:y-h,scale})}finally{gl.disable(gl.SCISSOR_TEST);gl.viewport(0,0,canvas.width,canvas.height)}
  }
 }
 function tick(){if(dirty){dirty=false;attempt(draw)}requestAnimationFrame(tick)}
+async function audit(){
+ document.querySelector('main').inert=true;
+ const result={version:'v0.7',errors:[],images:[],cases:[]};
+ const capture=(name,x,y,scale)=>{
+  gpu.draw({x,y,scale});check(!gl.getError(),'WebGL '+name);
+  const image=canvas.toDataURL('image/jpeg',.74);
+  check(image.length>1000,'Thiếu ảnh '+name);
+  result.images.push({name,image})
+ };
+ try{
+  say('Đang kiểm thử · nút giao hai tầng');
+  gpu.setResolution(864,432);
+  const count=graph.edgeCount;
+  result.joins=interchange(core,applyResult,109.5,66);capture('stack',109.5,66,35);
+  for(let i=0;i<8;i++)applyResult(core.undo());
+  check(graph.edgeCount===count,'Hoàn tác nút giao');
+  result.cases.push('stack');
+  const m=atlas.catalog.findIndex(a=>a.type==='house'&&a.w*a.h===1);
+  const plan=town.plan(graph,'area',[[105,68],[112,70]],m,b=>graph.works.blocked(b));
+  lotChange(plan);
+  for(const [kind,ps] of [['rail',[[103,64],[116,64]]],['station',[[109,64]]],['wire',[[104,66],[114,66]]],['pond',[[106,72],[111,74]]]]){
+   alterWorks(graph.works.plan(kind,ps,graph,town));result.cases.push(kind)
+  }
+  capture('metro',109,67,33);
+  const text=saveText(),loaded=decode(text,atlas.catalog);
+  check(loaded.lots.items.size===town.items.size&&loaded.graph.works.items.size===4&&loaded.graph.edgeCount===count,'Đọc lại thành phố');
+  result.cases.push('area','save');
+  theme(true);capture('noir',55,49,27);result.cases.push('noir');
+  theme(false);gpu.night=1;capture('night',55,49,27);result.cases.push('night');
+  result.completed=true;
+  sessionStorage.setItem('pn07-audit',JSON.stringify(result));
+  gpu.dispose();location.replace('construction-lab.html?roads=1&editor=1'+(params.has('quick')?'&quick=1':''))
+ }catch(e){
+  result.errors.push(String(e));say(String(e));download('Pho-Nho-v0.7-error.json',JSON.stringify(result));console.error(e)
+ }
+}
 async function boot(){
  check(gl,'Cần WebGL2');atlas=await loadAtlas(gl,(i,n)=>say('Đang tải '+i+'/'+n));atlas.land=await loadLandscape(gl);
  const original=atlas.catalog;
  atlas.catalog=[...original,...Object.values(atlas.land.trees).map(m=>({...m,w:1,h:1,planted:true,type:'Cây '+m.species}))];
  let raw;
- try{raw=await storeCity('auto')}catch(e){say(e.message)}
+ try{if(!testing)raw=await storeCity('auto')}catch(e){say(e.message)}
  if(raw)await restore(raw);
  else{
   lots=await atlas.land.populate(original,1000);town=new Lots(atlas.catalog);town.seed(lots.order);
   const g=new RoadGraph();for(const step of streets(g,872,true)){}
   setup(g)
  }
+ if(testing){await audit();return}
  bind();bindTown();tick()
 }
 boot().catch(e=>{say(e.message);console.error(e)});

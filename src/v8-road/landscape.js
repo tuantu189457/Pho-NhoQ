@@ -29,6 +29,8 @@ uniform bool ground;
 uniform sampler2D grass;
 uniform float night;
 uniform bool water;
+uniform bool noir;
+uniform bool grid;
 in vec4 tint;
 in vec2 world;
 out vec4 color;
@@ -39,6 +41,13 @@ void main(){
  if(water)c.rgb=mix(c.rgb,vec3(37,62,77)/255.,.42*night);
  c.rgb=mix(c.rgb,blue,.4*night);
  c.rgb=mix(c.rgb,blue,.13*night);
+ if(ground&&grid){
+  vec2 axes=world*vec2(768./34.,512./34.);
+  vec2 tile=vec2(axes.y+axes.x*.5,axes.y-axes.x*.5);
+  vec2 d=abs(fract(tile)-.5)/max(fwidth(tile),vec2(.0001));
+  c.rgb=mix(c.rgb,vec3(.97,.98,.86),.55*(1.-smoothstep(.25,1.1,min(d.x,d.y))));
+ }
+ if(noir)c.rgb=vec3(dot(c.rgb,vec3(.3,.59,.11))*.73);
  color=vec4(mix(c.rgb,vec3(255,232,180)/255.,.018*(1.-night)),c.a);
 }`;
 function uploadMesh(gl,{v,chunks}){
@@ -100,7 +109,7 @@ export async function loadLandscape(gl){
   gl.attachShader(program,sh);gl.deleteShader(sh);
  }
  gl.linkProgram(program);check(gl.getProgramParameter(program,gl.LINK_STATUS),gl.getProgramInfoLog(program));
- const u=Object.fromEntries(['view','night','ground','mvp','grass','water'].map(k=>[k,gl.getUniformLocation(program,k)]));
+ const u=Object.fromEntries(['view','night','ground','mvp','grass','water','noir','grid'].map(k=>[k,gl.getUniformLocation(program,k)]));
  gl.useProgram(program);gl.uniform1i(u.grass,3);
  gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,textures[0]);
  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,textures[1]);gl.activeTexture(gl.TEXTURE0);
@@ -119,7 +128,7 @@ export async function loadLandscape(gl){
    return sceneOrder(lots,plants,terrain.plants,trees);
   },
   draw(camera,w,h,mvp,night,withBridges=true){
-   gl.useProgram(program);gl.uniform1f(u.night,night);
+   gl.useProgram(program);gl.uniform1f(u.night,night);gl.uniform1i(u.noir,this.noir?1:0);gl.uniform1i(u.grid,this.grid&&camera.scale>=8?1:0);
    gl.uniformMatrix4fv(u.mvp,false,mvp);
    const s=camera.scale,mid=(camera.x+camera.y)*.5,half=h/(2*s);
    gl.uniform4f(u.view,camera.x-camera.y,mid,w/(2*s),-half);

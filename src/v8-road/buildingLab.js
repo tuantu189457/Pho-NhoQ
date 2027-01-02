@@ -75,10 +75,11 @@ uniform vec4 camera;
 uniform float height;
 uniform highp int pass;
 out highp vec3 texel;
+flat out highp int glass;
 const vec2 quad[4]=vec2[4](vec2(0,0),vec2(1,0),vec2(0,1),vec2(1,1));
 const vec2 hull[6]=vec2[6](vec2(0,0),vec2(0,0),vec2(1,0),vec2(1,1),vec2(1,1),vec2(0,1));
 void main(){
- bool tree=style.x<0.;
+ bool tree=style.x<0.;glass=style.z<0.&&!tree?1:0;
  float z=tree?style.z:0.;
  vec2 p=lot.xy-camera.xy;
  vec2 offset=vec2(0);
@@ -92,7 +93,7 @@ void main(){
   offset=style.x< -1.?style.y*vec2(q.x+4./19.,q.y*7./19.):q*style.y*vec2(1.,.46);
   texel=vec3(q,style.x);
  }else{
-  float pad=style.z;
+  float pad=abs(style.z);
   p+=vec2(pad-.5)+hull[gl_VertexID]*(lot.zw-2.*pad);
   if(pass==0 && gl_VertexID>0 && gl_VertexID<4)p+=vec2(1.,-.24)*style.y;
  }
@@ -109,6 +110,8 @@ uniform sampler2D foliage;
 uniform highp int pass;
 uniform float night;
 in highp vec3 texel;
+flat in highp int glass;
+uniform bool noir;
 out vec4 color;
 void main(){
  if(pass!=2 && texel.z<0.){
@@ -144,12 +147,17 @@ void main(){
  }
  // A transparent fragment must not claim depth or mark the shadow union stencil.
  if(color.a<=1./255.)discard;
+ if(noir){
+  float y=dot(color.rgb,vec3(.3,.59,.11));
+  float mask=glass==1&&pass==2?smoothstep(.014,.10,color.b-color.r):0.;
+  color.rgb=mix(vec3(y*.91),vec3(.45+.48*y,.07,.11)*color.a,mask);
+ }
 }`;
 function houseInstance(x,y,m,size){
    if(m.planted)return [x,y,.84,.84,m.dx/34,m.dy/34,m.width/68,m.height/68,m.x/1024,m.y/1024,m.width/1024,m.height/1024,-1,.85,0,1];
    const z=m.rise,reach=.88*(Math.min(64,z)+.78*Math.max(0,Math.min(220,z)-64))/34;
    const inset=m.type==='water_tower'?.29:m.type==='tile_house'?.13:m.type.startsWith('landmark_')?.15:.075;
-   return [x,y,m.w,m.h,m.dx/34,m.dy/34,m.pw/34,m.ph/34,m.x/size,m.y/size,m.width/size,m.height/size,m.page,reach,inset,1];
+   return [x,y,m.w,m.h,m.dx/34,m.dy/34,m.pw/34,m.ph/34,m.x/size,m.y/size,m.width/size,m.height/size,m.page,reach,/^(com3_|luxury_condo|skyscraper|office_tower|landmark_)/.test(m.type)?-inset:inset,1];
 }
 export class BuildingLab{
  constructor(gl,count,stats,atlas,lots=cityLots(atlas.catalog,count)){
@@ -165,7 +173,7 @@ export class BuildingLab{
   gl.useProgram(program);gl.uniform1i(gl.getUniformLocation(program,'lightMask'),1);
   gl.uniform1i(gl.getUniformLocation(program,'foliage'),2);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,atlas.mask);gl.activeTexture(gl.TEXTURE0);
-  this.u=Object.fromEntries(['camera','height','pass','night'].map(k=>[k,gl.getUniformLocation(program,k)]));
+  this.u=Object.fromEntries(['camera','height','pass','night','noir'].map(k=>[k,gl.getUniformLocation(program,k)]));
   const data=new Float32Array(this.full*STRIDE),size=atlas.size;
   let nearest=Infinity;
   const used=new Set();
@@ -270,7 +278,7 @@ export class BuildingLab{
   if(!full)return result;
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   gl.useProgram(this.program);gl.bindVertexArray(first.vao);gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.atlas.texture);
-  gl.uniform4f(u.camera,camera.x,camera.y,camera.scale,w);gl.uniform1f(u.height,h);gl.uniform1f(u.night,night);
+  gl.uniform4f(u.camera,camera.x,camera.y,camera.scale,w);gl.uniform1f(u.height,h);gl.uniform1f(u.night,night);gl.uniform1i(u.noir,this.noir?1:0);
   if(shadows){
    // Keep real terrain/bridge depth. One stencil bit per union prevents
    // repeated darkening without overwriting the underlying depth buffer.

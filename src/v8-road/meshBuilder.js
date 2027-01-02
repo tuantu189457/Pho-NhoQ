@@ -32,10 +32,12 @@ export function sampleEdge(graph,edge,lod='fine'){
  const dx=b.x-a.x,dy=b.y-a.y;
  check((a.z===0&&b.z===0)||edge.profile.engineered||edge.profile.bridge&&edge.kind==='line','Unsupported elevation');
  const flare=edge.profile.flare;
+ let span=Math.hypot(dx,dy);
  let n=flare||edge.profile.engineered?Math.ceil(Math.hypot(dx,dy)/.2):1;
  if(edge.kind==='arc'){
   const r=Math.hypot(a.x-g.center[0],a.y-g.center[1]);
-  n=Math.max(2,Math.ceil(Math.abs(g.sweep)/(lod==='fine'?.12:.35)),Math.ceil(r*Math.abs(g.sweep)/(lod==='fine'?.30:.90)));
+  span=r*Math.abs(g.sweep);
+  n=Math.max(flare?Math.ceil(span/.2):2,Math.ceil(Math.abs(g.sweep)/(lod==='fine'?.12:.35)),Math.ceil(r*Math.abs(g.sweep)/(lod==='fine'?.30:.90)));
  }else if(edge.kind==='cubic'){
   const [c,d]=g.controls,L=Math.hypot(c[0]-a.x,c[1]-a.y)+Math.hypot(d[0]-c[0],d[1]-c[1])+Math.hypot(b.x-d[0],b.y-d[1]);
   n=Math.max(lod==='fine'?12:4,Math.ceil(L/(lod==='fine'?.30:.90)));
@@ -50,7 +52,7 @@ export function sampleEdge(graph,edge,lod='fine'){
   if(i===0){x=a.x;y=a.y}if(i===n){x=b.x;y=b.y}
   const [vx,vy]=norm(tx,ty);const row={x,y,z:lerp(a.z,b.z,edge.profile.engineered?t*t*(3-2*t):t),tx:vx,ty:vy};
   if(flare){
-   const s=crossSection(edge.profile),distance=(flare.atStart?t:1-t)*Math.hypot(dx,dy);
+   const s=crossSection(edge.profile),distance=(flare.atStart?t:1-t)*span;
    const f=Math.max(0,1-distance/(flare.auxiliary?3:.85)),k=f*f*(3-2*f);
    const width=s.width+(flare.auxiliary?.32:0)*k;
    const asphalt=lerp(s.asphalt,s.width+(flare.auxiliary?.28:-.04),k);

@@ -1,12 +1,20 @@
 <!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Phố Nhỏ</title><link rel="stylesheet" href="play.css">
+<title>Phố Nhỏ · v0.7</title><link rel="stylesheet" href="play.css">
 <body><main><canvas id="map"></canvas><div id="dots"></div><div id="lens"></div>
-<header><b>Phố Nhỏ <small>v0.6</small></b><span id="status">Đang tải…</span></header>
-<aside><button id="plus">＋</button><button id="minus">−</button><button id="home">⌂</button></aside>
-<footer><div class="bar"><select id="tool"><option value="pan">Camera</option><option value="line">Đường thẳng</option><option value="arc">Cung 3 điểm</option><option value="free">Bézier</option><option value="pad">D-Pad</option><option value="cross">Nút giao</option><option value="ring">Vòng xuyến</option><option value="parallel">Bám mép</option><option value="split">Tách làn</option><option value="merge">Nhập làn</option><option value="link">Nối hai tuyến</option><option value="reshape">Nắn đoạn</option><option value="place">Xây đơn</option><option value="area">Xây vùng</option><option value="front">Dọc đường</option><option value="bulldoze">Xóa nhà</option><option value="pond">Đào hồ</option><option value="fill">San lấp</option><option value="rail">Ray metro</option><option value="station">Ga trên cao</option><option value="wire">Đường điện</option><option value="signal">Đèn giao thông</option><option value="removeWork">Xóa hạ tầng</option><option value="erase">Xóa đoạn</option></select>
+<header><b>Phố Nhỏ <small>v0.7</small></b><span id="status" role="status">Đang tải…</span><button id="menu">☰</button></header>
+<section id="settings" hidden>
+<strong>Thành phố</strong><div class="bar"><button id="save">Lưu</button><button id="load">Mở</button><button id="export">Xuất</button><button id="import">Nhập</button></div>
+<strong>Hiển thị</strong><div class="bar"><select id="quality"><option value="1">High</option><option value=".8">Medium</option><option value=".6">Low</option></select><button id="night">Ngày / đêm</button></div>
+<div class="bar"><button id="noir">Phố Hắc Hoá</button><button id="grid">Lưới</button><button id="magnify">Lúp ✓</button></div>
+<div class="bar"><button id="center">Khu phố</button><button id="wide">Toàn cảnh</button></div>
+<small id="count"></small></section>
+<aside><button id="plus">＋</button><button id="minus">−</button><button id="home" title="Khu xây thử">⌂</button><button id="district" title="Khu phố">▦</button></aside>
+<footer><nav id="tabs"><button data-mode="pan">Xem</button><button data-mode="line">Đường</button><button data-mode="place">Nhà</button><button data-mode="rail">Hạ tầng</button><button data-mode="pond">Đất</button></nav><div class="bar"><select id="tool"><option value="pan">Camera</option><option value="line">Đường thẳng</option><option value="arc">Cung 3 điểm</option><option value="free">Bézier</option><option value="pad">D-Pad</option><option value="cross">Nút giao</option><option value="ring">Vòng xuyến</option><option value="parallel">Bám mép</option><option value="split">Tách làn</option><option value="merge">Nhập làn</option><option value="link">Nối hai tuyến</option><option value="reshape">Nắn đoạn</option><option value="place">Xây đơn</option><option value="area">Xây vùng</option><option value="front">Dọc đường</option><option value="bulldoze">Xóa nhà</option><option value="pond">Đào hồ</option><option value="fill">San lấp</option><option value="rail">Ray metro</option><option value="station">Ga trên cao</option><option value="wire">Đường điện</option><option value="signal">Đèn giao thông</option><option value="removeWork">Xóa hạ tầng</option><option value="erase">Xóa đoạn</option></select>
 <select id="preset"><option value="2">2 làn</option><option value="one">Một chiều</option><option value="alley">Hẻm</option><option>2+2</option><option>4+4</option></select>
-<select id="from"></select> → <select id="to"></select><button id="stack">Giao 2 tầng</button><button id="cut">Mở hầm</button><button id="magnify">Lúp ✓</button><button id="night">Ngày / đêm</button></div>
-<div class="bar" id="models" hidden><select id="model"></select><span id="size"></span></div>
+<button id="stack">Giao 2 tầng</button><button id="grades">Cao độ</button></div>
+<div class="bar" id="bend" hidden><button id="smaller">R −</button><button id="larger">R +</button><button id="flip">Lật cung</button></div>
+<div class="bar" id="levels" hidden>Đầu <select id="from"></select> Cuối <select id="to"></select><button id="cut">Mở hầm</button></div>
+<div class="bar" id="models" hidden><select id="model"></select><button id="trees">Cây</button></div>
 <div class="bar" id="pad"  hidden><button data-d="-1,0">↖</button><button data-d="0,-1">↗</button><button data-d="0,1">↙</button><button data-d="1,0">↘</button><label>L <input id="length" type="number" min=".5" max="20" step=".5" value="4"></label></div>
-<div class="bar"><button id="apply">Xây</button><button id="cancel">Hủy</button><button id="undo">Hoàn tác</button><button id="save">Lưu</button><button id="load">Mở</button><button id="export">Xuất</button><button id="import">Nhập</button><input type="file" accept=".json" id="file" hidden><output id="info"></output></div></footer></main>
+<div class="bar"><button id="apply">Xây</button><button id="cancel">Hủy</button><button id="undo">Hoàn tác</button><input type="file" accept=".json" id="file" hidden><output id="info"></output></div></footer></main>
 <script type="module" src="play.js"></script></body></html>

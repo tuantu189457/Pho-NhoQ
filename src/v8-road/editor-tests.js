@@ -64,3 +64,18 @@ assert.ok(allRoadChunks(back.graph).length);
 const housing=new Lots(catalog);
 housing.set({x:110,y:66,m:catalog[model]},true);
 assert.throws(()=>w.plan('rail',[[103,65.58],[116,65.58]],g,housing),/chắn tuyến/);
+for(const preset of ['2+2','4+4']){
+ const ring=solveThree([20,40],[40,20],[60,40]);
+ const y=preset==='2+2'?19.2:18.85;
+ put(ring,preset);
+ for(const [mode,a,b] of [['split',[40,y],[49,13]],['merge',[31,13],[40,y]]]){
+  const before=g.edgeCount;
+  put({...line(a,b),mode},'2');
+  assert.equal(g.edgeCount,before+2);
+  const parts=g.snapshot().edges.filter(e=>e.profile.flare);
+  assert.equal(parts.length,2);
+  assert.ok(Math.abs(parts.reduce((t,e)=>t+e.geometry.sweep,0)-Math.PI)<1e-8);
+  core.undo()
+ }
+ core.undo()
+}

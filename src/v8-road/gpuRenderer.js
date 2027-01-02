@@ -7,6 +7,7 @@ layout(location=0) in vec4 aVertex;
 uniform mat4 uMVP;
 uniform bool uGhost;
 uniform float uNight;
+uniform bool uNoir;
 uniform bool uCut;
 out highp float level;
 out mediump vec4 vColor;
@@ -18,6 +19,11 @@ void main(){level=aVertex.z;
  vec3 pos=aVertex.xyz;
  if(level<0.)pos.z=uCut?.1:.012;
  gl_Position=uMVP*vec4(pos,1.);gl_Position.z=-(aVertex.x+aVertex.y+pos.z+.01)/512.;vec3 tint=mix(vec3(1.),vec3(.46,.53,.68),uNight);vColor=uGhost?vec4(.15,.72,.91,.67):vec4(colors[int(aVertex.w)]*tint,1.);vCentre=(!uGhost&&int(aVertex.w)==5)?1:0;vStation=(aVertex.x+aVertex.y)*2.5;vPaint=vec3(223.,191.,95.)/255.*tint;
+ if(uNoir){
+  float l=dot(vColor.rgb,vec3(.3,.59,.11));
+  vColor.rgb=uGhost?vec3(.91,.12,.21):vec3(l);
+  vPaint=vec3(.8,.12,.17);
+ }
  if(aVertex.w>3.&&aVertex.w<4.){
   highp int uv=int((aVertex.w-3.)*4194304.);
   vStation=float(uv>>10)*.25;
@@ -88,7 +94,7 @@ export function samePackets(a,b){
 export class RoadGpuRenderer{
  constructor(canvas,chunkSize=8,buildingCount=0,atlas=null,lots=undefined){
   this.last={};this.matrix=new Float32Array(16);this.night=0;this.canvas=canvas;this.chunkSize=chunkSize;this.gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,stencil:true,preserveDrawingBuffer:false});check(this.gl,'WebGL2 unavailable');
-  const gl=this.gl;this.program=program(gl);this.sun=gl.getUniformLocation(this.program,'uNight');this.cut=gl.getUniformLocation(this.program,'uCut');this.mvp=gl.getUniformLocation(this.program,'uMVP');this.ghostUniform=gl.getUniformLocation(this.program,'uGhost');
+  const gl=this.gl;this.program=program(gl);this.sun=gl.getUniformLocation(this.program,'uNight');this.noirUniform=gl.getUniformLocation(this.program,"uNoir");this.cut=gl.getUniformLocation(this.program,'uCut');this.mvp=gl.getUniformLocation(this.program,'uMVP');this.ghostUniform=gl.getUniformLocation(this.program,'uGhost');
   this.chunks=new Map();this.arenaLife={reservedBytes:0,retainedBytes:0,peakReservedBytes:0,peakRetainedBytes:0,retireBudgetBytes:RETIRE_BYTES,retireMs:RETIRE_MS};this.stats={staticUploadBytes:0,staticUploadCalls:0,staticPartialCalls:0,staticFullCalls:0,staticSkippedBuffers:0,arenaRepacks:0,arenaRetired:0,arenaReused:0,arenaReleased:0,arenaPacketsWritten:0,arenaPacketsRemoved:0,arenaAllocatedBytes:0,ghostUploadBytes:0,ghostUploadCalls:0,ghostReservedBytes:ghostVertexBytes+ghostIndexBytes,roadTextureUploadBytes:0,roadCanvasResizes:0,yardPrefixCopies:0,framebufferResizes:0,frames:0,buildingUploadBytes:0,buildingUploadCalls:0,buildingEdits:0,treeEdits:0,treeEditBytes:0,lampUploadBytes:0,lampUploadCalls:0,lampEdits:0,lampCellsChecked:0,lampCellsSolved:0,lampRefreshMs:0,lampDeltaEdges:0,lampDeltaNodes:0};
   this.streetLights=null;this.showStreetLights=true;
   this.ghost=this.allocate();gl.bindVertexArray(this.ghost.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.ghost.vbo);gl.bufferData(gl.ARRAY_BUFFER,ghostVertexBytes,gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,this.ghost.ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,ghostIndexBytes,gl.DYNAMIC_DRAW);gl.bindVertexArray(null);
@@ -169,7 +175,7 @@ export class RoadGpuRenderer{
   gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);const n=this.night;gl.clearColor(.795-.59*n,.85-.606*n,.71-.392*n,1);gl.clear(gl.COLOR_BUFFER_BIT);
   cameraMVP(camera,w,h,this.matrix);
   const terrain=this.land?.draw(camera,w,h,this.matrix,n);
-  gl.useProgram(this.program);gl.uniformMatrix4fv(this.mvp,false,this.matrix);gl.uniform1f(this.sun,n);gl.uniform1i(this.ghostUniform,0);gl.uniform1i(this.cut,this.cutaway?1:0);
+  gl.useProgram(this.program);gl.uniformMatrix4fv(this.mvp,false,this.matrix);gl.uniform1f(this.sun,n);gl.uniform1i(this.ghostUniform,0);gl.uniform1i(this.cut,this.cutaway?1:0);gl.uniform1i(this.noirUniform,this.noir?1:0);
   const u=camera.x-camera.y,v=camera.x+camera.y,halfW=w/(2*camera.scale)+this.chunkSize,halfH=h/camera.scale+this.chunkSize+2;
   // Logical zoom: 10 pixels/tile at the frozen 1435px reference width.
   const lod=camera.scale*1435/w>=10?'fine':'coarse';let draws=0,vertices=0,indices=0;
