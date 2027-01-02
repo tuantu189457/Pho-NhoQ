@@ -7,18 +7,32 @@ export function makeRoadAdapter(graph){return Object.freeze({
  getEdge:id=>graph.getEdge(id),getNode:id=>graph.getNode(id),getEdgesInBounds:b=>graph.getEdgesInBounds(b),
  getNearestCurb(){throw Error('Curb adapter deferred to M2')},getTrafficRoutes(){throw Error('Traffic adapter deferred to M3')},getMetroSupports(){throw Error('Metro adapter deferred to M3')},getShadowBounds(){throw Error('Shadow adapter deferred to M3')},importLegacy(){throw Error('Production migration deferred pending parity')}
 })}
-export function createLabFixture(){
+export function createLabFixture(target=872){
+ check([872,2000,5000,10000].includes(target),'Unsupported fixture size');
  const {graph,roadTiles}=makeFixture();
  // Keep a tangent connection at the arc/cubic join.
  graph.updateEdge('cubic',{geometry:{controls:[[108,110],[114,109]]}});
  const cx=105,cy=35,r=3,points=[[cx+r,cy],[cx,cy+r],[cx-r,cy],[cx,cy-r]];
  points.forEach(([x,y],i)=>graph.addNode({id:'round:'+i,x,y,z:0,source:preserveLegacyRoad({type:'roundabout'})}));
  for(let i=0;i<4;i++)graph.addEdge({id:'round-edge:'+i,from:'round:'+i,to:'round:'+((i+1)%4),kind:'arc',geometry:{center:[cx,cy],sweep:Math.PI/2},profile:{halfWidth:.5,joinMargin:.25,roadClass:'roundabout',roundabout:true},source:preserveLegacyRoad({type:'roundabout'})});
- return {graph,roadTiles,roundabout:'closed ring; approaches deferred'};
+ if(target===872)return {graph,roadTiles,roundabout:'closed ring; approaches deferred'};
+ // Dense parallel, non-overlapping unit edges on the left; preserve the right-hand test plot.
+ for(const n of graph.snapshot().nodes)if(n.id.startsWith('grid:'))graph.removeNode(n.id);
+ let tiles=0;
+ for(let y=2;y<=117&&graph.edgeCount<target;y++){
+  let prev=null;
+  for(let x=2;x<=98&&graph.edgeCount<target;x++){
+   const id='load:'+x+':'+y;graph.addNode({id,x,y,z:0});tiles++;
+   if(prev)graph.addEdge({id:prev+'>'+id,from:prev,to:id,kind:'line',profile:{halfWidth:.4,joinMargin:.25}});
+   prev=id;
+  }
+ }
+ check(graph.edgeCount===target,'Fixture capacity exceeded');
+ return {graph,roadTiles:tiles,roundabout:'closed ring; approaches deferred'};
 }
 export const EDITS=Object.freeze({edge:{edgeIds:['grid:20:12>grid:21:12']},junction:{nodeIds:['grid:32:48']},area:{bounds:[[68,67,77,76]]}});
 export class RoadLab{
- constructor(){const f=createLabFixture();this.graph=f.graph;this.roadTiles=f.roadTiles;this.adapter=makeRoadAdapter(this.graph)}
+ constructor(target=872){const f=createLabFixture(target);this.graph=f.graph;this.roadTiles=f.roadTiles;this.adapter=makeRoadAdapter(this.graph)}
  buildAll(){return buildChunks(this.graph,allRoadChunks(this.graph))}
  remove(kind){check(EDITS[kind],'Unknown edit');const start=performance.now(),dirty=removeRoadSelection(this.graph,EDITS[kind]),dirtyMs=performance.now()-start,t=performance.now(),chunks=buildChunks(this.graph,dirty.roadChunks);return {dirty,chunks,dirtyMs,meshMs:performance.now()-t}}
  ghostEdge(x,y){const old=this.graph.getEdge('cubic');check(old,'Curve missing');return {...old,geometry:{controls:[old.geometry.controls[0].slice(),[Math.max(111,Math.min(115,x)),Math.max(108,Math.min(110.5,y))]]}}}

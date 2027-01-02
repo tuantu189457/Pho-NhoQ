@@ -1,6 +1,7 @@
 import {RoadGraph,check} from './graph.js';
 import {Construction,line,solveThree} from './construction.js';
-import {RoadLab} from './adapters.js';
+import {RoadLab,createLabFixture} from './adapters.js';
+import {sampleEdge} from './meshBuilder.js';
 export function runConstructionTests(){
  let tests=0;const assert=(ok,msg)=>{tests++;check(ok,msg)};
  function add(g,a,b,kind='line',geometry={},id='existing'){
@@ -50,6 +51,28 @@ export function runConstructionTests(){
   dual.commit(dual.draft(line([70,70],[73,70]),p,{chain:true}));
   dual.commit(dual.draft(line([73,70],[76,70]),p,{chain:true}));
   assert(dual.graph.edgeCount===4,'D-Pad dual straight '+p);
+ }
+ for(const p of ['2+2','4+4'])for(const sign of [-1,1]){
+  const dual=new Construction(new RoadGraph());
+  dual.commit(dual.draft(line([70,70],[74,70]),p,{chain:true}));
+  const before=JSON.stringify(dual.graph.snapshot()),tail=dual.tail;
+  const d=dual.draft(line(tail.point,[74,70+sign*4]),p,{chain:true});
+  assert(d.shape.kind==='arc'&&Math.abs(d.shape.to[0]-78)<1e-7&&Math.abs(d.shape.to[1]-(70+sign*4))<1e-7,'Resolved quarter arc '+p);
+  dual.commit(d);assert(dual.graph.edgeCount===4,'Dual turn commit '+p);
+  for(let i=0;i<2;i++){
+   const n=dual.graph.getNode(tail.ends[i]);assert(n.edgeIds.length===2,'Shared seam node');
+   const arms=n.edgeIds.map(id=>{const e=dual.graph.getEdge(id),rows=sampleEdge(dual.graph,e),first=e.from===n.id,r=first?rows[0]:rows.at(-1);return [r.tx*(first?1:-1),r.ty*(first?1:-1)]});
+   assert(Math.hypot(arms[0][0]+arms[1][0],arms[0][1]+arms[1][1])<1e-7,'G1 seam');
+  }
+  const q=dual.tail.point;dual.commit(dual.draft(line(q,[q[0],q[1]+sign*4]),p,{chain:true}));
+  assert(dual.graph.edgeCount===6,'Continue after turn');
+  dual.undo();dual.undo();assert(JSON.stringify(dual.graph.snapshot())===before,'Undo restores entire dual chain state');
+  if(p==='4+4')rejects(dual,line(tail.point,[74,70+sign*1.5]),p,/bán kính cua/,{chain:true});
+ }
+ for(const target of [2000,5000,10000]){
+  const f=createLabFixture(target);assert(f.graph.edgeCount===target,'Exact load '+target);
+  const core=new Construction(f.graph),d=core.draft(solveThree([102,55],[106,59],[110,55]),'2');
+  const r=core.commit(d);assert(r.addedEdges===1&&r.dirty.roadChunks.length<=6,'Local build at '+target);core.undo();assert(f.graph.edgeCount===target,'Load undo '+target);
  }
  const lab=new RoadLab(),core=new Construction(lab.graph),initial=lab.graph.edgeCount;
  for(const [p,y] of [['2',55],['2+2',67],['4+4',79]])core.commit(core.draft(solveThree([102,y],[106,y+4],[110,y]),p));

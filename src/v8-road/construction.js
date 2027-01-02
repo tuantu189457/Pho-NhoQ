@@ -29,6 +29,24 @@ export function solveThree(a,b,c){
  check(Math.abs(sweep)<1.95*Math.PI,'Cung gần vòng kín chưa hỗ trợ');
  return {kind:'arc',from:a.slice(),to:c.slice(),geometry:{center,sweep}}
 }
+function unit(v){const l=Math.hypot(...v);check(l>epsilon,'Hướng đường không hợp lệ');return v.map(x=>x/l)}
+function endDirection(s){
+ if(s.kind==='line')return unit(diff(s.to,s.from));
+ const r=diff(s.to,s.geometry.center),sign=Math.sign(s.geometry.sweep);
+ return unit([-r[1]*sign,r[0]*sign]);
+}
+function chainShape(request,preset,old){
+ if(!old)return request;
+ check(old.preset===preset&&distance(old.point,request.from)<epsilon,'Đổi preset hoặc đầu nối: bắt đầu chuỗi mới');
+ check(request.kind==='line','D-Pad cần hướng và chiều dài');
+ const u=old.direction,v=unit(diff(request.to,request.from)),dot=u[0]*v[0]+u[1]*v[1],turn=det(u,v);
+ check(dot>-1+epsilon,'Không quay ngược vào đường vừa xây');
+ if(!PRESETS[preset].dual||Math.abs(turn)<epsilon)return request;
+ const sweep=Math.atan2(turn,dot),sign=Math.sign(sweep),p=PRESETS[preset],r=distance(request.from,request.to);
+ check(r>2*p.width+p.gap/2+.08,'Tăng L: bán kính cua đường đôi quá nhỏ');
+ const from=request.from.slice(),center=[from[0]-u[1]*sign*r,from[1]+u[0]*sign*r],q=diff(from,center),co=Math.cos(sweep),si=Math.sin(sweep);
+ return {kind:'arc',from,to:[center[0]+q[0]*co-q[1]*si,center[1]+q[0]*si+q[1]*co],geometry:{center,sweep}};
+}
 function offsetShape(s,d){
  if(s.kind==='line'){
   const [x,y]=diff(s.to,s.from),l=Math.hypot(x,y),move=p=>[p[0]-y/l*d,p[1]+x/l*d];
@@ -56,16 +74,12 @@ function combine(meshes){
 export class Construction{
  constructor(graph){this.graph=graph;this.serial=0;this.history=[];this.tail=null}
  endChain(){this.tail=null}
- #prepare(shape,preset,chain){
-  const ways=carriageways(shape,preset),old=chain?this.tail:null;
-  if(old){
-   check(old.preset===preset&&distance(old.point,shape.from)<epsilon,'Đổi preset hoặc đầu nối: bắt đầu chuỗi mới');
-   check(shape.kind==='line','Chuỗi D-Pad chỉ nối đoạn thẳng');
-   const u=diff(old.point,old.previous),v=diff(shape.to,shape.from),dot=u[0]*v[0]+u[1]*v[1];
-   check(!(Math.abs(det(u,v))<epsilon&&dot<0),'Không quay ngược vào đường vừa xây');
-   if(PRESETS[preset].dual)check(Math.abs(det(u,v))<epsilon,'Góc cua D-Pad đường đôi: M2.2')
-  }
-  const temp=new RoadGraph({chunkSize:this.graph.chunkSize}),nodes=[],edges=[],ends=[],allowed=new Set(old?.edges||[]),prefix='build:'+this.serial+':';
+ #prepare(requestShape,preset,chain){
+  check(PRESETS[preset],'Preset không hợp lệ');
+  const old=chain?this.tail:null,shape=chainShape(requestShape,preset,old),ways=carriageways(shape,preset);
+  // Only the existing single-road cardinal junction needs overlap exemption.
+  // Dual tangent joins share their mouth exactly and are tested against existing surfaces.
+  const temp=new RoadGraph({chunkSize:this.graph.chunkSize}),nodes=[],edges=[],ends=[],allowed=new Set(PRESETS[preset].dual?[]:old?.edges||[]),prefix='build:'+this.serial+':';
   for(let i=0;i<ways.length;i++){
    const w=ways[i],s=w.shape,id=prefix+i,a=old?.ends[i]||id+':a',b=id+':b';
    if(old){const n=this.graph.getNode(a);check(n&&distance([n.x,n.y],s.from)<epsilon,'Đầu nối không khớp')}
@@ -81,7 +95,7 @@ export class Construction{
    check(conflict===null,'Mặt đường chồng lấn: '+conflict);
    edges.push(e);ends.push(b)
   }
-  return {temp,nodes,edges,ends,shape,preset,chain,serial:this.serial,previousTail:this.tail}
+  return {temp,nodes,edges,ends,shape,requestShape,preset,chain,serial:this.serial,previousTail:this.tail}
  }
  draft(shape,preset,{chain=false}={}){
   const {temp,...d}=this.#prepare(shape,preset,chain);
@@ -89,13 +103,13 @@ export class Construction{
  }
  commit(draft,{profile=null}={}){
   check(draft.serial===this.serial,'Draft hết hạn');
-  const validationStart=performance.now(),d=this.#prepare(draft.shape,draft.preset,draft.chain),start=performance.now(),validationMs=start-validationStart,nodes=[],edges=[];
+  const validationStart=performance.now(),d=this.#prepare(draft.requestShape,draft.preset,draft.chain),start=performance.now(),validationMs=start-validationStart,nodes=[],edges=[];
   try{
    for(const n of d.nodes){this.graph.addNode(n);nodes.push(n.id)}
    for(const e of d.edges){this.graph.addEdge(e);edges.push(e.id)}
    const dirty=collectDirty(this.graph,{edgeIds:edges}),dirtyMs=performance.now()-start,t=performance.now(),chunks=buildChunks(this.graph,dirty.roadChunks,profile),meshMs=performance.now()-t;
    this.history.push({nodes,edges,previousTail:d.previousTail});
-   this.tail=d.chain?{point:d.shape.to,previous:d.shape.from,ends:d.ends,edges,preset:d.preset,runId:d.edges[0].profile.runId}:null;this.serial++;
+   this.tail=d.chain?{point:d.shape.to,direction:endDirection(d.shape),ends:d.ends,edges,preset:d.preset,runId:d.edges[0].profile.runId}:null;this.serial++;
    return {dirty,chunks,dirtyMs,meshMs,validationMs,addedEdges:edges.length}
   }catch(e){for(const id of edges)this.graph.removeEdge(id);for(const id of nodes)this.graph.removeNode(id);throw e}
  }
