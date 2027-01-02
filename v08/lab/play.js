@@ -1,6 +1,6 @@
 import {Works,tools} from '../../v07/lab/works.js';
 import {Lots,encode,decode} from '../../v07/lab/town.js';
-import {storeCity,download} from '../../v07/lab/storage.js';
+import {storeCity,storeCities,download} from '../../v07/lab/storage.js';
 import {streets} from '../../v07/lab/city.js';
 import {collectDirty} from '../../v07/lab/dirty.js';
 import {interchange} from '../../v07/lab/interchange.js';
@@ -61,6 +61,36 @@ async function restore(raw){
   dirty=true;say('Chọn công cụ · đã mở '+town.items.size+' công trình')
  }finally{loading=false;document.querySelector('main').inert=false}
 }
+let switchingMap=false;
+async function switchMap(fresh){
+ check(!loading&&!switchingMap,'Đang chuyển thành phố');
+ switchingMap=true;
+ const main=document.querySelector('main');main.inert=true;
+ try{
+  const previous=await storeCity('previous-map');
+  if(!fresh)check(previous,'Chưa có map trước');
+  const prompt=fresh
+   ?'Tạo map mới 120×120, không có nhà và đường, giữ địa hình tự nhiên? Map hiện tại sẽ được lưu vào Map trước.'+(previous?' Bản Map trước cũ sẽ được thay thế; hãy xuất JSON nếu cần giữ cả hai.':'')+' Bản lưu tay không đổi.'
+   :'Mở map trước? Map hiện tại và map trước sẽ đổi chỗ; bản lưu tay không đổi.';
+  if(!confirm(prompt))return;
+  const current=saveText();
+  const raw=fresh?encode(new RoadGraph(),new Lots(atlas.catalog),{x:60,y:60,scale:Math.min(canvas.width/245,canvas.height/125)},0,{night:gpu.night,noir:gpu.noir===true,quality:$('quality').value,ratio,works:[]}):previous;
+  clearTimeout(timer);timer=null;
+  // Persist the current city before disposing its renderer. Commit both slots
+  // atomically only after the replacement city is ready.
+  await storeCity('auto',current);
+  try{
+   await restore(raw);main.inert=true;
+   await storeCities({auto:saveText(),'previous-map':current});
+  }catch(e){
+   try{await restore(current)}catch{throw Error('Không khôi phục được trên màn hình · map cũ đã lưu, tải lại trang')}
+   throw e
+  }
+  $('settings').hidden=true;$('menu').setAttribute('aria-expanded','false');
+  selectTool('pan');drawerVisibility(false);syncMusic();
+  say(fresh?'Đã tạo map mới · map trước đã lưu':'Đã mở map trước · hai map đã đổi chỗ');
+ }finally{switchingMap=false;main.inert=false}
+}
 function alterWorks(change){
  const keys=graph.works.apply(change),inverse={add:change.remove,remove:change.add};
  try{
@@ -83,6 +113,7 @@ function bindTown(){
  const run=fn=>()=>Promise.resolve().then(fn).catch(e=>say(e.message));
  $('save').onclick=run(async()=>{await storeCity('manual',saveText());say('Đã lưu trên thiết bị')});
  $('load').onclick=run(async()=>{const raw=await storeCity('manual');check(raw,'Chưa có bản lưu tay');if(confirm('Mở bản lưu tay thay cho thành phố hiện tại?')){await restore(raw);changed()}});
+ $('new-map').onclick=run(()=>switchMap(true));$('previous-map').onclick=run(()=>switchMap(false));
  action('export',()=>download('Pho-Nho-V8-'+Date.now()+'.json',saveText()));
  action('import',()=>$('file').click());
  $('file').onchange=run(async()=>{const f=$('file').files[0];$('file').value='';if(!f)return;check(f.size<=32000000,'Tệp quá lớn');const text=await f.text();if(confirm('Nhập thành phố V8 thay cho thành phố hiện tại?')){await restore(text);changed()}})
@@ -497,7 +528,7 @@ function tick(now=performance.now()){
 }
 async function audit(){
  document.querySelector('main').inert=true;
- const result={version:'v0.8B',errors:[],images:[],cases:[]};
+ const result={version:'v0.8C',errors:[],images:[],cases:[]};
  const capture=(name,x,y,scale)=>{
   gpu.draw({x,y,scale});check(!gl.getError(),'WebGL '+name);
   const image=canvas.toDataURL('image/jpeg',.74);
