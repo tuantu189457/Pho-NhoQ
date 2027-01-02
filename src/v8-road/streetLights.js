@@ -85,14 +85,19 @@ void main(){
 function compile(gl,type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);check(gl.getShaderParameter(s,gl.COMPILE_STATUS),gl.getShaderInfoLog(s));return s}
 export class StreetLights{
  constructor(gl,stats,graph,occupied){
-  this.gl=gl;this.stats=stats;this.occupied=occupied;this.data=new Float32Array(SLOTS*STRIDE);this.count=0;this.slots=SLOTS;this.cache=new WeakMap();
+  this.gl=gl;this.stats=stats;this.occupied=occupied;this.data=new Float32Array(SLOTS*STRIDE);this.count=0;this.slots=SLOTS;this.cache=new WeakMap();this.next=0;this.ready=false;
   const p=this.program=gl.createProgram(),v=compile(gl,gl.VERTEX_SHADER,VS),f=compile(gl,gl.FRAGMENT_SHADER,FS);
   gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);gl.deleteShader(v);gl.deleteShader(f);check(gl.getProgramParameter(p,gl.LINK_STATUS),gl.getProgramInfoLog(p));
   this.u=Object.fromEntries(['camera','height','pass','night'].map(k=>[k,gl.getUniformLocation(p,k)]));
   this.vao=gl.createVertexArray();this.buffer=gl.createBuffer();gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
   for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,STRIDE*4,i*12);gl.vertexAttribDivisor(i,1);}
-  for(let i=0;i<SLOTS;i++)this.setCell(i,graph);
-  gl.bufferData(gl.ARRAY_BUFFER,this.data,gl.DYNAMIC_DRAW);gl.bindVertexArray(null);stats.lampUploadBytes+=this.data.byteLength;stats.lampUploadCalls++;
+  gl.bindVertexArray(null);
+ }
+ prepare(graph,budget=5){
+  if(this.ready)return true;const start=performance.now();
+  do{this.setCell(this.next++,graph)}while(this.next<SLOTS&&performance.now()-start<budget);
+  if(this.next<SLOTS)return false;
+  const gl=this.gl;gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.bufferData(gl.ARRAY_BUFFER,this.data,gl.DYNAMIC_DRAW);this.stats.lampUploadBytes+=this.data.byteLength;this.stats.lampUploadCalls++;this.ready=true;return true;
  }
  setCell(i,graph){
   const row=chooseLamp(graph,i%GRID,Math.floor(i/GRID),e=>{let r=this.cache.get(e);if(!r){r=sampleEdge(graph,e,'fine');this.cache.set(e,r)}return r},this.occupied),at=i*STRIDE;
@@ -105,7 +110,7 @@ export class StreetLights{
   for(const i of cellsForChunks(keys,graph.chunkSize)){if(!this.setCell(i,graph))continue;this.stats.lampEdits++;if(start>=0&&i!==last+1)flush();if(start<0)start=i;last=i}flush();
  }
  draw(camera,w,h,night,pass){
-  if(!this.count||(pass!==1&&night<=.005))return 0;
+  if(!this.ready||!this.count||(pass!==1&&night<=.005))return 0;
   const gl=this.gl,u=this.u;gl.useProgram(this.program);gl.bindVertexArray(this.vao);
   gl.uniform4f(u.camera,camera.x,camera.y,camera.scale,w);gl.uniform1f(u.height,h);gl.uniform1f(u.night,night);gl.uniform1i(u.pass,pass);
   if(pass!==1){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);}
