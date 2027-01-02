@@ -22,6 +22,7 @@ export function buildingGeometry(){
 }
 const VS=`#version 300 es
 precision highp float;
+precision highp int;
 layout(location=0) in vec4 aVertex;
 layout(location=1) in float aFace;
 layout(location=2) in vec4 aLot;
@@ -40,6 +41,7 @@ void main(){
 }`;
 const FS=`#version 300 es
 precision mediump float;
+precision highp int;
 in mediump vec3 vLocal;
 flat in int vFace;
 flat in int vStyle;
