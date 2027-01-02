@@ -1,14 +1,14 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Phố Nhỏ · v0.8</title><link rel="stylesheet" href="play.css"></head>
-<body><main id="game-wrap"><canvas id="map"></canvas><div id="dots"></div><div id="lens"></div>
+<title>Phố Nhỏ · v0.8B</title><link rel="stylesheet" href="play.css?v=08b"></head>
+<body><main id="game-wrap"><canvas id="map"></canvas><div id="dots"></div><div id="lens"></div><svg id="lot-preview" aria-hidden="true"><path id="lot-outline"/></svg><button id="city-view-exit" type="button" aria-label="Thoát ngắm thành phố" hidden>×</button><div id="fps-badge" class="pill" hidden>Render FPS —</div>
 <div id="tt-tl"><div id="tt-tl-toprow">
 <button type="button" id="strip-build" title="Xây dựng" aria-label="Xây dựng" aria-expanded="false" aria-controls="build-drawer"><svg viewBox="0 0 24 24" fill="none" stroke="#101A26" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
           <path d="M5 19l8-8 2 2-8 8-2-2z" fill="#D49A62"/>
           <path d="M11 6l3-3 6 6-3 3-2-2-1 1-3-3 1-1-1-1z" fill="#DCE6F0"/>
           <path d="M14 4l5 5" stroke="#FFFFFF" stroke-width="1.3"/>
         </svg></button>
-<div id="tl-city-pill" class="pill"><b>PHỐ NHỎ</b><small>v0.8</small></div>
+<div id="tl-city-pill" class="pill"><b>PHỐ NHỎ</b><small>v0.8B</small></div>
 <button type="button" id="undo" title="Hoàn tác" aria-label="Hoàn tác" >↶</button><button type="button" id="grid" title="Lưới xây dựng" aria-label="Lưới xây dựng" >▦</button>
 </div><div id="left-strip">
 <button type="button" id="strip-erase" title="Phá dỡ" aria-label="Phá dỡ"><svg viewBox="0 0 24 24" fill="none" stroke="#101A26" stroke-width="1.5" stroke-linejoin="round">
@@ -46,11 +46,24 @@
           <circle cx="12" cy="12" r="3" fill="#233C59"/>
         </svg></button><button type="button" id="night" title="Ngày / đêm" aria-label="Ngày / đêm" >☀</button></div>
 <aside id="camera"><button type="button" id="plus" title="Phóng to" aria-label="Phóng to" >＋</button><button type="button" id="minus" title="Thu nhỏ" aria-label="Thu nhỏ" >−</button><button type="button" id="home" title="Về khu xây dựng" aria-label="Về khu xây dựng" >◎</button><button type="button" id="district" title="Về khu phố" aria-label="Về khu phố" >⌂</button></aside>
-<section id="settings" class="panel" hidden>
-<div class="panel-head"><strong>Cài đặt</strong><button type="button" id="settings-close" title="Đóng" aria-label="Đóng" >×</button></div><strong>Thành phố</strong><div class="bar"><button id="save">Lưu</button><button id="load">Mở</button><button id="export">Xuất</button><button id="import">Nhập</button></div>
-<strong>Hiển thị</strong><div class="bar"><select id="quality"><option value="1">High</option><option value=".8">Medium</option><option value=".6">Low</option></select></div>
-<div class="bar"><button id="magnify">Lúp ✓</button></div>
-<div class="bar"><button id="center">Khu phố</button><button id="wide">Toàn cảnh</button></div>
+<section id="settings" class="panel" hidden aria-label="Cài đặt">
+<div class="panel-head"><strong>Cài đặt</strong><small>v0.8B</small><button type="button" id="settings-close" aria-label="Đóng">×</button></div>
+<div class="menu-row"><div><b>Ngắm thành phố</b><small>Ẩn giao diện · chỉ giữ nút ×</small></div><div class="setting-control"><button type="button" id="city-view" >Mở</button></div></div>
+<div class="menu-row"><div><b>Hiển thị & bản đồ</b><small>Toàn màn hình · zoom · lưới</small></div><div class="setting-control"><button type="button" id="display-open" aria-expanded="false">Mở</button></div></div>
+<div id="display-settings" hidden>
+<div class="menu-row"><div><b>Toàn màn hình</b><small>Tùy trình duyệt hỗ trợ</small></div><div class="setting-control"><button type="button" id="fullscreen" >Mở</button></div></div>
+<div class="menu-row"><div><b>Lưới xây dựng</b><small>Hiện ranh giới ô</small></div><div class="setting-control"><button type="button" id="settings-grid" >Lưới</button></div></div>
+<div class="menu-row"><div><b>Kính lúp</b><small>Hỗ trợ kéo điểm đường</small></div><div class="setting-control"><button type="button" id="magnify" >Lúp ✓</button></div></div>
+<div class="menu-row"><div><b>Vị trí camera</b><small>Khu phố / toàn bản đồ</small></div><div class="setting-control"><button type="button" id="center" >Khu phố</button><button type="button" id="wide" >Toàn cảnh</button></div></div>
+</div>
+<div class="menu-row"><div><b>Hiển thị FPS</b><small>Số khung hình thực sự được render mỗi giây</small></div><div class="setting-control"><button type="button" id="fps-toggle" aria-pressed="false">TẮT</button></div></div>
+<div class="menu-row"><div><b>Độ phân giải render</b><small>Không thay đổi kích thước UI</small></div><div class="setting-control"><select id="quality"><option value="1">100%</option><option value=".8">80%</option><option value=".6">60%</option></select></div></div>
+<div class="menu-row"><div><b>Giới hạn FPS</b><small>30 / 45 / 60 FPS khi bản đồ thay đổi</small></div><div class="setting-control"><button type="button" id="fps-cap" >60 FPS</button></div></div>
+<div class="menu-row"><div><b>Hiệu ứng âm thanh</b><small>Âm phản hồi nhẹ khi xây hoặc xóa</small></div><div class="setting-control"><button type="button" id="sfx" aria-pressed="true">BẬT</button></div></div>
+<div class="menu-row"><div><b>Nhạc nền / BGM</b><small>Nhạc nguyên bản của Phố Nhỏ</small></div><div class="setting-control"><input id="bgm" type="range" min="0" max="100" step="5" value="30" aria-label="Âm lượng nhạc"><output id="bgm-value">30%</output></div></div>
+<div class="menu-row"><div><b>Ngày / đêm</b><small>Chuyển ánh sáng bản đồ</small></div><div class="setting-control"><button type="button" id="settings-night" >Đổi</button></div></div>
+<div class="menu-row"><div><b>Lưu thành phố</b><small>Lưu trên trình duyệt · mở lại</small></div><div class="setting-control"><button type="button" id="save" >Lưu</button><button type="button" id="load" >Mở</button></div></div>
+<div class="menu-row"><div><b>Dữ liệu thành phố</b><small>Sao lưu hoặc nhập JSON</small></div><div class="setting-control"><button type="button" id="export" >Xuất</button><button type="button" id="import" >Nhập</button></div></div>
 <small id="count"></small></section>
 
 <section id="overlay-menu" class="panel" hidden><strong>Hiển thị</strong><div class="bar"><button type="button" id="overlay-grid" title="Bật tắt lưới" aria-label="Bật tắt lưới" >Lưới</button><button type="button" id="overlay-loupe" title="Kính lúp" aria-label="Kính lúp" >Kính lúp</button><button type="button" id="overlay-wide" title="Toàn cảnh" aria-label="Toàn cảnh" >Toàn cảnh</button></div></section>
@@ -66,8 +79,8 @@
 
 <div class="bar" id="models" hidden><select id="model" hidden aria-hidden="true" tabindex="-1"></select></div>
 <select id="tool" hidden aria-hidden="true" tabindex="-1"><option value="pan">Camera</option><option value="line">Đường thẳng</option><option value="arc">Cung 3 điểm</option><option value="free">Bézier</option><option value="pad">D-Pad</option><option value="cross">Nút giao</option><option value="ring">Vòng xuyến</option><option value="parallel">Bám mép</option><option value="split">Tách làn</option><option value="merge">Nhập làn</option><option value="link">Nối hai tuyến</option><option value="reshape">Nắn đoạn</option><option value="place">Xây đơn</option><option value="area">Xây vùng</option><option value="front">Dọc đường</option><option value="bulldoze">Xóa nhà</option><option value="pond">Đào hồ</option><option value="fill">San lấp</option><option value="rail">Ray metro</option><option value="station">Ga trên cao</option><option value="wire">Đường điện</option><option value="signal">Đèn giao thông</option><option value="removeWork">Xóa hạ tầng</option><option value="erase">Xóa đoạn</option></select>
-<button id="stack" hidden>Giao 2 tầng</button><button id="trees" hidden>Cây</button>
-<div class="bar" id="confirm-row"><button type="button" id="apply" title="Xác nhận xây" aria-label="Xác nhận xây" >✓</button><button type="button" id="cancel" title="Hủy" aria-label="Hủy" >×</button></div>
+
+<div class="bar" id="confirm-row"><button type="button" id="shuffle-model" title="Đổi mẫu cùng loại" aria-label="Đổi mẫu cùng loại" hidden>🎲</button><button type="button" id="rotate-model" title="Xoay đúng mẫu nếu có sprite" aria-label="Xoay công trình" hidden>↻</button><button type="button" id="apply" title="Xác nhận xây" aria-label="Xác nhận xây" >✓</button><button type="button" id="cancel" title="Hủy" aria-label="Hủy" >×</button></div>
 <input type="file" accept=".json" id="file" hidden></section>
-<div id="status" class="pill" role="status">Đang tải…</div>
-</main><script type="module" src="play.js"></script></body></html>
+<section id="inspector" class="panel" hidden><div class="panel-head"><strong id="insp-title">Công trình</strong><button type="button" id="insp-close" aria-label="Đóng">×</button></div><div id="insp-model"></div><div id="insp-detail"></div><div class="bar"><button type="button" id="insp-demolish" >Phá dỡ</button></div></section><div id="status" class="pill" role="status">Đang tải…</div>
+</main><script type="module" src="play.js?v=08b"></script></body></html>

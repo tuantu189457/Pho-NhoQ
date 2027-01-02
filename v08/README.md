@@ -1,10 +1,8 @@
-# Phố Nhỏ v0.8 — UI restoration, milestone A
+# Phố Nhỏ v0.8B — functional UI restoration
 
-Base: published v0.7 on main (6a1dd7fa72fbf11844ecc85f796d31dad6068aff). v0.7 and original main remain unchanged.
+Base: v0.8A (34a1d4d48259e943227cd200c38ef6663234e335); original UI reference: src/html/05-ui-b.html.part and src/ui/05-panels-menu.js.part.
 
-- Original hammer, bulldozer, magnifier, cone, globe and settings SVGs, matte architectural paper palette, compact corner controls, collapsible build drawer.
-- Building cards use actual atlas sprites (including tiles crossing atlas boundaries), and dispatch to the existing construction handlers. No alternative simulation or renderer. Shared v0.7 ES modules and compatible save storage.
-- Existing road, lot, terrain and infrastructure actions retained; test-only interchange button is hidden in the play UI. Economy, population, time/speed, RCI, inspector and narrative UI need real simulation APIs; no fake values or dead buttons added.
-- Static checks: unique HTML IDs, all literal editor/action IDs present, module imports redirected to unchanged v0.7 core. Browser/mobile visual and interaction tests NOT performed here. Do not release to main until tested.
-
-Entry: v08/lab/play.html. Verify pan/zoom, every drawer category, tool selection, previews, build/cancel/undo, grade and D-pad controls, day/night/noir, save/load/export/import, landscape and portrait; use exported JSON backup before switching builds.
+- Settings row layout, city view (exit button), fullscreen, grid, loupe, 100/80/60% render resolution, render FPS counter, 30/45/60 cap for dirty frames, SFX toggle, original two BGM tracks and volume, day/night, manual save/load and JSON.
+- Original road thumbnail art and five road groups, backed by existing V8 construction APIs. No duplicate road engine. Building shuffle uses same type, dimensions and orientation. Exact rotation is only available if matching variant/rotated dimensions exist in atlas; otherwise disabled. Actual building footprint preview and basic inspector with confirm-to-demolish.
+- Not implemented: economy/RCI/population, game clock/simulation speed, advanced inspector/management, full undo/redo, LOD/independent graphic presets, multilingual UI, original multi-map menu, complete street decoration tools and missing atlas orientations. No fake state. FPS reports actual rendered frames, not display refresh; idle can be zero by design.
+- Static check: 94 unique HTML IDs, 83 literal JS references resolved, syntax: passed. Android/browser execution not verified; keep v0.8A backup and export city JSON before testing. Save schema and shared v0.7 modules unchanged.
