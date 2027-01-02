@@ -41,7 +41,12 @@ export function sampleEdge(graph,edge,lod='fine'){
   else if(edge.kind==='arc'){const ang=g.sweep*t,c=Math.cos(ang),s=Math.sin(ang),rx=a.x-g.center[0],ry=a.y-g.center[1];x=g.center[0]+rx*c-ry*s;y=g.center[1]+rx*s+ry*c;tx=-(y-g.center[1])*g.sweep;ty=(x-g.center[0])*g.sweep}
   else{const [c,d]=g.controls;x=u*u*u*a.x+3*u*u*t*c[0]+3*u*t*t*d[0]+t*t*t*b.x;y=u*u*u*a.y+3*u*u*t*c[1]+3*u*t*t*d[1]+t*t*t*b.y;tx=3*(u*u*(c[0]-a.x)+2*u*t*(d[0]-c[0])+t*t*(b.x-d[0]));ty=3*(u*u*(c[1]-a.y)+2*u*t*(d[1]-c[1])+t*t*(b.y-d[1]))}
   if(i===0){x=a.x;y=a.y}if(i===n){x=b.x;y=b.y}
-  const [vx,vy]=norm(tx,ty);out.push({x,y,z:lerp(a.z,b.z,t),tx:vx,ty:vy});
+  const [vx,vy]=norm(tx,ty);const row={x,y,z:lerp(a.z,b.z,t),tx:vx,ty:vy};
+  if(edge.profile.transition){
+   const [p,q]=edge.profile.transition,f=t*t*(3-2*t);
+   row.section=crossSection({halfWidth:lerp(p.halfWidth,q.halfWidth,f),asphaltHalfWidth:lerp(p.asphaltHalfWidth,q.asphaltHalfWidth,f),sidewalkWidth:lerp(p.sidewalkWidth,q.sidewalkWidth,f)})
+  }
+  out.push(row);
  }
  return out;
 }
@@ -52,7 +57,7 @@ function endpointTangents(graph,e){
 function planNode(graph,id,plans){
  if(plans.has(id))return plans.get(id);
  const node=graph.getNode(id);
- const arms=node.edgeIds.map(id=>{const e=graph.getEdge(id),rows=endpointTangents(graph,e),first=e.from===node.id,r=first?rows[0]:rows[1];return {edge:e,x:r.tx*(first?1:-1),y:r.ty*(first?1:-1),width:e.profile.halfWidth}});
+ const arms=node.edgeIds.map(id=>{const e=graph.getEdge(id),rows=endpointTangents(graph,e),first=e.from===node.id,r=first?rows[0]:rows[1];return {edge:e,x:r.tx*(first?1:-1),y:r.ty*(first?1:-1),width:r.section?.width??e.profile.halfWidth}});
  let plan={node,arms,trim:0,patch:false};
  if(arms.length>1){
   const w=arms[0].width;check(arms.every(a=>Math.abs(a.width-w)<EPS),'M1 unequal-width junction unsupported');
@@ -141,7 +146,7 @@ class Mesh{
  finish(){const t=this.profile?performance.now():0,vertices=new Float32Array(this.vertices),indices=vertices.length/STRIDE>65536?new Uint32Array(this.indices):new Uint16Array(this.indices);if(this.profile)this.profile.packMs+=performance.now()-t;return {vertices,indices,vertexCount:vertices.length/STRIDE,indexCount:indices.length}}
 }
 const offset=(r,w)=>[r.x-r.ty*w,r.y+r.tx*w,r.z];
-const stripQuad=(a,b,lo,hi)=>[offset(a,lo),offset(b,lo),offset(b,hi),offset(a,hi)];
+
 // Use the same fine-LOD strip geometry as the renderer. Bounds are only a broad phase.
 function polygonRecord(p){
  const xs=p.map(v=>v[0]),ys=p.map(v=>v[1]);
@@ -150,7 +155,8 @@ function polygonRecord(p){
 function roadSurface(graph,edge,includeJunctions){
  const rows=sampleEdge(graph,edge,'fine'),w=edge.profile.halfWidth,quads=[];
  for(let i=0;i+1<rows.length;i++){
-  const p=stripQuad(rows[i],rows[i+1],-w,w);
+  const a=rows[i],b=rows[i+1],wa=a.section?.width??w,wb=b.section?.width??w;
+  const p=[offset(a,-wa),offset(b,-wb),offset(b,wb),offset(a,wa)];
   check(cross(p[0],p[1],p[2])>EPS&&cross(p[0],p[2],p[3])>EPS,'Folded ribbon; curvature too tight');
   quads.push(polygonRecord(p));
  }
@@ -199,7 +205,11 @@ function ribbon(rows,profile,ghost=false){
  const centre=!ghost&&profile.direction!=='oneway'&&(!profile.laneCount||profile.laneCount===2)&&rows.length===2&&(Math.abs(first.x-last.x)<EPS||Math.abs(first.y-last.y)<EPS);
  const offsets=ghost?[-width,width]:centre?[...s.bands.slice(0,5),-.012,.012,...s.bands.slice(5)]:s.bands;
  const mats=ghost?[3]:centre?[0,1,2,4,3,5,3,4,2,1,0]:materials,polys=[];
- const section=r=>offsets.map(w=>{const p=offset(r,w);if(!ghost)p[2]+=sectionHeight(w,s);return p});
+ const section=r=>{
+  const band=r.section??s;
+  const cuts=r.section?(ghost?[-band.width,band.width]:band.bands):offsets;
+  return cuts.map(w=>{const p=offset(r,w);if(!ghost)p[2]+=sectionHeight(w,band);return p})
+ };
  let a=section(rows[0]);
  for(let i=1;i<rows.length;i++){
   const b=section(rows[i]);

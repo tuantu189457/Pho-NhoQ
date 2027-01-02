@@ -37,11 +37,12 @@ function endDirection(s){
 }
 function chainShape(request,preset,old){
  if(!old)return request;
- check(old.preset===preset&&distance(old.point,request.from)<epsilon,'Đổi preset hoặc đầu nối: bắt đầu chuỗi mới');
+ check((old.preset===preset||PRESETS[old.preset].dual&&PRESETS[preset].dual)&&distance(old.point,request.from)<epsilon,'Đổi preset hoặc đầu nối: bắt đầu chuỗi mới');
  check(request.kind==='line','D-Pad cần hướng và chiều dài');
  const u=old.direction,v=unit(diff(request.to,request.from)),dot=u[0]*v[0]+u[1]*v[1],turn=det(u,v);
  check(dot>-1+epsilon,'Không quay ngược vào đường vừa xây');
  if(!PRESETS[preset].dual||Math.abs(turn)<epsilon)return request;
+ check(old.preset===preset,"Đổi làn trên đoạn thẳng trước khi cua");
  const sweep=Math.atan2(turn,dot),sign=Math.sign(sweep),p=PRESETS[preset],r=distance(request.from,request.to);
  check(r>2*p.width+p.gap/2+.08,'Tăng L: bán kính cua đường đôi quá nhỏ');
  const from=request.from.slice(),center=[from[0]-u[1]*sign*r,from[1]+u[0]*sign*r],q=diff(from,center),co=Math.cos(sweep),si=Math.sin(sweep);
@@ -66,6 +67,17 @@ export function carriageways(shape,preset){
   return {shape:s,reverse:p.dual&&i===1,profile:{halfWidth:p.width,asphaltHalfWidth:p.asphalt,sidewalkWidth:p.walk,joinMargin:.25,laneCount:p.lanes,direction:p.dual?'oneway':'both',roadClass:p.dual?'divided':'street',medianWidth:p.gap}}
  })
 }
+function transition(ways,shape,old){
+ const prior=carriageways(shape,old.preset),len=distance(shape.from,shape.to);
+ check(len>=3,'Tăng L lên ít nhất 3 ô để chuyển làn');
+ for(const [i,w] of ways.entries()){
+  const from=prior[i].shape.from,to=w.shape.to,u=old.direction;
+  const controls=[from.map((x,k)=>x+u[k]*len/3),to.map((x,k)=>x-u[k]*len/3)];
+  w.shape={kind:'cubic',from,to,geometry:{controls:w.reverse?controls.reverse():controls}};
+  const ends=[prior[i].profile,w.profile];
+  w.profile={...w.profile,halfWidth:Math.max(...ends.map(p=>p.halfWidth)),transition:w.reverse?ends.reverse():ends}
+ }
+}
 function combine(meshes){
  const n=meshes.reduce((s,m)=>s+m.vertexCount,0),k=meshes.reduce((s,m)=>s+m.indexCount,0),vertices=new Float32Array(n*4),indices=n>65536?new Uint32Array(k):new Uint16Array(k);
  let v=0,i=0;for(const m of meshes){vertices.set(m.vertices,v*4);for(const a of m.indices)indices[i++]=a+v;v+=m.vertexCount}
@@ -78,6 +90,7 @@ export class Construction{
  #prepare(requestShape,preset,chain,cross){
   check(PRESETS[preset],'Preset không hợp lệ');
   const old=chain?this.tail:null,shape=chainShape(requestShape,preset,old),ways=carriageways(shape,preset);
+  if(old&&old.preset!==preset)transition(ways,shape,old);
   // Only the existing single-road cardinal junction needs overlap exemption.
   // Dual tangent joins share their mouth exactly and are tested against existing surfaces.
   const temp=new RoadGraph({chunkSize:this.graph.chunkSize}),nodes=[],edges=[],ends=[],allowed=new Set(PRESETS[preset].dual?[]:old?.edges||[]),prefix='build:'+this.serial+':';

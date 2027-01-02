@@ -26,3 +26,18 @@ for(const dy of [4,7,10,-8]){
 build(line([10,20],[30,20]));
 build(line([20,20],[25,25]),'2',{cross:true});assert.equal(g.edgeCount,3);
 c.undo();c.undo();
+import {sampleEdge} from './meshBuilder.js';
+for(const first of ['2+2','4+4']){
+ const next=first==='2+2'?'4+4':'2+2';
+ build(line([15,15],[20,15]),first,{chain:true});
+ const before=g.snapshot();
+ assert.throws(()=>build(line([20,15],[22,15]),next,{chain:true}),/Tăng L/);
+ build(line([20,15],[24,15]),next,{chain:true});
+ for(const id of c.tail.edges){
+  const e=g.getEdge(id),rows=sampleEdge(g,e);
+  assert.deepEqual([rows[0].section.width,rows.at(-1).section.width],e.profile.transition.map(p=>p.halfWidth));
+  assert.equal(Math.abs(rows.at(-1).ty),0)
+ }
+ build(line([24,15],[28,15]),next,{chain:true});
+ c.undo();c.undo();assert.deepEqual(g.snapshot(),before);c.undo()
+}
