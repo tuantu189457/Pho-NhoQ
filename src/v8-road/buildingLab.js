@@ -142,6 +142,8 @@ void main(){
    color.rgb=mix(base.rgb,clamp(lit,vec3(0.),vec3(base.a)),night);
   }
  }
+ // A transparent fragment must not claim depth or mark the shadow union stencil.
+ if(color.a<=1./255.)discard;
 }`;
 export class BuildingLab{
  constructor(gl,count,stats,atlas,lots=cityLots(atlas.catalog,count)){
