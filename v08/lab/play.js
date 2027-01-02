@@ -23,7 +23,7 @@ function resize(){
  ratio=devicePixelRatio*Number($('quality').value);camera.scale=zoom*ratio;
  gpu.setResolution(Math.round(innerWidth*ratio),Math.round(innerHeight*ratio));dirty=true
 }
-let town,actions=[],timer,loading=false;
+let town,actions=[],timer,loading=false,lotPreview=null,lotMixed=true;
 let aimHit=null,aimOn=true,rulerMode=1,activeEnd='to';
 const lotTools=['place','area','front','bulldoze'];
 const saveText=()=>encode(graph,town,camera,core.serial,{night:gpu.night,works:graph.works.json(),noir:gpu.noir===true,quality:$('quality').value,ratio});
@@ -139,20 +139,24 @@ function nearest([x,y]){
  check(id,'Chạm sát đường');return id
 }
 function reset(end=true){
- points=[];draft=null;aimHit=null;gpu.setGhost(null);if(end)core.endChain();dirty=true;$('info').textContent='';$('curve-info').textContent='';syncGradeUI()
+ points=[];draft=null;lotPreview=null;aimHit=null;gpu.setGhost(null);if(end)core.endChain();dirty=true;$('info').textContent='';$('curve-info').textContent='';$('apply').disabled=lotTools.includes(tool());syncGradeUI()
 }
 function needed(){return ({pan:0,signal:1,station:1,removeWork:1,place:1,bulldoze:1,parallel:1,erase:1,line:3,arc:3,free:4})[tool()]??2}
 function preview(){
- draft=null;aimHit=null;dirty=true;gpu.setGhost(null);syncGradeUI();
+ draft=null;lotPreview=null;dirty=true;aimHit=null;gpu.setGhost(null);syncGradeUI();
  const t=tool(),p=preset(),[a,b]=points;
+ if(lotTools.includes(t)){
+  $('apply').disabled=true;if(!points.length)return;
+  lotPreview=town.plan(graph,t,points,+$('model').value,b=>graph.works.blocked(b),{preview:true,mixed:lotMixed&&t!=='place'});
+  if(lotPreview.lots.length&&points.length===needed())draft={plan:lotPreview};
+  $('apply').disabled=!draft;say(lotPreview.hint||((lotPreview.add?'Xây ':'Xóa ')+lotPreview.lots.length+' CT · '+lotPreview.bad.length+' chặn'+(draft?' · nhấn ✓':'')));return
+ }
+ $('apply').disabled=false;
  if(points.length!==needed())return say(t==='line'?'Chạm '+(points.length?'đầu cuối':'đầu đường')+' · kéo điểm giữa để uốn':'Chạm điểm '+(points.length+1)+' / '+needed());
  if(tools.includes(t)){
   draft={work:graph.works.plan(t,points,graph,town)};say('Nhấn ✓ để xác nhận');return
  }
- if(lotTools.includes(t)){
-  const plan=town.plan(graph,t,points,+$('model').value,b=>graph.works.blocked(b));
-  draft={plan};say((plan.add?'Xây ':'Xóa ')+plan.lots.length+' công trình · nhấn ✓');return
- }
+
  if(['erase','reshape'].includes(t)){draft={edit:nearest(a),mid:b};return say('Xác nhận đoạn '+draft.edit)}
  let s;
  if(t==='line'||t==='arc')s=editableShape(points);
@@ -176,7 +180,7 @@ function build(){
  if(!draft&&points.length)preview();check(draft,'Chưa có đoạn hợp lệ');
  const d=draft;
  if(d.work){actions.push(alterWorks(d.work));changed();reset();say('Đã cập nhật hạ tầng');return}
- if(d.plan){lotChange(d.plan);actions.push(d.plan);changed();reset();say('Thành phố · '+town.items.size+' công trình');return}
+ if(d.plan){const current=town.plan(graph,tool(),points,+$('model').value,b=>graph.works.blocked(b),{preview:true,mixed:lotMixed&&tool()!=='place'});check(current.lots.length===d.plan.lots.length&&current.lots.every((l,i)=>l.x===d.plan.lots[i].x&&l.y===d.plan.lots[i].y&&l.m===d.plan.lots[i].m),'Vị trí đã thay đổi · chọn lại');lotChange(d.plan);actions.push(d.plan);changed();reset();say('Thành phố · '+town.items.size+' công trình');return}
  applyResult(d.edit?core.edit(d.edit,d.mid):core.commit(d));
  actions.push({roads:1});changed();reset(!d.chain);if(d.chain){points=[core.tail.point];$('from').value=String(core.tail.level)};say('Đã cập nhật · '+graph.edgeCount+' đoạn')
 }
@@ -204,7 +208,7 @@ function controls(){
  for(const b of document.querySelectorAll('[data-mode]'))b.classList.toggle('active',b.dataset.mode===group);
  const road=group==='line';
  $('bend').hidden=!['line','arc'].includes(t);$('grade-tools').hidden=!['line','arc','free','pad'].includes(t);$('curve-info').hidden=!['line','arc','free','pad'].includes(t);$('mode-banner').classList.toggle('road-edit',road);
- $('apply').hidden=t==='pan';$('cancel').hidden=t==='pan';
+ $('apply').hidden=t==='pan';$('apply').disabled=lotTools.includes(t)&&!draft;$('cancel').hidden=t==='pan';
  $('tool').title=$('tool').selectedOptions[0]?.text??'';
  $('preset').hidden=!road||['link','split','merge','ring','erase','reshape'].includes(t);
  $('grades').hidden=!road;
@@ -450,6 +454,7 @@ function modelAlternatives(rotate){
 }
 function updateModelControls(){
  const show=['place','area','front'].includes(tool())&&!!atlas;
+ $('lot-mode').hidden=!show;$('lot-mode').textContent=({place:'Đơn',area:'Vùng',front:'Dọc đường'})[tool()]+' ›';$('lot-mix').hidden=!show||tool()==='place';$('lot-mix').textContent=lotMixed?'Trộn':'1 mẫu';
  for(const [id,rotate] of [['shuffle-model',false],['rotate-model',true]]){
   const b=$(id);b.hidden=!show;b.disabled=!show||!modelAlternatives(rotate).length;
   if(rotate)b.title=b.disabled?'Atlas chưa có góc xoay đúng mẫu':'Xoay công trình'
@@ -481,12 +486,15 @@ function inspectAt(p){
  $('inspector').hidden=false;dirty=true
 }
 function drawLotOutline(){
- const path=$('lot-outline'),list=draft?.plan?.lots??(inspected?.lot?[inspected.lot]:[]);
- const d=list.map(({x,y,m})=>[[x-.5,y-.5],[x+m.w-.5,y-.5],[x+m.w-.5,y+m.h-.5],[x-.5,y+m.h-.5]].map((p,i)=>(i?'L':'M')+screen(p,0).join(' ')).join(' ')+'Z').join(' ');
- path.setAttribute('d',d);path.classList.toggle('remove',!!draft?.plan&&!draft.plan.add);path.classList.toggle('inspect',!!inspected?.lot&&!draft?.plan)
+ const path=$('lot-outline'),bad=$('lot-blocked'),route=$('lot-route'),list=lotPreview?.lots??(inspected?.lot?[inspected.lot]:[]);
+ const d=items=>items.map(({x,y,m})=>[[x-.5,y-.5],[x+m.w-.5,y-.5],[x+m.w-.5,y+m.h-.5],[x-.5,y+m.h-.5]].map((p,i)=>(i?'L':'M')+screen(p,0).join(' ')).join(' ')+'Z').join(' ');
+ path.setAttribute('d',d(list));bad.setAttribute('d',d(lotPreview?.bad??[]));route.setAttribute('d',(lotPreview?.route??[]).map((q,i)=>(i?'L':'M')+screen([q.x,q.y],0).join(' ')).join(' '));
+ path.classList.toggle('remove',!!lotPreview&&!lotPreview.add);path.classList.toggle('inspect',!!inspected?.lot&&!lotPreview)
 }
 
 function bind(){
+ action('lot-mode',()=>{lotMode=({place:'area',area:'front',front:'place'})[tool()];selectTool(lotMode)});
+ action('lot-mix',()=>{lotMixed=!lotMixed;updateModelControls();if(points.length)preview()});
  action('grade-end',()=>{activeEnd=activeEnd==='from'?'to':'from';syncGradeUI()});
  action('grade-up',()=>adjustLevel(.25));action('grade-down',()=>adjustLevel(-.25));action('grade-clear',clearGrade);
  action('ruler-mode',()=>{rulerMode=(rulerMode+1)%3;syncGradeUI();dirty=true});
@@ -518,7 +526,7 @@ function bind(){
  action('home',()=>{camera.x=109.5;camera.y=66;camera.scale=30*ratio;dirty=true});
  action('night',()=>{gpu.night=1-gpu.night;changed();dirty=true});
  action('magnify',()=>{loupe=!loupe;$('magnify').textContent=loupe?'Lúp ✓':'Lúp'});
- $('tool').onchange=()=>{reset();controls();$('models').hidden=!['place','area','front'].includes(tool());if(lotTools.includes(tool())||tools.includes(tool()))$('from').value=$('to').value='0';$('pad').hidden=tool()!=='pad';say(({pan:'Kéo hoặc chụm hai ngón',ring:'Chọn tâm, rồi chọn bán kính',reshape:'Chọn đường đơn, rồi điểm uốn',parallel:'Chạm phía muốn bám',link:'Chạm hai tuyến theo chiều xe',pad:'Chọn đầu tuyến',station:'Chạm chân tuyến metro để đặt ga',pond:'Chọn hai góc hồ',fill:'Chọn hai góc vùng san lấp'})[tool()]||'Chạm '+needed()+' điểm')};
+ $('tool').onchange=()=>{reset();controls();$('models').hidden=!['place','area','front'].includes(tool());if(lotTools.includes(tool())||tools.includes(tool()))$('from').value=$('to').value='0';$('pad').hidden=tool()!=='pad';say(({pan:'Kéo hoặc chụm hai ngón',ring:'Chọn tâm, rồi chọn bán kính',reshape:'Chọn đường đơn, rồi điểm uốn',parallel:'Chạm phía muốn bám',link:'Chạm hai tuyến theo chiều xe',pad:'Chọn đầu tuyến',place:'Chạm hoặc kéo ô công trình',area:'Kéo từ A đến B để xây vùng',front:'Kéo dọc bên đường muốn xây',station:'Chạm chân tuyến metro để đặt ga',pond:'Chọn hai góc hồ',fill:'Chọn hai góc vùng san lấp'})[tool()]||'Chạm '+needed()+' điểm')};
  $('preset').onchange=()=>attempt(()=>{if(points.length)preview()});
  for(const b of document.querySelectorAll('[data-d]'))b.onclick=()=>attempt(()=>{
   check(points.length,'Chạm đầu tuyến');const len=+$('length').value;
@@ -531,6 +539,11 @@ function bind(){
   canvas.setPointerCapture(e.pointerId);
   const p=[e.clientX,e.clientY];fingers.set(e.pointerId,p);
   let handle=-1,best=24;points.forEach((q,i)=>{const d=dist(screen(q,i),p);if(d<best){best=d;handle=i}});
+  if(fingers.size===1&&lotTools.includes(tool())){
+   const q=world(p,0),batch=['area','front'].includes(tool());drag={start:p,last:p,handle:-1,moved:false,lot:true,old:points.map(p=>p.slice()),anchor:q,batch,lastTile:q.map(Math.round).join(':')};
+   points=batch?[q,q]:[q];attempt(preview);dirty=true;return
+  }
+  if(fingers.size===2&&drag?.lot){points=drag.old;attempt(preview)}
   drag=fingers.size===1?{start:p,last:p,handle,moved:false}:null;dirty=true
  };
  canvas.onpointermove=e=>{
@@ -539,11 +552,13 @@ function bind(){
   if(fingers.size===2){const other=[...fingers.values()].find(q=>q!==p);zoom(dist(p,other)/Math.max(1,dist(prev,other)));return}
   if(!drag)return;
   drag.last=p;if(dist(drag.start,p)>4)drag.moved=true;
+  if(drag.lot){const q=world(p,0),tile=q.map(Math.round).join(':');if(tile!==drag.lastTile){drag.lastTile=tile;points=drag.batch?[drag.anchor,q]:[q];attempt(preview)}return}
   if(drag.handle>=0){points[drag.handle]=world(p,drag.handle);attempt(preview)}
   else{const a=world(prev),b=world(p);camera.x+=a[0]-b[0];camera.y+=a[1]-b[1]}
  };
  canvas.onpointerup=canvas.onpointercancel=e=>{
   fingers.delete(e.pointerId);const d=drag;drag=null;dirty=true;
+  if(d?.lot){if(e.type==='pointercancel'){points=d.old;attempt(preview)}else{const q=world([e.clientX,e.clientY],0);points=d.batch?[d.anchor,q]:[q];attempt(preview)}return}
   if(d&&!d.moved&&d.handle<0&&e.type==='pointerup')attempt(()=>tap(d.last))
  }
 }
@@ -568,10 +583,10 @@ function drawGradeGuide(){
 }
 function draw(){
  gpu.draw(camera);drawLotOutline();
- $('dots').replaceChildren(...points.map((p,i)=>{const el=document.createElement('i'),[x,y]=screen(p,i);el.style.left=x+'px';el.style.top=y+'px';el.className=points.length===3&&i===1?'mid-handle':'end-handle';el.textContent=points.length===3?'':i+1;return el}));
+ $('dots').replaceChildren(...(lotTools.includes(tool())?[]:points).map((p,i)=>{const el=document.createElement('i'),[x,y]=screen(p,i);el.style.left=x+'px';el.style.top=y+'px';el.className=points.length===3&&i===1?'mid-handle':'end-handle';el.textContent=points.length===3?'':i+1;return el}));
  drawGradeGuide();
  const lens=$('lens');lens.style.display='none';
- if(loupe&&drag?.handle>=0&&drag.moved){
+ if(loupe&&!lotTools.includes(tool())&&drag?.handle>=0&&drag.moved){
   const [x,y]=world(drag.last,drag.handle),size=Math.round(128*ratio),left=drag.last[0]>innerWidth/2?10:innerWidth-204;
   Object.assign(lens.style,{display:'block',left:left+'px',top:'60px',width:'128px',height:'128px'});
   const region=[Math.round(left*ratio),canvas.height-Math.round(60*ratio)-size,size,size];
@@ -587,7 +602,7 @@ function tick(now=performance.now()){
 }
 async function audit(){
  document.querySelector('main').inert=true;
- const result={version:'v0.8F',errors:[],images:[],cases:[]};
+ const result={version:'v0.8G',errors:[],images:[],cases:[]};
  const capture=(name,x,y,scale)=>{
   gpu.draw({x,y,scale});check(!gl.getError(),'WebGL '+name);
   const image=canvas.toDataURL('image/jpeg',.74);
