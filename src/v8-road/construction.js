@@ -4,6 +4,8 @@ import {collectDirty,mergeDirty} from './dirty.js';
 import {buildChunks,buildGhost,findSurfaceConflict} from './meshBuilder.js';
 
 export const PRESETS=Object.freeze({
+ alley:Object.freeze({lanes:1,width:1/3,asphalt:.14,walk:.15,gap:0,dual:false}),
+ one:Object.freeze({lanes:2,width:.44,asphalt:.29,walk:.10,gap:0,dual:false}),
  '2':Object.freeze({lanes:2,width:.5,asphalt:.19,walk:.26,gap:0,dual:false}),
  '2+2':Object.freeze({lanes:2,width:.65,asphalt:.34,walk:.26,gap:.3,dual:true}),
  '4+4':Object.freeze({lanes:4,width:1,asphalt:.585,walk:.26,gap:.3,dual:true})
@@ -65,7 +67,7 @@ export function carriageways(shape,preset){
  return (p.dual?[-p.width-p.gap/2,p.width+p.gap/2]:[0]).map((offset,i)=>{
   const s=offsetShape(shape,offset);
   if(s.kind==='arc')check(distance(s.from,s.geometry.center)>p.width+.08,'Bán kính quá nhỏ so với bề rộng');
-  return {shape:s,reverse:p.dual&&i===1,profile:{halfWidth:p.width,asphaltHalfWidth:p.asphalt,sidewalkWidth:p.walk,joinMargin:.25,laneCount:p.lanes,direction:p.dual?'oneway':'both',roadClass:p.dual?'divided':'street',medianWidth:p.gap}}
+  return {shape:s,reverse:p.dual&&i===1,profile:{halfWidth:p.width,asphaltHalfWidth:p.asphalt,sidewalkWidth:p.walk,joinMargin:.25,laneCount:p.lanes,direction:p.dual||preset==='one'?'oneway':'both',roadClass:p.dual?'divided':'street',medianWidth:p.gap}}
  })
 }
 function transition(ways,shape,old){
@@ -89,6 +91,21 @@ export class Construction{
  constructor(graph,occupied=null){this.occupied=occupied;this.graph=graph;this.serial=0;this.history=[];this.tail=null}
  endChain(){this.tail=null}
  #prepare(requestShape,preset,chain,cross){
+  if(requestShape.kind==='ring'){
+   const {from,to}=requestShape,r=distance(from,to);
+   check(r>=2&&r<45,'Bán kính vòng xuyến 2–45 ô');
+   const temp=new RoadGraph(),nodes=[],edges=[],prefix='build:'+this.serial+':ring';
+   for(let i=0;i<4;i++){
+    const t=i*Math.PI/2,n={id:prefix+i,x:from[0]+r*Math.cos(t),y:from[1]+r*Math.sin(t),z:0};
+    check(Math.min(n.x,n.y,120-n.x,120-n.y)>1,'Ngoài bản đồ');nodes.push(n);temp.addNode(n)
+   }
+   for(let i=0;i<4;i++){
+    const e=temp.addEdge({id:prefix+i,from:prefix+i,to:prefix+((i+1)%4),kind:'arc',geometry:{center:from,sweep:Math.PI/2},profile:{halfWidth:.5,asphaltHalfWidth:.31,sidewalkWidth:.14,laneCount:2,roadClass:'roundabout',direction:'oneway'}});
+    check(!findSurfaceConflict(this.graph,temp,e,new Set())&&!this.occupied?.(e.bounds),'Vòng xuyến bị vướng');
+    edges.push(e)
+   }
+   return {temp,preview:edges,requestShape,shape:requestShape,preset,chain:false,removed:[],nodes,edges,serial:this.serial,previousTail:this.tail}
+  }
   if(requestShape.mode)return {...rampPlan(this.graph,requestShape,this.serial,this.occupied),previousTail:this.tail};
   check(PRESETS[preset],'Preset không hợp lệ');
   const old=chain?this.tail:null,shape=chainShape(requestShape,preset,old),ways=carriageways(shape,preset);
@@ -96,7 +113,7 @@ export class Construction{
   // Only the existing single-road cardinal junction needs overlap exemption.
   // Dual tangent joins share their mouth exactly and are tested against existing surfaces.
   const temp=new RoadGraph({chunkSize:this.graph.chunkSize}),nodes=[],edges=[],ends=[],allowed=new Set(PRESETS[preset].dual?[]:old?.edges||[]),prefix='build:'+this.serial+':';
-  if(cross)check(!chain&&preset==='2'&&shape.kind==='line','Chọn đường 2 làn thẳng');
+  if(cross)check(!chain&&!PRESETS[preset].dual&&shape.kind==='line','Chọn đường đơn thẳng');
   const junction=cross?crossings(this.graph,shape,prefix,allowed):null;
   for(let i=0;i<ways.length;i++){
    const w=ways[i],s=w.shape,id=prefix+i,a=old?.ends[i]||id+':a',b=id+':b';
@@ -146,9 +163,31 @@ export class Construction{
   this.history.push({nodes,edges,removed:d.removed,previousTail:d.previousTail});this.tail=tail;this.serial++;
   return result;
  }
+ edit(id,mid=null){
+  const g=this.graph,e=g.getEdge(id);check(e,'Không có đoạn đường');
+  const a=g.getNode(e.from),b=g.getNode(e.to),removed=[e],edges=[],drop=[];
+  check(!e.profile.flare&&e.profile.roadClass!=='ramp','Hoàn tác nhánh trước khi chỉnh tuyến');
+  if(mid){
+   check(!e.profile.runId&&!e.profile.bridge&&a.edgeIds.length===1&&b.edgeIds.length===1,'Chỉ nắn đường đơn chưa nối');
+   const shape=solveThree([a.x,a.y],mid,[b.x,b.y]);
+   const candidate={...e,id:'build:'+this.serial+':edit',kind:shape.kind,geometry:shape.geometry};
+   edges.push(candidate)
+  }else for(const n of [a,b])if(n.edgeIds.length===1)drop.push(n);
+  const dirty=collectDirty(g,{edgeIds:[id]});
+  const result=g.transact({removeEdges:[id],removeNodes:drop.map(n=>n.id),edges},view=>{
+   if(edges.length){
+    const next=view.getEdge(edges[0].id);
+    check(next.bounds.every(v=>v>=0&&v<=120)&&!this.occupied?.(next.bounds)&&!findSurfaceConflict(g,view,next,new Set([id])),'Đường mới bị vướng');
+    Object.assign(dirty,mergeDirty(dirty,collectDirty(view,{edgeIds:[next.id]})))
+   }
+   return {dirty,chunks:buildChunks(view,dirty.roadChunks,null,{},g)}
+  });
+  this.history.push({nodes:[],edges:edges.map(q=>q.id),removed,restore:drop.map(({id,x,y,z,source})=>({id,x,y,z,source})),previousTail:this.tail});
+  this.serial++;this.endChain();return result
+ }
  undo(){
   const item=this.history.at(-1);check(item,'Chưa có đường để lùi');const start=performance.now(),dirty=collectDirty(this.graph,{edgeIds:item.edges}),dirtyMs=performance.now()-start;
-  const result=this.graph.transact({removeEdges:item.edges,removeNodes:item.nodes,edges:item.removed},view=>{
+  const result=this.graph.transact({removeEdges:item.edges,removeNodes:item.nodes,nodes:item.restore,edges:item.removed},view=>{
    if(item.removed.length)Object.assign(dirty,mergeDirty(dirty,collectDirty(view,{edgeIds:item.removed.map(e=>e.id)})));
    const t=performance.now(),meshStats={},chunks=buildChunks(view,dirty.roadChunks,null,meshStats,this.graph);
    return {dirty,chunks,dirtyMs,meshStats,meshMs:performance.now()-t,removedEdges:item.edges.length};
@@ -197,22 +236,39 @@ function crossings(graph,shape,prefix,allowed){
  const {from:a,to:b}=shape,u=diff(b,a),hits=[],removed=[],parts=[],nodes=[];
  const box=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])];
  for(const e of graph.getEdgesInBounds(box)){
-  if(e.kind!=='line'||e.profile.bridge||e.profile.runId||e.profile.halfWidth!==.5)continue;
+  if(!['line','arc'].includes(e.kind)||e.profile.bridge||e.profile.runId)continue;
   const p=graph.getNode(e.from),q=graph.getNode(e.to);
   if(p.z||q.z)continue;
-  const v=[q.x-p.x,q.y-p.y],w=[p.x-a[0],p.y-a[1]],den=det(u,v);
-  if(Math.abs(den)<epsilon)continue;
-  const t=det(w,v)/den,h=det(w,u)/den;
-  if(t< -epsilon||t>1+epsilon||h< -epsilon||h>1+epsilon)continue;
-  allowed.add(e.id);
-  const prior=hits.find(r=>Math.abs(r.t-t)<epsilon);
-  if(prior)continue;
-  const id=h<epsilon?p.id:h>1-epsilon?q.id:prefix+'j'+hits.length;
-  hits.push({t,id});
-  if(id===p.id||id===q.id)continue;
-  nodes.push({id,x:a[0]+u[0]*t,y:a[1]+u[1]*t,z:0});
+  const cuts=[];
+  if(e.kind==='line'){
+   const v=[q.x-p.x,q.y-p.y],w=[p.x-a[0],p.y-a[1]],den=det(u,v);
+   if(Math.abs(den)>epsilon)cuts.push([det(w,v)/den,det(w,u)/den])
+  }else{
+   const {center,sweep}=e.geometry,d=diff(a,center),v=diff([p.x,p.y],center);
+   const A=u[0]**2+u[1]**2,B=u[0]*d[0]+u[1]*d[1],D=B*B-A*(d[0]**2+d[1]**2-v[0]**2-v[1]**2);
+   if(D>epsilon)for(const t of [(-B-Math.sqrt(D))/A,(-B+Math.sqrt(D))/A]){
+    const z=[d[0]+u[0]*t,d[1]+u[1]*t],ang=mod(Math.sign(sweep)*Math.atan2(det(v,z),v[0]*z[0]+v[1]*z[1]));
+    cuts.push([t,ang>tau-epsilon?0:ang/Math.abs(sweep)])
+   }
+  }
+  const inside=[];
+  for(const [t,h] of cuts){
+   if(t< -epsilon||t>1+epsilon||h< -epsilon||h>1+epsilon)continue;
+   allowed.add(e.id);
+   if(hits.some(r=>Math.abs(r.t-t)<epsilon))continue;
+   const id=h<epsilon?p.id:h>1-epsilon?q.id:prefix+'j'+hits.length;
+   hits.push({t,id});
+   if(id===p.id||id===q.id)continue;
+   nodes.push({id,x:a[0]+u[0]*t,y:a[1]+u[1]*t,z:0});inside.push({h,id})
+  }
+  if(!inside.length)continue;
   removed.push(e);
-  parts.push({...e,id:id+'L',to:id},{...e,id:id+'R',from:id})
+  const chain=[{h:0,id:e.from},...inside.sort((a,b)=>a.h-b.h),{h:1,id:e.to}];
+  for(let j=1;j<chain.length;j++){
+   const l=chain[j-1],r=chain[j],geometry={...e.geometry};
+   if(e.kind==='arc')geometry.sweep*=r.h-l.h;
+   parts.push({...e,id:prefix+'part'+parts.length,from:l.id,to:r.id,geometry})
+  }
  }
  hits.sort((a,b)=>a.t-b.t);
  return {hits,removed,parts,nodes}

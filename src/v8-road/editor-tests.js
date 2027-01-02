@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {RoadGraph} from './graph.js';
+import {Construction,line,solveThree} from './construction.js';
+const g=new RoadGraph(),core=new Construction(g);
+const put=(s,p='2',o)=>core.commit(core.draft(s,p,o));
+put(line([20,20],[40,20]),'one');
+put(line([27,13],[32,28]),'alley',{cross:true});
+assert.equal(g.edgeCount,4);core.undo();
+core.edit('build:0:0',[30,24]);assert.equal(g.snapshot().edges[0].kind,'arc');core.undo();
+core.edit('build:0:0');assert.equal(g.nodeCount,0);core.undo();core.undo();
+put({kind:'ring',from:[30,30],to:[35,30]});
+put(line([30,35],[30,45]),'2',{cross:true});
+assert.equal(g.edgeCount,5);core.undo();core.undo();
+put(solveThree([20,30],[30,20],[40,30]));
+put(line([30,14],[30,28]),'2',{cross:true});
+assert.equal(g.edgeCount,4);core.undo();core.undo();

@@ -17,9 +17,9 @@ export function runTransactionTests(){
  assert(viewEdge===null&&state()===stable&&g.getEdge(existing.id)===existing,'Failed preparation leaves live graph untouched');
  fail(()=>g.transact({nodes:[{id:'staged',x:50,y:50}]},()=>g.addNode({id:'illegal',x:1,y:1})),/preparation in progress/);
  assert(state()===stable&&!g.getNode('staged')&&!g.getNode('illegal'),'Preparation cannot mutate live graph');
- g.addNode({id:'j',x:22,y:23});g.addNode({id:'a',x:22,y:25});g.addNode({id:'b',x:25,y:23});
+ g.addNode({id:'j',x:22,y:23});g.addNode({id:'a',x:22,y:25});g.addNode({id:'b',x:22.1,y:23});
  g.addEdge({id:'ja',from:'j',to:'a',kind:'line',profile:{halfWidth:.4}});g.addEdge({id:'jb',from:'j',to:'b',kind:'line',profile:{halfWidth:.6}});
- const beforeUndo=state();fail(()=>c.undo(),/unequal-width/);assert(state()===beforeUndo,'Mesh failure during undo leaves graph/history intact');
+ const beforeUndo=state();fail(()=>c.undo(),/Edge too short/);assert(state()===beforeUndo,'Mesh failure during undo leaves graph/history intact');
  g.removeNode('j');g.removeNode('a');g.removeNode('b');c.undo();assert(g.edgeCount===0&&g.nodeCount===0&&c.history.length===0,'Valid undo after failure');
  const m=new RoadGraph(),b=new Construction(m),resident=new Map();
  function apply(r){for(const [k,v] of r.chunks)resident.set(k,v);const fresh=RoadGraph.fromSnapshot(m.snapshot()),full=buildChunks(fresh,allRoadChunks(fresh));for(const k of new Set([...resident.keys(),...full.keys()]))for(const lod of ['coarse','fine']){const a=resident.get(k)?.[lod]?.packets||new Map(),z=full.get(k)?.[lod]?.packets||new Map();assert(a.size===z.size,'packet count');for(const [id,p] of a){const q=z.get(id);assert(q&&p.vertices.length===q.vertices.length&&p.indices.length===q.indices.length&&p.vertices.every((v,i)=>v===q.vertices[i])&&p.indices.every((v,i)=>v===q.indices[i]),'exact packet '+id)}}}

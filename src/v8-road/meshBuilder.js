@@ -54,7 +54,7 @@ export function sampleEdge(graph,edge,lod='fine'){
    const width=s.width+(flare.auxiliary?.32:0)*k;
    const asphalt=lerp(s.asphalt,s.width+(flare.auxiliary?.28:-.04),k);
    const curb=width-lerp(s.width-s.curb,.02,k);
-   row.section={...s,width,asphalt,curb,bands:[-width,-curb,-(asphalt+(curb-asphalt)*.65),-(asphalt+(curb-asphalt)*.25),-asphalt,...s.bands.slice(5)],inner:s}
+   row.section={...s,width,asphalt,curb,gutter:asphalt+(curb-asphalt)*.65,bands:[-width,-curb,-(asphalt+(curb-asphalt)*.65),-(asphalt+(curb-asphalt)*.25),-asphalt,...s.bands.slice(5)],inner:s}
   }
   if(edge.profile.transition){
    const [p,q]=edge.profile.transition,f=t*t*(3-2*t);
@@ -77,21 +77,25 @@ function planNode(graph,id,plans){
   if(arms.length===3&&arms.filter(a=>a.edge.profile.flare).length===2&&arms.some(a=>a.edge.profile.roadClass==='ramp')){
    plans.set(node.id,plan);return plan
   }
-  const w=arms[0].width;check(arms.every(a=>Math.abs(a.width-w)<EPS),'M1 unequal-width junction unsupported');
-  const smooth=arms.length===2&&Math.abs(arms[0].x+arms[1].x)<EPS&&Math.abs(arms[0].y+arms[1].y)<EPS;
+  const w=arms[0].width,uniform=arms.every(a=>Math.abs(a.width-w)<EPS);
+  const smooth=uniform&&arms.length===2&&Math.abs(arms[0].x+arms[1].x)<EPS&&Math.abs(arms[0].y+arms[1].y)<EPS;
   if(!smooth){
-   check(arms.every(a=>a.edge.kind==='line'),'Cần đoạn thẳng ở miệng giao');
-   if(arms.every(a=>Math.abs(a.x)<EPS||Math.abs(a.y)<EPS)){
+   check(arms.every(a=>a.edge.kind!=='cubic'),'Cần đoạn thẳng ở miệng giao');
+   if(uniform&&arms.every(a=>a.edge.kind==="line"&&(Math.abs(a.x)<EPS||Math.abs(a.y)<EPS))){
     check(new Set(arms.map(a=>Math.round(a.x)+':'+Math.round(a.y))).size===arms.length,'Duplicate junction approach');
     plan={node,arms,trim:w,patch:true};
    }else{
     for(const a of arms)a.angle=Math.atan2(a.y,a.x);
     arms.sort((a,b)=>a.angle-b.angle);
-    let trim=w;
+    const maxWidth=Math.max(...arms.map(a=>a.width));let trim=maxWidth;
     for(let i=0;i<arms.length;i++){
      const delta=arms[(i+1)%arms.length].angle-arms[i].angle+(i===arms.length-1?2*Math.PI:0);
      check(delta>.35,'Góc giao quá hẹp');
-     trim=Math.max(trim,w/Math.tan(delta/2)+.015)
+     trim=Math.max(trim,maxWidth/Math.tan(delta/2)+.015)
+    }
+    for(const a of arms)if(a.edge.kind==='arc'){
+     const e=a.edge,first=e.from===id,rows=trimArc(graph,e,'fine',first?trim:0,first?0:trim);
+     a.mouth=first?rows[0]:rows.at(-1);a.sign=first?1:-1
     }
     plan={node,arms,trim,patch:true,radial:true};
    }
@@ -257,6 +261,13 @@ function ribbon(rows,profile,ghost=false){
  }
  return polys;
 }
+function trimArc(graph,e,lod,start,end){
+ const a=graph.getNode(e.from),[x,y]=e.geometry.center,r=Math.hypot(a.x-x,a.y-y),length=r*Math.abs(e.geometry.sweep);
+ check(length>start+end+.02,'Cung quá ngắn cho nút giao');
+ const angle=Math.atan2(a.y-y,a.x-x),turn=Math.sign(e.geometry.sweep);
+ const at=d=>({x:x+r*Math.cos(angle+turn*d/r),y:y+r*Math.sin(angle+turn*d/r),z:a.z});
+ return sampleEdge({getNode:id=>at(id===e.from?start:length-end)},{...e,geometry:{center:[x,y],sweep:turn*(length-start-end)/r}},lod)
+}
 function trimRows(rows,start,end){
  if(!start&&!end)return rows;check(rows.length===2,'M1 trim only straight edges');
  const [a,b]=rows;check(Math.hypot(b.x-a.x,b.y-a.y)>start+end+EPS,'Edge too short for junction mouth');
@@ -367,7 +378,7 @@ function edgePacket(graph,edge,pa,pb,lod,key,box,profile,stats,work,cache){
  }
  const level=edge.kind==='line'?'line':lod;let group=entry.levels.get(level);
  if(!group){group=new Map();entry.levels.set(level,group)}
- return getPacket(group,key,box,profile,stats,work,cache,()=>ribbon(trimRows(sampleEdge(graph,edge,lod),pa.trim,pb.trim),edge.profile));
+ return getPacket(group,key,box,profile,stats,work,cache,()=>ribbon(edge.kind==="arc"&&(pa.trim||pb.trim)?trimArc(graph,edge,lod,pa.trim,pb.trim):trimRows(sampleEdge(graph,edge,lod),pa.trim,pb.trim),edge.profile));
 }
 function junctionPacket(plan,key,box,profile,stats,work,cache){
  if(!plan.patch)return null;
@@ -411,7 +422,7 @@ function radialJunction({node,arms,trim}){
  const out=[],origin=[node.x,node.y,node.z];
  const mouth=(a,side)=>{
   const s=crossSection(a.edge.profile);
-  return [s.asphalt,s.paint,s.gutter,s.curb,s.width].map(w=>[
+  return [s.asphalt,s.paint,s.gutter,s.curb,s.width].map(w=>a.mouth?offset({...a.mouth,z:node.z+sectionHeight(w,s)},a.sign*side*w):[
    node.x+trim*a.x-side*w*a.y,node.y+trim*a.y+side*w*a.x,node.z+sectionHeight(w,s)])
  };
  for(let i=0;i<arms.length;i++){
