@@ -42,9 +42,9 @@ layout(location=0) in vec3 base;
 layout(location=1) in vec3 facing;
 uniform vec4 camera;
 uniform float height;
-uniform int pass;
-out vec2 local;
-flat out int part;
+uniform highp int pass;
+out highp vec2 local;
+flat out highp int part;
 const vec2 corners[6]=vec2[6](vec2(0,0),vec2(1,0),vec2(0,1),vec2(0,1),vec2(1,0),vec2(1,1));
 vec2 iso(vec2 p){return vec2(p.x-p.y,(p.x+p.y)*.5);}
 void main(){
@@ -68,10 +68,10 @@ void main(){
 }`;
 const FS=`#version 300 es
 precision mediump float;
-uniform int pass;
-uniform float night;
-in vec2 local;
-flat in int part;
+uniform highp int pass;
+uniform highp float night;
+in highp vec2 local;
+flat in highp int part;
 out vec4 color;
 void main(){
  if(pass==1){vec3 c=part==3?vec3(.64,.71,.73):vec3(.43,.49,.50);
@@ -85,7 +85,7 @@ void main(){
 function compile(gl,type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);check(gl.getShaderParameter(s,gl.COMPILE_STATUS),gl.getShaderInfoLog(s));return s}
 export class StreetLights{
  constructor(gl,stats,graph,occupied){
-  this.gl=gl;this.stats=stats;this.occupied=occupied;this.data=new Float32Array(SLOTS*STRIDE);this.count=0;this.cache=new WeakMap();
+  this.gl=gl;this.stats=stats;this.occupied=occupied;this.data=new Float32Array(SLOTS*STRIDE);this.count=0;this.slots=SLOTS;this.cache=new WeakMap();
   const p=this.program=gl.createProgram(),v=compile(gl,gl.VERTEX_SHADER,VS),f=compile(gl,gl.FRAGMENT_SHADER,FS);
   gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);gl.deleteShader(v);gl.deleteShader(f);check(gl.getProgramParameter(p,gl.LINK_STATUS),gl.getProgramInfoLog(p));
   this.u=Object.fromEntries(['camera','height','pass','night'].map(k=>[k,gl.getUniformLocation(p,k)]));
