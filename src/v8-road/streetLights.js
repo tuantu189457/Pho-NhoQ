@@ -1,16 +1,35 @@
 import {check} from './graph.js';
 import {sampleEdge} from './meshBuilder.js';
-export function lampInputs(graph,cx,cy){
- const x=cx*4,y=cy*4;
- const edges=graph.getEdgesInBounds([x-1.5,y-1.5,x+5.5,y+5.5]).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
- const junctions=graph.getNodesInBounds([x-.9,y-.9,x+4.9,y+4.9]).filter(n=>n.edgeIds.length>2).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
- return {edges,junctions};
+export function cellCoverage(bounds,margin){
+ const out=[],loX=Math.max(0,Math.ceil((bounds[0]-4-margin)/4-1e-9)),hiX=Math.min(29,Math.floor((bounds[2]+margin)/4+1e-9)),loY=Math.max(0,Math.ceil((bounds[1]-4-margin)/4-1e-9)),hiY=Math.min(29,Math.floor((bounds[3]+margin)/4+1e-9));
+ for(let y=loY;y<=hiY;y++)for(let x=loX;x<=hiX;x++)if(bounds[0]<=x*4+4+margin&&bounds[2]>=x*4-margin&&bounds[1]<=y*4+4+margin&&bounds[3]>=y*4-margin)out.push(y*30+x);
+ return out;
 }
-export function sameInputs(a,b){
- if(!a||a.edges.length!==b.edges.length||a.junctions.length!==b.junctions.length)return false;
- for(let i=0;i<a.edges.length;i++)if(a.edges[i]!==b.edges[i])return false;
- for(let i=0;i<a.junctions.length;i++){const x=a.junctions[i],y=b.junctions[i];if(x.id!==y.id||x.x!==y.x||x.y!==y.y||x.z!==y.z)return false}
- return true;
+export class LampIndex{
+ constructor(){this.edges=new Map();this.junctions=new Map();this.cells=Array.from({length:900},()=>({edges:new Map(),junctions:new Map()}));this.row=0}
+ update(kind,id,value,dirty){
+  const map=this[kind],prev=map.get(id);
+  if(kind==='junctions'&&prev&&value&&prev.value.x===value.x&&prev.value.y===value.y&&prev.value.z===value.z)return;
+  if(prev?.value===value||(!prev&&!value))return;
+  if(prev){for(const i of prev.cells){this.cells[i][kind].delete(id);dirty?.add(i)}map.delete(id)}
+  if(value){const b=kind==='edges'?value.bounds:[value.x,value.y,value.x,value.y],cells=cellCoverage(b,kind==='edges'?1.5:.9);map.set(id,{value,cells});for(const i of cells){this.cells[i][kind].set(id,value);dirty?.add(i)}}
+ }
+ indexRow(graph){
+  const y=4*this.row++;
+  for(const e of graph.getEdgesInBounds([-1.5,y-1.5,121.5,y+5.5]))if(!this.edges.has(e.id))this.update('edges',e.id,e);
+  for(const n of graph.getNodesInBounds([-.9,y-.9,120.9,y+4.9]))if(n.edgeIds.length>2&&!this.junctions.has(n.id))this.update('junctions',n.id,n);
+  return this.row===30;
+ }
+ refresh(graph,change){
+  const dirty=new Set();
+  for(const id of change.edgeIds)this.update('edges',id,graph.getEdge(id),dirty);
+  for(const id of change.nodeIds){const n=graph.getNode(id);this.update('junctions',id,n&&n.edgeIds.length>2?n:null,dirty)}
+  return [...dirty].sort((a,b)=>a-b);
+ }
+ inputs(i){
+  const c=this.cells[i],sort=(a,b)=>a.id<b.id?-1:a.id>b.id?1:0;
+  return {edges:[...c.edges.values()].sort(sort),junctions:[...c.junctions.values()].sort(sort)};
+ }
 }
 function closest(rows,x,y){
  let best=null;
@@ -48,15 +67,7 @@ function chooseFromInputs(inputs,cx,cy,rowsFor,occupied){
  }
  return [0,0,0,0,0,0];
 }
-export function chooseLamp(graph,cx,cy,rowsFor,occupied){return chooseFromInputs(lampInputs(graph,cx,cy),cx,cy,rowsFor,occupied)}
-export function cellsForChunks(keys,chunkSize,grid=30){
- const cells=new Set();
- for(const key of keys){const [x,y]=key.split(':').map(Number);if(!Number.isInteger(x)||!Number.isInteger(y))continue;
-  const loX=Math.max(0,Math.floor((x*chunkSize-1.5)/4)),hiX=Math.min(grid-1,Math.floor(((x+1)*chunkSize+1.5)/4));
-  const loY=Math.max(0,Math.floor((y*chunkSize-1.5)/4)),hiY=Math.min(grid-1,Math.floor(((y+1)*chunkSize+1.5)/4));
-  for(let cy=loY;cy<=hiY;cy++)for(let cx=loX;cx<=hiX;cx++)cells.add(cy*grid+cx);
- }return [...cells].sort((a,b)=>a-b);
-}
+export function chooseLamp(inputs,cx,cy,rowsFor,occupied){return chooseFromInputs(inputs,cx,cy,rowsFor,occupied)}
 const GRID=30,STRIDE=6,SLOTS=GRID*GRID;
 const VS=`#version 300 es
 precision highp float;
@@ -107,7 +118,7 @@ void main(){
 function compile(gl,type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);check(gl.getShaderParameter(s,gl.COMPILE_STATUS),gl.getShaderInfoLog(s));return s}
 export class StreetLights{
  constructor(gl,stats,graph,occupied){
-  this.gl=gl;this.stats=stats;this.occupied=occupied;this.data=new Float32Array(SLOTS*STRIDE);this.count=0;this.slots=SLOTS;this.cache=new WeakMap();this.inputs=new Array(SLOTS);this.next=0;this.ready=false;
+  this.gl=gl;this.stats=stats;this.occupied=occupied;this.data=new Float32Array(SLOTS*STRIDE);this.count=0;this.slots=SLOTS;this.cache=new WeakMap();this.index=new LampIndex();this.next=0;this.ready=false;
   const p=this.program=gl.createProgram(),v=compile(gl,gl.VERTEX_SHADER,VS),f=compile(gl,gl.FRAGMENT_SHADER,FS);
   gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);gl.deleteShader(v);gl.deleteShader(f);check(gl.getProgramParameter(p,gl.LINK_STATUS),gl.getProgramInfoLog(p));
   this.u=Object.fromEntries(['camera','height','pass','night'].map(k=>[k,gl.getUniformLocation(p,k)]));
@@ -117,22 +128,22 @@ export class StreetLights{
  }
  prepare(graph,budget=5){
   if(this.ready)return true;const start=performance.now();
+  while(this.index.row<GRID){this.index.indexRow(graph);if(performance.now()-start>=budget)return false;}
   do{this.setCell(this.next++,graph)}while(this.next<SLOTS&&performance.now()-start<budget);
   if(this.next<SLOTS)return false;
   const gl=this.gl;gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.bufferData(gl.ARRAY_BUFFER,this.data,gl.DYNAMIC_DRAW);this.stats.lampUploadBytes+=this.data.byteLength;this.stats.lampUploadCalls++;this.ready=true;return true;
  }
  setCell(i,graph){
-  const cx=i%GRID,cy=Math.floor(i/GRID),inputs=lampInputs(graph,cx,cy);this.stats.lampCellsChecked++;
-  if(sameInputs(this.inputs[i],inputs)){this.stats.lampCellsSkipped++;return false;}
-  this.inputs[i]=inputs;this.stats.lampCellsSolved++;
-  const row=chooseFromInputs(inputs,cx,cy,e=>{let r=this.cache.get(e);if(!r){r=sampleEdge(graph,e,'fine');this.cache.set(e,r)}return r},this.occupied),at=i*STRIDE;
+  const cx=i%GRID,cy=Math.floor(i/GRID);this.stats.lampCellsSolved++;
+  const row=chooseLamp(this.index.inputs(i),cx,cy,e=>{let r=this.cache.get(e);if(!r){r=sampleEdge(graph,e,'fine');this.cache.set(e,r)}return r},this.occupied),at=i*STRIDE;
   if(row.every((v,k)=>Math.fround(v)===this.data[at+k]))return false;
   this.count+=row[5]-this.data[at+5];this.data.set(row,at);return true;
  }
- refresh(keys,graph){
+ refresh(change,graph){
   const t=performance.now(),gl=this.gl;let start=-1,last=-1;
   const flush=()=>{if(start<0)return;const data=this.data.subarray(start*STRIDE,(last+1)*STRIDE);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.bufferSubData(gl.ARRAY_BUFFER,start*STRIDE*4,data);this.stats.lampUploadBytes+=data.byteLength;this.stats.lampUploadCalls++;start=-1;};
-  for(const i of cellsForChunks(keys,graph.chunkSize)){if(!this.setCell(i,graph))continue;this.stats.lampEdits++;if(start>=0&&i!==last+1)flush();if(start<0)start=i;last=i}flush();this.stats.lampRefreshMs+=performance.now()-t;
+  const cells=this.index.refresh(graph,change);this.stats.lampDeltaEdges+=change.edgeIds.length;this.stats.lampDeltaNodes+=change.nodeIds.length;this.stats.lampCellsChecked+=cells.length;
+  for(const i of cells){if(!this.setCell(i,graph))continue;this.stats.lampEdits++;if(start>=0&&i!==last+1)flush();if(start<0)start=i;last=i}flush();this.stats.lampRefreshMs+=performance.now()-t;
  }
  draw(camera,w,h,night,pass){
   if(!this.ready||!this.count||(pass!==1&&night<=.005))return 0;
