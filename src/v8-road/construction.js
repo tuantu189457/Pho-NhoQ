@@ -72,7 +72,7 @@ function combine(meshes){
 }
 
 export class Construction{
- constructor(graph){this.graph=graph;this.serial=0;this.history=[];this.tail=null}
+ constructor(graph,occupied=null){this.occupied=occupied;this.graph=graph;this.serial=0;this.history=[];this.tail=null}
  endChain(){this.tail=null}
  #prepare(requestShape,preset,chain){
   check(PRESETS[preset],'Preset không hợp lệ');
@@ -88,9 +88,13 @@ export class Construction{
    }
    const profile={...w.profile};
    if(PRESETS[preset].dual){profile.runId=old?.runId||prefix+'pair';profile.runKind='dualRoad'}
-   const geometry=JSON.parse(JSON.stringify(s.geometry));if(w.reverse&&s.kind==='arc')geometry.sweep*=-1;
+   const geometry=s.kind==='arc'?{center:s.geometry.center.slice(),sweep:s.geometry.sweep}:{};if(w.reverse&&s.kind==='arc')geometry.sweep*=-1;
    const e={id,from:w.reverse?b:a,to:w.reverse?a:b,kind:s.kind,geometry,profile},record=temp.addEdge(e);
    check(record.bounds[0]>=0&&record.bounds[1]>=0&&record.bounds[2]<=120&&record.bounds[3]<=120,'Ngoài bản đồ');
+   if(this.occupied){
+    const [x,y,r,b]=record.bounds,pad=record.profile.joinMargin;
+    check(!this.occupied([x+pad,y+pad,r-pad,b-pad]),'Vùng xây có công trình');
+   }
    const conflict=findSurfaceConflict(this.graph,temp,record,allowed);
    check(conflict===null,'Mặt đường chồng lấn: '+conflict);
    edges.push(e);ends.push(b)
@@ -99,7 +103,7 @@ export class Construction{
  }
  draft(shape,preset,{chain=false}={}){
   const {temp,...d}=this.#prepare(shape,preset,chain);
-  return {...d,mesh:combine(d.edges.map(e=>buildGhost(temp,temp.getEdge(e.id))))}
+  return {...d,mesh:d.edges.length===1?buildGhost(temp,temp.getEdge(d.edges[0].id)):combine(d.edges.map(e=>buildGhost(temp,temp.getEdge(e.id))))}
  }
  commit(draft,{profile=null}={}){
   check(draft.serial===this.serial,'Draft hết hạn');

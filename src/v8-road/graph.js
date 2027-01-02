@@ -31,6 +31,7 @@ function edgeBounds(e,a,b){
 class RoadGraph{
  #nodes=new Map();#edges=new Map();#adj=new Map();#edgeChunks=new Map();#nodeChunks=new Map();#runs=new Map();
  constructor({chunkSize=8}={}){check(Number.isInteger(chunkSize)&&chunkSize>0,"Invalid chunk size");Object.defineProperty(this,"chunkSize",{value:chunkSize,enumerable:true})}
+ edgeChunkKeys(){return [...this.#edgeChunks.keys()].sort()}
  get nodeCount(){return this.#nodes.size}get edgeCount(){return this.#edges.size}
  #index(map,key,id){let s=map.get(key);if(!s)map.set(key,s=new Set());s.add(id)}
  #unindex(map,key,id){const s=map.get(key);if(s){s.delete(id);if(!s.size)map.delete(key)}}

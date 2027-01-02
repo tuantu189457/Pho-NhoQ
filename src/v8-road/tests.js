@@ -1,12 +1,14 @@
 import {RoadGraph,check,intersects} from "./graph.js";
 import {collectDirty,mergeDirty,removeRoadSelection} from "./dirty.js";
 
-function makeFixture(){
+function makeFixture(empty=false){
  const graph=new RoadGraph(),cells=new Set(),id=(x,y)=>`grid:${x}:${y}`;
+ if(!empty){
  for(const y of [12,24,36,48,60,72,84,96])for(let x=10;x<=95;x++)cells.add(id(x,y));
  for(const x of [32,72])for(let y=7;y<=100;y++)cells.add(id(x,y));
  for(const key of cells){const [,x,y]=key.split(":");graph.addNode({id:key,x:+x,y:+y,z:0,source:{kind:"grid",x:+x,y:+y,type:"road"}})}
  for(const key of cells){const [,x,y]=key.split(":");for(const [dx,dy] of [[1,0],[0,1]]){const to=id(+x+dx,+y+dy);if(cells.has(to))graph.addEdge({id:`${key}>${to}`,from:key,to,kind:"line",profile:{halfWidth:.4,joinMargin:.25}})}}
+ }
  for(const n of [{id:"arc-start",x:104,y:103},{id:"arc-end",x:108,y:107},{id:"cubic-end",x:114,y:112}])graph.addNode(n);
  graph.addEdge({id:"arc",from:"arc-start",to:"arc-end",kind:"arc",geometry:{center:[104,107],sweep:Math.PI/2},profile:{halfWidth:.5,joinMargin:.2}});
  graph.addEdge({id:"cubic",from:"arc-end",to:"cubic-end",kind:"cubic",geometry:{controls:[[112,107],[114,108]]},profile:{halfWidth:.5,joinMargin:.2}});
@@ -36,4 +38,4 @@ function runTests(){
 }
 
 export {makeFixture,runTests};
-console.log(JSON.stringify(runTests(),null,2));
+if(typeof window==='undefined'?process.argv[1]?.endsWith('/tests.js'):location.pathname.endsWith('/test.html'))console.log(JSON.stringify(runTests(),null,2));

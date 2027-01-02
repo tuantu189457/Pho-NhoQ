@@ -40,3 +40,22 @@ Junctions classify the same 49 cells then merge only identical adjacent material
 
 ## M2.9 — mixed instancing lab
 A separate synthetic district at x>=122 preserves the original road graph and empty construction plot. 0/1000/3000/5000 houses with deterministic varied opaque roof/wall geometry, depth-tested isometric shader and one GPU instanced draw per visible building chunk. No textures or per-frame instance upload; local remove/restore of one packed instance during building-stress. Mixed camera phases report submitted building instances and road/building draws. Road stress camera shifts when buildings are present; compare road-only mode separately. District is not a road-connected city; no original assets, shadows, cars, economy or production integration. Depth buffer enabled even for zero buildings in this lab. GPU counters are submitted work, not timing or actual on-screen visible count. Startup building generation/upload still synchronous.
+
+## M3.0 — original building graphics, isolated Construction Lab
+
+Run construction-lab.html?suite=1 on Chrome Android. Keep the page visible until "Hoàn tất" and tap JSON. The three runs use 10,000 initial edges, 1k / 3k / 5k buildings, 1435×466 unless screen=888. Use auto=1 for the selected load only. quick=1 is a short smoke test (12 frames/phase, 11 intervals) with unreliable tails. The regular run uses 90 frames per camera phase and 144 for stress. FPS measures rAF intervals, with no GPU fence. The shader reproduces the original day material. Night is an approximation, especially coloured glass, light halos beyond the day silhouette and unusual window colours. No 765G result until a device export is available.
+
+The 120×120 fixture has 16×19 blocks. Street segments are subdivided to keep graph size fixed while varying building density. Junction count differs from the old dense grid. Road-only grid remains available as a regression control. New construction checks the conservative envelope against occupied lots. A curved road may be refused when a building is inside its bounding rectangle but off its surface. The plot on the east is reserved for the M2.9 operations. Later mixed phases include committed roads. No production data, save access or runtime Canvas2D in the lab.
+
+Bake offline from the unchanged assembled entry using Playwright and sharp, setting CHROMIUM to a Chromium binary. Run node tools/build-game.cjs --check, then node src/v8-road/bake.cjs from repo root. The baker uses a fresh context and a breakpoint in the original closure. One example per type/variant, fixed seed, orientation and colour. 374 entries including 43 house variants, 103 types. Trees as standalone props, procedural island lots, road infrastructure, animated utility parts, traffic and dynamic construction stages are outside this static catalog. The original night renderer is sampled only as an offline lighting reference. A signed R8 luminance residual is stored per pixel. No second night colour atlas.
+
+Three 2048² pages RGBA8 (48 MiB) plus R8 (12 MiB). Each has 2 lower levels costing 31.25% extra, 78.75 MiB total under 80 MiB. At most two 1024² transfer tiles in flight. Gutter of 8 px per side, 2 extruded texels, 6 clear pixels for level-2 filtering. PMA source, ONE / ONE_MINUS_SRC_ALPHA. Shadow and contact unions via depth before painter-sorted quads. Front corner key x+y+w+h-1, then x and stable insertion ID. Rear-edge dependencies take precedence. A removal/restoration toggles one float at the same depth. No per-frame sorting. Arena compaction, new placements and browser telemetry can still allocate.
+
+Verification from repo root:
+- node src/v8-road/tests.js
+- node src/v8-road/construction-tests.js
+- node src/v8-road/city-tests.js
+- REFERENCE=/tmp/ref REFERENCE_ONLY=1 node src/v8-road/bake.cjs
+- REFERENCE=/tmp/ref OUTPUT=/tmp node src/v8-road/compare.cjs
+
+JSON fields: atlas and bootTasks cover first load. rendererName identifies the available WebGL renderer. Each runs[] entry has fixture, initial, phases (frame time tails, submit time, draw maxima, upload deltas), operations, stress, buildingStress, longTasks, errors, packetCache (edit hits and misses), resident (unique GPU buffer capacities), buildingResident and memory (Chrome heap where available, not device RAM). Atlas is shared across runs. Byte counts cover payload and allocated mip levels, excluding driver overhead. Long tasks are not a GC counter.

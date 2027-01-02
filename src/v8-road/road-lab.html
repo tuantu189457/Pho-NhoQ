@@ -53,7 +53,7 @@ function loop(ts){
   if(renderer.lost)throw Error('WebGL context lost — reload');
   if(document.hidden&&suite){suite=null;report.interrupted='hidden';busy(false);renderer.setGhost(null)}
   if(pending){updateGhost(pending);pending=null}
-  prepare();const draw=renderer.draw(camera);if(editPending){editPending.firstDraw=draw;editPending=null}
+  prepare();const draw=renderer.draw(camera);if(editPending){editPending.firstDraw={...draw};editPending=null}
   if(last){frameTimes.push(ts-last);if(frameTimes.length>90)frameTimes.shift()}last=ts;after(ts,draw);
   if(ts-lastHUD>300){lastHUD=ts;const fps=frameTimes.length?1000*frameTimes.length/frameTimes.reduce((s,v)=>s+v,0):0;status.textContent=(suite?'AUTO '+suite.phase+' · ':'')+fps.toFixed(1)+' FPS | '+draw.lod+' | '+draw.vertices+' đỉnh | '+draw.draws+' draw | '+draw.cpuSubmitMs.toFixed(2)+' ms CPU submit\nStatic upload tổng '+(renderer.stats.staticUploadBytes/1048576).toFixed(2)+' MiB · Ghost '+renderer.stats.ghostUploadBytes+' B\nRoad texture 0 B · Road canvas resize 0 · Yard copy 0 (không có pipeline này)'}
  }catch(e){fail(e);return}requestAnimationFrame(loop)

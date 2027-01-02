@@ -1,4 +1,4 @@
-import {check,chunkKeys} from './graph.js';
+import {check} from './graph.js';
 export const LODS=Object.freeze(['coarse','fine']);
 export const STRIDE=4; // x,y,z,material float32, 16 bytes
 const EPS=1e-8,bands=[-1,-.85,-.73,-.65,.65,.73,.85,1],materials=[0,1,2,3,2,1,0];
@@ -203,7 +203,7 @@ function junction(plan){
  return polys;
 }
 export function chunkBounds(key,size){const [x,y]=key.split(':').map(Number);return [x*size,y*size,(x+1)*size,(y+1)*size]}
-export function allRoadChunks(graph){const keys=new Set();for(const e of graph.snapshot().edges)for(const key of chunkKeys(e.bounds,graph.chunkSize))keys.add(key);return [...keys].sort()}
+export function allRoadChunks(graph){return graph.edgeChunkKeys()}
 // Immutable edge identity + endpoint trims determine ribbon geometry.
 // Cache typed clipped fragments; raw polygon work is scoped to one rebuild.
 const edgePackets=new WeakMap(),junctionPackets=new WeakMap(),graphCaches=new WeakMap();
