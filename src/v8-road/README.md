@@ -122,3 +122,21 @@ Device: Adreno 620 / Snapdragon 765G, High, 5000 houses, 10000 initial road edge
 
 ## Phố Nhỏ v0.1
 Public development version name for the accepted B03.3 RC2 V8 baseline. Only the UI title, report version and export filename change; engineBaseline preserves benchmark lineage. Existing B03.3 RC2 backup is unchanged.
+
+## Phố Nhỏ v0.2 — V8 road workbench
+Based on v0.1 (cf305028). The production entry, city saves and backup remain separate.
+Run `node src/v8-road/run-regression.js` from the checkout. Serve the repository root over HTTP and open
+`src/v8-road/construction-lab.html?roads=1`. Keep the tab visible. A single High 2400×1080 run
+uses 5000 houses and 10000 initial edges with the B03.3 RC2 camera/interaction sequence.
+Compare timing.fps (closed outgoing frames, including edit phases) with 59.60 on the same device.
+Reject interrupted, incomplete, quick, errored or different-device runs for performance qualification.
+After timing, six local edits, WebGL readbacks at 800×360 and undo run on the same map.
+The JSON button re-exports the report if automatic download is blocked.
+
+### Audit against original controls
+- M1 retains the three-point circular arc and adds a four-handle cubic on a two-lane street. Order is start, control, control, end. Parallel picks a whole line or arc on the tapped side, with exact normal or concentric offsets. It does not trace a chain through multiple edges.
+- M2 explicitly connects at-grade straight two-lane crossings and T ends. Arms below about 20 degrees or without sufficient mouth length are rejected. Bridges, non-tangent curved arms and mixed-width crossings need separate design.
+- M3 changes divided profiles along the straight D-pad chain over ≥3 tiles. A smooth cubic offsets each carriageway and interpolates its cross-section. Turning is a separate step.
+- M4 tap in travel order to split, merge or connect two straight divided carriageways ≥4 tiles. The solver projects to a station, reserves taper length, and fits cubic controls along traffic. The ramp has its own directed edge and physical ports. Dense short segments, curved receivers and repeated splits of an existing taper are outside this implementation.
+- M5 tests and captures the above after the original timed run. Test coverage includes rejected edits, graph restoration and chunk-local updates. The old bridge test expected deck height at raised sidewalk vertices. It now checks deck plus the appropriate curb rise. The previous rejection test for an oblique road now checks a geometrically invalid acute turn.
+- Remaining original features include tunnel/bridge construction, grade editing, median equipment, advanced street marking and traffic rules, magnifier, editable runs, full game integration and save migration.

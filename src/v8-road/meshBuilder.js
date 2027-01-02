@@ -49,7 +49,7 @@ export function sampleEdge(graph,edge,lod='fine'){
   if(i===0){x=a.x;y=a.y}if(i===n){x=b.x;y=b.y}
   const [vx,vy]=norm(tx,ty);const row={x,y,z:lerp(a.z,b.z,t),tx:vx,ty:vy};
   if(flare){
-   const s=crossSection(edge.profile),distance=(flare.atStart?1-t:t)*Math.hypot(dx,dy);
+   const s=crossSection(edge.profile),distance=(flare.atStart?t:1-t)*Math.hypot(dx,dy);
    const f=Math.max(0,1-distance/(flare.auxiliary?3:.85)),k=f*f*(3-2*f);
    const width=s.width+(flare.auxiliary?.32:0)*k;
    const asphalt=lerp(s.asphalt,s.width+(flare.auxiliary?.28:-.04),k);

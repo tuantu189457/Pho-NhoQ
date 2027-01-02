@@ -1,10 +1,11 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Phố Nhỏ v0.1</title><style>
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Phố Nhỏ v0.2</title><style>
 *{box-sizing:border-box}body{margin:0;background:#192923;color:#e8f1e9;font:14px system-ui,sans-serif}header,section{padding:8px 12px}h1{font-size:18px;margin:0}small{color:#bacbbe}.stage{position:relative;overflow:hidden}canvas{width:100%;height:auto;display:block;touch-action:none}.marker{position:absolute;pointer-events:none;border-radius:50%;width:20px;height:20px;transform:translate(-50%,-50%);background:#f5da85;color:#192923;text-align:center;font-weight:bold;line-height:20px;box-shadow:0 0 0 2px #263a31}#markers{position:absolute;inset:0;pointer-events:none}.buttons{display:flex;gap:6px;flex-wrap:wrap;align-items:center}button,select{background:#31493d;color:#fff;border:1px solid #6c8477;border-radius:7px;padding:8px;font:inherit}button:disabled{opacity:.45}#commit,#auto{background:#467950}#status,#log{white-space:pre-wrap;overflow-wrap:anywhere}#log{max-height:200px;overflow:auto;font-size:12px}
-</style></head><body><header><h1>Phố Nhỏ · v0.1</h1><small>3 điểm / D-Pad bo góc đường đôi · 2 làn, 2+2, 4+4 · địa hình và cây gốc · đèn GPU · vỉa hè gốc · bo góc · High · chưa nhập/tách làn</small></header>
+</style></head><body><header><h1>Phố Nhỏ · v0.2</h1><small>3 điểm / D-Pad bo góc đường đôi · 2 làn, 2+2, 4+4 · địa hình và cây gốc · đèn GPU · vỉa hè gốc · bo góc · High · Nhập/tách trên đoạn thẳng đường đôi</small></header>
 <div class="stage"><canvas id="world" width="1435" height="466"></canvas><div id="markers"></div></div>
 <section class="buttons"><select id="screen"><option value="1435,466">Gốc · 1435×466</option><option value="1884,612">HD+ tương đương pixel · 1884×612</option><option value="2527,821">FHD tương đương pixel · 2527×821</option><option value="2825,917">FHD+ tương đương pixel · 2825×917</option><option value="3574,1161">Stress 4,15 triệu pixel · 3574×1161</option><option value="2400,1080">Full HD+ đúng tỷ lệ màn · 2400×1080</option><option value="1600,720">HD+ đúng tỷ lệ màn · 1600×720</option><option value="1920,1080">Full HD đúng tỷ lệ màn · 1920×1080</option><option value="2880,1440">Stress đúng tỷ lệ màn · 2880×1440</option><option value="1443,603">888 · 1443×603</option></select><select id="load"><option value="872">872 cạnh</option><option value="2000">2.000 cạnh</option><option value="5000">5.000 cạnh</option><option value="10000" selected>10.000 cạnh</option></select><select id="layout"><option value="city" selected>Ô phố</option><option value="parallel">Đường song song</option><option value="grid">Lưới nút giao + vòng cong</option></select><select id="houses"><option value="0">0 nhà</option><option value="1000">1.000 nhà</option><option value="3000">3.000 nhà</option><option value="5000" selected>5.000 nhà</option></select><select id="mode"><option value="three">3 điểm</option><option value="split">Tách làn</option><option value="merge">Nhập làn</option><option value="link">Nối hai tuyến</option><option value="cross">Nút giao · 2 điểm</option><option value="free">Tự do · 4 điểm</option><option value="parallel">Bám mép</option><option value="pad">D-Pad</option><option value="pan" selected>Camera</option></select><select id="preset"><option>2</option><option>2+2</option><option>4+4</option></select><button id="plot">Khu thử</button><button id="wide">Toàn map</button><button id="district">Khu nhà</button><button id="river">Sông / cầu</button><button id="lake">Hồ</button><button id="peak">Núi</button><button id="forest">Rừng</button><button id="plus">Zoom +</button><button id="minus">Zoom −</button></section>
-<section class="buttons"><label>L <input id="length" type="range" min="1.5" max="6" step=".5" value="3"><output id="len">3</output></label><button data-step="-1,0">↖</button><button data-step="0,-1">↗</button><button data-step="0,1">↙</button><button data-step="1,0">↘</button><button id="commit">Xây</button><button id="cancel">Hủy / chuỗi mới</button><button id="undo">Lùi 1 đoạn</button><button id="night">Ngày / đêm</button><button id="lights" aria-pressed="true">Đèn: Bật</button><button id="auto">Auto test</button><button id="all">Đo 1k → 3k → 5k</button><button id="pixels">Stress pixel 5k nhà</button><button id="audit">A01: Gốc + Full HD+</button><button id="profile">Profile mesh</button><button id="reset">Reset</button><button id="json">JSON</button></section><section id="status"></section><section id="log"></section>
+<section class="buttons"><label>L <input id="length" type="range" min="1.5" max="6" step=".5" value="3"><output id="len">3</output></label><button data-step="-1,0">↖</button><button data-step="0,-1">↗</button><button data-step="0,1">↙</button><button data-step="1,0">↘</button><button id="commit">Xây</button><button id="cancel">Hủy / chuỗi mới</button><button id="undo">Lùi 1 đoạn</button><button id="night">Ngày / đêm</button><button id="lights" aria-pressed="true">Đèn: Bật</button><button id="auto">Auto test</button><button id="all">Đo 1k → 3k → 5k</button><button id="pixels">Stress pixel 5k nhà</button><button id="audit">A01: Gốc + Full HD+</button><button id="profile">Profile mesh</button><button id="reset">Reset</button><button id="json">JSON</button></section><section id="hint"></section><section id="status"></section><section id="log"></section>
 <script type="module">
+import {roadAudit} from './roadAudit.js';
 import {loadLandscape} from './landscape.js';
 import {loadAtlas} from './buildingLab.js';
 import {RoadLab} from './adapters.js';
@@ -50,7 +51,7 @@ async function prepareCity(auto){
  const requested=$('screen').value.split(',').map(Number);gpu.setResolution(...requested);
  if(gpu.gl.drawingBufferWidth!==requested[0]||gpu.gl.drawingBufferHeight!==requested[1])throw Error('GPU không cấp đúng framebuffer '+requested.join('×'));
  if(gpu.buildings)focus(43,56,29);else plot();clearDraft();pointer=null;pending=null;last=0;intervals=[];lastHUD=0;
- report={version:'v0.1',engineBaseline:'V8-M3.2h-B03.3 RC2',frameTrace:[],quick,startedAt:resetStart,resetMs:performance.now()-resetStart,longTaskSupported:typeof PerformanceObserver!=='undefined'&&!!PerformanceObserver.supportedEntryTypes?.includes('longtask'),stress:[],dualTurns:[],framebuffer:[gpu.gl.drawingBufferWidth,gpu.gl.drawingBufferHeight],pixelTest:{requested,actual:[gpu.gl.drawingBufferWidth,gpu.gl.drawingBufferHeight],pixels:canvas.width*canvas.height,pixelRatio:canvas.width*canvas.height/(BASE_WIDTH*BASE_HEIGHT),cameraScaleFactor:scaleFactor(),worldWidthRatio:1,worldHeightRatio:(canvas.height/BASE_HEIGHT)/scaleFactor(),deviceDPR:window.devicePixelRatio,screenCSS:[window.screen.width,window.screen.height],quality:"High",dynamicResolution:false,lodReferenceWidth:BASE_WIDTH,lodThreshold:10},userAgent:navigator.userAgent,fixture:{roadTiles:lab.roadTiles,edges:target,layout:$('layout').value,buildings:+$('houses').value,buildingLayout:gpu.buildings?'120x120 / river corridor, pitch 6, 20 raised crossings, reserved east plot':null},buildingStress:[],operations:[],phases:[],previewMs:[],errors:[],initial:null};loading={keys:lab.steps?null:allRoadChunks(lab.graph),i:0,start:resetStart,auto: auto===true,slices:0,maxSliceMs:0};busy(true);say('Đang dựng map theo từng lát')
+ report={version:'v0.2',engineBaseline:'V8-M3.2h-B03.3 RC2',frameTrace:[],quick,startedAt:resetStart,resetMs:performance.now()-resetStart,longTaskSupported:typeof PerformanceObserver!=='undefined'&&!!PerformanceObserver.supportedEntryTypes?.includes('longtask'),stress:[],dualTurns:[],framebuffer:[gpu.gl.drawingBufferWidth,gpu.gl.drawingBufferHeight],pixelTest:{requested,actual:[gpu.gl.drawingBufferWidth,gpu.gl.drawingBufferHeight],pixels:canvas.width*canvas.height,pixelRatio:canvas.width*canvas.height/(BASE_WIDTH*BASE_HEIGHT),cameraScaleFactor:scaleFactor(),worldWidthRatio:1,worldHeightRatio:(canvas.height/BASE_HEIGHT)/scaleFactor(),deviceDPR:window.devicePixelRatio,screenCSS:[window.screen.width,window.screen.height],quality:"High",dynamicResolution:false,lodReferenceWidth:BASE_WIDTH,lodThreshold:10},userAgent:navigator.userAgent,fixture:{roadTiles:lab.roadTiles,edges:target,layout:$('layout').value,buildings:+$('houses').value,buildingLayout:gpu.buildings?'120x120 / river corridor, pitch 6, 20 raised crossings, reserved east plot':null},buildingStress:[],operations:[],phases:[],previewMs:[],errors:[],initial:null};loading={keys:lab.steps?null:allRoadChunks(lab.graph),i:0,start:resetStart,auto: auto===true,slices:0,maxSliceMs:0};busy(true);say('Đang dựng map theo từng lát')
 }
 function commit(d=draft){
  if(!d)return say('Chưa có preview hợp lệ');const t=performance.now(),before=copy(gpu.stats),r=core.commit(d),u=performance.now();gpu.apply(r.chunks,lab.graph,r.dirty);
@@ -143,8 +144,21 @@ function complete(){
  suite=null;report.completed=true;
  setTimeout(()=>{
   const result=snapshot();
+  if(query.has('roads')){
+   const old={...camera},night=gpu.night;
+   try{
+    gpu.setResolution(800,360);gpu.night=0;focus(109.5,47,54);
+    result.roads=roadAudit(core,r=>gpu.apply(r.chunks,lab.graph,r.dirty),name=>{
+     gpu.draw(camera);
+     if(gpu.gl.getError())throw Error('WebGL '+name);
+     return canvas.toDataURL('image/jpeg',.72)
+    });
+    if(result.roads.passed!==6)result.errors.push('Road audit');
+   }catch(e){result.errors.push(String(e))}
+   finally{gpu.setResolution(...result.framebuffer);Object.assign(camera,old);gpu.night=night;gpu.draw(camera)}
+  }
   // Capture outside the measured interval; at most two bounded JPEGs per native run.
-  if(report.framebuffer[0]===2400&&report.framebuffer[1]===1080){
+  if(!query.has("roads")&&report.framebuffer[0]===2400&&report.framebuffer[1]===1080){
    const old={...camera},night=gpu.night;result.visual=[];
    try{for(const n of [0,1]){focus(43,56,24);gpu.night=n;gpu.draw(camera);let image=null;for(const q of [.55,.35,.2,.1]){const u=canvas.toDataURL('image/jpeg',q);if(u.length<=180000){image=u;break}}result.visual.push({night:n,camera:{...camera},image,omitted:!image})}}
    catch(e){result.visualError=String(e)}finally{Object.assign(camera,old);gpu.night=night;gpu.draw(camera)}
@@ -155,6 +169,11 @@ function complete(){
   if(queue.length){startJob(queue.shift());return}
   sequence=false;busy(false);
   if(gpu.buildings)focus(43,56,29);
+  if(query.has('roads')){
+   const score=result.roads?.passed??0;
+   $('hint').textContent='v0.2 · '+score+'/6 ca đường · '+traceSummary(result.frameTrace).fps?.toFixed(2)+' FPS · '+(result.errors.length?'Có lỗi · ':'')+'Gửi file JSON vừa tải. Bấm JSON nếu cần tải lại.';
+   $('json').click();return
+  }
   say('Hoàn tất · '+runs.length+' lượt. Bấm JSON để lưu.');
  },120);
 }
@@ -232,7 +251,11 @@ $('river').onclick=()=>focus(43,56,29);
 $('lake').onclick=()=>focus(52,58,41.65);
 $('peak').onclick=()=>focus(112,35,27);
 $('forest').onclick=()=>focus(-5,56,23);
-$('night').onclick=()=>gpu.night=1-gpu.night;$('lights').onclick=()=>{gpu.showStreetLights=!gpu.showStreetLights;$('lights').textContent='Đèn: '+(gpu.showStreetLights?'Bật':'Tắt');$('lights').setAttribute('aria-pressed',String(gpu.showStreetLights))};$('all').onclick=action(autoAll);$('pixels').onclick=action(autoPixels);$('audit').onclick=action(autoAudit);$('screen').onchange=action(reset);$('load').onchange=action(reset);$('layout').onchange=action(()=>{if($('layout').value!=='city')$('houses').value='0';reset()});$('houses').onchange=action(reset);$('district').onclick=()=>focus(49,58,34);$('mode').onchange=action(()=>clearDraft());$('preset').onchange=action(()=>{if(points.length)safePreview();else if(anchor){draft=null;gpu.setGhost(null);say('Chọn hướng tiếp theo · L ≥ 3 khi đổi làn')}else clearDraft()});$('plot').onclick=plot;$('wide').onclick=wide;$('plus').onclick=()=>camera.scale=Math.min(48*scaleFactor(),camera.scale*1.25);$('minus').onclick=()=>camera.scale=Math.max(2*scaleFactor(),camera.scale/1.25);
+$('night').onclick=()=>gpu.night=1-gpu.night;$('lights').onclick=()=>{gpu.showStreetLights=!gpu.showStreetLights;$('lights').textContent='Đèn: '+(gpu.showStreetLights?'Bật':'Tắt');$('lights').setAttribute('aria-pressed',String(gpu.showStreetLights))};$('all').onclick=action(autoAll);$('pixels').onclick=action(autoPixels);$('audit').onclick=action(autoAudit);$('screen').onchange=action(reset);$('load').onchange=action(reset);$('layout').onchange=action(()=>{if($('layout').value!=='city')$('houses').value='0';reset()});$('houses').onchange=action(reset);$('district').onclick=()=>focus(49,58,34);$('mode').onchange=action(()=>{
+ clearDraft();const mode=$('mode').value;
+ if(['free','cross'].includes(mode))$('preset').value='2';
+ $('hint').textContent=({free:'Chạm đầu, hai tay nắm, cuối. Kéo điểm để nắn.',cross:'Vẽ đường 2 làn cắt tuyến thẳng 2 làn hoặc dừng ở tim tuyến.',parallel:'Chạm mép thẳng hoặc cung phía muốn xây.',split:'Chạm đường đôi rồi chạm điểm ngoài theo chiều xe.',merge:'Chạm ngoài rồi chạm đường đôi theo chiều xe.',link:'Chạm lần lượt hai tuyến đôi. Nhánh đi từ tuyến đầu sang tuyến sau.',pad:'Đổi 2+2 ↔ 4+4 khi đi thẳng, L ≥ 3.'})[mode]||''
+});$('preset').onchange=action(()=>{if(points.length)safePreview();else if(anchor){draft=null;gpu.setGhost(null);say('Chọn hướng tiếp theo · L ≥ 3 khi đổi làn')}else clearDraft()});$('plot').onclick=plot;$('wide').onclick=wide;$('plus').onclick=()=>camera.scale=Math.min(48*scaleFactor(),camera.scale*1.25);$('minus').onclick=()=>camera.scale=Math.max(2*scaleFactor(),camera.scale/1.25);
 $('length').oninput=()=>$('len').value=$('length').value;for(const b of document.querySelectorAll('[data-step]'))b.onclick=action(()=>step(...b.dataset.step.split(',').map(Number)));
 $('commit').onclick=action(()=>commit());$('cancel').onclick=action(()=>clearDraft());$('undo').onclick=action(()=>{const t=performance.now(),r=core.undo();gpu.apply(r.chunks,lab.graph,r.dirty);clearDraft(false);anchor=core.tail?.point||null;report.operations.push({kind:'undo',chunks:r.dirty.roadChunks.length,totalCpuMs:performance.now()-t});say('Đã lùi 1 đoạn')});
 $('reset').onclick=action(reset);$('auto').onclick=action(()=>reset(true));
@@ -259,9 +282,15 @@ function snapshot(){
   longTasks:longTasks.filter(e=>e.start>=report.startedAt),renderer:copy(gpu.stats),resident:gpu.resident(),buildingResident:gpu.buildings?.resident()||null};
 }
 $('json').onclick=()=>{
- const data={version:'v0.1',engineBaseline:'V8-M3.2h-B03.3 RC2',pixelProtocol:'Fixed High; horizontal world span constant; normalized LOD at 1435px; native FHD+ has wider vertical view',timingProtocol:'Legacy phase fps preserved for H comparison; aligned owns outgoing rAF interval and records callback wall time on performance.now; stressIndex links to buildStart/buildEnd; CPU submit is not GPU execution time',rendererName,texturePolicy:{grass:'LINEAR_MIPMAP_NEAREST / LINEAR',house:'LINEAR_MIPMAP_NEAREST / LINEAR',mask:'LINEAR_MIPMAP_NEAREST / LINEAR',foliage:'LINEAR_MIPMAP_LINEAR / LINEAR'},atlas:atlas.stats,landscape:atlas.land.stats,bootTasks,runs:report.completed?runs:[...runs,snapshot()]};
+ const data={version:'v0.2',engineBaseline:'V8-M3.2h-B03.3 RC2',pixelProtocol:'Fixed High; horizontal world span constant; normalized LOD at 1435px; native FHD+ has wider vertical view',timingProtocol:'Legacy phase fps preserved for H comparison; aligned owns outgoing rAF interval and records callback wall time on performance.now; stressIndex links to buildStart/buildEnd; CPU submit is not GPU execution time',rendererName,texturePolicy:{grass:'LINEAR_MIPMAP_NEAREST / LINEAR',house:'LINEAR_MIPMAP_NEAREST / LINEAR',mask:'LINEAR_MIPMAP_NEAREST / LINEAR',foliage:'LINEAR_MIPMAP_LINEAR / LINEAR'},atlas:atlas.stats,landscape:atlas.land.stats,bootTasks,runs:report.completed?runs:[...runs,snapshot()]};
+ if(query.has('roads'))data.runs=data.runs.map(r=>({
+  framebuffer:r.framebuffer,quick:r.quick,fixture:r.fixture,completed:r.completed,errors:r.errors,
+  timing:traceSummary(r.frameTrace),baseline:59.60,quality:r.pixelTest.quality,gpuBytes:r.gpuBytes,
+  phases:r.phases.map(({name,aligned,roadDrawsMax,delta})=>({name,aligned,roadDrawsMax,uploads:delta.staticUploadBytes})),
+  edits:r.stress.map(({kind,ms,chunks})=>[kind,ms,chunks]),packetCache:r.packetCache,roads:r.roads
+ }));
  const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'})),a=document.createElement('a');
- a.href=url;a.download='Pho-Nho-v0.1-'+data.runs.length+'runs-'+Date.now()+'.json';
+ a.href=url;a.download='Pho-Nho-v0.2-'+data.runs.length+'runs-'+Date.now()+'.json';
  a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 try{
@@ -274,7 +303,7 @@ try{
  status.textContent='Đang tải địa hình High…';
  atlas.land=await loadLandscape(gl);
  bootTasks=longTasks;
- if(query.get('audit')==='1')autoAudit();else if(query.get('pixels')==='1')autoPixels();else if(query.get('suite')==='1')autoAll();else reset(query.get('auto')==='1');
+ if(query.has('roads'))startSequence([{houses:5000,screen:'2400,1080'}]);else if(query.get('audit')==='1')autoAudit();else if(query.get('pixels')==='1')autoPixels();else if(query.get('suite')==='1')autoAll();else reset(query.get('auto')==='1');
  requestAnimationFrame(loop);
 }catch(e){status.textContent='Không khởi động được · '+e.message;console.error(e)}
 </script></body></html>

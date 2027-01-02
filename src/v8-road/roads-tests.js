@@ -47,6 +47,11 @@ for(const preset of ['2+2','4+4']){
  for(const [mode,a,b] of [['split',[16,y],[23,25]],['merge',[13,25],[20,y]],['split',[20,60-y],[14,35]]]){
   const before=g.edgeCount;
   const r=build({...line(a,b),mode});
+  const taper=g.snapshot().edges.find(e=>e.profile.flare?.auxiliary);
+  const rows=sampleEdge(g,taper);
+  if(mode==='merge')rows.reverse();
+  assert.equal(rows[0].section.width,taper.profile.halfWidth);
+  assert.equal(rows.at(-1).section.width,taper.profile.halfWidth+.32);
   assert.equal(g.edgeCount,before+2);assert.ok(r.chunks.size<10);
   c.undo();assert.equal(g.edgeCount,before)
  }
@@ -62,3 +67,11 @@ build({...line([16,29.2],[27.2,20]),mode:'link'});
 assert.equal(g.edgeCount,7);
 assert.equal(g.getNodesInBounds([15,19,28,30]).filter(n=>n.edgeIds.length===3).length,2);
 c.undo();c.undo();c.undo();assert.equal(g.edgeCount,0);
+import {roadAudit} from './roadAudit.js';
+import {RoadLab} from './adapters.js';
+import {dryBounds} from './geography.js';
+const city=new RoadLab(10000,'city',true);
+for(const step of city.steps){}
+const audit=roadAudit(new Construction(city.graph,b=>!dryBounds(b)),()=>{});
+console.log(audit.cases);
+assert.equal(audit.passed,6);

@@ -18,7 +18,7 @@ function receiver(graph,point,split){
   const a=graph.getNode(edge.from),b=graph.getNode(edge.to);
   if(a.z||b.z)continue;
   const v=sub(xy(b),xy(a)),length=Math.hypot(...v),u=v.map(q=>q/length),outside=[u[1],-u[0]],w=sub(point,xy(a)),side=dot(w,outside);
-  if(side<-.08||side>p.halfWidth+1.4||length<4)continue;
+  if(side< -p.halfWidth||side>p.halfWidth+1.4||length<4)continue;
   const station=Math.max(split?3:.9,Math.min(length-(split?.9:3),dot(w,u)));
   const center=move(xy(a),u,station),score=Math.hypot(...sub(point,center));
   if(score>2||best&&best.score<=score)continue;
