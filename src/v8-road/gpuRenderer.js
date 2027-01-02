@@ -12,7 +12,14 @@ out mediump vec3 vPaint;
 out highp float vStation;
 flat out highp int vCentre;
 const vec3 colors[6]=vec3[6](vec3(198.,191.,181.)/255.,vec3(184.,178.,166.)/255.,vec3(145.,143.,139.)/255.,vec3(75.,81.,91.)/255.,vec3(237.,233.,223.)/255.,vec3(75.,81.,91.)/255.);
-void main(){gl_Position=uMVP*vec4(aVertex.xyz,1.);gl_Position.z=-(aVertex.x+aVertex.y+aVertex.z+.01)/512.;vec3 tint=mix(vec3(1.),vec3(.46,.53,.68),uNight);vColor=uGhost?vec4(.15,.72,.91,.67):vec4(colors[int(aVertex.w)]*tint,1.);vCentre=(!uGhost&&int(aVertex.w)==5)?1:0;vStation=(aVertex.x+aVertex.y)*2.5;vPaint=vec3(223.,191.,95.)/255.*tint;}`;
+void main(){gl_Position=uMVP*vec4(aVertex.xyz,1.);gl_Position.z=-(aVertex.x+aVertex.y+aVertex.z+.01)/512.;vec3 tint=mix(vec3(1.),vec3(.46,.53,.68),uNight);vColor=uGhost?vec4(.15,.72,.91,.67):vec4(colors[int(aVertex.w)]*tint,1.);vCentre=(!uGhost&&int(aVertex.w)==5)?1:0;vStation=(aVertex.x+aVertex.y)*2.5;vPaint=vec3(223.,191.,95.)/255.*tint;
+ if(aVertex.w>3.&&aVertex.w<4.){
+  highp int uv=int((aVertex.w-3.)*4194304.);
+  vStation=float(uv>>10)*.25;
+  vPaint=vec3(float((uv&1023)-512)/96.,tint.r,tint.b);
+  vCentre=2;
+ }
+}`;
 const FS=`#version 300 es
 precision mediump float;
 in mediump vec4 vColor;
@@ -20,7 +27,14 @@ in mediump vec3 vPaint;
 in highp float vStation;
 flat in highp int vCentre;
 out vec4 color;
-void main(){color=vColor;if(vCentre==1){float aa=clamp(fwidth(vStation),.002,.20),d=abs(fract(vStation)-.5);float paint=1.-smoothstep(.27-aa,.27+aa,d);color.rgb=mix(vColor.rgb,vPaint,paint);}}`;
+void main(){color=vColor;if(vCentre==1){float aa=clamp(fwidth(vStation),.002,.20),d=abs(fract(vStation)-.5);float paint=1.-smoothstep(.27-aa,.27+aa,d);color.rgb=mix(vColor.rgb,vPaint,paint);}
+ else if(vCentre==2){
+  float across=abs(fract(vPaint.x+.5)-.5),along=abs(fract(vStation)-.5);
+  float aa=clamp(fwidth(vPaint.x)*.5,.008,.45),fa=clamp(fwidth(vStation)*.5,.005,.24);
+  float mark=(1.-smoothstep(.035-aa,.035+aa,across))*(1.-smoothstep(.27-fa,.27+fa,along));
+  color.rgb=mix(vColor.rgb,vec3(.93,.91,.86)*vec3(vPaint.y,(vPaint.y+vPaint.z)*.5,vPaint.z),mark*min(1.,.055/aa));
+ }
+}`;
 function shader(gl,type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);check(gl.getShaderParameter(s,gl.COMPILE_STATUS),gl.getShaderInfoLog(s));return s}
 function program(gl){const p=gl.createProgram(),v=shader(gl,gl.VERTEX_SHADER,VS),f=shader(gl,gl.FRAGMENT_SHADER,FS);gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);check(gl.getProgramParameter(p,gl.LINK_STATUS),gl.getProgramInfoLog(p));gl.deleteShader(v);gl.deleteShader(f);return p}
 export function cameraMVP(camera,w,h,out=new Float32Array(16)){const {x,y,scale:s}=camera;out[0]=2*s/w;out[1]=out[5]=-s/h;out[4]=-out[0];out[9]=2*s/h;out[12]=-2*s*(x-y)/w;out[13]=s*(x+y)/h;out[15]=1;return out}

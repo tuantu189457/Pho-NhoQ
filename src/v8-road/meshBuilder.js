@@ -105,7 +105,8 @@ function clipPolygon(poly,box,bounds){
  if(x0>=box[0]&&x1<=box[2]&&y0>=box[1]&&y1<=box[3])return poly;
  for(const [axis,value,sign] of [[0,box[0],1],[0,box[2],-1],[1,box[1],1],[1,box[3],-1]]){
   if(!poly.length)break;const next=[];let a=poly.at(-1),inside=(a[axis]-value)*sign>=0;
-  for(const b of poly){const keep=(b[axis]-value)*sign>=0;if(inside!==keep){const t=(value-a[axis])/(b[axis]-a[axis]),q=[lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)];q[axis]=value;next.push(q)}if(keep)next.push(b);a=b;inside=keep}
+  for(const b of poly){const keep=(b[axis]-value)*sign>=0;if(inside!==keep){const t=(value-a[axis])/(b[axis]-a[axis]),q=[lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)];if(a.length===5){q.push(lerp(a[3],b[3],t),lerp(a[4],b[4],t))}
+  q[axis]=value;next.push(q)}if(keep)next.push(b);a=b;inside=keep}
   poly=next;
  }
  return poly;
@@ -131,6 +132,13 @@ class Mesh{
   this.slots=slots;
  }
  vertex(p,material){
+  // Asphalt has 22 free fraction bits between material IDs 3 and 4.
+  // Encode only after clipping, so adjacent chunks retain identical dash phase.
+  if(material===3&&p.length===5){
+   const station=Math.round(p[3]*8),lateral=Math.round(p[4]*96)+512;
+   check(station>=0&&station<4096&&lateral>0&&lateral<1024,'Lane coordinate outside packet range');
+   material=3+(station*1024+lateral)/4194304
+  }
   const x=Math.fround(p[0]),y=Math.fround(p[1]),z=Math.fround(p[2]),v=this.vertices;
   if((v.length/STRIDE+1)*2>this.slots.length)this.grow();
   const mask=this.slots.length-1;let k=this.hash(x,y,z,material)&mask;
@@ -218,7 +226,9 @@ export function findSurfaceConflict(graph,draftGraph,edge,allowed){
 function ribbon(rows,profile,ghost=false){
  const s=crossSection(profile),width=s.width,first=rows[0],last=rows.at(-1);
  // A cardinal two-way street has a world-phase yellow centre mark.
- // Curves and one-way carriageways do not yet carry a station attribute.
+ const divided=!ghost&&profile.roadClass==='divided';
+ let station=profile.station??0;
+
  const centre=!ghost&&profile.direction!=='oneway'&&(!profile.laneCount||profile.laneCount===2)&&rows.length===2&&(Math.abs(first.x-last.x)<EPS||Math.abs(first.y-last.y)<EPS);
  const offsets=ghost?[-width,width]:centre?[...s.bands.slice(0,5),-.012,.012,...s.bands.slice(5)]:s.bands;
  const mats=ghost?[3]:centre?[0,1,2,4,3,5,3,4,2,1,0]:materials,polys=[];
@@ -230,12 +240,20 @@ function ribbon(rows,profile,ghost=false){
  let a=section(rows[0]);
  for(let i=1;i<rows.length;i++){
   const b=section(rows[i]);
+  const nextStation=divided?station+Math.hypot(rows[i].x-rows[i-1].x,rows[i].y-rows[i-1].y):0;
   for(let j=0;j<mats.length;j++){
    const p=[a[j],b[j],b[j+1],a[j+1]];
    check(cross(p[0],p[1],p[2])>EPS&&cross(p[0],p[2],p[3])>EPS,'Folded ribbon; curvature too tight');
+   if(divided&&mats[j]===3){
+    for(const k of [0,1,2,3]){
+     const end=k===1||k===2,r=rows[end?i:i-1],section=r.section??s;
+     const pitch=profile.transition?lerp(.34,.585/2,(section.width-.65)/.35):2*s.asphalt/profile.laneCount;
+     p[k]=[...p[k],end?nextStation:station,section.bands[k<2?4:5]/pitch]
+    }
+   }
    polys.push([p,mats[j]]);
   }
-  a=b;
+  a=b;station=nextStation;
  }
  return polys;
 }

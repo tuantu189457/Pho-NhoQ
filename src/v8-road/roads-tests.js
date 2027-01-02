@@ -75,3 +75,17 @@ for(const step of city.steps){}
 const audit=roadAudit(new Construction(city.graph,b=>!dryBounds(b)),()=>{});
 console.log(audit.cases);
 assert.equal(audit.passed,6);
+// Check lane coordinates on both sides of a chunk cut in the same directed strip.
+const painted=build(line([12,18],[21,18]),'4+4');
+for(const lod of ['coarse','fine']){
+ const seam=[];
+ for(const chunk of painted.chunks.values()){
+  const marks=[];
+  for(const {vertices:v} of chunk[lod].packets.values())
+   for(let i=0;i<v.length;i+=4)if(v[i]===16&&v[i+3]>3&&v[i+3]<4)marks.push([v[i+1],v[i+3]]);
+  if(marks.length)seam.push(marks.sort())
+ }
+ assert.equal(seam.length,2);
+ assert.deepEqual(seam[0],seam[1])
+}
+c.undo();
