@@ -54,8 +54,9 @@ export function sampleEdge(graph,edge,lod='fine'){
   if(flare){
    const s=crossSection(edge.profile),distance=(flare.atStart?t:1-t)*span;
    const f=Math.max(0,1-distance/(flare.auxiliary?3:.85)),k=f*f*(3-2*f);
-   const width=s.width+(flare.auxiliary?.32:0)*k;
-   const asphalt=lerp(s.asphalt,s.width+(flare.auxiliary?.28:-.04),k);
+   const extra=flare.extraWidth??.32;
+    const width=s.width+(flare.auxiliary?extra:0)*k;
+   const asphalt=lerp(s.asphalt,s.width+(flare.auxiliary?extra-.04:-.04),k);
    const curb=width-lerp(s.width-s.curb,.02,k);
    row.section={...s,width,asphalt,curb,gutter:asphalt+(curb-asphalt)*.65,bands:[-width,-curb,-(asphalt+(curb-asphalt)*.65),-(asphalt+(curb-asphalt)*.25),-asphalt,...s.bands.slice(5)],inner:s}
   }
