@@ -18,10 +18,10 @@ const vec3 colors[16]=vec3[16](vec3(198.,191.,181.)/255.,vec3(184.,178.,166.)/25
 void main(){level=aVertex.z;
  vec3 pos=aVertex.xyz;
  if(level<0.)pos.z=uCut?.1:.012;
- gl_Position=uMVP*vec4(pos,1.);gl_Position.z=-(aVertex.x+aVertex.y+pos.z+.01)/512.;vec3 tint=mix(vec3(1.),vec3(.46,.53,.68),uNight);vColor=uGhost?vec4(.15,.72,.91,.67):vec4(colors[int(aVertex.w)]*tint,1.);vCentre=(!uGhost&&int(aVertex.w)==5)?1:0;vStation=(aVertex.x+aVertex.y)*2.5;vPaint=vec3(223.,191.,95.)/255.*tint;
+ gl_Position=uMVP*vec4(pos,1.);gl_Position.z=-(aVertex.x+aVertex.y+pos.z+.01)/512.;vec3 tint=mix(vec3(1.),vec3(.46,.53,.68),uNight);int material=int(aVertex.w);vec3 road=colors[clamp(material,0,15)]*tint;vColor=material==16?vec4(.93,.33,.39,1.):vec4(road,uGhost?.97:1.);vCentre=material==5?1:0;vStation=(aVertex.x+aVertex.y)*2.5;vPaint=vec3(223.,191.,95.)/255.*tint;
  if(uNoir){
   float l=dot(vColor.rgb,vec3(.3,.59,.11));
-  vColor.rgb=uGhost?vec3(.91,.12,.21):vec3(l);
+  vColor.rgb=material==16?vec3(.91,.12,.21):vec3(l);
   vPaint=vec3(.8,.12,.17);
  }
  if(aVertex.w>3.&&aVertex.w<4.){
@@ -40,12 +40,13 @@ const FS=`#version 300 es
 precision mediump float;
 in highp float level;
 uniform bool uCut;
+uniform bool uGhost;
 in mediump vec4 vColor;
 in mediump vec3 vPaint;
 in highp float vStation;
 flat in highp int vCentre;
 out vec4 color;
-void main(){if(level<-.46&&!uCut)discard;
+void main(){if(level<-.46&&!uCut&&!uGhost)discard;
  color=vColor;if(level<-.01)color.rgb*=uCut?vec3(.55,.94,1.):vec3(.44);if(vCentre==1){float aa=clamp(fwidth(vStation),.002,.20),d=abs(fract(vStation)-.5);float paint=1.-smoothstep(.27-aa,.27+aa,d);color.rgb=mix(vColor.rgb,vPaint,paint);}
  else if(vCentre==2){
   float across=abs(fract(vPaint.x+.5)-.5),along=abs(fract(vStation)-.5);
@@ -112,7 +113,7 @@ export class RoadGpuRenderer{
   const gl=this.gl;this.program=program(gl);this.sun=gl.getUniformLocation(this.program,'uNight');this.noirUniform=gl.getUniformLocation(this.program,"uNoir");this.cut=gl.getUniformLocation(this.program,'uCut');this.mvp=gl.getUniformLocation(this.program,'uMVP');this.ghostUniform=gl.getUniformLocation(this.program,'uGhost');
   this.chunks=new Map();this.arenaLife={reservedBytes:0,retainedBytes:0,peakReservedBytes:0,peakRetainedBytes:0,retireBudgetBytes:RETIRE_BYTES,retireMs:RETIRE_MS};this.stats={staticUploadBytes:0,staticUploadCalls:0,staticPartialCalls:0,staticFullCalls:0,staticSkippedBuffers:0,arenaRepacks:0,arenaRetired:0,arenaReused:0,arenaReleased:0,arenaPacketsWritten:0,arenaPacketsRemoved:0,arenaAllocatedBytes:0,ghostUploadBytes:0,ghostUploadCalls:0,ghostReservedBytes:ghostVertexBytes+ghostIndexBytes,roadTextureUploadBytes:0,roadCanvasResizes:0,yardPrefixCopies:0,framebufferResizes:0,frames:0,buildingUploadBytes:0,buildingUploadCalls:0,buildingEdits:0,treeEdits:0,treeEditBytes:0,lampUploadBytes:0,lampUploadCalls:0,lampEdits:0,lampCellsChecked:0,lampCellsSolved:0,lampRefreshMs:0,lampDeltaEdges:0,lampDeltaNodes:0};
   this.streetLights=null;this.showStreetLights=true;
-  this.ghost=this.allocate();gl.bindVertexArray(this.ghost.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.ghost.vbo);gl.bufferData(gl.ARRAY_BUFFER,ghostVertexBytes,gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,this.ghost.ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,ghostIndexBytes,gl.DYNAMIC_DRAW);gl.bindVertexArray(null);
+  this.ghost=this.allocate();this.ghost.vBytes=ghostVertexBytes;this.ghost.iBytes=ghostIndexBytes;gl.bindVertexArray(this.ghost.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.ghost.vbo);gl.bufferData(gl.ARRAY_BUFFER,ghostVertexBytes,gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,this.ghost.ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,ghostIndexBytes,gl.DYNAMIC_DRAW);gl.bindVertexArray(null);
   this.land=lots?atlas.land:null;
   if(buildingCount){check(gl.getContextAttributes()?.stencil&&gl.getContextAttributes()?.depth,'Depth buffer unavailable; reload to change building mode');this.buildings=new BuildingLab(gl,buildingCount,this.stats,atlas,lots)}else this.buildings=null;
   this.lost=false;this.onLost=e=>{e.preventDefault();this.lost=true};canvas.addEventListener('webglcontextlost',this.onLost);
@@ -174,7 +175,7 @@ export class RoadGpuRenderer{
   }
   if(graph&&this.streetLights)this.streetLights.refresh(dirty,graph);
  }
- setGhost(mesh){const gl=this.gl,m=this.ghost;if(!mesh){m.count=0;return}check(mesh.vertices.byteLength<=ghostVertexBytes&&mesh.indices.byteLength<=ghostIndexBytes,'Ghost capacity exceeded');gl.bindVertexArray(m.vao);gl.bindBuffer(gl.ARRAY_BUFFER,m.vbo);gl.bufferSubData(gl.ARRAY_BUFFER,0,mesh.vertices);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ibo);gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,0,mesh.indices);gl.bindVertexArray(null);m.count=mesh.indexCount;m.vertices=mesh.vertexCount;m.type=mesh.indices instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT;this.stats.ghostUploadCalls+=2;this.stats.ghostUploadBytes+=mesh.vertices.byteLength+mesh.indices.byteLength}
+ setGhost(mesh){const gl=this.gl,m=this.ghost;if(!mesh){m.count=0;return}check(mesh.vertices.byteLength<=8*1024*1024&&mesh.indices.byteLength<=8*1024*1024,'Ghost capacity exceeded');gl.bindVertexArray(m.vao);gl.bindBuffer(gl.ARRAY_BUFFER,m.vbo);if(mesh.vertices.byteLength>m.vBytes){m.vBytes=2**Math.ceil(Math.log2(mesh.vertices.byteLength));gl.bufferData(gl.ARRAY_BUFFER,m.vBytes,gl.DYNAMIC_DRAW)}gl.bufferSubData(gl.ARRAY_BUFFER,0,mesh.vertices);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ibo);if(mesh.indices.byteLength>m.iBytes){m.iBytes=2**Math.ceil(Math.log2(mesh.indices.byteLength));gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.iBytes,gl.DYNAMIC_DRAW)}gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,0,mesh.indices);this.stats.ghostReservedBytes=m.vBytes+m.iBytes;gl.bindVertexArray(null);m.count=mesh.indexCount;m.vertices=mesh.vertexCount;m.type=mesh.indices instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT;this.stats.ghostUploadCalls+=2;this.stats.ghostUploadBytes+=mesh.vertices.byteLength+mesh.indices.byteLength}
  setResolution(w,h){check(Number.isInteger(w)&&Number.isInteger(h)&&w>0&&h>0,'Invalid framebuffer');if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;this.stats.framebufferResizes++}this.gl.viewport(0,0,w,h)}
  resident(){
   const out={chunks:0,sharedChunks:0,uniqueReservedBytes:0,uniqueLiveBytes:0,retainedReservedBytes:0,peakReservedBytes:this.arenaLife.peakReservedBytes,peakRetainedBytes:this.arenaLife.peakRetainedBytes,retireBudgetBytes:RETIRE_BYTES,retireMs:RETIRE_MS,coarse:{vertices:0,indices:0,bytes:0,reservedBytes:0,submittedIndices:0,draws:0},fine:{vertices:0,indices:0,bytes:0,reservedBytes:0,submittedIndices:0,draws:0}};

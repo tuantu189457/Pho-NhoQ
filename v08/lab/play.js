@@ -164,6 +164,7 @@ function preview(){
  if(!s.mode&&t!=='ring')s.levels=levels;
  if(aimOn&&['line','arc','free','pad'].includes(t))aimHit=rayGrade(graph,s,sampleEdge);
  const r=s.geometry?.center,L=r?dist(r,s.from)*Math.abs(s.geometry.sweep):dist(s.from,s.to);
+ if(t==='line'||t==='arc')$('mode-name').textContent=r?'Đường cong':'Đường thẳng';
  $('info').textContent='L '+L.toFixed(2);
  $('curve-info').textContent=(r?'R='+dist(r,s.from).toFixed(2)+' ô · '+(Math.abs(s.geometry.sweep)*180/Math.PI).toFixed(1)+'°':'R=∞ · Thẳng')+' · L='+L.toFixed(2)+' ô';
  syncGradeUI();
@@ -586,7 +587,7 @@ function tick(now=performance.now()){
 }
 async function audit(){
  document.querySelector('main').inert=true;
- const result={version:'v0.8E',errors:[],images:[],cases:[]};
+ const result={version:'v0.8F',errors:[],images:[],cases:[]};
  const capture=(name,x,y,scale)=>{
   gpu.draw({x,y,scale});check(!gl.getError(),'WebGL '+name);
   const image=canvas.toDataURL('image/jpeg',.74);
