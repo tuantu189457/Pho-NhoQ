@@ -19,3 +19,6 @@ meshBuilder.js: line/arc/cubic sampled ribbons, one junction, asphalt/curb only.
 
 ## M2.2 — construction collision
 Replace the bounding-box veto with fine-LOD convex road strip overlap, sharing strip geometry with meshBuilder. Existing graph spatial index supplies candidates; positive surface overlap is rejected (including existing junction squares); edge-only contact is allowed. No crossings, lane merges, or curved dual D-Pad turns are introduced. Run `node src/v8-road/construction-tests.js` and `node src/v8-road/tests.js`. Mobile performance and browser input still require real-device verification.
+
+## M2.3 — mesh work reuse
+Generate ribbon polygons once per edge/LOD and junction polygons once per node per rebuild; skip clipping only for wholly inside/outside polygons. Retain chunk ownership, sample density, materials and topology. No persistent geometry cache. Auto test retains M2.2 phases and adds 12 build/undo cycles, frame gaps and optional Long Tasks telemetry. Dual D-Pad turns remain unsupported.

@@ -45,6 +45,10 @@ function planNode(graph,node,plans){
 }
 function clipPolygon(poly,box){
  if(!box)return poly;
+ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+ for(const p of poly){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1])}
+ if(x1<=box[0]||x0>=box[2]||y1<=box[1]||y0>=box[3])return [];
+ if(x0>=box[0]&&x1<=box[2]&&y0>=box[1]&&y1<=box[3])return poly;
  for(const [axis,value,sign] of [[0,box[0],1],[0,box[2],-1],[1,box[1],1],[1,box[3],-1]]){
   if(!poly.length)break;const next=[];let a=poly.at(-1),inside=(a[axis]-value)*sign>=0;
   for(const b of poly){const keep=(b[axis]-value)*sign>=0;if(inside!==keep){const t=(value-a[axis])/(b[axis]-a[axis]),q=[lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)];q[axis]=value;next.push(q)}if(keep)next.push(b);a=b;inside=keep}
@@ -113,48 +117,57 @@ export function findSurfaceConflict(graph,draftGraph,edge,allowed){
  }
  return null;
 }
-function ribbon(mesh,rows,width,ghost=false){
- const offsets=ghost?[-width,width]:bands.map(v=>v*width),mats=ghost?[3]:materials;
- for(let i=0;i+1<rows.length;i++)for(let j=0;j<mats.length;j++){
-  const a=rows[i],b=rows[i+1],lo=offsets[j],hi=offsets[j+1],p=stripQuad(a,b,lo,hi);
-  check(cross(p[0],p[1],p[2])>EPS&&cross(p[0],p[2],p[3])>EPS,'Folded ribbon; curvature too tight');
-  mesh.polygon(p,mats[j]);
+function ribbon(rows,width,ghost=false){
+ const offsets=ghost?[-width,width]:bands.map(v=>v*width),mats=ghost?[3]:materials,polys=[];
+ let a=offsets.map(w=>offset(rows[0],w));
+ for(let i=1;i<rows.length;i++){
+  const b=offsets.map(w=>offset(rows[i],w));
+  for(let j=0;j<mats.length;j++){
+   const p=[a[j],b[j],b[j+1],a[j+1]];
+   check(cross(p[0],p[1],p[2])>EPS&&cross(p[0],p[2],p[3])>EPS,'Folded ribbon; curvature too tight');
+   polys.push([p,mats[j]]);
+  }
+  a=b;
  }
+ return polys;
 }
 function trimRows(rows,start,end){
  if(!start&&!end)return rows;check(rows.length===2,'M1 trim only straight edges');
  const [a,b]=rows;check(Math.hypot(b.x-a.x,b.y-a.y)>start+end+EPS,'Edge too short for junction mouth');
  return [{...a,x:a.x+a.tx*start,y:a.y+a.ty*start},{...b,x:b.x-b.tx*end,y:b.y-b.ty*end}];
 }
-function junction(mesh,plan){
- if(!plan.patch)return;const {node,arms,trim:w}=plan,positions=bands.map(v=>v*w);
+function junction(plan){
+ if(!plan.patch)return [];const {node,arms,trim:w}=plan,positions=bands.map(v=>v*w),polys=[];
  // Disjoint rectangles, matching the strip boundaries at connected mouths.
  for(let iy=0;iy+1<positions.length;iy++)for(let ix=0;ix+1<positions.length;ix++){
   const x0=positions[ix],x1=positions[ix+1],y0=positions[iy],y1=positions[iy+1],x=(x0+x1)/2,y=(y0+y1)/2;
   const dist=Math.min(...arms.map(a=>x*a.x+y*a.y>=0?Math.abs(x*a.y-y*a.x):Math.hypot(x,y))),material=dist<=.65*w?3:dist<=.73*w?2:dist<=.85*w?1:0;
-  mesh.polygon([[node.x+x0,node.y+y0,0],[node.x+x1,node.y+y0,0],[node.x+x1,node.y+y1,0],[node.x+x0,node.y+y1,0]],material);
+  polys.push([[[node.x+x0,node.y+y0,0],[node.x+x1,node.y+y0,0],[node.x+x1,node.y+y1,0],[node.x+x0,node.y+y1,0]],material]);
  }
+ return polys;
 }
 export function chunkBounds(key,size){const [x,y]=key.split(':').map(Number);return [x*size,y*size,(x+1)*size,(y+1)*size]}
 export function allRoadChunks(graph){const keys=new Set();for(const e of graph.snapshot().edges)for(const key of chunkKeys(e.bounds,graph.chunkSize))keys.add(key);return [...keys].sort()}
 export function buildChunks(graph,keys){
- const plans=new Map(),samples=new Map(),out=new Map();
+ const plans=new Map(),strips=new Map(),junctions=new Map(),out=new Map();
  for(const key of new Set(keys)){
   const box=chunkBounds(key,graph.chunkSize),edges=graph.getEdgesInBounds(box),nodes=new Set(),levels={};
   for(const lod of LODS){
    const mesh=new Mesh(box);
    for(const edge of edges){
     const a=graph.getNode(edge.from),b=graph.getNode(edge.to),pa=planNode(graph,a,plans),pb=planNode(graph,b,plans);nodes.add(a.id);nodes.add(b.id);
-    const cacheKey=edge.id+'|'+lod;if(!samples.has(cacheKey))samples.set(cacheKey,trimRows(sampleEdge(graph,edge,lod),pa.trim,pb.trim));
-    ribbon(mesh,samples.get(cacheKey),edge.profile.halfWidth);
+    const cacheKey=edge.id+'|'+lod;
+    if(!strips.has(cacheKey))strips.set(cacheKey,ribbon(trimRows(sampleEdge(graph,edge,lod),pa.trim,pb.trim),edge.profile.halfWidth));
+    for(const [poly,mat] of strips.get(cacheKey))mesh.polygon(poly,mat);
    }
-   for(const id of nodes)junction(mesh,plans.get(id));levels[lod]=mesh.finish();
+   for(const id of nodes){if(!junctions.has(id))junctions.set(id,junction(plans.get(id)));for(const [poly,mat] of junctions.get(id))mesh.polygon(poly,mat)}
+   levels[lod]=mesh.finish();
   }
   out.set(key,levels);
  }
  return out;
 }
-export function buildGhost(graph,edge){const mesh=new Mesh();ribbon(mesh,sampleEdge(graph,edge,'fine'),edge.profile.halfWidth,true);return mesh.finish()}
+export function buildGhost(graph,edge){const mesh=new Mesh();for(const [poly,mat] of ribbon(sampleEdge(graph,edge,'fine'),edge.profile.halfWidth,true))mesh.polygon(poly,mat);return mesh.finish()}
 export function meshTotals(chunks){
  const total={chunks:chunks.size,coarse:{vertices:0,indices:0,bytes:0,draws:0},fine:{vertices:0,indices:0,bytes:0,draws:0}};
  for(const levels of chunks.values())for(const lod of LODS){const m=levels[lod],t=total[lod];t.vertices+=m.vertexCount;t.indices+=m.indexCount;t.bytes+=m.vertices.byteLength+m.indices.byteLength;t.draws+=Number(m.indexCount>0)}return total;
