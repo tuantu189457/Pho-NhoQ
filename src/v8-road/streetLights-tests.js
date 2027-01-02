@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {chooseLamp,cellsForChunks} from './streetLights.js';
+import {chooseLamp,cellsForChunks,lampInputs,sameInputs} from './streetLights.js';
 const e={id:'a',profile:{halfWidth:.4}},rows=[{x:0,y:1,z:0},{x:8,y:1,z:0}];
 const graph={getEdgesInBounds:()=>[e],getNodesInBounds:()=>[]};
 const result=chooseLamp(graph,0,0,()=>rows,null);
@@ -12,4 +12,8 @@ assert.equal(chooseLamp({...graph,getEdgesInBounds:()=>[{...e,profile:{...e.prof
 assert.equal(chooseLamp(graph,0,0,()=>rows.map(r=>({...r,z:2})),null)[2],2);
 const split=rows[0],middle={x:2,y:1,z:0},end=rows[1],a={...e,id:'a'},b={...e,id:'b'};
 assert.deepEqual(chooseLamp({...graph,getEdgesInBounds:()=>[a,b]},0,0,q=>q.id==='a'?[split,middle]:[middle,end],null),result);
-console.log('M3.2a street-light placement checks passed');
+const inputs=lampInputs(graph,0,0);
+assert.ok(sameInputs(inputs,lampInputs(graph,0,0)));
+assert.ok(!sameInputs(inputs,lampInputs({...graph,getEdgesInBounds:()=>[{...e}]},0,0)));
+assert.ok(!sameInputs(inputs,lampInputs({...graph,getNodesInBounds:()=>[{id:'j',x:2,y:1,z:0,edgeIds:[1,2,3]}]},0,0)));
+console.log('M3.2b street-light placement and invalidation checks passed');
