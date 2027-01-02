@@ -1,17 +1,17 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Phố Nhỏ V8 M2.7</title><style>
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Phố Nhỏ V8 M2.8</title><style>
 *{box-sizing:border-box}body{margin:0;background:#192923;color:#e8f1e9;font:14px system-ui,sans-serif}header,section{padding:8px 12px}h1{font-size:18px;margin:0}small{color:#bacbbe}.stage{position:relative;overflow:hidden}canvas{width:100%;height:auto;display:block;touch-action:none}.marker{position:absolute;pointer-events:none;border-radius:50%;width:20px;height:20px;transform:translate(-50%,-50%);background:#f5da85;color:#192923;text-align:center;font-weight:bold;line-height:20px;box-shadow:0 0 0 2px #263a31}#markers{position:absolute;inset:0;pointer-events:none}.buttons{display:flex;gap:6px;flex-wrap:wrap;align-items:center}button,select{background:#31493d;color:#fff;border:1px solid #6c8477;border-radius:7px;padding:8px;font:inherit}button:disabled{opacity:.45}#commit,#auto{background:#467950}#status,#log{white-space:pre-wrap;overflow-wrap:anywhere}#log{max-height:200px;overflow:auto;font-size:12px}
-</style></head><body><header><h1>Phố Nhỏ · V8 M2.7</h1><small>3 điểm / D-Pad bo góc đường đôi · 2 làn, 2+2, 4+4 · chưa nhập/tách làn</small></header>
+</style></head><body><header><h1>Phố Nhỏ · V8 M2.8</h1><small>3 điểm / D-Pad bo góc đường đôi · 2 làn, 2+2, 4+4 · chưa nhập/tách làn</small></header>
 <div class="stage"><canvas id="world" width="1435" height="466"></canvas><div id="markers"></div></div>
 <section class="buttons"><select id="screen"><option value="1435,466">765G · 1435×466</option><option value="1443,603">888 · 1443×603</option></select><select id="load"><option value="872">872 cạnh</option><option value="2000">2.000 cạnh</option><option value="5000">5.000 cạnh</option><option value="10000">10.000 cạnh</option></select><select id="layout"><option value="parallel">Đường song song</option><option value="grid">Lưới nút giao + vòng cong</option></select><select id="mode"><option value="three">3 điểm</option><option value="pad">D-Pad</option><option value="pan">Camera</option></select><select id="preset"><option>2</option><option>2+2</option><option>4+4</option></select><button id="plot">Khu thử</button><button id="wide">Toàn map</button><button id="plus">Zoom +</button><button id="minus">Zoom −</button></section>
 <section class="buttons"><label>L <input id="length" type="range" min="1.5" max="6" step=".5" value="3"><output id="len">3</output></label><button data-step="-1,0">↖</button><button data-step="0,-1">↗</button><button data-step="0,1">↙</button><button data-step="1,0">↘</button><button id="commit">Xây</button><button id="cancel">Hủy / chuỗi mới</button><button id="undo">Lùi 1 đoạn</button><button id="auto">Auto test</button><button id="profile">Profile mesh</button><button id="reset">Reset</button><button id="json">JSON</button></section><section id="status"></section><section id="log"></section>
 <script type="module">
 import {RoadLab} from './adapters.js';
 import {Construction,solveThree,line} from './construction.js';
-import {packetCacheStats} from './meshBuilder.js';
+import {packetCacheStats,allRoadChunks,buildChunks} from './meshBuilder.js';
 import {RoadGpuRenderer,worldAt} from './gpuRenderer.js';
 const $=id=>document.getElementById(id),canvas=$('world'),log=$('log'),status=$('status');
 let lab,core,gpu,camera,points=[],draft=null,anchor=null,pointer=null,pending=null,suite=null,report,last=0,intervals=[],lastHUD=0,markerKey='';
-let longTasks=[];
+let longTasks=[],loading=null;
 if(typeof PerformanceObserver!=='undefined'&&PerformanceObserver.supportedEntryTypes?.includes('longtask'))new PerformanceObserver(list=>{for(const e of list.getEntries())longTasks.push({start:e.startTime,ms:e.duration});if(longTasks.length>256)longTasks.splice(0,longTasks.length-256)}).observe({type:'longtask'});
 const say=s=>log.textContent=s+'\n'+log.textContent;
 const copy=o=>JSON.parse(JSON.stringify(o)),delta=(a,b)=>Object.fromEntries(Object.keys(b).map(k=>[k,b[k]-(a[k]||0)]));
@@ -25,11 +25,11 @@ function redrawDraft(){
 }
 function safePreview(){try{redrawDraft()}catch(e){say(e.message)}}
 function clearDraft(end=true){points=[];anchor=null;draft=null;gpu.setGhost(null);if(end)core.endChain()}
-function reset(){
+function reset(auto=false){
  const resetStart=performance.now();
  if(gpu)gpu.dispose();lab=new RoadLab(+$('load').value,$('layout').value);core=new Construction(lab.graph);gpu=new RoadGpuRenderer(canvas,lab.graph.chunkSize);
- gpu.setResolution(...$('screen').value.split(',').map(Number));gpu.apply(lab.buildAll());plot();clearDraft();pointer=null;pending=null;last=0;intervals=[];lastHUD=0;
- longTasks=[];report={version:'V8-M2.7',startedAt:resetStart,resetMs:performance.now()-resetStart,longTaskSupported:typeof PerformanceObserver!=='undefined'&&!!PerformanceObserver.supportedEntryTypes?.includes('longtask'),stress:[],dualTurns:[],framebuffer:[canvas.width,canvas.height],userAgent:navigator.userAgent,fixture:{roadTiles:lab.roadTiles,edges:lab.graph.edgeCount,layout:$('layout').value},operations:[],phases:[],previewMs:[],errors:[],initial:gpu.resident()};say('Sẵn sàng: chọn 3 điểm ở đất trống hoặc chọn D-Pad')
+ gpu.setResolution(...$('screen').value.split(',').map(Number));plot();clearDraft();pointer=null;pending=null;last=0;intervals=[];lastHUD=0;
+ longTasks=[];report={version:'V8-M2.8',startedAt:resetStart,resetMs:performance.now()-resetStart,longTaskSupported:typeof PerformanceObserver!=='undefined'&&!!PerformanceObserver.supportedEntryTypes?.includes('longtask'),stress:[],dualTurns:[],framebuffer:[canvas.width,canvas.height],userAgent:navigator.userAgent,fixture:{roadTiles:lab.roadTiles,edges:lab.graph.edgeCount,layout:$('layout').value},operations:[],phases:[],previewMs:[],errors:[],initial:null};loading={keys:allRoadChunks(lab.graph),i:0,start:resetStart,auto: auto===true,slices:0,maxSliceMs:0};busy(true);say('Đang dựng map theo từng lát')
 }
 function commit(d=draft){
  if(!d)return say('Chưa có preview hợp lệ');const t=performance.now(),before=copy(gpu.stats),r=core.commit(d),u=performance.now();gpu.apply(r.chunks);
@@ -50,7 +50,7 @@ function markers(){
  if(key===markerKey)return;markerKey=key;$('markers').replaceChildren(...coords.map(([x,y],i)=>{const d=document.createElement('span');d.className='marker';d.style.left=x+'%';d.style.top=y+'%';d.textContent=i+1;return d}))
 }
 canvas.addEventListener('pointerdown',e=>{
- if(suite||pointer)return;canvas.setPointerCapture(e.pointerId);const p=pos(e);let handle=-1;
+ if(loading||suite||pointer)return;canvas.setPointerCapture(e.pointerId);const p=pos(e);let handle=-1;
  if($('mode').value==='three'&&points.length===3){let best=24*canvas.width/canvas.getBoundingClientRect().width;points.forEach((q,i)=>{const [x,y]=screen(q),d=Math.hypot(x*canvas.width/100-p.x,y*canvas.height/100-p.y);if(d<best){handle=i;best=d}})}
  pointer={id:e.pointerId,p,cam:{...camera},handle,moved:false}
 });
@@ -115,14 +115,19 @@ function after(ts,draw){
  if(suite.last!==null){const dt=ts-suite.last;suite.dt.push(dt);if(dt>33.4)suite.gaps.push({frame:suite.n,ms:dt,at:ts})}suite.last=ts;suite.submit.push(draw.cpuSubmitMs);
  if(++suite.n===(suite.phase==='stress'?144:90)){finish();if(suite.phase==='pan')begin('pan-repeat');else if(suite.phase==='pan-repeat')begin('zoom');else if(suite.phase==='zoom')begin('preview');else if(suite.phase==='preview'){gpu.setGhost(null);suite.phase='build';suite.n=0;suite.i=0}else{if(lab.graph.edgeCount!==suite.stressBase)throw Error('Stress edge count mismatch');report.stressRestored=true;suite.phase='dual';suite.n=0;suite.i=0}}
 }
+function loadSlice(){
+ const l=loading,t=performance.now();do{gpu.apply(buildChunks(lab.graph,[l.keys[l.i++]]))}while(l.i<l.keys.length&&performance.now()-t<5);
+ l.slices++;l.maxSliceMs=Math.max(l.maxSliceMs,performance.now()-t);
+ if(l.i>=l.keys.length){report.resetMs=performance.now()-l.start;report.initial=gpu.resident();report.loadSlices=l.slices;report.maxLoadSliceMs=l.maxSliceMs;loading=null;last=0;intervals=[];if(l.auto){suite={};begin('warmup')}else busy(false);say('Sẵn sàng')}
+}
 function loop(ts){
  try{
   if(gpu.lost)throw Error('WebGL context lost');
   if(document.hidden&&suite){suite=null;report.interrupted=true;busy(false);gpu.setGhost(null)}
   if(pending){points[pending.i]=pending.w;pending=null;safePreview()}
-  prepare();const draw=gpu.draw(camera);markers();if(last){intervals.push(ts-last);if(intervals.length>90)intervals.shift()}last=ts;after(ts,draw);
+  if(loading)loadSlice();prepare();const draw=gpu.draw(camera);markers();if(last){intervals.push(ts-last);if(intervals.length>90)intervals.shift()}last=ts;after(ts,draw);
   if(ts-lastHUD>350){lastHUD=ts;const fps=intervals.length?1000*intervals.length/intervals.reduce((s,v)=>s+v,0):0;status.textContent=(suite?suite.phase+' · ':'')+fps.toFixed(1)+' FPS | '+draw.draws+' draw | '+draw.vertices+' đỉnh | '+draw.cpuSubmitMs.toFixed(2)+' ms submit\n'+lab.graph.edgeCount+' cạnh · '+(gpu.stats.staticUploadBytes/1048576).toFixed(3)+' MiB static upload tích lũy · '+gpu.stats.ghostUploadBytes+' B ghost\n'+(draft?'Preview sẵn sàng. Bấm Xây.':$('mode').value==='three'?'Chạm 3 điểm, kéo các chấm để nắn.':$('mode').value==='pad'?'Chạm đầu đường, chọn mũi tên rồi Xây.':'Kéo để di chuyển camera.')}
- }catch(e){report.errors.push(String(e));say(e.message);suite=null;busy(false);gpu.setGhost(null);if(gpu.lost)return}
+ }catch(e){report.errors.push(String(e));say(e.message);suite=null;loading=null;busy(false);gpu.setGhost(null);if(gpu.lost)return}
  requestAnimationFrame(loop)
 }
 function action(fn){return()=>{try{fn()}catch(e){say(e.message)}}}
@@ -130,7 +135,7 @@ const query=new URLSearchParams(location.search);if(query.get('screen')==='888')
 reset();$('screen').onchange=action(reset);$('load').onchange=action(reset);$('layout').onchange=action(reset);$('mode').onchange=action(()=>clearDraft());$('preset').onchange=action(()=>clearDraft());$('plot').onclick=plot;$('wide').onclick=wide;$('plus').onclick=()=>camera.scale=Math.min(48,camera.scale*1.25);$('minus').onclick=()=>camera.scale=Math.max(2,camera.scale/1.25);
 $('length').oninput=()=>$('len').value=$('length').value;for(const b of document.querySelectorAll('[data-step]'))b.onclick=action(()=>step(...b.dataset.step.split(',').map(Number)));
 $('commit').onclick=action(()=>commit());$('cancel').onclick=action(()=>clearDraft());$('undo').onclick=action(()=>{const t=performance.now(),r=core.undo();gpu.apply(r.chunks);clearDraft(false);anchor=core.tail?.point||null;report.operations.push({kind:'undo',chunks:r.dirty.roadChunks.length,totalCpuMs:performance.now()-t});say('Đã lùi 1 đoạn')});
-$('reset').onclick=action(reset);$('auto').onclick=action(()=>{reset();suite={};busy(true);begin('warmup')});
+$('reset').onclick=action(reset);$('auto').onclick=action(()=>reset(true));
 $('profile').onclick=action(()=>{
  const probe=new RoadLab(+$('load').value,$('layout').value);probe.buildAll();const builder=new Construction(probe.graph),results=[];
  for(const p of ['2','2+2','4+4']){
@@ -139,6 +144,6 @@ $('profile').onclick=action(()=>{
  }
  report.meshProfile={instrumented:true,results};say('Profile mesh hoàn tất (đo riêng, có overhead). Bấm JSON.')
 });
-$('json').onclick=()=>{const data={...report,packetCache:packetCacheStats(lab.graph),memory:performance.memory?{usedJSHeapSize:performance.memory.usedJSHeapSize,totalJSHeapSize:performance.memory.totalJSHeapSize,jsHeapSizeLimit:performance.memory.jsHeapSizeLimit}:null,longTasks:longTasks.filter(e=>e.start>=report.startedAt),renderer:copy(gpu.stats),resident:gpu.resident()},url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Pho-Nho-V8-M2.7-'+report.fixture.edges+'edges-'+report.fixture.layout+'-'+canvas.width+'x'+canvas.height+'-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$('json').onclick=()=>{const data={...report,packetCache:packetCacheStats(lab.graph),memory:performance.memory?{usedJSHeapSize:performance.memory.usedJSHeapSize,totalJSHeapSize:performance.memory.totalJSHeapSize,jsHeapSizeLimit:performance.memory.jsHeapSizeLimit}:null,longTasks:longTasks.filter(e=>e.start>=report.startedAt),renderer:copy(gpu.stats),resident:gpu.resident()},url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Pho-Nho-V8-M2.8-'+report.fixture.edges+'edges-'+report.fixture.layout+'-'+canvas.width+'x'+canvas.height+'-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 requestAnimationFrame(loop);
 </script></body></html>

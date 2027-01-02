@@ -182,13 +182,23 @@ function trimRows(rows,start,end){
  const [a,b]=rows;check(Math.hypot(b.x-a.x,b.y-a.y)>start+end+EPS,'Edge too short for junction mouth');
  return [{...a,x:a.x+a.tx*start,y:a.y+a.ty*start},{...b,x:b.x-b.tx*end,y:b.y-b.ty*end}];
 }
+// Classify the original 7x7 material cells, then cover with disjoint maximal
+// equal-material rectangles. Same surface coverage, no internal redundant triangles.
 function junction(plan){
- if(!plan.patch)return [];const {node,arms,trim:w}=plan,positions=bands.map(v=>v*w),polys=[];
- // Disjoint rectangles, matching the strip boundaries at connected mouths.
- for(let iy=0;iy+1<positions.length;iy++)for(let ix=0;ix+1<positions.length;ix++){
-  const x0=positions[ix],x1=positions[ix+1],y0=positions[iy],y1=positions[iy+1],x=(x0+x1)/2,y=(y0+y1)/2;
-  const dist=Math.min(...arms.map(a=>x*a.x+y*a.y>=0?Math.abs(x*a.y-y*a.x):Math.hypot(x,y))),material=dist<=.65*w?3:dist<=.73*w?2:dist<=.85*w?1:0;
-  polys.push([[[node.x+x0,node.y+y0,0],[node.x+x1,node.y+y0,0],[node.x+x1,node.y+y1,0],[node.x+x0,node.y+y1,0]],material]);
+ if(!plan.patch)return [];const {node,arms,trim:w}=plan,positions=bands.map(v=>v*w),polys=[],cells=new Int8Array(49);
+ for(let iy=0;iy<7;iy++)for(let ix=0;ix<7;ix++){
+  const x=(positions[ix]+positions[ix+1])/2,y=(positions[iy]+positions[iy+1])/2;
+  let dist=Infinity;for(const a of arms)dist=Math.min(dist,x*a.x+y*a.y>=0?Math.abs(x*a.y-y*a.x):Math.hypot(x,y));
+  cells[iy*7+ix]=dist<=.65*w?3:dist<=.73*w?2:dist<=.85*w?1:0;
+ }
+ for(let y=0;y<7;y++)for(let x=0;x<7;x++){
+  const mat=cells[y*7+x];if(mat<0)continue;
+  let right=x+1,bottom=y+1;
+  while(right<7&&cells[y*7+right]===mat)right++;
+  outer:while(bottom<7){for(let k=x;k<right;k++)if(cells[bottom*7+k]!==mat)break outer;bottom++}
+  for(let r=y;r<bottom;r++)for(let k=x;k<right;k++)cells[r*7+k]=-1;
+  const x0=node.x+positions[x],x1=node.x+positions[right],y0=node.y+positions[y],y1=node.y+positions[bottom];
+  polys.push([[[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0]],mat]);
  }
  return polys;
 }
