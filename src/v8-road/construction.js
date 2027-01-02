@@ -107,16 +107,16 @@ export class Construction{
   try{
    for(const n of d.nodes){this.graph.addNode(n);nodes.push(n.id)}
    for(const e of d.edges){this.graph.addEdge(e);edges.push(e.id)}
-   const dirty=collectDirty(this.graph,{edgeIds:edges}),dirtyMs=performance.now()-start,t=performance.now(),chunks=buildChunks(this.graph,dirty.roadChunks,profile),meshMs=performance.now()-t;
+   const dirty=collectDirty(this.graph,{edgeIds:edges}),dirtyMs=performance.now()-start,t=performance.now(),meshStats={},chunks=buildChunks(this.graph,dirty.roadChunks,profile,meshStats),meshMs=performance.now()-t;
    this.history.push({nodes,edges,previousTail:d.previousTail});
    this.tail=d.chain?{point:d.shape.to,direction:endDirection(d.shape),ends:d.ends,edges,preset:d.preset,runId:d.edges[0].profile.runId}:null;this.serial++;
-   return {dirty,chunks,dirtyMs,meshMs,validationMs,addedEdges:edges.length}
+   return {dirty,chunks,dirtyMs,meshMs,meshStats,validationMs,addedEdges:edges.length}
   }catch(e){for(const id of edges)this.graph.removeEdge(id);for(const id of nodes)this.graph.removeNode(id);throw e}
  }
  undo(){
   const item=this.history.at(-1);check(item,'Chưa có đường để lùi');const start=performance.now(),dirty=collectDirty(this.graph,{edgeIds:item.edges}),dirtyMs=performance.now()-start;
   for(const id of item.edges)this.graph.removeEdge(id);for(const id of item.nodes)this.graph.removeNode(id);
-  const t=performance.now(),chunks=buildChunks(this.graph,dirty.roadChunks);this.history.pop();this.tail=item.previousTail;this.serial++;
-  return {dirty,chunks,dirtyMs,meshMs:performance.now()-t,removedEdges:item.edges.length}
+  const t=performance.now(),meshStats={},chunks=buildChunks(this.graph,dirty.roadChunks,null,meshStats);this.history.pop();this.tail=item.previousTail;this.serial++;
+  return {dirty,chunks,dirtyMs,meshStats,meshMs:performance.now()-t,removedEdges:item.edges.length}
  }
 }

@@ -21,15 +21,27 @@ export class RoadGpuRenderer{
  constructor(canvas,chunkSize=8){
   this.canvas=canvas;this.chunkSize=chunkSize;this.gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:false});check(this.gl,'WebGL2 unavailable');
   const gl=this.gl;this.program=program(gl);this.mvp=gl.getUniformLocation(this.program,'uMVP');this.ghostUniform=gl.getUniformLocation(this.program,'uGhost');
-  this.chunks=new Map();this.stats={staticUploadBytes:0,staticUploadCalls:0,ghostUploadBytes:0,ghostUploadCalls:0,ghostReservedBytes:ghostVertexBytes+ghostIndexBytes,roadTextureUploadBytes:0,roadCanvasResizes:0,yardPrefixCopies:0,framebufferResizes:0,frames:0};
+  this.chunks=new Map();this.stats={staticUploadBytes:0,staticUploadCalls:0,staticPartialCalls:0,staticFullCalls:0,staticSkippedBuffers:0,ghostUploadBytes:0,ghostUploadCalls:0,ghostReservedBytes:ghostVertexBytes+ghostIndexBytes,roadTextureUploadBytes:0,roadCanvasResizes:0,yardPrefixCopies:0,framebufferResizes:0,frames:0};
   this.ghost=this.allocate();gl.bindVertexArray(this.ghost.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.ghost.vbo);gl.bufferData(gl.ARRAY_BUFFER,ghostVertexBytes,gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,this.ghost.ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,ghostIndexBytes,gl.DYNAMIC_DRAW);gl.bindVertexArray(null);
   this.lost=false;this.onLost=e=>{e.preventDefault();this.lost=true};canvas.addEventListener('webglcontextlost',this.onLost);
  }
  allocate(){const gl=this.gl,vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();check(vao&&vbo&&ibo,'Allocation failed');gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,STRIDE*4,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);return {vao,vbo,ibo,count:0,vertices:0,bytes:0}}
  destroy(m){if(!m)return;const gl=this.gl;gl.deleteVertexArray(m.vao);gl.deleteBuffer(m.vbo);gl.deleteBuffer(m.ibo)}
+ writeBuffer(target,buffer,data,previous){
+  const gl=this.gl,s=this.stats;gl.bindBuffer(target,buffer);
+  if(previous&&previous.constructor===data.constructor&&previous.length===data.length){
+   let first=0,last=data.length-1;while(first<data.length&&data[first]===previous[first])first++;
+   if(first===data.length){s.staticSkippedBuffers++;return}
+   while(last>first&&data[last]===previous[last])last--;
+   const sub=data.subarray(first,last+1);gl.bufferSubData(target,first*data.BYTES_PER_ELEMENT,sub);s.staticPartialCalls++;s.staticUploadCalls++;s.staticUploadBytes+=sub.byteLength;return;
+  }
+  gl.bufferData(target,data,gl.STATIC_DRAW);s.staticFullCalls++;s.staticUploadCalls++;s.staticUploadBytes+=data.byteLength;
+ }
  upload(mesh,prior){
-  const gl=this.gl;if(!mesh.indexCount){this.destroy(prior);return null}const m=prior||this.allocate();gl.bindVertexArray(m.vao);gl.bindBuffer(gl.ARRAY_BUFFER,m.vbo);gl.bufferData(gl.ARRAY_BUFFER,mesh.vertices,gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW);
-  m.count=mesh.indexCount;m.vertices=mesh.vertexCount;m.bytes=mesh.vertices.byteLength+mesh.indices.byteLength;m.type=mesh.indices instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT;this.stats.staticUploadCalls+=2;this.stats.staticUploadBytes+=m.bytes;gl.bindVertexArray(null);return m;
+  const gl=this.gl;if(!mesh.indexCount){this.destroy(prior);return null}const m=prior||this.allocate();gl.bindVertexArray(m.vao);
+  this.writeBuffer(gl.ARRAY_BUFFER,m.vbo,mesh.vertices,m.vertexData);this.writeBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ibo,mesh.indices,m.indexData);
+  m.vertexData=mesh.vertices;m.indexData=mesh.indices;
+  m.count=mesh.indexCount;m.vertices=mesh.vertexCount;m.bytes=mesh.vertices.byteLength+mesh.indices.byteLength;m.type=mesh.indices instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT;gl.bindVertexArray(null);return m;
  }
  apply(chunks){check(!this.lost,'Context lost');for(const [key,levels] of chunks){const old=this.chunks.get(key)||{},next={};for(const lod of LODS)next[lod]=this.upload(levels[lod],old[lod]);if(next.coarse||next.fine)this.chunks.set(key,next);else this.chunks.delete(key)}}
  setGhost(mesh){const gl=this.gl,m=this.ghost;if(!mesh){m.count=0;return}check(mesh.vertices.byteLength<=ghostVertexBytes&&mesh.indices.byteLength<=ghostIndexBytes,'Ghost capacity exceeded');gl.bindVertexArray(m.vao);gl.bindBuffer(gl.ARRAY_BUFFER,m.vbo);gl.bufferSubData(gl.ARRAY_BUFFER,0,mesh.vertices);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ibo);gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,0,mesh.indices);gl.bindVertexArray(null);m.count=mesh.indexCount;m.vertices=mesh.vertexCount;m.type=mesh.indices instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT;this.stats.ghostUploadCalls+=2;this.stats.ghostUploadBytes+=mesh.vertices.byteLength+mesh.indices.byteLength}

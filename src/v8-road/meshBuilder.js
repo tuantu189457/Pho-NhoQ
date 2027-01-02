@@ -190,20 +190,56 @@ function junction(plan){
 }
 export function chunkBounds(key,size){const [x,y]=key.split(':').map(Number);return [x*size,y*size,(x+1)*size,(y+1)*size]}
 export function allRoadChunks(graph){const keys=new Set();for(const e of graph.snapshot().edges)for(const key of chunkKeys(e.bounds,graph.chunkSize))keys.add(key);return [...keys].sort()}
-export function buildChunks(graph,keys,profile=null){
+// Immutable edge identity + endpoint trims determine ribbon geometry.
+// Cache typed clipped fragments; raw polygon work is scoped to one rebuild.
+const edgePackets=new WeakMap(),junctionPackets=new WeakMap();
+function getPacket(group,key,box,profile,stats,work,make){
+ let p=group.get(key);
+ if(p){stats.packetHits++;return p}
+ if(!work.has(group))work.set(group,make());
+ const mesh=new Mesh(box,profile);for(const [poly,mat] of work.get(group))mesh.polygon(poly,mat);
+ p=mesh.finish();group.set(key,p);stats.packetMisses++;stats.packetBytesBuilt+=p.vertices.byteLength+p.indices.byteLength;return p;
+}
+function edgePacket(graph,edge,pa,pb,lod,key,box,profile,stats,work){
+ let entry=edgePackets.get(edge);
+ if(!entry||entry.start!==pa.trim||entry.end!==pb.trim){
+  entry={start:pa.trim,end:pb.trim,levels:new Map()};edgePackets.set(edge,entry);
+ }
+ const level=edge.kind==='line'?'line':lod;let group=entry.levels.get(level);
+ if(!group){group=new Map();entry.levels.set(level,group)}
+ return getPacket(group,key,box,profile,stats,work,()=>ribbon(trimRows(sampleEdge(graph,edge,lod),pa.trim,pb.trim),edge.profile.halfWidth));
+}
+function junctionPacket(plan,key,box,profile,stats,work){
+ if(!plan.patch)return null;
+ const refs=plan.arms.map(a=>a.edge),owner=refs[0];
+ let nodes=junctionPackets.get(owner);if(!nodes){nodes=new Map();junctionPackets.set(owner,nodes)}
+ let entry=nodes.get(plan.node.id);
+ if(!entry||entry.refs.length!==refs.length||entry.refs.some((e,i)=>e!==refs[i])){
+  entry={refs,chunks:new Map()};nodes.set(plan.node.id,entry);
+ }
+ return getPacket(entry.chunks,key,box,profile,stats,work,()=>junction(plan));
+}
+function appendPacket(mesh,p,profile,stats){
+ if(!p||!p.vertexCount)return;
+ const t=profile?performance.now():0,v=p.vertices,map=new Uint32Array(p.vertexCount),point=[0,0,0];
+ for(let i=0,j=0;i<p.vertexCount;i++,j+=STRIDE){point[0]=v[j];point[1]=v[j+1];point[2]=v[j+2];map[i]=mesh.vertex(point,v[j+3])}
+ if(profile)profile.dedupMs+=performance.now()-t;
+ for(const i of p.indices)mesh.indices.push(map[i]);
+ stats.packetVerticesAssembled+=p.vertexCount;
+}
+export function buildChunks(graph,keys,profile=null,stats={}){
  if(profile)Object.assign(profile,{polygons:0,clipMs:0,triangleMs:0,dedupMs:0,packMs:0});
- const plans=new Map(),strips=new Map(),junctions=new Map(),out=new Map();
+ Object.assign(stats,{packetHits:0,packetMisses:0,packetBytesBuilt:0,packetVerticesAssembled:0});
+ const plans=new Map(),work=new Map(),out=new Map();
  for(const key of new Set(keys)){
   const box=chunkBounds(key,graph.chunkSize),edges=graph.getEdgesInBounds(box),nodes=new Set(),levels={};
   for(const lod of LODS){
    const mesh=new Mesh(box,profile);
    for(const edge of edges){
     const a=graph.getNode(edge.from),b=graph.getNode(edge.to),pa=planNode(graph,a,plans),pb=planNode(graph,b,plans);nodes.add(a.id);nodes.add(b.id);
-    const cacheKey=edge.id+'|'+lod;
-    if(!strips.has(cacheKey))strips.set(cacheKey,ribbon(trimRows(sampleEdge(graph,edge,lod),pa.trim,pb.trim),edge.profile.halfWidth));
-    for(const [poly,mat] of strips.get(cacheKey))mesh.polygon(poly,mat);
+    appendPacket(mesh,edgePacket(graph,edge,pa,pb,lod,key,box,profile,stats,work),profile,stats);
    }
-   for(const id of nodes){if(!junctions.has(id))junctions.set(id,junction(plans.get(id)));for(const [poly,mat] of junctions.get(id))mesh.polygon(poly,mat)}
+   for(const id of nodes)appendPacket(mesh,junctionPacket(plans.get(id),key,box,profile,stats,work),profile,stats);
    levels[lod]=mesh.finish();
   }
   out.set(key,levels);
