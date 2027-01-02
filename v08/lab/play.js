@@ -282,7 +282,7 @@ function renderRoadMenu(sub,grid){
   b.innerHTML=roadArt524(art)+'<span>'+label+'</span>';b.classList.toggle('active',id===roadFolder);b.setAttribute('aria-pressed',String(id===roadFolder));sub.append(b)
  }
  for(const [t,label,art,p,level] of roadCards[roadFolder]){
-  const b=makeButton('',()=>{selectTool(t);if(p)$('preset').value=p;if(level!==undefined){$('from').value=$('to').value=String(level);$('levels').hidden=false}drawerVisibility(false)},'drawer-card tool-card');
+  const b=makeButton('',()=>{selectTool(t);if(p)$('preset').value=p;$('from').value=$('to').value=String(level??0);$('levels').hidden=level===undefined;drawerVisibility(false)},'drawer-card tool-card');
   b.innerHTML=roadArt524(art)+'<span>'+label+'</span>';grid.append(b)
  }
 }
@@ -329,7 +329,7 @@ function bindDrawer(catalog){
 const uiPrefs={fps:false,cap:60,sfx:true,bgm:30};
 try{const p=JSON.parse(localStorage.getItem('pn08-ui')||'{}');uiPrefs.fps=p.fps===true;uiPrefs.cap=[30,45,60].includes(p.cap)?p.cap:60;uiPrefs.sfx=p.sfx!==false;uiPrefs.bgm=Number.isFinite(p.bgm)?Math.max(0,Math.min(100,p.bgm)):30}catch{}
 function persistPrefs(){try{localStorage.setItem('pn08-ui',JSON.stringify(uiPrefs))}catch{}}
-let music=null,audioContext=null,lastRender=-Infinity,measureStart=0,renderCount=0;
+let music=null,audioContext=null,nextRender=0,measureStart=0,renderCount=0;
 function syncMusic(){
  if(!music){music=new Audio();music.loop=true;music.preload='none'}
  const src=new URL(gpu?.noir?'../../concrete_blackout.mp3':'../../twilight_architecture.mp3',location.href).href;
@@ -367,7 +367,7 @@ function bindSettings(){
  $('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else{check(document.documentElement.requestFullscreen,'Trình duyệt không hỗ trợ');await document.documentElement.requestFullscreen()}}catch(e){say(e.message||'Không thể mở toàn màn hình')}};
  document.addEventListener('fullscreenchange',()=>$('fullscreen').textContent=document.fullscreenElement?'Thoát':'Mở');
  action('fps-toggle',()=>{uiPrefs.fps=!uiPrefs.fps;measureStart=performance.now();renderCount=0;updateSettings();persistPrefs()});
- action('fps-cap',()=>{uiPrefs.cap=({30:45,45:60,60:30})[uiPrefs.cap];updateSettings();persistPrefs()});
+ action('fps-cap',()=>{uiPrefs.cap=({30:45,45:60,60:30})[uiPrefs.cap];nextRender=performance.now();updateSettings();persistPrefs()});
  action('sfx',()=>{uiPrefs.sfx=!uiPrefs.sfx;updateSettings();persistPrefs();sound('place')});
  $('bgm').oninput=()=>{uiPrefs.bgm=+$('bgm').value;updateSettings();persistPrefs();syncMusic()};
  document.addEventListener('pointerdown',syncMusic,{once:true});
@@ -491,7 +491,7 @@ function draw(){
  }
 }
 function tick(now=performance.now()){
- if(dirty&&now-lastRender>=1000/uiPrefs.cap-1){dirty=false;lastRender=now;attempt(draw);renderCount++}
+ if(dirty&&now+.5>=nextRender){const step=1000/uiPrefs.cap;nextRender=now-nextRender>step?now+step:nextRender+step;dirty=false;attempt(()=>{draw();renderCount++})}
  if(uiPrefs.fps&&now-measureStart>=1000){$('fps-badge').textContent='Render FPS '+Math.round(renderCount*1000/(now-measureStart));measureStart=now;renderCount=0}
  requestAnimationFrame(tick)
 }
