@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Phố Nhỏ · v0.8H</title><link rel="stylesheet" href="play.css?v=08h"></head>
+<title>Phố Nhỏ · v0.8I</title><link rel="stylesheet" href="play.css?v=08i"></head>
 <body class="boot-loading"><div id="pho-splash" role="dialog" aria-modal="true" aria-label="Đang tải Phố Nhỏ">
     <div id="pho-splash-bg" aria-hidden="true"></div>
     <div class="pho-splash-center">
@@ -9,7 +9,7 @@
     </div>
     <div class="pho-splash-footer">
       <div class="pho-splash-meta">
-        <span class="pho-splash-ver">v0.8H</span>
+        <span class="pho-splash-ver">v0.8I</span>
         <span class="pho-splash-status" id="pho-splash-status" role="status" aria-live="polite">Đang tải mã game…</span>
       </div>
     </div>
@@ -23,7 +23,7 @@
           <path d="M11 6l3-3 6 6-3 3-2-2-1 1-3-3 1-1-1-1z" fill="#DCE6F0"/>
           <path d="M14 4l5 5" stroke="#FFFFFF" stroke-width="1.3"/>
         </svg></button>
-<div id="tl-city-pill" class="pill"><b>PHỐ NHỎ</b><small>v0.8H</small></div>
+<div id="tl-city-pill" class="pill"><b>PHỐ NHỎ</b><small>v0.8I</small></div>
 <button type="button" id="undo" title="Hoàn tác" aria-label="Hoàn tác" >↶</button><button type="button" id="grid" title="Lưới xây dựng" aria-label="Lưới xây dựng" >▦</button>
 </div><div id="left-strip">
 <button type="button" id="strip-erase" title="Phá dỡ" aria-label="Phá dỡ"><svg viewBox="0 0 24 24" fill="none" stroke="#101A26" stroke-width="1.5" stroke-linejoin="round">
@@ -62,7 +62,7 @@
         </svg></button><button type="button" id="night" title="Ngày / đêm" aria-label="Ngày / đêm" >☀</button></div>
 <aside id="camera"><button type="button" id="plus" title="Phóng to" aria-label="Phóng to" >＋</button><button type="button" id="minus" title="Thu nhỏ" aria-label="Thu nhỏ" >−</button><button type="button" id="home" title="Về khu xây dựng" aria-label="Về khu xây dựng" >◎</button><button type="button" id="district" title="Về khu phố" aria-label="Về khu phố" >⌂</button></aside>
 <section id="settings" class="panel" hidden aria-label="Cài đặt">
-<div class="panel-head"><strong>Cài đặt</strong><small>v0.8H</small><button type="button" id="settings-close" aria-label="Đóng">×</button></div>
+<div class="panel-head"><strong>Cài đặt</strong><small>v0.8I</small><button type="button" id="settings-close" aria-label="Đóng">×</button></div>
 <div class="menu-row"><div><b>Ngắm thành phố</b><small>Ẩn giao diện · chỉ giữ nút ×</small></div><div class="setting-control"><button type="button" id="city-view" >Mở</button></div></div>
 <div class="menu-row"><div><b>Hiển thị & bản đồ</b><small>Toàn màn hình · zoom · lưới</small></div><div class="setting-control"><button type="button" id="display-open" aria-expanded="false">Mở</button></div></div>
 <div id="display-settings" hidden>
@@ -78,6 +78,7 @@
 <div class="menu-row"><div><b>Nhạc nền / BGM</b><small>Nhạc nguyên bản của Phố Nhỏ</small></div><div class="setting-control"><input id="bgm" type="range" min="0" max="100" step="5" value="30" aria-label="Âm lượng nhạc"><output id="bgm-value">30%</output></div></div>
 <div class="menu-row"><div><b>Ngày / đêm</b><small>Chuyển ánh sáng bản đồ</small></div><div class="setting-control"><button type="button" id="settings-night" >Đổi</button></div></div>
 <div class="menu-row"><div><b>Lưu thành phố</b><small>Lưu trên trình duyệt · mở lại</small></div><div class="setting-control"><button type="button" id="save" >Lưu</button><button type="button" id="load" >Mở</button></div></div>
+<div class="menu-row"><div><b>Sếp Ckeem</b><small>Xem lại lời chào và hướng dẫn</small></div><div class="setting-control"><button type="button" id="ckeem-help">Gặp sếp</button></div></div>
 <div class="menu-row"><div><b>Dữ liệu thành phố</b><small>Sao lưu hoặc nhập JSON</small></div><div class="setting-control"><button type="button" id="export" >Xuất</button><button type="button" id="import" >Nhập</button></div></div>
 <div class="menu-row"><div><b>Tạo map mới</b><small>120×120 · giữ địa hình · lưu map hiện tại</small></div><div class="setting-control"><button type="button" id="new-map">Tạo mới</button><button type="button" id="previous-map">Map trước</button></div></div>
 <small id="count"></small></section>
@@ -99,11 +100,219 @@
 <div class="bar" id="confirm-row"><button id="lot-mode" type="button" hidden>Đơn ›</button><button id="lot-mix" type="button" hidden>Trộn</button><button type="button" id="shuffle-model" title="Đổi mẫu cùng loại" aria-label="Đổi mẫu cùng loại" hidden>🎲</button><button type="button" id="rotate-model" title="Xoay đúng mẫu nếu có sprite" aria-label="Xoay công trình" hidden>↻</button><button type="button" id="apply" title="Xác nhận xây" aria-label="Xác nhận xây" >✓</button><button type="button" id="cancel" title="Hủy" aria-label="Hủy" >×</button></div>
 <input type="file" accept=".json" id="file" hidden></section>
 <section id="inspector" class="panel" hidden><div class="panel-head"><strong id="insp-title">Công trình</strong><button type="button" id="insp-close" aria-label="Đóng">×</button></div><div id="insp-model"></div><div id="insp-detail"></div><div class="bar"><button type="button" id="insp-demolish" >Phá dỡ</button></div></section><div id="status" class="pill" role="status">Đang tải…</div>
-</main><script>
+</main>
+<section id="ckeem-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="ckeem-name">
+ <div class="ckeem-wrap">
+  <div class="ckeem-art" aria-hidden="true"><div id="ckeem-normal"><svg class="npc-portrait-svg" viewBox="0 0 164 148" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="ckeemSnoutGrad" x1="0" y1="0" x2="0.2" y2="1">
+              <stop offset="0%" stop-color="#D99B58"/>
+              <stop offset="52%" stop-color="#E5B372"/>
+              <stop offset="100%" stop-color="#F5E0BD"/>
+            </linearGradient>
+          </defs>
+
+          <!-- Soft ground shadow oval -->
+          <ellipse cx="78" cy="136" rx="48" ry="6.5" fill="rgba(28, 28, 26, 0.18)"/>
+
+          <!-- 1 straight vertical back leg under bottom-center-left of torso -->
+          <g stroke="#1C1C1A" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+            <rect x="65" y="109" width="12" height="10" fill="#B8844A"/>
+            <path d="M63.5 117.5h15l0.6 9.5c2.2 0.7 4.4 2.2 4.2 4.3-0.2 1.8-3.2 2.4-8.2 2.2-5.8-0.2-11.2-0.7-11.6-3.4l0-12.6Z" fill="#1E1E1C"/>
+          </g>
+
+          <!-- Smooth single bean-shaped hunched black/charcoal suit torso -->
+          <path d="M64 56C39 62 21 76 19 95c-1.8 17 12 25 35 24.5 9-0.2 11.5-2.5 11.5-9.5h12.5c0 6.5 3.5 9 11 9 13 0 21-1 27-4 6-3 6-14 4-28-2-13-6-23-14-29-12-8.5-27-6.5-42-2.5Z" fill="#2A2A28" stroke="#1C1C1A" stroke-width="2.6" stroke-linejoin="round"/>
+          <!-- Back trouser hem -->
+          <path d="M62 110h19" stroke="#1C1C1A" stroke-width="2.4" stroke-linecap="round"/>
+
+          <!-- 2 short stubby parallel front legs/arms angled slightly down-right -->
+          <g stroke="#1C1C1A" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">
+            <!-- Far (upper) stubby limb -->
+            <path d="M117 95l12 2.2-1.2 6.2-12-2.2Z" fill="#2A2A28"/>
+            <rect x="126.2" y="97.2" width="5.2" height="5.8" transform="rotate(10 128.8 100.1)" fill="#D9B483"/>
+            <path d="M130.5 98h11.5c2.8 0 4.5 1.4 4.2 3.3-0.3 1.8-2.4 2.6-5.8 2.6h-10.6l0.7-5.9Z" fill="#1E1E1C"/>
+
+            <!-- Near (lower) stubby limb -->
+            <path d="M107 104l13 8-4.2 6.2-13-8Z" fill="#2A2A28"/>
+            <rect x="116.5" y="109.5" width="5.8" height="6.2" transform="rotate(-34 119.4 112.6)" fill="#D9B483"/>
+            <path d="M120.2 113.5c3.5-2.6 6.8-3.4 9.5-1.6 2.1 1.4 4.6 2.4 7.0 3.6 2.6 1.3 2.9 3.9 1.4 5.4-1.8 1.8-5.8 2.0-10.6 0.4-4.5-1.5-8.4-3.2-9.2-4.7-0.6-1.1 0.5-1.9 1.9-3.1Z" fill="#1E1E1C"/>
+          </g>
+
+          <!-- Wider crisp white V-collar shirt -->
+          <path d="M71 67l19 30 16-30H71Z" fill="#FBF8F1" stroke="#1C1C1A" stroke-width="2.1" stroke-linejoin="round"/>
+          <!-- Suit lapels -->
+          <path d="M71 67l-7 9 14 10 12 11-19-30Z" fill="#333330" stroke="#1C1C1A" stroke-width="1.9" stroke-linejoin="round"/>
+          <path d="M106 67l5 8-12 11-9 11 16-30Z" fill="#333330" stroke="#1C1C1A" stroke-width="1.9" stroke-linejoin="round"/>
+
+          <!-- Wide, short diagonal-striped blue tie centered on chest -->
+          <g stroke="#1C1C1A" stroke-linejoin="round">
+            <path d="M83 70.5h11.5l1.2 6H81.8L83 70.5Z" fill="#4E68CF" stroke-width="1.8"/>
+            <path d="M81.5 76.5h14.5l2.8 15.5-10 9.5-10-9.5 2.7-15.5Z" fill="#5B76E0" stroke-width="2.0"/>
+            <line x1="80.2" y1="81.8" x2="96.8" y2="77.2" stroke="#7894F2" stroke-width="2.6" stroke-linecap="round"/>
+            <line x1="79.2" y1="87.6" x2="98.0" y2="82.4" stroke="#7894F2" stroke-width="2.6" stroke-linecap="round"/>
+            <line x1="80.4" y1="93.2" x2="97.8" y2="88.2" stroke="#7894F2" stroke-width="2.6" stroke-linecap="round"/>
+            <line x1="84.5" y1="97.8" x2="94.5" y2="94.8" stroke="#7894F2" stroke-width="2.4" stroke-linecap="round"/>
+          </g>
+
+          <!-- Clean breast pocket & compact red rose (NO dark green leaves) -->
+          <path d="M47 84c1 7.5 5.5 12 12 12s11-4.5 11.5-12" fill="#232321" stroke="#1C1C1A" stroke-width="2.1" stroke-linecap="round"/>
+          <path d="M62.5 77.5l6.8 2.2-2.0 4.6-5.5-1.8Z" fill="#FBF8F1" stroke="#1C1C1A" stroke-width="1.4" stroke-linejoin="round"/>
+          <g stroke-linejoin="round" stroke-linecap="round">
+            <path d="M57.5 82c-6.2-0.8-9.2-5.2-7-10 1.6-3.8 6.2-4.8 9.2-2.4 3.2-3.0 8.5-1.6 9.2 3.0 2.2 3.2 0.8 8.4-3.8 9.2-1.8 3.2-6.2 3.2-7.6 0.2Z" fill="#D94B4B" stroke="#8F2220" stroke-width="1.7"/>
+            <path d="M55.2 75c1.6-3.0 6.2-2.2 6.2 0.8 0 2.4-3.8 3.8-5.4 1.6" stroke="#A82828" stroke-width="1.5" fill="none"/>
+            <path d="M52.5 76.8c0-3.6 3.8-5.8 7.5-4.4M60.5 78.2c3.0-0.8 3.8-4.2 1.6-5.8" stroke="#A82828" stroke-width="1.3" fill="none"/>
+          </g>
+
+          <!-- Back (right) small pointed folded Shiba ear -->
+          <path d="M106 29c2.5-6.5 6.8-7 9-2.2 1.5 3.4 1.8 7.2 1.2 10.5" fill="#D99B58" stroke="#1C1C1A" stroke-width="2.5" stroke-linejoin="round"/>
+
+          <!-- Cheems head: FLATTENED crown + LONG FLAT tapered snout to the right -->
+          <path d="M62 58c0.8-11 7-23 16-27 9-4 24-4.5 31-1.5 5 2 8 8 11 13 6 4.5 18 7.5 19.5 12 1.2 3.8-4.5 8.8-15.5 11.2-9 2-19 3.8-27 3.8-14 0-33-2.5-35-11.5Z" fill="url(#ckeemSnoutGrad)" stroke="#1C1C1A" stroke-width="2.6" stroke-linejoin="round"/>
+
+          <!-- Pale cream cheek & lower jaw blend -->
+          <path d="M77 56c3-5 10-7.5 19-7 8 0.4 16 1 25 0.5 7-0.4 15 1.2 17 4.2 1.8 2.8-2.5 7.4-11 9.6-9 2.4-21 3.6-32 3.2-11-0.4-20-4.2-18-10.5Z" fill="#F5E0BD" opacity="0.92"/>
+          <!-- Flat lower chin fold -->
+          <path d="M108 65.5c4.8 0.8 10 0.2 13.5-1.4" stroke="#B88246" stroke-width="1.35" stroke-linecap="round" opacity="0.65"/>
+
+          <!-- Front (left) small pointed folded Shiba ear -->
+          <path d="M76 31.5c-2.5-7.5-8.5-9.5-11.5-5.5-3.2 4.2-2.2 13.5 3.2 17" fill="#D99B58" stroke="#1C1C1A" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M73 34c-1.8-4.2-4.8-4.8-6-2.5-1.0 2.0 0.2 6.0 3.2 7.5" fill="#C48442" opacity="0.72"/>
+
+          <!-- Deadpan squinted solid black eyes (ZERO white shine dots) -->
+          <g fill="#1C1C1A" stroke="#1C1C1A" stroke-linecap="round">
+            <path d="M88.5 46.8c3.6-2.2 8.4-2.0 11.2-0.2" stroke-width="2.3" fill="none"/>
+            <ellipse cx="94.5" cy="47.2" rx="3.8" ry="1.8" transform="rotate(-7 94.5 47.2)"/>
+            <path d="M111.5 46.8c2.6-1.6 6.2-1.5 8.5-0.1" stroke-width="2.1" fill="none"/>
+            <ellipse cx="115.8" cy="47.2" rx="2.9" ry="1.6" transform="rotate(6 115.8 47.2)"/>
+          </g>
+
+          <!-- Small flat dark-brown snout nose (NO shiny circle) -->
+          <path d="M128.5 53.8c0-1.9 3.0-3.0 6.2-2.8 3.0 0.2 4.5 1.4 4.2 3.0-0.4 1.8-2.8 3.0-5.8 2.8-2.8-0.2-4.6-1.3-4.6-3.0Z" fill="#3A2A1E" stroke="#1C1C1A" stroke-width="1.4"/>
+
+          <!-- 6 tiny whisker dots around muzzle -->
+          <g fill="#3A2A1E">
+            <circle cx="116.5" cy="54.8" r="0.9"/>
+            <circle cx="119.8" cy="53.6" r="0.85"/>
+            <circle cx="122.8" cy="55.2" r="0.9"/>
+            <circle cx="118.4" cy="57.2" r="0.8"/>
+            <circle cx="124.2" cy="57.6" r="0.8"/>
+            <circle cx="114.6" cy="57.6" r="0.8"/>
+          </g>
+
+          <!-- Single short awkward Cheems smirk line -->
+          <path d="M107.5 58.2c4.8 3.6 11.8 3.8 19.2 1.8" stroke="#1C1C1A" stroke-width="2.0" stroke-linecap="round" fill="none"/>
+        </svg></div><div id="ckeem-noir" hidden><svg class="ckeem-portrait114" viewBox="0 0 164 148" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="ckeemSnout114" x1="0" y1="0" x2="0.2" y2="1">
+              <stop offset="0%" stop-color="#686870"/>
+              <stop offset="52%" stop-color="#85858D"/>
+              <stop offset="100%" stop-color="#A6A6AE"/>
+            </linearGradient>
+          <radialGradient id="ckeemEye114"><stop stop-color="#ff2436" stop-opacity=".8"/><stop offset=".35" stop-color="#ff2436" stop-opacity=".35"/><stop offset="1" stop-color="#a81c26" stop-opacity="0"/></radialGradient><linearGradient id="ckeemRay137"><stop stop-color="#ff2436" stop-opacity="0"/><stop offset=".25" stop-color="#ff2436"/><stop offset=".75" stop-color="#ff2436"/><stop offset="1" stop-color="#ff2436" stop-opacity="0"/></linearGradient></defs>
+
+          <!-- Soft ground shadow oval -->
+          <ellipse cx="78" cy="136" rx="48" ry="6.5" fill="rgba(28, 28, 26, 0.18)"/>
+
+          <!-- 1 straight vertical back leg under bottom-center-left of torso -->
+          <g stroke="#1C1C1A" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+            <rect x="65" y="109" width="12" height="10" fill="#686870"/>
+            <path d="M63.5 117.5h15l0.6 9.5c2.2 0.7 4.4 2.2 4.2 4.3-0.2 1.8-3.2 2.4-8.2 2.2-5.8-0.2-11.2-0.7-11.6-3.4l0-12.6Z" fill="#1F1F24"/>
+          </g>
+
+          <!-- Smooth single bean-shaped hunched black/charcoal suit torso -->
+          <path d="M64 56C39 62 21 76 19 95c-1.8 17 12 25 35 24.5 9-0.2 11.5-2.5 11.5-9.5h12.5c0 6.5 3.5 9 11 9 13 0 21-1 27-4 6-3 6-14 4-28-2-13-6-23-14-29-12-8.5-27-6.5-42-2.5Z" fill="#1F1F24" stroke="#1C1C1A" stroke-width="2.6" stroke-linejoin="round"/>
+          <!-- Back trouser hem -->
+          <path d="M62 110h19" stroke="#1C1C1A" stroke-width="2.4" stroke-linecap="round"/>
+
+          <!-- 2 short stubby parallel front legs/arms angled slightly down-right -->
+          <g stroke="#1C1C1A" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">
+            <!-- Far (upper) stubby limb -->
+            <path d="M117 95l12 2.2-1.2 6.2-12-2.2Z" fill="#1F1F24"/>
+            <rect x="126.2" y="97.2" width="5.2" height="5.8" transform="rotate(10 128.8 100.1)" fill="#888890"/>
+            <path d="M130.5 98h11.5c2.8 0 4.5 1.4 4.2 3.3-0.3 1.8-2.4 2.6-5.8 2.6h-10.6l0.7-5.9Z" fill="#1F1F24"/>
+
+            <!-- Near (lower) stubby limb -->
+            <path d="M107 104l13 8-4.2 6.2-13-8Z" fill="#1F1F24"/>
+            <rect x="116.5" y="109.5" width="5.8" height="6.2" transform="rotate(-34 119.4 112.6)" fill="#888890"/>
+            <path d="M120.2 113.5c3.5-2.6 6.8-3.4 9.5-1.6 2.1 1.4 4.6 2.4 7.0 3.6 2.6 1.3 2.9 3.9 1.4 5.4-1.8 1.8-5.8 2.0-10.6 0.4-4.5-1.5-8.4-3.2-9.2-4.7-0.6-1.1 0.5-1.9 1.9-3.1Z" fill="#1F1F24"/>
+          </g>
+
+          <!-- Wider crisp white V-collar shirt -->
+          <path d="M71 67l19 30 16-30H71Z" fill="#C3C3CA" stroke="#1C1C1A" stroke-width="2.1" stroke-linejoin="round"/>
+          <!-- Suit lapels -->
+          <path d="M71 67l-7 9 14 10 12 11-19-30Z" fill="#3A3A40" stroke="#1C1C1A" stroke-width="1.9" stroke-linejoin="round"/>
+          <path d="M106 67l5 8-12 11-9 11 16-30Z" fill="#3A3A40" stroke="#1C1C1A" stroke-width="1.9" stroke-linejoin="round"/>
+
+          <!-- Wide, short diagonal-striped blue tie centered on chest -->
+          <g stroke="#1C1C1A" stroke-linejoin="round">
+            <path d="M83 70.5h11.5l1.2 6H81.8L83 70.5Z" fill="#681C26" stroke-width="1.8"/>
+            <path d="M81.5 76.5h14.5l2.8 15.5-10 9.5-10-9.5 2.7-15.5Z" fill="#85252F" stroke-width="2.0"/>
+            <line x1="80.2" y1="81.8" x2="96.8" y2="77.2" stroke="#A63B45" stroke-width="2.6" stroke-linecap="round"/>
+            <line x1="79.2" y1="87.6" x2="98.0" y2="82.4" stroke="#A63B45" stroke-width="2.6" stroke-linecap="round"/>
+            <line x1="80.4" y1="93.2" x2="97.8" y2="88.2" stroke="#A63B45" stroke-width="2.6" stroke-linecap="round"/>
+            <line x1="84.5" y1="97.8" x2="94.5" y2="94.8" stroke="#A63B45" stroke-width="2.4" stroke-linecap="round"/>
+          </g>
+
+          <!-- Clean breast pocket & compact red rose (NO dark green leaves) -->
+          <path d="M47 84c1 7.5 5.5 12 12 12s11-4.5 11.5-12" fill="#1F1F24" stroke="#1C1C1A" stroke-width="2.1" stroke-linecap="round"/>
+          <path d="M62.5 77.5l6.8 2.2-2.0 4.6-5.5-1.8Z" fill="#C3C3CA" stroke="#1C1C1A" stroke-width="1.4" stroke-linejoin="round"/>
+          <g stroke-linejoin="round" stroke-linecap="round">
+            <path d="M57.5 82c-6.2-0.8-9.2-5.2-7-10 1.6-3.8 6.2-4.8 9.2-2.4 3.2-3.0 8.5-1.6 9.2 3.0 2.2 3.2 0.8 8.4-3.8 9.2-1.8 3.2-6.2 3.2-7.6 0.2Z" fill="#A81C26" stroke="#5C242C" stroke-width="1.7"/>
+            <path d="M55.2 75c1.6-3.0 6.2-2.2 6.2 0.8 0 2.4-3.8 3.8-5.4 1.6" stroke="#701E29" stroke-width="1.5" fill="none"/>
+            <path d="M52.5 76.8c0-3.6 3.8-5.8 7.5-4.4M60.5 78.2c3.0-0.8 3.8-4.2 1.6-5.8" stroke="#701E29" stroke-width="1.3" fill="none"/>
+          </g>
+
+          <!-- Back (right) small pointed folded Shiba ear -->
+          <path d="M106 29c2.5-6.5 6.8-7 9-2.2 1.5 3.4 1.8 7.2 1.2 10.5" fill="#686870" stroke="#1C1C1A" stroke-width="2.5" stroke-linejoin="round"/>
+
+          <!-- Cheems head: FLATTENED crown + LONG FLAT tapered snout to the right -->
+          <path d="M62 58c0.8-11 7-23 16-27 9-4 24-4.5 31-1.5 5 2 8 8 11 13 6 4.5 18 7.5 19.5 12 1.2 3.8-4.5 8.8-15.5 11.2-9 2-19 3.8-27 3.8-14 0-33-2.5-35-11.5Z" fill="url(#ckeemSnout114)" stroke="#1C1C1A" stroke-width="2.6" stroke-linejoin="round"/>
+
+          <!-- Pale cream cheek & lower jaw blend -->
+          <path d="M77 56c3-5 10-7.5 19-7 8 0.4 16 1 25 0.5 7-0.4 15 1.2 17 4.2 1.8 2.8-2.5 7.4-11 9.6-9 2.4-21 3.6-32 3.2-11-0.4-20-4.2-18-10.5Z" fill="#A6A6AE" opacity="0.92"/>
+          <!-- Flat lower chin fold -->
+          <path d="M108 65.5c4.8 0.8 10 0.2 13.5-1.4" stroke="#515159" stroke-width="1.35" stroke-linecap="round" opacity="0.65"/>
+
+          <!-- Front (left) small pointed folded Shiba ear -->
+          <path d="M76 31.5c-2.5-7.5-8.5-9.5-11.5-5.5-3.2 4.2-2.2 13.5 3.2 17" fill="#686870" stroke="#1C1C1A" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M73 34c-1.8-4.2-4.8-4.8-6-2.5-1.0 2.0 0.2 6.0 3.2 7.5" fill="#3A3A40" opacity="0.72"/>
+
+          <!-- Corrupted face: cold brow shadows and red eyes -->
+<path d="M80 40Q102 31 121 41L122 49Q103 43 84 50Z" fill="#3A3A40" opacity=".46"/>
+<path d="M85 40L99 46M110 45L122 39" stroke="#1F1F24" stroke-width="3" stroke-linecap="round"/>
+<circle cx="94.5" cy="47.2" r="13" fill="url(#ckeemEye114)"/><circle cx="115.8" cy="47.2" r="12" fill="url(#ckeemEye114)"/>
+<path d="M72 47.2H137" stroke="url(#ckeemRay137)" stroke-width="1.35" stroke-linecap="round"/><path d="M88 47.2H101M110 47.2H122" stroke="#ff2436" stroke-width="2" stroke-linecap="round"/>
+<circle cx="94.5" cy="47.2" r="2.5" fill="#ff2436"/><circle cx="115.8" cy="47.2" r="2.4" fill="#ff2436"/>
+
+          <!-- Small flat dark-brown snout nose (NO shiny circle) -->
+          <path d="M128.5 53.8c0-1.9 3.0-3.0 6.2-2.8 3.0 0.2 4.5 1.4 4.2 3.0-0.4 1.8-2.8 3.0-5.8 2.8-2.8-0.2-4.6-1.3-4.6-3.0Z" fill="#303036" stroke="#1C1C1A" stroke-width="1.4"/>
+
+          <!-- 6 tiny whisker dots around muzzle -->
+          <g fill="#303036">
+            <circle cx="116.5" cy="54.8" r="0.9"/>
+            <circle cx="119.8" cy="53.6" r="0.85"/>
+            <circle cx="122.8" cy="55.2" r="0.9"/>
+            <circle cx="118.4" cy="57.2" r="0.8"/>
+            <circle cx="124.2" cy="57.6" r="0.8"/>
+            <circle cx="114.6" cy="57.6" r="0.8"/>
+          </g>
+
+          <!-- Single short awkward Cheems smirk line -->
+          <path d="M107.5 58.2Q119 64 128 57L131 54" stroke="#1C1C1A" stroke-width="2.0" stroke-linecap="round" fill="none"/>
+        </svg></div></div>
+  <div class="ckeem-card"><span id="ckeem-name">Sếp Ckeem</span>
+   <div class="ckeem-top"><button id="ckeem-sound" type="button" aria-pressed="true" aria-label="Bật hoặc tắt tiếng gâu">🔊</button><button id="ckeem-skip" type="button">Bỏ qua</button></div>
+   <p id="ckeem-text" aria-live="polite"></p>
+   <div class="ckeem-foot"><div id="ckeem-dots" aria-label="Tiến trình"></div><button id="ckeem-next" type="button">Gâu tiếp ▸</button></div>
+  </div>
+ </div>
+</section>
+<script>
 document.getElementById('pho-splash-retry').onclick=()=>location.reload();
 document.addEventListener('error',e=>{
  if(e.target?.id!=='game-module')return;
  document.getElementById('pho-splash-status').textContent='Không tải được mã game · kiểm tra kết nối';
  document.getElementById('pho-splash-retry').hidden=false;
 },true);
-</script><script id="game-module" type="module" src="play.js?v=08h"></script></body></html>
+</script><script id="game-module" type="module" src="play.js?v=08i"></script></body></html>

@@ -1,3 +1,4 @@
+import {createCkeem} from './ckeem.js?v=08i';
 import {mid,editableShape,rayGrade,endTangent,tierColor} from './roadControls.js?v=08e';
 import {Works,tools} from '../../v07/lab/works.js';
 import {Lots,encode,decode} from '../../v07/lab/town.js';
@@ -397,6 +398,7 @@ function bindDrawer(catalog){
 const uiPrefs={fps:false,cap:60,sfx:true,bgm:30};
 try{const p=JSON.parse(localStorage.getItem('pn08-ui')||'{}');uiPrefs.fps=p.fps===true;uiPrefs.cap=[30,45,60].includes(p.cap)?p.cap:60;uiPrefs.sfx=p.sfx!==false;uiPrefs.bgm=Number.isFinite(p.bgm)?Math.max(0,Math.min(100,p.bgm)):30}catch{}
 function persistPrefs(){try{localStorage.setItem('pn08-ui',JSON.stringify(uiPrefs))}catch{}}
+let ckeem=null;
 let music=null,audioContext=null,nextRender=0,measureStart=0,renderCount=0;
 function syncMusic(){
  if(!music){music=new Audio();music.loop=true;music.preload='none'}
@@ -429,6 +431,8 @@ function updateSettings(){
 }
 function bindSettings(){
  updateSettings();
+ ckeem=createCkeem({context:()=>audioContext??=new (window.AudioContext||window.webkitAudioContext)(),sfx:()=>uiPrefs.sfx});
+ action('ckeem-help',()=>{$('settings').hidden=true;$('menu').setAttribute('aria-expanded','false');ckeem.open(!!gpu.noir,true)});
  action('city-view',()=>setCityView(true));action('city-view-exit',()=>setCityView(false));
  action('display-open',()=>{const p=$('display-settings');p.hidden=!p.hidden;$('display-open').setAttribute('aria-expanded',String(!p.hidden))});
  action('settings-grid',()=>$('grid').click());action('settings-night',()=>$('night').click());
@@ -512,7 +516,7 @@ function bind(){
  action('grades',()=>{$('levels').hidden=!$('levels').hidden});
  action('center',()=>{Object.assign(camera,{x:57,y:50,scale:22*ratio});$('settings').hidden=true;dirty=true});
  action('wide',()=>{Object.assign(camera,{x:60,y:60,scale:Math.min(canvas.width/245,canvas.height/125)});$('settings').hidden=true;dirty=true});
- action('noir',()=>{theme(!gpu.noir);changed();if(music)syncMusic()});
+ action('noir',()=>{theme(!gpu.noir);changed();if(music)syncMusic();if(gpu.noir)ckeem?.open(true)});
  $('quality').onchange=()=>{resize();changed()};
  controls();
  for(const id of ['from','to']){
@@ -602,7 +606,7 @@ function tick(now=performance.now()){
 }
 async function audit(){
  document.querySelector('main').inert=true;
- const result={version:'v0.8H',errors:[],images:[],cases:[]};
+ const result={version:'v0.8I',errors:[],images:[],cases:[]};
  const capture=(name,x,y,scale)=>{
   gpu.draw({x,y,scale});check(!gl.getError(),'WebGL '+name);
   const image=canvas.toDataURL('image/jpeg',.74);
@@ -648,7 +652,7 @@ function finishBoot(){
  showBoot(100,'Đang gọi dân về phố…');
  document.body.classList.remove('boot-loading');document.querySelector('main').inert=false;
  const splash=$('pho-splash');
- splash.classList.add('is-hiding');setTimeout(()=>{splash.hidden=true},620);
+ splash.classList.add('is-hiding');setTimeout(()=>{splash.hidden=true;if(!testing)ckeem?.open(!!gpu.noir)},620);
 }
 function failBoot(e){
  $('pho-splash-status').textContent='Không tải được thành phố · '+(e?.message??String(e));
