@@ -25,4 +25,14 @@ const empty=chooseLamp(index.inputs(0),0,0,e=>sampleEdge(graph,e,'fine'),()=>tru
 assert.equal(empty[5],0);
 const old=collectDirty(graph,{edgeIds:['e']});graph.removeEdge('e');index.refresh(graph,old);
 assert.equal(solve(0)[5],0);
-console.log('M3.2c reverse dependency checks passed');
+// Regression: shared sidewalk across short contiguous edges is not a collision.
+const profile={halfWidth:.5,asphaltHalfWidth:.19,sidewalkWidth:.26},a={id:'a',profile},b={id:'b',profile},q={id:'q',profile};
+const sample=new Map([[a,[{x:0,y:1,z:0},{x:2,y:1,z:0}]],[b,[{x:2,y:1,z:0},{x:4,y:1,z:0}]],[q,[{x:0,y:1.37,z:0},{x:4,y:1.37,z:0}]]]);
+const get=e=>sample.get(e),joined={edges:[a,b],junctions:[]};
+assert.equal(chooseLamp(joined,0,0,get,null)[5],1);
+assert.deepEqual(chooseLamp(joined,0,0,get,null),chooseLamp({edges:[a],junctions:[]},0,0,get,null));
+assert.equal(chooseLamp({edges:[a,b,q],junctions:[]},0,0,get,box=>box[1]>1.4)[5],0);
+sample.set(q,sample.get(q).map(r=>({...r,z:1})));
+assert.equal(chooseLamp({edges:[a,b,q],junctions:[]},0,0,get,box=>box[1]>1.4)[5],1);
+assert.equal(chooseLamp(joined,0,0,get,()=>true)[5],0);
+console.log('M3.2g lamp geometry and reverse dependency checks passed');

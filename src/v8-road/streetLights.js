@@ -1,5 +1,5 @@
 import {check} from './graph.js';
-import {sampleEdge,sidewalkOffset,SIDEWALK_RISE} from './meshBuilder.js';
+import {sampleEdge,crossSection,sidewalkOffset,SIDEWALK_RISE} from './meshBuilder.js';
 export function cellCoverage(bounds,margin){
  const out=[],loX=Math.max(0,Math.ceil((bounds[0]-4-margin)/4-1e-9)),hiX=Math.min(29,Math.floor((bounds[2]+margin)/4+1e-9)),loY=Math.max(0,Math.ceil((bounds[1]-4-margin)/4-1e-9)),hiY=Math.min(29,Math.floor((bounds[3]+margin)/4+1e-9));
  for(let y=loY;y<=hiY;y++)for(let x=loX;x<=hiX;x++)if(bounds[0]<=x*4+4+margin&&bounds[2]>=x*4-margin&&bounds[1]<=y*4+4+margin&&bounds[3]>=y*4-margin)out.push(y*30+x);
@@ -59,8 +59,10 @@ export function chooseLamp(inputs,cx,cy,rowsFor,occupied){
   let blocked=false;
   for(let i=0;i<edges.length;i++){
    if(i===q.i||edges[i].id===edges[q.i].id)continue;
-   const e=edges[i],r=e.profile.halfWidth+.055,b=e.bounds;
-   if(b&&(x<b[0]- .055||y<b[1]-.055||x>b[2]+.055||y>b[3]+.055))continue;
+   // Only the carriageway, gutter and curb are obstacles; the flat walk is a valid support.
+   // A 0.02-world-unit pole clearance also fits the narrow synthetic sidewalk.
+   const e=edges[i],r=crossSection(e.profile).curb+.02,b=e.bounds;
+   if(b&&(x<b[0]-.02||y<b[1]-.02||x>b[2]+.02||y>b[3]+.02))continue;
    const other=closest(samples[i],x,y);if(other&&Math.abs(other.z-z)<.3&&other.d2<r*r){blocked=true;break}
   }
   if(!blocked)return [x,y,z+SIDEWALK_RISE,q.nx,q.ny,1];
