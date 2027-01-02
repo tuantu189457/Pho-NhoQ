@@ -49,8 +49,9 @@ const endpointCache=new WeakMap();
 function endpointTangents(graph,e){
  let p=endpointCache.get(e);if(!p){const rows=sampleEdge(graph,e,'coarse');p=[rows[0],rows.at(-1)];endpointCache.set(e,p)}return p;
 }
-function planNode(graph,node,plans){
- if(plans.has(node.id))return plans.get(node.id);
+function planNode(graph,id,plans){
+ if(plans.has(id))return plans.get(id);
+ const node=graph.getNode(id);
  const arms=node.edgeIds.map(id=>{const e=graph.getEdge(id),rows=endpointTangents(graph,e),first=e.from===node.id,r=first?rows[0]:rows[1];return {edge:e,x:r.tx*(first?1:-1),y:r.ty*(first?1:-1),width:e.profile.halfWidth}});
  let plan={node,arms,trim:0,patch:false};
  if(arms.length>1){
@@ -144,7 +145,7 @@ function roadSurface(graph,edge,includeJunctions){
  if(includeJunctions){
   const plans=new Map();
   for(const id of [edge.from,edge.to]){
-   const node=graph.getNode(id),plan=planNode(graph,node,plans);
+   const plan=planNode(graph,id,plans),node=plan.node;
    if(plan.patch){const {x,y}=node,r=plan.trim;quads.push(polygonRecord([[x-r,y-r],[x+r,y-r],[x+r,y+r],[x-r,y+r]]))}
   }
  }
@@ -330,7 +331,7 @@ export function buildChunks(graph,keys,profile=null,stats={},cacheOwner=graph){
    const packets=new Map();let vertexCount=0,indexCount=0,bytes=0;
    const put=(id,p)=>{if(!p?.indexCount)return;packets.set(id,p);vertexCount+=p.vertexCount;indexCount+=p.indexCount;bytes+=p.vertices.byteLength+p.indices.byteLength;stats.packetRefs++};
    for(const edge of edges){
-    const a=graph.getNode(edge.from),b=graph.getNode(edge.to),pa=planNode(graph,a,plans),pb=planNode(graph,b,plans);nodes.add(a.id);nodes.add(b.id);
+    const pa=planNode(graph,edge.from,plans),pb=planNode(graph,edge.to,plans);nodes.add(edge.from);nodes.add(edge.to);
     put('e:'+edge.id,edgePacket(graph,edge,pa,pb,lod,key,box,profile,stats,work,cache));
    }
    for(const id of nodes)put('n:'+id,junctionPacket(plans.get(id),key,box,profile,stats,work,cache));
