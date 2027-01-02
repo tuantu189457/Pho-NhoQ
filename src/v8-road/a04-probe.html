@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Phố Nhỏ A04 — khảo sát GPU</title><style>
+body{margin:0;background:#192923;color:#e8f1e9;font:14px system-ui}header,section{padding:10px}h1{font-size:18px;margin:0}canvas{display:block;width:100%;height:auto}button{padding:10px;background:#365741;color:white;border:1px solid #75917d;border-radius:6px}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+</style></head><body><header><h1>A04 PROBE · A03 nguyên trạng</h1><div>2400×1080 · High · 5.000 nhà · 10.000 cạnh · 3 lượt mỗi chế độ</div></header><canvas id="world" width="2400" height="1080"></canvas><section><button id="json" disabled>Xuất JSON</button> <button onclick="location.reload()">Đo lại</button><pre id="status">Đang chuẩn bị…</pre></section>
+<script type="module">
+import {loadLandscape} from './landscape.js';
+import {loadAtlas} from './buildingLab.js';
+import {RoadLab} from './adapters.js';
+import {buildChunks,allRoadChunks} from './meshBuilder.js';
+import {RoadGpuRenderer} from './gpuRenderer.js';
+const canvas=document.getElementById('world'),status=document.getElementById('status'),json=document.getElementById('json');
+const W=2400,H=1080,STRIDE=16,N=90,scale=12*W/1435;
+const cameras=Array.from({length:N},(_,i)=>{const t=i/(N-1);return {x:60+26*Math.sin(t*6.283),y:60+18*Math.cos(t*6.283),scale}});
+const raf=()=>new Promise(resolve=>requestAnimationFrame(ts=>resolve({ts,start:performance.now()})));
+const check=(ok,msg)=>{if(!ok)throw Error(msg)},pct=(a,p)=>a.slice().sort((x,y)=>x-y)[Math.ceil(a.length*p)-1],median=a=>pct(a,.5);
+const result={version:'A04-PROBE-1',base:'f8dd60a91f859e1737659ceacb302d1e6a198b62',framebuffer:[W,H],fixture:{houses:5000,edges:10000},protocol:'Exact A03 90-frame pan path. Three balanced rounds. Original render passes and depth order. Filtered lists prepacked outside timing, no buffer uploads during measured pan. Outer intentionally removes visible outer trees; horizontal uses conservative union of sprite and all shadow bounds.',runs:[],parity:[],completed:false,errors:[]};
+function range(runs,c){
+ const mid=(c.x+c.y)/2,half=H/(2*c.scale);let first=null,end=0;
+ for(const r of runs){if(r.hi<mid-half||r.lo>mid+half)continue;if(!first)first=r;end=r.end}
+ return first?[first.first,end]:[0,0];
+}
+function xBounds(data,k){
+ const x=data[k],y=data[k+1],w=data[k+2],h=data[k+3],u=x-y,tree=data[k+12]<0,reach=data[k+13],pad=data[k+14];
+ let lo=u+data[k+4],hi=lo+data[k+6];
+ if(tree){const shift=data[k+12]<-1?4/19:0;lo=Math.min(lo,u+reach*(-1+shift));hi=Math.max(hi,u+reach*(1+shift))}
+ else{const a=u-(h-2*pad),b=u+(w-2*pad);lo=Math.min(lo,a,b,a+1.24*reach,b+1.24*reach);hi=Math.max(hi,a,b,a+1.24*reach,b+1.24*reach)}
+ return [lo-.05,hi+.05];
+}
+function plan(data,runs,mode){
+ const bounds=Array.from({length:data.length/STRIDE},(_,i)=>xBounds(data,i*STRIDE));
+ return cameras.map(c=>{const [start,end]=range(runs,c),u=c.x-c.y,half=W/(2*c.scale),ids=[];let outer=0,house=0,inner=0;
+  for(let i=start;i<end;i++){const type=data[i*STRIDE+12],b=bounds[i];if(mode==='no-outer'&&type<-1)continue;if(mode==='horizontal'&&(b[1]<u-half||b[0]>u+half))continue;ids.push(i);if(type<-1)outer++;else if(type<0)inner++;else house++}
+  return {ids,original:end-start,outer,house,inner};
+ });
+}
+function pack(gl,data,plans){
+ const total=plans.reduce((n,p)=>n+p.ids.length,0),packed=new Float32Array(total*STRIDE),buffer=gl.createBuffer(),runs=[];let at=0;
+ for(const p of plans){const first=at;for(const id of p.ids){packed.set(data.subarray(id*STRIDE,(id+1)*STRIDE),at*STRIDE);at++}
+  runs.push({first,end:at});
+ }
+ gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STATIC_DRAW);
+ const selected=runs.map(({first,end})=>{const vao=gl.createVertexArray();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);for(let j=0;j<4;j++){gl.enableVertexAttribArray(j);gl.vertexAttribPointer(j,4,gl.FLOAT,false,STRIDE*4,first*STRIDE*4+j*16);gl.vertexAttribDivisor(j,1)}
+  return [{vao,first:0,end:end-first,lo:-Infinity,hi:Infinity}];
+ });gl.bindVertexArray(null);check(gl.getError()===gl.NO_ERROR,'probe buffer allocation');
+ return {bytes:packed.byteLength,selected,dispose(){for(const list of selected)gl.deleteVertexArray(list[0].vao);gl.deleteBuffer(buffer)}};
+}
+let gpu,gl,originalRuns;
+function draw(i,packed=null){
+ const b=gpu.buildings;if(packed)b.runs=packed.selected[i];
+ try{return gpu.draw(cameras[i])}finally{b.runs=originalRuns}
+}
+function parity(packed){
+ const a=new Uint8Array(W*H*4),b=new Uint8Array(a.length);
+ for(const i of [0,22,45,67,89]){
+  draw(i);gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,a);
+  draw(i,packed);gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,b);
+  let changed=0,max=0;for(let k=0;k<a.length;k+=4){let d=0;for(let j=0;j<4;j++)d=Math.max(d,Math.abs(a[k+j]-b[k+j]));if(d)changed++;max=Math.max(max,d)}
+  result.parity.push({frame:i,changedPixels:changed,maxChannelDelta:max});
+ }
+}
+async function measure(mode,round,plans,packed){
+ status.textContent='Lượt '+round+'/3 · '+mode+' · warmup';
+ for(let i=0;i<30;i++){await raf();check(!document.hidden,'Tab hidden');draw(i%N,packed)}
+ const rows=[],before={...gpu.stats};let prev=null;
+ for(let i=0;i<N;i++){
+  const stamp=await raf();check(!document.hidden&&!gpu.lost,'Interrupted');
+  if(prev){prev.rafDelta=stamp.ts-prev.ts;prev.callbackStartDelta=stamp.start-prev.start}
+  const d=draw(i,packed),end=performance.now(),p=plans[i];
+  check(d.buildingInstances===p.ids.length,'Instance plan mismatch '+mode+' '+i);
+  prev={frame:i,...stamp,callbackMs:end-stamp.start,submitMs:d.cpuSubmitMs,instances:d.buildingInstances,house:p.house,inner:p.inner,outer:p.outer,draws:d.draws,buildingDraws:d.buildingDraws,roadDraws:d.roadDraws,indices:d.indices,lod:d.lod};rows.push(prev);
+ }
+ const next=await raf();prev.rafDelta=next.ts-prev.ts;prev.callbackStartDelta=next.start-prev.start;
+ check(gl.getError()===gl.NO_ERROR,'WebGL error');
+ const delta=Object.fromEntries(Object.keys(gpu.stats).map(k=>[k,gpu.stats[k]-(before[k]||0)]));
+ const ms=rows.map(r=>r.rafDelta),gaps=rows.map(r=>r.callbackStartDelta);
+ const run={round,mode,fps:1000*N/ms.reduce((a,b)=>a+b,0),p95Ms:pct(ms,.95),p99Ms:pct(ms,.99),callbackP95Ms:pct(rows.map(r=>r.callbackMs),.95),callbackGapP95Ms:pct(gaps,.95),submitP95Ms:pct(rows.map(r=>r.submitMs),.95),instancesMean:rows.reduce((a,r)=>a+r.instances,0)/N,buildingDrawsMax:Math.max(...rows.map(r=>r.buildingDraws)),roadDrawsMax:Math.max(...rows.map(r=>r.roadDraws)),extraProbeBytes:packed?.bytes||0,delta,rows};
+ check(run.buildingDrawsMax<=3&&delta.staticUploadBytes===0&&delta.buildingUploadBytes===0,'Probe changed measured workload');result.runs.push(run);
+ status.textContent=result.runs.map(r=>r.round+' '+r.mode+': '+r.fps.toFixed(2)+' FPS · '+Math.round(r.instancesMean)+' instance').join('\n');
+}
+try{
+ gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,stencil:true,preserveDrawingBuffer:false});check(gl,'WebGL2');
+ const ext=gl.getExtension('WEBGL_debug_renderer_info');result.renderer=gl.getParameter(ext?ext.UNMASKED_RENDERER_WEBGL:gl.RENDERER);
+ const atlas=await loadAtlas(gl,(i,n)=>status.textContent='Atlas '+i+'/'+n);atlas.land=await loadLandscape(gl);
+ const lots=await atlas.land.populate(atlas.catalog,5000),lab=new RoadLab(10000,'city',true);gpu=new RoadGpuRenderer(canvas,lab.graph.chunkSize,5000,atlas,lots);gpu.setResolution(W,H);
+ check(gl.drawingBufferWidth===W&&gl.drawingBufferHeight===H,'Framebuffer mismatch');let i=0;
+ for(const _ of lab.steps){if(++i%32===0)await raf()}
+ const keys=allRoadChunks(lab.graph);for(let k=0;k<keys.length;k++){gpu.apply(buildChunks(lab.graph,[keys[k]]));if(k%4===3)await raf()}
+ gpu.initStreetLights(lab.graph);while(!gpu.streetLights.prepare(lab.graph,5))await raf();
+ result.lamps=gpu.streetLights.count;result.atlasBytes=atlas.stats.bytes;result.roadBytes=gpu.resident().uniqueReservedBytes;
+ const b=gpu.buildings;originalRuns=b.runs;const data=new Float32Array(b.full*STRIDE);gl.bindBuffer(gl.ARRAY_BUFFER,b.buffer);gl.getBufferSubData(gl.ARRAY_BUFFER,0,data);check(gl.getError()===gl.NO_ERROR,'Instance readback');
+ const modes=['baseline','no-outer','horizontal'],plans=Object.fromEntries(modes.map(mode=>[mode,plan(data,originalRuns,mode)]));
+ result.scene={instances:b.full,house:5000,landscape:lots.landscape};result.plan=Object.fromEntries(modes.map(mode=>[mode,plans[mode].reduce((a,p)=>a+p.ids.length,0)/N]));
+ for(let round=0;round<3;round++)for(let j=0;j<3;j++){
+  const mode=modes[(round+j)%3],packed=mode==='baseline'?null:pack(gl,data,plans[mode]);try{if(mode==='horizontal'&&round===0)parity(packed);await measure(mode,round+1,plans[mode],packed)}finally{packed?.dispose()}
+ }
+ result.summary=Object.fromEntries(modes.map(mode=>{const a=result.runs.filter(r=>r.mode===mode);return [mode,{medianFps:median(a.map(r=>r.fps)),medianP95Ms:median(a.map(r=>r.p95Ms)),instancesMean:a[0].instancesMean}]}));
+ result.completed=true;status.textContent+='\nHoàn tất. Xuất JSON.\n'+JSON.stringify(result.summary,null,2);
+}catch(e){result.errors.push(String(e));status.textContent+='\nLỗi: '+e.message;console.error(e)}
+json.disabled=false;json.onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Pho-Nho-A04-PROBE-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+</script></body></html>
