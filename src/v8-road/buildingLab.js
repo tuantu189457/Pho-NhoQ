@@ -145,6 +145,11 @@ void main(){
  // A transparent fragment must not claim depth or mark the shadow union stencil.
  if(color.a<=1./255.)discard;
 }`;
+function houseInstance(x,y,m,size){
+   const z=m.rise,reach=.88*(Math.min(64,z)+.78*Math.max(0,Math.min(220,z)-64))/34;
+   const inset=m.type==='water_tower'?.29:m.type==='tile_house'?.13:m.type.startsWith('landmark_')?.15:.075;
+   return [x,y,m.w,m.h,m.dx/34,m.dy/34,m.pw/34,m.ph/34,m.x/size,m.y/size,m.width/size,m.height/size,m.page,reach,inset,1];
+}
 export class BuildingLab{
  constructor(gl,count,stats,atlas,lots=cityLots(atlas.catalog,count)){
   this.gl=gl;this.stats=stats;this.atlas=atlas;this.count=count;this.full=lots.order.length;this.index=lots.index;
@@ -169,25 +174,24 @@ export class BuildingLab{
     data.set([x,y,r*tree.s,r*tree.s,m.dx*s,m.dy*s,m.width*s/2,m.height*s/2,m.x/1024,m.y/1024,m.width/1024,m.height/1024,tree.outer?-2:-1,tree.s*r,tree.z||0,1],i*STRIDE);
     return;
    }
-   const z=m.rise,reach=.88*(Math.min(64,z)+.78*Math.max(0,Math.min(220,z)-64))/34;
-   const inset=m.type==='water_tower'?.29:m.type==='tile_house'?.13:m.type.startsWith('landmark_')?.15:.075;
-   data.set([x,y,m.w,m.h,m.dx/34,m.dy/34,m.pw/34,m.ph/34,m.x/size,m.y/size,m.width/size,m.height/size,m.page,reach,inset,1],i*STRIDE);
+   data.set(houseInstance(x,y,m,size),i*STRIDE);
    const d=(x-49)**2+(y-58)**2;
    if(d<nearest){nearest=d;this.target={x,y,index:i}}
    used.add(m);
   });
   this.memory={bufferBytes:count*STRIDE*4,landscape:lots.landscape,instanceBytes:STRIDE*4,modelsUsed:used.size,sharedReferences:count-used.size};
   this.buffer=gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);if(lots.editable){
+   this.free=[];this.capacity=this.full+14400;this.memory.bufferBytes=this.capacity*STRIDE*4;
+   gl.bufferData(gl.ARRAY_BUFFER,this.memory.bufferBytes,gl.DYNAMIC_DRAW);
+   gl.bufferSubData(gl.ARRAY_BUFFER,0,data)
+  }else gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
   stats.buildingUploadBytes+=count*STRIDE*4;stats.buildingUploadCalls++;
   // Depth-sorted runs share the same instance buffer. Bounds include roofs
   // and the furthest shadow endpoint; a moving camera only selects a span.
   this.runs=[];
   for(let first=0;first<this.full;first+=96){
-   const vao=gl.createVertexArray();gl.bindVertexArray(vao);
-   for(let i=0;i<4;i++){
-    gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,STRIDE*4,first*STRIDE*4+i*16);gl.vertexAttribDivisor(i,1);
-   }
+   const vao=this.makeRun(first);
    let lo=Infinity,hi=-Infinity;
    const end=Math.min(this.full,first+96);
    for(let j=first;j<end;j++){
@@ -199,6 +203,40 @@ export class BuildingLab{
   }
   gl.bindVertexArray(null);
   this.treeFlag=new Float32Array(1);this.flag=new Float32Array([1]);this.result={draws:3,instances:count,vertices:16*count};
+ }
+ makeRun(first){
+  const gl=this.gl;
+   const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+   for(let i=0;i<4;i++){
+    gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,STRIDE*4,first*STRIDE*4+i*16);gl.vertexAttribDivisor(i,1);
+   }
+  return vao
+ }
+ writeLot(lot,on){
+  const gl=this.gl;
+  gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
+  if(on){
+   const i=this.free.length?this.free.pop():this.full++;
+   check(i<this.capacity,'Hết chỗ đặt nhà');
+   const row=new Float32Array(houseInstance(lot.x,lot.y,lot.m,this.atlas.size));
+   lot.i=i;
+   let run=this.runs[Math.floor(i/96)];
+   if(!run){
+    run={first:i,end:i,lo:Infinity,hi:-Infinity,vao:this.makeRun(i)};
+    this.runs.push(run);gl.bindVertexArray(null)
+   }
+   run.end=Math.max(run.end,i+1);
+   const y=.5*(lot.x+lot.y);
+   run.lo=Math.min(run.lo,y+Math.min(-.5,row[5]));
+   run.hi=Math.max(run.hi,y+Math.max(row[5]+row[7],.5*(row[2]+row[3])+.38*row[13]));
+   gl.bufferSubData(gl.ARRAY_BUFFER,i*STRIDE*4,row);
+   this.stats.buildingUploadBytes+=row.byteLength;this.count++
+  }else{
+   this.free.push(lot.i);
+   gl.bufferSubData(gl.ARRAY_BUFFER,(lot.i*STRIDE+15)*4,new Float32Array([0]));
+   this.stats.buildingUploadBytes+=4;this.count--
+  }
+  this.stats.buildingUploadCalls++
  }
  refresh(keys,graph){
   if(!this.index)return;

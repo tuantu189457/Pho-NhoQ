@@ -107,7 +107,13 @@ export async function loadLandscape(gl){
  const frame={draws:0,vertices:0};
  stats.loadMs=performance.now()-t;
  return {stats,treeTexture:textures[1],
-  async populate(catalog,count){
+  async populate(catalog,count,custom=null){
+   if(custom){
+    const cells=new Uint16Array(14400);
+    for(const {x,y,m} of custom.order)for(let i=0;i<m.h;i++)cells.fill(1,(y+i)*120+x,(y+i)*120+x+m.w);
+    const {plants}=await request(worker,cells);
+    return sceneOrder(custom,plants,terrain.plants,trees)
+   }
    const lots=cityLots(catalog,count,true);
    const {plants}=await request(worker,lots.cells);
    return sceneOrder(lots,plants,terrain.plants,trees);
@@ -170,13 +176,13 @@ export function sceneOrder(lots,plants,outside,trees){
 
 // Re-evaluate only plants in dirty road chunks, using the same fine strips
 // as the road mesh. Undo can restore roots hidden by the previous transaction.
-export function refreshPlants(index,keys,graph,update){
+export function refreshPlants(index,keys,graph,update,occupied=null){
  const samples=new Map();
  for(const key of keys){
   const roots=index.get(key);if(!roots)continue;
   for(const p of roots){
    const {x,y,r}=p;
-   let visible=true;
+   let visible=!occupied?.([x-r,y-r,x+r,y+r]);
    test:for(const e of graph.getEdgesInBounds([x-r,y-r,x+r,y+r])){
     if(!e.id.startsWith('build:'))continue;
     if(!samples.has(e))samples.set(e,sampleEdge(graph,e,'fine'));

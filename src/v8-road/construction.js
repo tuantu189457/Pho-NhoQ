@@ -136,9 +136,9 @@ export class Construction{
    const geometry=s.kind==='cubic'?s.geometry:s.kind==='arc'?{center:s.geometry.center.slice(),sweep:s.geometry.sweep}:{};if(w.reverse&&s.kind==='arc')geometry.sweep*=-1;
    const e={id,from:w.reverse?b:a,to:w.reverse?a:b,kind:s.kind,geometry,profile},record=temp.addEdge(e);
    check(record.bounds[0]>=0&&record.bounds[1]>=0&&record.bounds[2]<=120&&record.bounds[3]<=120,'Ngoài bản đồ');
-   if(this.occupied&&!(profile.engineered&&this.allowWater)){
+   if(this.occupied){
     const [x,y,r,b]=record.bounds,pad=record.profile.joinMargin;
-    check(!this.occupied([x+pad,y+pad,r-pad,b-pad]),'Vùng xây có công trình');
+    check(!this.occupied([x+pad,y+pad,r-pad,b-pad],profile),'Vùng xây có công trình');
    }
    const conflict=findSurfaceConflict(this.graph,temp,record,allowed);
    check(conflict===null,'Mặt đường chồng lấn: '+conflict);

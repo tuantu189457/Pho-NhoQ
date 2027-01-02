@@ -35,3 +35,16 @@ import {readFileSync} from 'node:fs';
 const catalog=JSON.parse(readFileSync(new URL('atlas/catalog.json',import.meta.url))).catalog;
 const base=cityLots(catalog,1000,true);
 assert.equal(interchange(new Construction(new RoadGraph(),base.occupied),()=>{},109.5,66).length,8)
+import {Lots,encode,decode} from './town.js';
+const lots=new Lots(catalog),model=catalog.findIndex(m=>m.type==='house'&&m.w*m.h===1);
+put(line([10,20],[30,20]));
+const plan=lots.plan(g,'front',[[12,19],[18,22]],model);
+assert.equal(plan.lots.length,14);lots.change(plan,()=>{});
+assert.throws(()=>lots.plan(g,'place',[[14,19]],model));
+assert.throws(()=>lots.plan(g,'place',[[14,20]],model));
+const data=encode(g,lots,{x:10,y:5,scale:15},core.serial);
+const restored=decode(data,catalog);assert.deepEqual(restored.graph.snapshot(),g.snapshot());
+assert.deepEqual(restored.lots.serialize(),lots.serialize());
+assert.throws(()=>decode('{}',catalog));
+lots.change({...plan,add:false},()=>{});assert.equal(lots.items.size,0);
+core.undo();
