@@ -109,7 +109,7 @@ export class Construction{
   if(requestShape.mode)return {...rampPlan(this.graph,requestShape,this.serial,this.occupied),previousTail:this.tail};
   check(PRESETS[preset],'Preset không hợp lệ');
   const levels=requestShape.levels??[0,0];
-  check(levels.length===2&&levels.every(n=>Number.isInteger(n)&&n>=-1&&n<=3),'Tầng không hợp lệ');
+  check(levels.length===2&&levels.every(n=>Number.isFinite(n)&&n>=-1&&n<=3),'Tầng không hợp lệ');
   const [z0,z1]=levels.map(n=>n*1.4);
   check(!cross||(!z0&&!z1),'Nút giao chỉ ở mặt đất');
   check(distance(requestShape.from,requestShape.to)>=Math.abs(z1-z0)*3,'Tăng chiều dài dốc');
