@@ -1,0 +1,130 @@
+import {check} from '../../v8-m31-test/lab/graph.js';
+import {BuildingLab} from '../../v8-m32a-test/lab/buildingLab.js';
+import {StreetLights} from './streetLights.js';
+import {STRIDE,LODS,chunkBounds} from '../../v8-m31-test/lab/meshBuilder.js';
+const VS=`#version 300 es
+layout(location=0) in vec4 aVertex;
+uniform mat4 uMVP;
+uniform bool uGhost;
+uniform float uNight;
+out mediump vec4 vColor;
+const vec3 colors[4]=vec3[4](vec3(.76,.71,.62),vec3(.58,.55,.49),vec3(.42,.43,.42),vec3(.27,.30,.32));
+void main(){gl_Position=uMVP*vec4(aVertex.xyz,1.);gl_Position.z=-(aVertex.x+aVertex.y+aVertex.z+.01)/512.;vColor=uGhost?vec4(.15,.72,.91,.67):vec4(colors[int(aVertex.w)]*mix(vec3(1.),vec3(.46,.53,.68),uNight),1.);}`;
+const FS=`#version 300 es
+precision mediump float;
+in mediump vec4 vColor;
+out vec4 color;
+void main(){color=vColor;}`;
+function shader(gl,type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);check(gl.getShaderParameter(s,gl.COMPILE_STATUS),gl.getShaderInfoLog(s));return s}
+function program(gl){const p=gl.createProgram(),v=shader(gl,gl.VERTEX_SHADER,VS),f=shader(gl,gl.FRAGMENT_SHADER,FS);gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);check(gl.getProgramParameter(p,gl.LINK_STATUS),gl.getProgramInfoLog(p));gl.deleteShader(v);gl.deleteShader(f);return p}
+export function cameraMVP(camera,w,h,out=new Float32Array(16)){const {x,y,scale:s}=camera;out[0]=2*s/w;out[1]=out[5]=-s/h;out[4]=-out[0];out[9]=2*s/h;out[12]=-2*s*(x-y)/w;out[13]=s*(x+y)/h;out[15]=1;return out}
+export function worldAt(camera,w,h,px,py){const u=(px-w/2)/camera.scale,v=2*(py-h/2)/camera.scale;return {x:camera.x+(u+v)/2,y:camera.y+(v-u)/2}}
+const ghostVertexBytes=64*1024,ghostIndexBytes=24*1024;
+const capacity=(n,unit)=>Math.max(unit,Math.ceil((n+Math.max(unit,Math.ceil(n*.12)))/unit)*unit);
+function take(a,n){for(let i=0;i<a.free.length;i++){const r=a.free[i];if(r.n>=n){const at=r.at;r.at+=n;r.n-=n;if(!r.n)a.free.splice(i,1);return at}}if(a.end+n>a.cap)return -1;const at=a.end;a.end+=n;return at}
+function release(a,at,n){if(!n)return;a.free.push({at,n});a.free.sort((x,y)=>x.at-y.at);let k=0;for(const r of a.free){const p=a.free[k-1];if(p&&p.at+p.n===r.at)p.n+=r.n;else a.free[k++]=r}a.free.length=k;while(k&&a.free[k-1].at+a.free[k-1].n===a.end){a.end=a.free[--k].at;a.free.pop()}}
+function axis(cap){return {cap,end:0,free:[]}}
+function indexData(p,at,Type){const v=new Type(p.indexCount);for(let i=0;i<v.length;i++)v[i]=p.indices[i]+at;return v}
+export class ChunkArena{
+ constructor(){this.slots=new Map();this.v=axis(0);this.i=axis(0);this.Type=Uint16Array}
+ repack(level){
+  this.v=axis(capacity(level.vertexCount,64));this.i=axis(capacity(level.indexCount,96));this.Type=this.v.cap>65536?Uint32Array:Uint16Array;
+  this.slots=new Map();const vertices=new Float32Array(this.v.cap*STRIDE),indices=new this.Type(this.i.cap);
+  for(const [id,p] of level.packets){const v=take(this.v,p.vertexCount),i=take(this.i,p.indexCount);check(v>=0&&i>=0,'Arena capacity');vertices.set(p.vertices,v*STRIDE);for(let j=0;j<p.indexCount;j++)indices[i+j]=p.indices[j]+v;this.slots.set(id,{p,v,i})}
+  return {full:true,vertices,indices,removed:[],added:[]}
+ }
+ update(level){
+  if(!this.v.cap)return this.repack(level);
+  const removed=[],added=[];
+  for(const [id,s] of this.slots)if(level.packets.get(id)!==s.p){removed.push(s);release(this.v,s.v,s.p.vertexCount);release(this.i,s.i,s.p.indexCount);this.slots.delete(id)}
+  for(const [id,p] of level.packets)if(!this.slots.has(id)){
+   const v=take(this.v,p.vertexCount),i=take(this.i,p.indexCount);
+   if(v<0||i<0)return this.repack(level);
+   const s={p,v,i};this.slots.set(id,s);added.push(s);
+  }
+  // Compact only when holes dominate the draw or the retained allocation is excessive.
+  if(this.i.end>level.indexCount*1.5||this.v.cap>Math.max(2048,level.vertexCount*4)||this.i.cap>Math.max(4096,level.indexCount*4))return this.repack(level);
+  return {full:false,removed,added}
+ }
+}
+// Straight-only chunks have identical packet identities across LODs.
+// Share the actual VAO/VBO/IBO; split only when different geometry appears.
+export function samePackets(a,b){
+ if(a.packets.size!==b.packets.size)return false;
+ for(const [id,p] of a.packets)if(b.packets.get(id)!==p)return false;
+ return true;
+}
+export class RoadGpuRenderer{
+ constructor(canvas,chunkSize=8,buildingCount=0,atlas=null,lots=undefined){
+  this.last={};this.matrix=new Float32Array(16);this.night=0;this.canvas=canvas;this.chunkSize=chunkSize;this.gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,stencil:true,preserveDrawingBuffer:false});check(this.gl,'WebGL2 unavailable');
+  const gl=this.gl;this.program=program(gl);this.sun=gl.getUniformLocation(this.program,'uNight');this.mvp=gl.getUniformLocation(this.program,'uMVP');this.ghostUniform=gl.getUniformLocation(this.program,'uGhost');
+  this.chunks=new Map();this.stats={staticUploadBytes:0,staticUploadCalls:0,staticPartialCalls:0,staticFullCalls:0,staticSkippedBuffers:0,arenaRepacks:0,arenaPacketsWritten:0,arenaPacketsRemoved:0,arenaAllocatedBytes:0,ghostUploadBytes:0,ghostUploadCalls:0,ghostReservedBytes:ghostVertexBytes+ghostIndexBytes,roadTextureUploadBytes:0,roadCanvasResizes:0,yardPrefixCopies:0,framebufferResizes:0,frames:0,buildingUploadBytes:0,buildingUploadCalls:0,buildingEdits:0,treeEdits:0,treeEditBytes:0,lampUploadBytes:0,lampUploadCalls:0,lampEdits:0,lampCellsChecked:0,lampCellsSkipped:0,lampCellsSolved:0,lampRefreshMs:0};
+  this.streetLights=null;this.showStreetLights=true;
+  this.ghost=this.allocate();gl.bindVertexArray(this.ghost.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.ghost.vbo);gl.bufferData(gl.ARRAY_BUFFER,ghostVertexBytes,gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,this.ghost.ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,ghostIndexBytes,gl.DYNAMIC_DRAW);gl.bindVertexArray(null);
+  this.land=lots?atlas.land:null;
+  if(buildingCount){check(gl.getContextAttributes()?.stencil&&gl.getContextAttributes()?.depth,'Depth buffer unavailable; reload to change building mode');this.buildings=new BuildingLab(gl,buildingCount,this.stats,atlas,lots)}else this.buildings=null;
+  this.lost=false;this.onLost=e=>{e.preventDefault();this.lost=true};canvas.addEventListener('webglcontextlost',this.onLost);
+ }
+ allocate(){const gl=this.gl,vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();check(vao&&vbo&&ibo,'Allocation failed');gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,STRIDE*4,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);return {vao,vbo,ibo,count:0,vertices:0,bytes:0}}
+ destroy(m){if(!m)return;const gl=this.gl;gl.deleteVertexArray(m.vao);gl.deleteBuffer(m.vbo);gl.deleteBuffer(m.ibo)}
+ upload(level,prior){
+  const gl=this.gl,s=this.stats;if(!level.indexCount){this.destroy(prior);return null}
+  const m=prior||this.allocate();if(!m.arena)m.arena=new ChunkArena();
+  const a=m.arena,update=a.update(level);gl.bindVertexArray(m.vao);
+  const full=(target,b,data)=>{gl.bindBuffer(target,b);gl.bufferData(target,data,gl.DYNAMIC_DRAW);s.staticFullCalls++;s.staticUploadCalls++;s.staticUploadBytes+=data.byteLength;s.arenaAllocatedBytes+=data.byteLength};
+  const sub=(target,b,offset,data)=>{gl.bindBuffer(target,b);gl.bufferSubData(target,offset,data);s.staticPartialCalls++;s.staticUploadCalls++;s.staticUploadBytes+=data.byteLength};
+  if(update.full){full(gl.ARRAY_BUFFER,m.vbo,update.vertices);full(gl.ELEMENT_ARRAY_BUFFER,m.ibo,update.indices);s.arenaRepacks++;s.arenaPacketsWritten+=a.slots.size}
+  else{
+   // Zero deleted index intervals before writing any reused slots. Trailing holes are harmless.
+   for(const q of update.removed){sub(gl.ELEMENT_ARRAY_BUFFER,m.ibo,q.i*a.Type.BYTES_PER_ELEMENT,new a.Type(q.p.indexCount));s.arenaPacketsRemoved++}
+   for(const q of update.added){sub(gl.ARRAY_BUFFER,m.vbo,q.v*STRIDE*4,q.p.vertices);sub(gl.ELEMENT_ARRAY_BUFFER,m.ibo,q.i*a.Type.BYTES_PER_ELEMENT,indexData(q.p,q.v,a.Type));s.arenaPacketsWritten++}
+   if(!update.removed.length&&!update.added.length)s.staticSkippedBuffers+=2;
+  }
+  m.count=a.i.end;m.liveIndices=level.indexCount;m.vertices=level.vertexCount;m.bytes=level.bytes;m.reservedBytes=a.v.cap*STRIDE*4+a.i.cap*a.Type.BYTES_PER_ELEMENT;m.type=a.Type===Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT;gl.bindVertexArray(null);return m;
+ }
+ initStreetLights(graph){check(!this.streetLights,'Street lights already initialized');this.streetLights=new StreetLights(this.gl,this.stats,graph,this.buildings?.occupied)}
+ apply(chunks,graph=null){
+  if(graph)this.buildings?.refresh(chunks.keys(),graph);
+  check(!this.lost,'Context lost');
+  for(const [key,levels] of chunks){
+   const old=this.chunks.get(key)||{},next={bounds:old.bounds||chunkBounds(key,this.chunkSize)},shared=old.coarse&&old.coarse===old.fine;
+   // upload owns disposal on empty; a shared prior may only be passed once.
+   if(samePackets(levels.coarse,levels.fine)){
+    next.coarse=this.upload(levels.coarse,old.coarse||old.fine);
+    next.fine=next.coarse;
+    if(old.coarse&&old.fine&&!shared)this.destroy(old.fine);
+   }else{
+    next.coarse=this.upload(levels.coarse,old.coarse);
+    next.fine=this.upload(levels.fine,shared?null:old.fine);
+   }
+   if(next.coarse||next.fine)this.chunks.set(key,next);else this.chunks.delete(key);
+  }
+  if(graph&&this.streetLights)this.streetLights.refresh(chunks.keys(),graph);
+ }
+ setGhost(mesh){const gl=this.gl,m=this.ghost;if(!mesh){m.count=0;return}check(mesh.vertices.byteLength<=ghostVertexBytes&&mesh.indices.byteLength<=ghostIndexBytes,'Ghost capacity exceeded');gl.bindVertexArray(m.vao);gl.bindBuffer(gl.ARRAY_BUFFER,m.vbo);gl.bufferSubData(gl.ARRAY_BUFFER,0,mesh.vertices);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ibo);gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,0,mesh.indices);gl.bindVertexArray(null);m.count=mesh.indexCount;m.vertices=mesh.vertexCount;m.type=mesh.indices instanceof Uint32Array?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT;this.stats.ghostUploadCalls+=2;this.stats.ghostUploadBytes+=mesh.vertices.byteLength+mesh.indices.byteLength}
+ setResolution(w,h){check(Number.isInteger(w)&&Number.isInteger(h)&&w>0&&h>0,'Invalid framebuffer');if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;this.stats.framebufferResizes++}this.gl.viewport(0,0,w,h)}
+ resident(){const out={chunks:this.chunks.size,sharedChunks:0,uniqueReservedBytes:0,uniqueLiveBytes:0,coarse:{vertices:0,indices:0,bytes:0,reservedBytes:0,submittedIndices:0,draws:0},fine:{vertices:0,indices:0,bytes:0,reservedBytes:0,submittedIndices:0,draws:0}};for(const levels of this.chunks.values()){if(levels.coarse&&levels.coarse===levels.fine)out.sharedChunks++;for(const m of new Set([levels.coarse,levels.fine]))if(m){out.uniqueReservedBytes+=m.reservedBytes;out.uniqueLiveBytes+=m.bytes}}for(const levels of this.chunks.values())for(const lod of LODS){const m=levels[lod];if(m){const t=out[lod];t.vertices+=m.vertices;t.indices+=m.liveIndices;t.bytes+=m.bytes;t.reservedBytes+=m.reservedBytes;t.submittedIndices+=m.count;t.draws++}}return out}
+ draw(camera){
+  check(!this.lost,'Context lost');const gl=this.gl,w=this.canvas.width,h=this.canvas.height,t=performance.now();
+  gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);const n=this.night;gl.clearColor(.795-.59*n,.85-.606*n,.71-.392*n,1);gl.clear(gl.COLOR_BUFFER_BIT);
+  cameraMVP(camera,w,h,this.matrix);
+  const terrain=this.land?.draw(camera,w,h,this.matrix,n);
+  gl.useProgram(this.program);gl.uniformMatrix4fv(this.mvp,false,this.matrix);gl.uniform1f(this.sun,n);gl.uniform1i(this.ghostUniform,0);
+  const u=camera.x-camera.y,v=camera.x+camera.y,halfW=w/(2*camera.scale)+this.chunkSize,halfH=h/camera.scale+this.chunkSize+2;
+  const lod=camera.scale>=10?'fine':'coarse';let draws=0,vertices=0,indices=0;
+  for(const levels of this.chunks.values()){const b=levels.bounds;if(Math.abs(b[0]-b[1]-u)>halfW||Math.abs(b[0]+b[3]-v)>halfH)continue;const m=levels[lod];if(!m)continue;gl.bindVertexArray(m.vao);gl.drawElements(gl.TRIANGLES,m.count,m.type,0);draws++;vertices+=m.vertices;indices+=m.count}
+  const roadDraws=draws,lamps=this.showStreetLights?this.streetLights:null;
+  let lampDraws=lamps?lamps.draw(camera,w,h,n,0):0,lampVertices=lampDraws*6*(lamps?.slots||0);
+  const building=this.buildings?this.buildings.draw(camera,w,h,n):{draws:0,instances:0,vertices:0};draws+=building.draws;vertices+=building.vertices;
+  if(lamps){const pole=lamps.draw(camera,w,h,n,1),halo=lamps.draw(camera,w,h,n,2);lampDraws+=pole+halo;lampVertices+=(24*pole+6*halo)*lamps.slots;}
+  draws+=lampDraws;vertices+=lampVertices;
+  gl.disable(gl.DEPTH_TEST);
+  if(terrain){draws+=terrain.draws;vertices+=terrain.vertices}
+  if(this.ghost.count){gl.useProgram(this.program);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.uniform1i(this.ghostUniform,1);gl.bindVertexArray(this.ghost.vao);gl.drawElements(gl.TRIANGLES,this.ghost.count,this.ghost.type,0);gl.disable(gl.BLEND);draws++;vertices+=this.ghost.vertices;indices+=this.ghost.count}
+  gl.bindVertexArray(null);this.stats.frames++;const result=this.last;
+  result.terrainDraws=terrain?.draws||0;result.lod=lod;result.draws=draws;result.vertices=vertices;result.indices=indices;result.roadDraws=roadDraws;
+  result.buildingDraws=building.draws;result.buildingInstances=building.instances;result.buildingVertices=building.vertices;result.lampDraws=lampDraws;result.lampInstances=lamps?.count||0;
+  result.cpuSubmitMs=performance.now()-t;return result;
+ }
+ dispose(){this.streetLights?.dispose();this.buildings?.dispose();for(const levels of this.chunks.values())for(const m of new Set([levels.coarse,levels.fine]))this.destroy(m);for(const key of this.chunks.keys())this.chunks.delete(key);this.destroy(this.ghost);this.gl.deleteProgram(this.program);this.canvas.removeEventListener('webglcontextlost',this.onLost)}
+}
