@@ -1,0 +1,113 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Phố Nhỏ V8 M2.1</title><style>
+*{box-sizing:border-box}body{margin:0;background:#192923;color:#e8f1e9;font:14px system-ui,sans-serif}header,section{padding:8px 12px}h1{font-size:18px;margin:0}small{color:#bacbbe}.stage{position:relative;overflow:hidden}canvas{width:100%;height:auto;display:block;touch-action:none}.marker{position:absolute;pointer-events:none;border-radius:50%;width:20px;height:20px;transform:translate(-50%,-50%);background:#f5da85;color:#192923;text-align:center;font-weight:bold;line-height:20px;box-shadow:0 0 0 2px #263a31}#markers{position:absolute;inset:0;pointer-events:none}.buttons{display:flex;gap:6px;flex-wrap:wrap;align-items:center}button,select{background:#31493d;color:#fff;border:1px solid #6c8477;border-radius:7px;padding:8px;font:inherit}button:disabled{opacity:.45}#commit,#auto{background:#467950}#status,#log{white-space:pre-wrap;overflow-wrap:anywhere}#log{max-height:200px;overflow:auto;font-size:12px}
+</style></head><body><header><h1>Phố Nhỏ · V8 M2.1</h1><small>860 ô đường · 3 điểm / D-Pad · 2 làn, 2+2, 4+4 · chưa nhập/tách làn</small></header>
+<div class="stage"><canvas id="world" width="1435" height="466"></canvas><div id="markers"></div></div>
+<section class="buttons"><select id="screen"><option value="1435,466">765G · 1435×466</option><option value="1443,603">888 · 1443×603</option></select><select id="mode"><option value="three">3 điểm</option><option value="pad">D-Pad</option><option value="pan">Camera</option></select><select id="preset"><option>2</option><option>2+2</option><option>4+4</option></select><button id="plot">Khu thử</button><button id="wide">Toàn map</button><button id="plus">Zoom +</button><button id="minus">Zoom −</button></section>
+<section class="buttons"><label>L <input id="length" type="range" min="1.5" max="6" step=".5" value="3"><output id="len">3</output></label><button data-step="-1,0">↖</button><button data-step="0,-1">↗</button><button data-step="0,1">↙</button><button data-step="1,0">↘</button><button id="commit">Xây</button><button id="cancel">Hủy / chuỗi mới</button><button id="undo">Lùi 1 đoạn</button><button id="auto">Auto test</button><button id="reset">Reset</button><button id="json">JSON</button></section><section id="status"></section><section id="log"></section>
+<script type="module">
+import {RoadLab} from './adapters.js';
+import {Construction,solveThree,line} from './construction.js';
+import {RoadGpuRenderer,worldAt} from './gpuRenderer.js';
+const $=id=>document.getElementById(id),canvas=$('world'),log=$('log'),status=$('status');
+let lab,core,gpu,camera,points=[],draft=null,anchor=null,pointer=null,pending=null,suite=null,report,last=0,intervals=[],lastHUD=0,markerKey='';
+const say=s=>log.textContent=s+'\n'+log.textContent;
+const copy=o=>JSON.parse(JSON.stringify(o)),delta=(a,b)=>Object.fromEntries(Object.keys(b).map(k=>[k,b[k]-(a[k]||0)]));
+const pct=(a,p)=>a.length?a.slice().sort((x,y)=>x-y)[Math.ceil(a.length*p)-1]:null;
+function focus(x,y,scale){camera={x,y,scale}}
+function plot(){focus(109,73,16)}
+function wide(){focus(60,60,Math.min(canvas.width/180,canvas.height/120)*.9)}
+function redrawDraft(){
+ draft=null;gpu.setGhost(null);
+ if(points.length===3){const t=performance.now();draft=core.draft(solveThree(...points),$('preset').value);gpu.setGhost(draft.mesh);report.previewMs.push(performance.now()-t)}
+}
+function safePreview(){try{redrawDraft()}catch(e){say(e.message)}}
+function clearDraft(end=true){points=[];anchor=null;draft=null;gpu.setGhost(null);if(end)core.endChain()}
+function reset(){
+ if(gpu)gpu.dispose();lab=new RoadLab();core=new Construction(lab.graph);gpu=new RoadGpuRenderer(canvas,lab.graph.chunkSize);
+ gpu.setResolution(...$('screen').value.split(',').map(Number));gpu.apply(lab.buildAll());plot();clearDraft();pointer=null;pending=null;last=0;intervals=[];lastHUD=0;
+ report={version:'V8-M2.1',framebuffer:[canvas.width,canvas.height],userAgent:navigator.userAgent,fixture:{roadTiles:lab.roadTiles,edges:lab.graph.edgeCount},operations:[],phases:[],previewMs:[],errors:[],initial:gpu.resident()};say('Sẵn sàng: chọn 3 điểm ở đất trống hoặc chọn D-Pad')
+}
+function commit(d=draft){
+ if(!d)return say('Chưa có preview hợp lệ');const t=performance.now(),before=copy(gpu.stats),r=core.commit(d),u=performance.now();gpu.apply(r.chunks);
+ const rec={kind:d.shape.kind,preset:d.preset,chain:d.chain,edges:r.addedEdges,chunks:r.dirty.roadChunks.length,dirtyMs:r.dirtyMs,meshMs:r.meshMs,uploadSubmitMs:performance.now()-u,totalCpuMs:performance.now()-t,uploads:delta(before,gpu.stats)};
+ report.operations.push(rec);say('Xây '+rec.preset+' · '+rec.totalCpuMs.toFixed(2)+' ms · '+rec.chunks+' chunk');
+ anchor=d.chain?d.shape.to:null;points=[];draft=null;gpu.setGhost(null);return rec
+}
+function step(dx,dy){
+ if(!anchor)return say('Chạm map để đặt đầu D-Pad');
+ draft=null;gpu.setGhost(null);const len=+$('length').value,to=[anchor[0]+dx*len,anchor[1]+dy*len],t=performance.now();
+ draft=core.draft(line(anchor,to),$('preset').value,{chain:true});gpu.setGhost(draft.mesh);report.previewMs.push(performance.now()-t)
+}
+function pos(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height}}
+function world(p){const w=worldAt(camera,canvas.width,canvas.height,p.x,p.y);return [w.x,w.y]}
+function screen(p){return [(canvas.width/2+(p[0]-p[1]-camera.x+camera.y)*camera.scale)/canvas.width*100,(canvas.height/2+(p[0]+p[1]-camera.x-camera.y)*camera.scale/2)/canvas.height*100]}
+function markers(){
+ const ps=points.length?points:anchor?[anchor,...(draft?[draft.shape.to]:[])]:[],coords=ps.map(screen),key=JSON.stringify(coords);
+ if(key===markerKey)return;markerKey=key;$('markers').replaceChildren(...coords.map(([x,y],i)=>{const d=document.createElement('span');d.className='marker';d.style.left=x+'%';d.style.top=y+'%';d.textContent=i+1;return d}))
+}
+canvas.addEventListener('pointerdown',e=>{
+ if(suite||pointer)return;canvas.setPointerCapture(e.pointerId);const p=pos(e);let handle=-1;
+ if($('mode').value==='three'&&points.length===3){let best=24*canvas.width/canvas.getBoundingClientRect().width;points.forEach((q,i)=>{const [x,y]=screen(q),d=Math.hypot(x*canvas.width/100-p.x,y*canvas.height/100-p.y);if(d<best){handle=i;best=d}})}
+ pointer={id:e.pointerId,p,cam:{...camera},handle,moved:false}
+});
+canvas.addEventListener('pointermove',e=>{
+ if(!pointer||pointer.id!==e.pointerId)return;const p=pos(e);if(Math.hypot(p.x-pointer.p.x,p.y-pointer.p.y)>5)pointer.moved=true;
+ if(pointer.handle>=0){pending={i:pointer.handle,w:world(p)}}
+ else if($('mode').value==='pan'||pointer.moved){const a=worldAt(pointer.cam,canvas.width,canvas.height,pointer.p.x,pointer.p.y),b=worldAt(pointer.cam,canvas.width,canvas.height,p.x,p.y);camera={...pointer.cam,x:pointer.cam.x+a.x-b.x,y:pointer.cam.y+a.y-b.y}}
+});
+canvas.addEventListener('pointerup',e=>{
+ if(!pointer||pointer.id!==e.pointerId)return;
+ if(pointer.handle>=0){pending=null;points[pointer.handle]=world(pos(e));safePreview()}
+ else if(!pointer.moved){const w=world(pos(e));if($('mode').value==='three'){if(points.length===3)clearDraft();points.push(w);if(points.length===3)safePreview()}else if($('mode').value==='pad'){clearDraft();anchor=w}}
+ pointer=null
+});
+canvas.addEventListener('pointercancel',()=>{pointer=null;pending=null});
+canvas.addEventListener('wheel',e=>{e.preventDefault();if(!suite)camera.scale=Math.max(2,Math.min(48,camera.scale*Math.exp(-e.deltaY*.0015)))},{passive:false});
+function busy(v){for(const b of document.querySelectorAll('button,select,input'))if(b.id!=='json')b.disabled=v}
+function begin(name){suite.phase=name;suite.n=0;suite.last=null;suite.dt=[];suite.submit=[];suite.preview=[];suite.before=copy(gpu.stats)}
+function finish(){
+ const a=suite.dt,d=delta(suite.before,gpu.stats),duration=a.reduce((s,v)=>s+v,0);
+ report.phases.push({name:suite.phase,fps:duration?1000*a.length/duration:null,p95Ms:pct(a,.95),maxMs:Math.max(0,...a),submitP95:pct(suite.submit,.95),previewP95:pct(suite.preview,.95),delta:d})
+}
+const actions=[
+ {preset:'2',points:[[102,55],[106,59],[110,55]]},
+ {preset:'2+2',points:[[102,67],[106,71],[110,67]]},
+ {preset:'4+4',points:[[102,79],[106,83],[110,79]]},
+ {preset:'2',from:[103,93],to:[106,93],chain:true},
+ {preset:'2',from:[106,93],to:[106,96],chain:true}
+];
+function prepare(){
+ if(!suite)return;const t=suite.n/89;
+ if(suite.phase==='pan')focus(60+26*Math.sin(t*6.283),60+18*Math.cos(t*6.283),12);
+ else if(suite.phase==='zoom')focus(60,60,5+20*(.5-.5*Math.cos(t*6.283)));
+ else if(suite.phase==='preview'){
+  focus(106,83,24);const at=performance.now(),d=core.draft(solveThree([102,79],[106,82.5+.4*Math.sin(t*6.283)],[110,79]),'4+4');gpu.setGhost(d.mesh);suite.preview.push(performance.now()-at)
+ }else if(suite.phase==='build'&&suite.n===0){
+  const a=actions[suite.i];if(!a.chain||suite.i===3)core.endChain();const s=a.points?solveThree(...a.points):line(a.from,a.to);focus(...s.from,22);commit(core.draft(s,a.preset,{chain:!!a.chain}))
+ }
+}
+function after(ts,draw){
+ if(!suite)return;
+ if(suite.phase==='build'){if(++suite.n>=12){suite.i++;suite.n=0;if(suite.i===actions.length){suite=null;busy(false);report.completed=true;say('Hoàn tất. Bấm JSON.')}}return}
+ if(suite.last!==null)suite.dt.push(ts-suite.last);suite.last=ts;suite.submit.push(draw.cpuSubmitMs);
+ if(++suite.n===90){finish();if(suite.phase==='pan')begin('zoom');else if(suite.phase==='zoom')begin('preview');else{gpu.setGhost(null);suite.phase='build';suite.n=0;suite.i=0}}
+}
+function loop(ts){
+ try{
+  if(gpu.lost)throw Error('WebGL context lost');
+  if(document.hidden&&suite){suite=null;report.interrupted=true;busy(false);gpu.setGhost(null)}
+  if(pending){points[pending.i]=pending.w;pending=null;safePreview()}
+  prepare();const draw=gpu.draw(camera);markers();if(last){intervals.push(ts-last);if(intervals.length>90)intervals.shift()}last=ts;after(ts,draw);
+  if(ts-lastHUD>350){lastHUD=ts;const fps=intervals.length?1000*intervals.length/intervals.reduce((s,v)=>s+v,0):0;status.textContent=(suite?suite.phase+' · ':'')+fps.toFixed(1)+' FPS | '+draw.draws+' draw | '+draw.vertices+' đỉnh | '+draw.cpuSubmitMs.toFixed(2)+' ms submit\n'+lab.graph.edgeCount+' cạnh · '+(gpu.stats.staticUploadBytes/1048576).toFixed(3)+' MiB static upload tích lũy · '+gpu.stats.ghostUploadBytes+' B ghost\n'+(draft?'Preview sẵn sàng. Bấm Xây.':$('mode').value==='three'?'Chạm 3 điểm, kéo các chấm để nắn.':$('mode').value==='pad'?'Chạm đầu đường, chọn mũi tên rồi Xây.':'Kéo để di chuyển camera.')}
+ }catch(e){report.errors.push(String(e));say(e.message);suite=null;busy(false);gpu.setGhost(null);if(gpu.lost)return}
+ requestAnimationFrame(loop)
+}
+function action(fn){return()=>{try{fn()}catch(e){say(e.message)}}}
+const query=new URLSearchParams(location.search);if(query.get('screen')==='888')$('screen').value='1443,603';
+reset();$('screen').onchange=action(reset);$('mode').onchange=action(()=>clearDraft());$('preset').onchange=action(()=>clearDraft());$('plot').onclick=plot;$('wide').onclick=wide;$('plus').onclick=()=>camera.scale=Math.min(48,camera.scale*1.25);$('minus').onclick=()=>camera.scale=Math.max(2,camera.scale/1.25);
+$('length').oninput=()=>$('len').value=$('length').value;for(const b of document.querySelectorAll('[data-step]'))b.onclick=action(()=>step(...b.dataset.step.split(',').map(Number)));
+$('commit').onclick=action(()=>commit());$('cancel').onclick=action(()=>clearDraft());$('undo').onclick=action(()=>{const t=performance.now(),r=core.undo();gpu.apply(r.chunks);clearDraft(false);anchor=core.tail?.point||null;report.operations.push({kind:'undo',chunks:r.dirty.roadChunks.length,totalCpuMs:performance.now()-t});say('Đã lùi 1 đoạn')});
+$('reset').onclick=action(reset);$('auto').onclick=action(()=>{reset();suite={};busy(true);begin('pan')});
+$('json').onclick=()=>{const data={...report,renderer:copy(gpu.stats),resident:gpu.resident()},url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Pho-Nho-V8-M2.1-'+canvas.width+'x'+canvas.height+'-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+requestAnimationFrame(loop);
+</script></body></html>
