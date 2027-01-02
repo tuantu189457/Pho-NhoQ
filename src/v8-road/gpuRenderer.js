@@ -118,7 +118,8 @@ export class RoadGpuRenderer{
   const terrain=this.land?.draw(camera,w,h,this.matrix,n);
   gl.useProgram(this.program);gl.uniformMatrix4fv(this.mvp,false,this.matrix);gl.uniform1f(this.sun,n);gl.uniform1i(this.ghostUniform,0);
   const u=camera.x-camera.y,v=camera.x+camera.y,halfW=w/(2*camera.scale)+this.chunkSize,halfH=h/camera.scale+this.chunkSize+2;
-  const lod=camera.scale>=10?'fine':'coarse';let draws=0,vertices=0,indices=0;
+  // Logical zoom: 10 pixels/tile at the frozen 1435px reference width.
+  const lod=camera.scale*1435/w>=10?'fine':'coarse';let draws=0,vertices=0,indices=0;
   for(const levels of this.chunks.values()){const b=levels.bounds;if(Math.abs(b[0]-b[1]-u)>halfW||Math.abs(b[0]+b[3]-v)>halfH)continue;const m=levels[lod];if(!m)continue;gl.bindVertexArray(m.vao);gl.drawElements(gl.TRIANGLES,m.count,m.type,0);draws++;vertices+=m.vertices;indices+=m.count}
   const roadDraws=draws,lamps=this.showStreetLights?this.streetLights:null;
   let lampDraws=lamps?lamps.draw(camera,w,h,n,0):0,lampVertices=lampDraws*6*(lamps?.slots||0);
