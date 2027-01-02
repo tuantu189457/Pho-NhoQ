@@ -13,7 +13,7 @@ out mediump vec4 vColor;
 out mediump vec3 vPaint;
 out highp float vStation;
 flat out highp int vCentre;
-const vec3 colors[9]=vec3[9](vec3(198.,191.,181.)/255.,vec3(184.,178.,166.)/255.,vec3(145.,143.,139.)/255.,vec3(75.,81.,91.)/255.,vec3(237.,233.,223.)/255.,vec3(75.,81.,91.)/255.,vec3(.46,.45,.44),vec3(.63,.60,.55),vec3(.53,.53,.49));
+const vec3 colors[16]=vec3[16](vec3(198.,191.,181.)/255.,vec3(184.,178.,166.)/255.,vec3(145.,143.,139.)/255.,vec3(75.,81.,91.)/255.,vec3(237.,233.,223.)/255.,vec3(75.,81.,91.)/255.,vec3(.46,.45,.44),vec3(.63,.60,.55),vec3(.53,.53,.49),vec3(.59,.82,.8),vec3(.44,.71,.76),vec3(.67,.75,.46),vec3(.96,.8,.47),vec3(.31,.51,.54),vec3(.96,.26,.19),vec3(.29,.8,.46));
 void main(){level=aVertex.z;
  vec3 pos=aVertex.xyz;
  if(level<0.)pos.z=uCut?.1:.012;

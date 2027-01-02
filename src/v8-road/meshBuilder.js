@@ -1,3 +1,4 @@
+import {geometry as worksGeometry} from './works.js';
 import {check} from './graph.js';
 export const LODS=Object.freeze(['coarse','fine']);
 export const STRIDE=4; // x,y,z,material float32, 16 bytes
@@ -361,10 +362,10 @@ export function junctionPolygons(plan){
  return polygons;
 }
 export function chunkBounds(key,size){const [x,y]=key.split(':').map(Number);return [x*size,y*size,(x+1)*size,(y+1)*size]}
-export function allRoadChunks(graph){return graph.edgeChunkKeys()}
+export function allRoadChunks(graph){return graph.works?[...new Set([...graph.edgeChunkKeys(),...graph.works.bins.keys()])]:graph.edgeChunkKeys()}
 // Immutable edge identity + endpoint trims determine ribbon geometry.
 // Cache typed clipped fragments; raw polygon work is scoped to one rebuild.
-const edgePackets=new WeakMap(),junctionPackets=new WeakMap(),graphCaches=new WeakMap();
+const featurePackets=new WeakMap(),edgePackets=new WeakMap(),junctionPackets=new WeakMap(),graphCaches=new WeakMap();
 const CACHE_BYTES=32*1024*1024,CACHE_ITEMS=40000;
 function cacheFor(graph){let c=graphCaches.get(graph);if(!c){c={lru:new Map(),bytes:0};graphCaches.set(graph,c)}return c}
 export function packetCacheStats(graph){const c=cacheFor(graph);return {bytes:c.bytes,entries:c.lru.size,budgetBytes:CACHE_BYTES,budgetEntries:CACHE_ITEMS}}
@@ -439,6 +440,11 @@ export function buildChunks(graph,keys,profile=null,stats={},cacheOwner=graph){
   for(const lod of LODS){
    const packets=new Map();let vertexCount=0,indexCount=0,bytes=0;
    const put=(id,p)=>{if(!p?.indexCount)return;packets.set(id,p);vertexCount+=p.vertexCount;indexCount+=p.indexCount;bytes+=p.vertices.byteLength+p.indices.byteLength;stats.packetRefs++};
+   for(const f of cacheOwner.works?.bins.get(key)??[]){
+    let group=featurePackets.get(f);
+    if(!group)featurePackets.set(f,group=new Map());
+    put('w:'+f.id,getPacket(group,key,box,profile,stats,work,cache,()=>worksGeometry(f)))
+   }
    for(const edge of edges){
     const pa=planNode(graph,edge.from,plans),pb=planNode(graph,edge.to,plans);nodes.add(edge.from);nodes.add(edge.to);
     put('e:'+edge.id,edgePacket(graph,edge,pa,pb,lod,key,box,profile,stats,work,cache));

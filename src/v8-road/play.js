@@ -1,7 +1,8 @@
+import {Works,tools} from './works.js';
 import {Lots,encode,decode} from './town.js';
 import {storeCity,download} from './storage.js';
 import {streets} from './city.js';
-import {dryBounds} from './geography.js';
+import {collectDirty} from './dirty.js';
 import {interchange} from './interchange.js';
 import {Construction,line,solveThree,freeCurve,parallel} from './construction.js';
 import {RoadGraph,check} from './graph.js';
@@ -22,18 +23,18 @@ function resize(){
 }
 let town,actions=[],timer,loading=false;
 const lotTools=['place','area','front','bulldoze'];
-const saveText=()=>encode(graph,town,camera,core.serial,{night:gpu.night});
+const saveText=()=>encode(graph,town,camera,core.serial,{night:gpu.night,works:graph.works.json()});
 function changed(){
  clearTimeout(timer);
  timer=setTimeout(()=>storeCity('auto',saveText()).catch(()=>say('Chưa lưu được · hãy xuất JSON')),800)
 }
 function setup(g,chunks=null){
- lots.editable=true;
- lots.occupied=box=>town.occupied(box)||!dryBounds(box);
+ g.works??=new Works();lots.editable=true;
+ lots.occupied=box=>town.occupied(box)||g.works.blocked(box);
  actions=[];
  gpu?.dispose();graph=g;
  gpu=new RoadGpuRenderer(canvas,g.chunkSize,Math.max(1,town.items.size),atlas,lots);resize();
- core=new Construction(g,(box,p)=>p?.engineered?town.occupied(box):gpu.buildings.occupied(box));
+ core=new Construction(g,(box,p)=>town.occupied(box)||g.works.blocked(box,!p?.engineered));
  gpu.apply(chunks??buildChunks(g,allRoadChunks(g)),g);gpu.initStreetLights(g);
  while(!gpu.streetLights.prepare(g,10)){}
  reset();say('Chọn công cụ · kéo để di chuyển')
@@ -51,6 +52,14 @@ async function restore(raw){
   core.serial=state.serial;gpu.night=state.extras.night===1?1:0;
   dirty=true;say('Chọn công cụ · đã mở '+town.items.size+' công trình')
  }finally{loading=false;document.querySelector('main').inert=false}
+}
+function alterWorks(change){
+ const keys=graph.works.apply(change),inverse={add:change.remove,remove:change.add};
+ try{
+  const dirty=collectDirty(graph,{bounds:[...change.add,...change.remove].map(f=>f.box)});
+  applyResult({chunks:buildChunks(graph,keys),dirty})
+ }catch(e){graph.works.apply(inverse);throw e}
+ return {work:inverse}
 }
 function lotChange(plan){
  const keys=town.change(plan,(lot,on)=>gpu.buildings.writeLot(lot,on));
@@ -88,13 +97,16 @@ function nearest([x,y]){
 function reset(end=true){
  points=[];draft=null;gpu.setGhost(null);if(end)core.endChain();dirty=true;$('info').textContent=''
 }
-function needed(){return ({pan:0,place:1,bulldoze:1,parallel:1,erase:1,arc:3,free:4})[tool()]??2}
+function needed(){return ({pan:0,signal:1,station:1,removeWork:1,place:1,bulldoze:1,parallel:1,erase:1,arc:3,free:4})[tool()]??2}
 function preview(){
  draft=null;dirty=true;gpu.setGhost(null);
  const t=tool(),p=preset(),[a,b]=points;
  if(points.length!==needed())return say('Chạm điểm '+(points.length+1)+' / '+needed());
+ if(tools.includes(t)){
+  draft={work:graph.works.plan(t,points,graph,town)};say('Nhấn Xây để xác nhận');return
+ }
  if(lotTools.includes(t)){
-  const plan=town.plan(graph,t,points,+$('model').value);
+  const plan=town.plan(graph,t,points,+$('model').value,b=>graph.works.blocked(b));
   draft={plan};say((plan.add?'Xây ':'Xóa ')+plan.lots.length+' công trình · nhấn Xây');return
  }
  if(['erase','reshape'].includes(t)){draft={edit:nearest(a),mid:b};return say('Xác nhận đoạn '+draft.edit)}
@@ -113,15 +125,17 @@ function preview(){
 }
 function applyResult(r){gpu.apply(r.chunks,graph,r.dirty);dirty=true}
 function build(){
- check(draft,'Chưa có đoạn hợp lệ');
+ if(!draft&&points.length)preview();check(draft,'Chưa có đoạn hợp lệ');
  const d=draft;
+ if(d.work){actions.push(alterWorks(d.work));changed();reset();say('Đã cập nhật hạ tầng');return}
  if(d.plan){lotChange(d.plan);actions.push(d.plan);changed();reset();say('Thành phố · '+town.items.size+' công trình');return}
  applyResult(d.edit?core.edit(d.edit,d.mid):core.commit(d));
  actions.push({roads:1});changed();reset(!d.chain);if(d.chain){points=[core.tail.point];$('from').value=String(core.tail.level)};say('Đã cập nhật · '+graph.edgeCount+' đoạn')
 }
 function undo(){
  const last=actions.at(-1);check(last,'Không có thao tác để lùi');
- if(last.lots)lotChange({...last,add:!last.add});
+ if(last.work)alterWorks(last.work);
+ else if(last.lots)lotChange({...last,add:!last.add});
  else for(let i=0;i<last.roads;i++)applyResult(core.undo());
  actions.pop();changed();reset(false);if(tool()==='pad'&&core.tail)points=[core.tail.point];say('Đã hoàn tác')}
 function tap(p){
@@ -144,7 +158,7 @@ function bind(){
  action('home',()=>{camera.x=109.5;camera.y=66;camera.scale=30*ratio;dirty=true});
  action('night',()=>{gpu.night=1-gpu.night;dirty=true});
  action('magnify',()=>{loupe=!loupe;$('magnify').textContent=loupe?'Lúp ✓':'Lúp'});
- $('tool').onchange=()=>{reset();$('models').hidden=!['place','area','front'].includes(tool());if(lotTools.includes(tool()))$('from').value=$('to').value='0';$('pad').hidden=tool()!=='pad';say(({pan:'Kéo hoặc chụm hai ngón',ring:'Chọn tâm, rồi chọn bán kính',reshape:'Chọn đường đơn, rồi điểm uốn',parallel:'Chạm phía muốn bám',link:'Chạm hai tuyến theo chiều xe',pad:'Chọn đầu tuyến'})[tool()]||'Chạm '+needed()+' điểm')};
+ $('tool').onchange=()=>{reset();$('models').hidden=!['place','area','front'].includes(tool());if(lotTools.includes(tool())||tools.includes(tool()))$('from').value=$('to').value='0';$('pad').hidden=tool()!=='pad';say(({pan:'Kéo hoặc chụm hai ngón',ring:'Chọn tâm, rồi chọn bán kính',reshape:'Chọn đường đơn, rồi điểm uốn',parallel:'Chạm phía muốn bám',link:'Chạm hai tuyến theo chiều xe',pad:'Chọn đầu tuyến',station:'Chạm chân tuyến metro để đặt ga',pond:'Chọn hai góc hồ',fill:'Chọn hai góc vùng san lấp'})[tool()]||'Chạm '+needed()+' điểm')};
  $('preset').onchange=()=>attempt(()=>{if(points.length)preview()});
  for(const b of document.querySelectorAll('[data-d]'))b.onclick=()=>attempt(()=>{
   check(points.length,'Chạm đầu tuyến');const len=+$('length').value;
@@ -188,11 +202,13 @@ function draw(){
 function tick(){if(dirty){dirty=false;attempt(draw)}requestAnimationFrame(tick)}
 async function boot(){
  check(gl,'Cần WebGL2');atlas=await loadAtlas(gl,(i,n)=>say('Đang tải '+i+'/'+n));atlas.land=await loadLandscape(gl);
+ const original=atlas.catalog;
+ atlas.catalog=[...original,...Object.values(atlas.land.trees).map(m=>({...m,w:1,h:1,planted:true,type:'Cây '+m.species}))];
  let raw;
  try{raw=await storeCity('auto')}catch(e){say(e.message)}
  if(raw)await restore(raw);
  else{
-  lots=await atlas.land.populate(atlas.catalog,1000);town=new Lots(atlas.catalog);town.seed(lots.order);
+  lots=await atlas.land.populate(original,1000);town=new Lots(atlas.catalog);town.seed(lots.order);
   const g=new RoadGraph();for(const step of streets(g,872,true)){}
   setup(g)
  }

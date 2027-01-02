@@ -1,3 +1,4 @@
+import {Works} from './works.js';
 import {RoadGraph,check,chunkKeys} from './graph.js';
 import {sampleEdge,buildChunks,allRoadChunks} from './meshBuilder.js';
 import {dryBounds} from './geography.js';
@@ -23,7 +24,7 @@ export class Lots{
  seed(order){
   order.forEach(({x,y,m,tree},i)=>{if(!tree)this.set({x,y,m,i},true)})
  }
- plan(graph,mode,points,index,blocked=()=>false){
+ plan(graph,mode,points,index,blocked=box=>!dryBounds(box)){
   const [[x,y],[x2,y2]=[x,y]]=points.map(p=>p.map(Math.round));
   if(mode==='bulldoze'){
    const lot=this.grid.get(key(x,y));check(lot,'Chạm vào chân công trình');
@@ -32,7 +33,7 @@ export class Lots{
   const m=this.catalog[index];check(m,'Chưa chọn mẫu');
   const group=[],taken=new Set(),add=(x,y,front=false)=>{
    const l={x,y,m},box=rect(l);
-   if(x<1||y<1||x+m.w>120||y+m.h>120||this.occupied(box)||blocked(box)||!dryBounds(box))return;
+   if(x<1||y<1||x+m.w>120||y+m.h>120||this.occupied(box)||blocked(box))return;
    let busy=false;cells(l,id=>{if(taken.has(id))busy=true});if(busy)return;
    let near=false;
    const [a,b,c,d]=box;
@@ -103,6 +104,7 @@ export function decode(raw,catalog){
  }
  check(Number.isSafeInteger(next),'Mã cạnh sai');
  const graph=RoadGraph.fromSnapshot(roads),lots=Lots.restore(data.lots,catalog);
+ graph.works=new Works(data.extras?.works??[]);
  const chunks=buildChunks(graph,allRoadChunks(graph));
  return {graph,lots,camera,serial:next,chunks,extras:data.extras??{}}
 }

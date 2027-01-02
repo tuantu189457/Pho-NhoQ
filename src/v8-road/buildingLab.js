@@ -146,6 +146,7 @@ void main(){
  if(color.a<=1./255.)discard;
 }`;
 function houseInstance(x,y,m,size){
+   if(m.planted)return [x,y,.84,.84,m.dx/34,m.dy/34,m.width/68,m.height/68,m.x/1024,m.y/1024,m.width/1024,m.height/1024,-1,.85,0,1];
    const z=m.rise,reach=.88*(Math.min(64,z)+.78*Math.max(0,Math.min(220,z)-64))/34;
    const inset=m.type==='water_tower'?.29:m.type==='tile_house'?.13:m.type.startsWith('landmark_')?.15:.075;
    return [x,y,m.w,m.h,m.dx/34,m.dy/34,m.pw/34,m.ph/34,m.x/size,m.y/size,m.width/size,m.height/size,m.page,reach,inset,1];

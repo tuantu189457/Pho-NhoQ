@@ -48,3 +48,19 @@ assert.deepEqual(restored.lots.serialize(),lots.serialize());
 assert.throws(()=>decode('{}',catalog));
 lots.change({...plan,add:false},()=>{});assert.equal(lots.items.size,0);
 core.undo();
+import {Works} from './works.js';
+import {buildChunks,allRoadChunks} from './meshBuilder.js';
+const w=g.works=new Works();
+for(const [kind,ps] of [['rail',[[21,20],[31,20]]],['station',[[26,20]]],['wire',[[30,25],[30,33]]],['signal',[[21,21]]],['pond',[[17,35],[21,38]]]]){
+ const change=w.plan(kind,ps,g,lots),keys=w.apply(change);
+ assert.ok([...buildChunks(g,keys).values()].some(c=>c.fine.packets.has('w:'+change.add[0].id)))
+}
+assert.ok(w.blocked([18,36,19,37]));
+w.apply(w.plan('fill',[[17,35],[21,38]],g,lots));
+assert.ok(!w.blocked([18,36,19,37]));
+const back=decode(encode(g,lots,{x:22,y:22,scale:20},core.serial,{works:w.json()}),catalog);
+assert.deepEqual(back.graph.works.json(),w.json());
+assert.ok(allRoadChunks(back.graph).length);
+const housing=new Lots(catalog);
+housing.set({x:110,y:66,m:catalog[model]},true);
+assert.throws(()=>w.plan('rail',[[103,65.58],[116,65.58]],g,housing),/chắn tuyến/);

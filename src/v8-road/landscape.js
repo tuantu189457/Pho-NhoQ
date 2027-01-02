@@ -106,7 +106,7 @@ export async function loadLandscape(gl){
  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,textures[1]);gl.activeTexture(gl.TEXTURE0);
  const frame={draws:0,vertices:0};
  stats.loadMs=performance.now()-t;
- return {stats,treeTexture:textures[1],
+ return {stats,trees,treeTexture:textures[1],
   async populate(catalog,count,custom=null){
    if(custom){
     const cells=new Uint16Array(14400);
