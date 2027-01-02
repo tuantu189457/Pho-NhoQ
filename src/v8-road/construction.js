@@ -1,6 +1,6 @@
 import {RoadGraph,check} from './graph.js';
 import {collectDirty} from './dirty.js';
-import {buildChunks,buildGhost} from './meshBuilder.js';
+import {buildChunks,buildGhost,findSurfaceConflict} from './meshBuilder.js';
 
 export const PRESETS=Object.freeze({
  '2':Object.freeze({lanes:2,width:.4,gap:0,dual:false}),
@@ -77,8 +77,8 @@ export class Construction{
    const geometry=JSON.parse(JSON.stringify(s.geometry));if(w.reverse&&s.kind==='arc')geometry.sweep*=-1;
    const e={id,from:w.reverse?b:a,to:w.reverse?a:b,kind:s.kind,geometry,profile},record=temp.addEdge(e);
    check(record.bounds[0]>=0&&record.bounds[1]>=0&&record.bounds[2]<=120&&record.bounds[3]<=120,'Ngoài bản đồ');
-   // Conservative broad-phase guard: arbitrary crossings/merges are M2.2.
-   check(!this.graph.getEdgesInBounds(record.bounds).some(e=>!allowed.has(e.id)),'Có thể chồng lấn đường; thử khu đất trống');
+   const conflict=findSurfaceConflict(this.graph,temp,record,allowed);
+   check(conflict===null,'Mặt đường chồng lấn: '+conflict);
    edges.push(e);ends.push(b)
   }
   const mesh=combine(edges.map(e=>buildGhost(temp,temp.getEdge(e.id))));

@@ -63,10 +63,60 @@ class Mesh{
  finish(){const vertices=new Float32Array(this.vertices),indices=vertices.length/STRIDE>65536?new Uint32Array(this.indices):new Uint16Array(this.indices);return {vertices,indices,vertexCount:vertices.length/STRIDE,indexCount:indices.length}}
 }
 const offset=(r,w)=>[r.x-r.ty*w,r.y+r.tx*w,r.z];
+const stripQuad=(a,b,lo,hi)=>[offset(a,lo),offset(b,lo),offset(b,hi),offset(a,hi)];
+// Use the same fine-LOD strip geometry as the renderer. Bounds are only a broad phase.
+function polygonRecord(p){
+ const xs=p.map(v=>v[0]),ys=p.map(v=>v[1]);
+ return {p,x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)};
+}
+function roadSurface(graph,edge,includeJunctions){
+ const rows=sampleEdge(graph,edge,'fine'),w=edge.profile.halfWidth,quads=[];
+ for(let i=0;i+1<rows.length;i++){
+  const p=stripQuad(rows[i],rows[i+1],-w,w);
+  check(cross(p[0],p[1],p[2])>EPS&&cross(p[0],p[2],p[3])>EPS,'Folded ribbon; curvature too tight');
+  quads.push(polygonRecord(p));
+ }
+ if(includeJunctions){
+  const plans=new Map();
+  for(const id of [edge.from,edge.to]){
+   const node=graph.getNode(id),plan=planNode(graph,node,plans);
+   if(plan.patch){const {x,y}=node,r=plan.trim;quads.push(polygonRecord([[x-r,y-r],[x+r,y-r],[x+r,y+r],[x-r,y+r]]))}
+  }
+ }
+ return quads.sort((a,b)=>a.x0-b.x0);
+}
+function positiveOverlap(a,b){
+ // Separating-axis test for the convex strip quads. Edge-only contact is not overlap.
+ for(const p of [a,b])for(let i=0;i<p.length;i++){
+  const q=p[(i+1)%p.length],dx=q[0]-p[i][0],dy=q[1]-p[i][1],len=Math.hypot(dx,dy);
+  if(len<=EPS)continue;
+  const x=-dy/len,y=dx/len,project=v=>v[0]*x+v[1]*y;
+  const u=a.map(project),v=b.map(project);
+  if(Math.min(Math.max(...u),Math.max(...v))-Math.max(Math.min(...u),Math.min(...v))<=EPS)return false;
+ }
+ return true;
+}
+export function findSurfaceConflict(graph,draftGraph,edge,allowed){
+ const candidates=graph.getEdgesInBounds(edge.bounds).filter(e=>!allowed.has(e.id));
+ if(!candidates.length)return null;
+ const proposed=roadSurface(draftGraph,edge,false);
+ for(const e of candidates){
+  const existing=roadSurface(graph,e,true);let first=0;
+  for(const a of proposed){
+   while(first<existing.length&&existing[first].x1<=a.x0+EPS)first++;
+   for(let j=first;j<existing.length&&existing[j].x0<a.x1-EPS;j++){
+    const b=existing[j];
+    if(b.x1<=a.x0+EPS||b.y1<=a.y0+EPS||b.y0>=a.y1-EPS)continue;
+    if(positiveOverlap(a.p,b.p))return e.id;
+   }
+  }
+ }
+ return null;
+}
 function ribbon(mesh,rows,width,ghost=false){
  const offsets=ghost?[-width,width]:bands.map(v=>v*width),mats=ghost?[3]:materials;
  for(let i=0;i+1<rows.length;i++)for(let j=0;j<mats.length;j++){
-  const a=rows[i],b=rows[i+1],lo=offsets[j],hi=offsets[j+1],p=[offset(a,lo),offset(b,lo),offset(b,hi),offset(a,hi)];
+  const a=rows[i],b=rows[i+1],lo=offsets[j],hi=offsets[j+1],p=stripQuad(a,b,lo,hi);
   check(cross(p[0],p[1],p[2])>EPS&&cross(p[0],p[2],p[3])>EPS,'Folded ribbon; curvature too tight');
   mesh.polygon(p,mats[j]);
  }
